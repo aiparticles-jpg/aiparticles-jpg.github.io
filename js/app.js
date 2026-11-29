@@ -2144,7 +2144,7 @@ async function handleCreateInvitationClick(){
  const value=els.inviteUrl.textContent.trim();
  if(!value)return;
  const shareText="You've been invited to connect on VoiceLink. Open this link to join:";
- const shareContent=shareText+"\\n"+value;
+ const shareContent=shareText+"\n"+value;
  const qrNote=els.inviteQr.childElementCount?"":" QR-код пока недоступен.";
  let copyPromise;
  try{
@@ -2158,13 +2158,14 @@ async function handleCreateInvitationClick(){
   try{
    const shareData={title:"VoiceLink invitation",text:shareContent};
    if(!navigator.canShare||navigator.canShare(shareData))sharePromise=navigator.share(shareData);
+   else shareError=Error("Системное меню не поддерживает это содержимое.");
   }catch(error){shareError=error}
  }
  const copied=await copyPromise;
  if(sharePromise){
   try{
    await sharePromise;
-   setInlineStatus(els.invitationScreenStatus,(copied?"Приглашение скопировано. ":"Не удалось скопировать приглашение. ")+"Меню «Поделиться» закрыто."+qrNote,!copied||!!qrNote);
+   setInlineStatus(els.invitationScreenStatus,(copied?"Приглашение скопировано. ":"Не удалось скопировать приглашение. ")+qrNote,!copied||!!qrNote);
   }catch(error){
    const cancelled=error?.name==="AbortError";
    setInlineStatus(els.invitationScreenStatus,(copied?"Приглашение скопировано. ":"Не удалось скопировать приглашение. ")+(cancelled?"Отправка отменена.":"Не удалось открыть меню «Поделиться».")+qrNote,!copied||!cancelled||!!qrNote);
