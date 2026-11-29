@@ -2143,16 +2143,39 @@ async function handleCreateInvitationClick(){
  els.invitationScreenBack.focus();
  const value=els.inviteUrl.textContent.trim();
  if(!value)return;
+ const shareText="You've been invited to connect on VoiceLink. Open this link to join:";
+ const shareContent=shareText+"\\n"+value;
  const qrNote=els.inviteQr.childElementCount?"":" QR-код пока недоступен.";
+ let copyPromise;
  try{
   if(navigator.clipboard?.writeText){
-   await navigator.clipboard.writeText(value);
-   setInlineStatus(els.invitationScreenStatus,"Приглашение создано и скопировано."+qrNote,!!qrNote);
-   return;
+   copyPromise=navigator.clipboard.writeText(shareContent).then(()=>true,()=>copyInviteFallback(shareContent));
+  }else copyPromise=Promise.resolve(copyInviteFallback(shareContent));
+ }catch{copyPromise=Promise.resolve(copyInviteFallback(shareContent))}
+ let sharePromise=null;
+ let shareError=null;
+ if(typeof navigator.share==="function"){
+  try{
+   const shareData={title:"VoiceLink invitation",text:shareContent};
+   if(!navigator.canShare||navigator.canShare(shareData))sharePromise=navigator.share(shareData);
+  }catch(error){shareError=error}
+ }
+ const copied=await copyPromise;
+ if(sharePromise){
+  try{
+   await sharePromise;
+   setInlineStatus(els.invitationScreenStatus,(copied?"Приглашение скопировано. ":"Не удалось скопировать приглашение. ")+"Меню «Поделиться» закрыто."+qrNote,!copied||!!qrNote);
+  }catch(error){
+   const cancelled=error?.name==="AbortError";
+   setInlineStatus(els.invitationScreenStatus,(copied?"Приглашение скопировано. ":"Не удалось скопировать приглашение. ")+(cancelled?"Отправка отменена.":"Не удалось открыть меню «Поделиться».")+qrNote,!copied||!cancelled||!!qrNote);
   }
- }catch{}
- if(copyInviteFallback(value))setInlineStatus(els.invitationScreenStatus,"Приглашение создано и скопировано."+qrNote,!!qrNote);
- else setInlineStatus(els.invitationScreenStatus,"Приглашение создано. Если ссылка не скопировалась автоматически, нажмите кнопку копирования."+qrNote,true);
+ }else{
+  const shareUnavailable=typeof navigator.share!=="function"||shareError;
+  const message=copied
+   ?(shareUnavailable?"Приглашение скопировано. Поделиться можно вручную.":"Приглашение скопировано.")
+   :"Не удалось скопировать приглашение автоматически. Используйте ссылку или QR-код ниже.";
+  setInlineStatus(els.invitationScreenStatus,message+qrNote,!copied||!!qrNote);
+ }
 }
 els.createInvite.addEventListener("click",handleCreateInvitationClick);
 function openProfileScreen(){
