@@ -2143,7 +2143,7 @@ async function handleCreateInvitationClick(){
  els.invitationScreenBack.focus();
  const value=els.inviteUrl.textContent.trim();
  if(!value)return;
- const shareText="You've been invited to connect on VoiceLink. Open this link to join:";
+ const shareText="Ссылка для связи со мной через VoiceLink:";
  const shareContent=shareText+"\n"+value;
  const qrNote=els.inviteQr.childElementCount?"":" QR-код пока недоступен.";
  let copyPromise;
@@ -2156,7 +2156,7 @@ async function handleCreateInvitationClick(){
  let shareError=null;
  if(typeof navigator.share==="function"){
   try{
-   const shareData={title:"VoiceLink invitation",text:shareContent};
+   const shareData={title:"Связь через VoiceLink",text:shareContent};
    if(!navigator.canShare||navigator.canShare(shareData))sharePromise=navigator.share(shareData);
    else shareError=Error("Системное меню не поддерживает это содержимое.");
   }catch(error){shareError=error}
