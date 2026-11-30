@@ -292,10 +292,11 @@ self.addEventListener("notificationclick",event=>{
   // Notify the existing app before focus so it can process the click even if
   // Firefox refuses to select the tab.
   let windows=[];
+  let clientsError=null;
   try{
    windows=await self.clients.matchAll({type:"window",includeUncontrolled:true});
   }catch(error){
-   await vlWriteLog("notification_click_clients_failed",{error:String(error?.message||error)});
+   clientsError=String(error?.message||error);
   }
   const existing=windows.find(client=>client.url.startsWith(self.registration.scope));
   if(existing){
@@ -377,6 +378,7 @@ self.addEventListener("notificationclick",event=>{
   await vlWriteLog("notification_click_open_without_existing_result",{
    event:data.event||null,
    clientsFound:windows.length,
+   clientsError,
    opened:!!opened,
    openedUrl:opened?.url||null,
    openError,
