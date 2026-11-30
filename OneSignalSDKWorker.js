@@ -409,7 +409,7 @@ self.addEventListener("message",event=>{
   return;
  }
  if(event.data?.type==="VL_GET_SW_STATUS"){
-  event.source?.postMessage({type:"VL_SW_STATUS",requestRole:event.data.role||"unknown",workerBuild:"2026-11-30-notification-focus-1",scriptURL:self.location.href,scope:self.registration.scope});
+  event.source?.postMessage({type:"VL_SW_STATUS",requestRole:event.data.role||"unknown",workerBuild:"2026-11-30-notification-focus-2",scriptURL:self.location.href,scope:self.registration.scope});
   return;
  }
  if(event.data?.type==="VL_GET_SW_LOG"){event.waitUntil(vlReadLog().then(logs=>event.source?.postMessage({type:"VL_SW_LOG",logs})).catch(()=>event.source?.postMessage({type:"VL_SW_LOG",logs:[]})));return;}
@@ -428,7 +428,7 @@ self.addEventListener("message",event=>{
 // an installed worker can remain waiting and the previous push handler keeps running.
 self.addEventListener("install",event=>{
  event.waitUntil((async()=>{
-  await vlWriteLog("install_skip_waiting_requested",{build:"2026-11-10-lifecycle-1"});
+  await vlWriteLog("install_skip_waiting_requested",{build:"2026-11-30-notification-focus-2"});
   await self.skipWaiting();
  })());
 });
@@ -436,7 +436,7 @@ self.addEventListener("install",event=>{
 self.addEventListener("activate",event=>{
  event.waitUntil((async()=>{
   await self.clients.claim();
-  await vlWriteLog("worker_activated",{build:"2026-11-10-lifecycle-1"});
+  await vlWriteLog("worker_activated",{build:"2026-11-30-notification-focus-2"});
  })());
 });
 
