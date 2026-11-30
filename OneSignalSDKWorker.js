@@ -49,6 +49,33 @@ async function vlWriteLog(stage,details={}){
   }catch{}
  }
 }
+// Notification-click outcomes must survive even when app diagnostics are disabled
+// or no VoiceLink window exists. Store only non-sensitive navigation/focus metadata.
+async function vlWriteClickLog(stage,details={}){
+ let db;
+ try{
+  db=await vlOpenLogDb();
+  await new Promise((resolve,reject)=>{
+   const tx=db.transaction("logs","readwrite");
+   const store=tx.objectStore("logs");
+   store.add({time:Date.now(),stage,details});
+   const count=store.count();
+   count.onsuccess=()=>{
+    if(count.result>200){
+     const cursor=store.openCursor();
+     let remove=count.result-200;
+     cursor.onsuccess=()=>{
+      const item=cursor.result;
+      if(item&&remove-->0){item.delete();item.continue()}
+     };
+    }
+   };
+   tx.oncomplete=resolve;
+   tx.onerror=()=>reject(tx.error||new Error("Notification click journal write failed"));
+   tx.onabort=()=>reject(tx.error||new Error("Notification click journal write aborted"));
+  });
+ }finally{db?.close()}
+}
 async function vlReadLog(){
  const db=await vlOpenLogDb();
  try{return await new Promise((resolve,reject)=>{
@@ -318,7 +345,7 @@ self.addEventListener("notificationclick",event=>{
    }
    const focusSucceeded=!!focused&&focused.focused!==false&&focused.visibilityState!=="hidden";
    if(focusSucceeded){
-    await vlWriteLog("notification_click_completed_existing",{event:data.event||null,url:existing.url,messageSent,messageError,visibilityState:focused.visibilityState||null,focused:focused.focused??null});
+    await vlWriteClickLog("notification_click_completed_existing",{event:data.event||null,url:existing.url,messageSent,messageError,visibilityState:focused.visibilityState||null,focused:focused.focused??null});
     return;
    }
 
@@ -340,7 +367,7 @@ self.addEventListener("notificationclick",event=>{
      openedFocusError=String(error?.message||error);
     }
    }
-   await vlWriteLog("notification_click_fallback_result",{
+   await vlWriteClickLog("notification_click_fallback_result",{
     event:data.event||null,
     existingUrl:existing.url,
     messageSent,
@@ -375,7 +402,7 @@ self.addEventListener("notificationclick",event=>{
     openedFocusError=String(error?.message||error);
    }
   }
-  await vlWriteLog("notification_click_open_without_existing_result",{
+  await vlWriteClickLog("notification_click_open_without_existing_result",{
    event:data.event||null,
    clientsFound:windows.length,
    clientsError,
@@ -387,7 +414,7 @@ self.addEventListener("notificationclick",event=>{
    openedFocusError
   });
  })().catch(async error=>{
-  await vlWriteLog("notification_click_handler_failed",{error:String(error?.message||error),stack:String(error?.stack||"")});
+  await vlWriteClickLog("notification_click_handler_failed",{error:String(error?.message||error),stack:String(error?.stack||"")});
  }));
 });
 
@@ -409,7 +436,7 @@ self.addEventListener("message",event=>{
   return;
  }
  if(event.data?.type==="VL_GET_SW_STATUS"){
-  event.source?.postMessage({type:"VL_SW_STATUS",requestRole:event.data.role||"unknown",workerBuild:"2026-11-30-notification-focus-2",scriptURL:self.location.href,scope:self.registration.scope});
+  event.source?.postMessage({type:"VL_SW_STATUS",requestRole:event.data.role||"unknown",workerBuild:"2026-11-30-notification-click-journal-3",scriptURL:self.location.href,scope:self.registration.scope});
   return;
  }
  if(event.data?.type==="VL_GET_SW_LOG"){event.waitUntil(vlReadLog().then(logs=>event.source?.postMessage({type:"VL_SW_LOG",logs})).catch(()=>event.source?.postMessage({type:"VL_SW_LOG",logs:[]})));return;}
@@ -428,7 +455,7 @@ self.addEventListener("message",event=>{
 // an installed worker can remain waiting and the previous push handler keeps running.
 self.addEventListener("install",event=>{
  event.waitUntil((async()=>{
-  await vlWriteLog("install_skip_waiting_requested",{build:"2026-11-30-notification-focus-2"});
+  await vlWriteLog("install_skip_waiting_requested",{build:"2026-11-30-notification-click-journal-3"});
   await self.skipWaiting();
  })());
 });
@@ -436,7 +463,7 @@ self.addEventListener("install",event=>{
 self.addEventListener("activate",event=>{
  event.waitUntil((async()=>{
   await self.clients.claim();
-  await vlWriteLog("worker_activated",{build:"2026-11-30-notification-focus-2"});
+  await vlWriteLog("worker_activated",{build:"2026-11-30-notification-click-journal-3"});
  })());
 });
 
