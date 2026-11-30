@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VoiceLink — тест открытия уведомления</title>
+<style>
+body{font:16px system-ui,sans-serif;max-width:720px;margin:32px auto;padding:0 16px;line-height:1.5}
+button{font:inherit;padding:12px 16px;margin:6px 6px 6px 0}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f3f3;padding:12px;border-radius:8px}
+</style>
+</head>
+<body>
+<h1>Тест Firefox Android: открытие из уведомления</h1>
+<p>Изолированный тест. Рабочий Service Worker VoiceLink и его обработчик уведомлений не изменяются.</p>
+<p>Нажми «Создать уведомление», затем полностью закрой эту вкладку. Нажми появившееся системное уведомление. Если Firefox откроет эту тестовую страницу, результат будет показан здесь.</p>
+<button id="prepare">Создать уведомление</button>
+<button id="refresh">Обновить журнал</button>
+<h2>Результат</h2>
+<pre id="status">Ожидает запуска.</pre>
+<h2>Журнал Service Worker</h2>
+<pre id="log">Пока пусто.</pre>
+<script>
+const statusEl=document.querySelector("#status");
+const logEl=document.querySelector("#log");
+let registration;
+function showStatus(value){statusEl.textContent=value}
+async function readLogs(){
+ if(!registration?.active){logEl.textContent="Service Worker ещё не активен.";return}
+ const channel=new MessageChannel();
+ const timeout=setTimeout(()=>{logEl.textContent="Тайм-аут чтения журнала.";channel.port1.close()},3000);
+ channel.port1.onmessage=e=>{
+  clearTimeout(timeout);logEl.textContent=JSON.stringify(e.data.logs||e.data,null,2);channel.port1.close();
+ };
+ registration.active.postMessage({type:"READ_TEST_LOG"},[channel.port2]);
+}
+async function init(){
+ if(!("serviceWorker" in navigator)){showStatus("Service Worker не поддерживается.");return}
+ registration=await navigator.serviceWorker.register("./sw.js",{scope:"./"});
+ await navigator.serviceWorker.ready;
+ const opened=new URL(location.href).searchParams.get("opened");
+ showStatus(opened==="1"?"СТРАНИЦА ОТКРЫТА ИЗ УВЕДОМЛЕНИЯ. Проверяем журнал ниже.":"Service Worker зарегистрирован. Можно создать уведомление.");
+ await readLogs();
+}
+document.querySelector("#prepare").addEventListener("click",async()=>{
+ try{
+  if(!("Notification" in window))throw new Error("Notifications API не поддерживается");
+  let permission=Notification.permission;
+  if(permission!=="granted")permission=await Notification.requestPermission();
+  if(permission!=="granted")throw new Error("Разрешение на уведомления не выдано: "+permission);
+  await registration.showNotification("VoiceLink — тест открытия",{
+   body:"Нажми сюда после закрытия тестовой вкладки Firefox.",
+   tag:"voicelink-openwindow-isolated-test",
+   data:{test:true}
+  });
+  showStatus("Уведомление создано. Теперь закрой эту вкладку и нажми уведомление.");
+ }catch(e){showStatus("Ошибка: "+(e?.message||e))}
+});
+document.querySelector("#refresh").addEventListener("click",readLogs);
+init().catch(e=>showStatus("Ошибка инициализации: "+(e?.message||e)));
+</script>
+</body>
+</html>
