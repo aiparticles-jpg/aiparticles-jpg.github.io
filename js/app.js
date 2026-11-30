@@ -5,7 +5,7 @@ import { listContacts, getContact, saveContact, updateContact, deleteContact, sa
 import { INVITATION_FORMAT_VERSION, verifyContactPackage } from "./contact-exchange.js?v=17";
 import { initializeOneSignal, enableOneSignalPush, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics } from "./onesignal.js?v=8";
 import { sendPushEventToContact } from "./push-api.js?v=6";
-import { getSupabaseIdentity, createSupabaseInvitation, submitSupabaseInvitationAcceptance, subscribeSupabaseInbox, fetchSupabaseInbox, decryptSupabaseInboxRecord, flushSupabaseOutbox } from "./supabase-client.js?v=10";
+import { getSupabaseIdentity, createSupabaseInvitation, submitSupabaseInvitationAcceptance, subscribeSupabaseInbox, fetchSupabaseInbox, decryptSupabaseInboxRecord, flushSupabaseOutbox } from "./supabase-client.js?v=11";
 
 const $=id=>document.getElementById(id);
 const els={
@@ -1594,6 +1594,7 @@ function scheduleSupabaseInboxRecovery(){
 }
 
 async function processSupabaseInboxRecord(record,source){
+ debug("[Supabase inbox] НАЧАЛО обработки: source="+source+"; recipient_seq="+String(record?.recipient_seq??"нет")+"; sender="+String(record?.sender_id||"нет").slice(0,8)+"; created_at="+String(record?.created_at||"нет")+".");
  if(!record||record.recipient_id!==state.supabaseUserId||typeof record.sender_id!=="string"||
     typeof record.created_at!=="string"||Number.isNaN(Date.parse(record.created_at)))return false;
  const recipientSeq=String(record.recipient_seq??"");
@@ -1704,9 +1705,11 @@ async function processSupabaseInboxRecord(record,source){
  return true;
 }
 function enqueueSupabaseInboxRecord(record,source="Realtime"){
+ const meta="source="+source+"; recipient_seq="+String(record?.recipient_seq??"нет")+"; sender="+String(record?.sender_id||"нет").slice(0,8);
+ debug("[Supabase inbox] запись добавлена в очередь: "+meta+".");
  const task=supabaseInboxQueue.then(()=>processSupabaseInboxRecord(record,source));
  supabaseInboxQueue=task.catch(error=>{
-  debug("Ошибка обработки Supabase inbox ("+source+"): "+(error.message||String(error)));
+  debug("[Supabase inbox] ОШИБКА обработки: "+meta+"; "+(error.message||String(error)));
  });
  return task;
 }
@@ -1742,9 +1745,14 @@ function startSupabaseInbox(){
  debug("Supabase Realtime: подключаем приватную подписку inbox:"+state.supabaseUserId+".");
  supabaseInboxChannel=subscribeSupabaseInbox(state.supabaseUserId,
   record=>{
-   enqueueSupabaseInboxRecord(record,"Realtime").then(processed=>{
+   const meta="recipient_seq="+String(record?.recipient_seq??"нет")+"; sender="+String(record?.sender_id||"нет").slice(0,8)+"; created_at="+String(record?.created_at||"нет");
+   debug("[Supabase Realtime] запись передана в приложение: "+meta+".");
+   const task=enqueueSupabaseInboxRecord(record,"Realtime");
+   return task.then(processed=>{
+    debug("[Supabase Realtime] результат обработки: "+meta+"; result="+(processed===true?"SUCCESS":processed===false?"NOT_PROCESSED":"UNKNOWN")+".");
     if(processed!==true)scheduleSupabaseInboxRecovery();
-   }).catch(()=>{});
+    return processed;
+   });
   },
   status=>{
    debug("Supabase Realtime status="+status+".");
@@ -1754,6 +1762,9 @@ function startSupabaseInbox(){
    }else if(["CHANNEL_ERROR","TIMED_OUT","CLOSED"].includes(status)){
     setServiceStatus(els.supabaseStatus,"Переподключение…");
    }
+  },
+  (stage,meta)=>{
+   debug("[Supabase Realtime] "+stage+": "+JSON.stringify(meta)+".");
   });
 }
 
