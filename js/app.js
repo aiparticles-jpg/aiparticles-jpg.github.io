@@ -1010,6 +1010,7 @@ if("serviceWorker" in navigator){
  navigator.serviceWorker.getRegistration().then(reg=>{if(els.debugMode.checked)requestServiceWorkerStatus(reg)});
  navigator.serviceWorker.addEventListener("message",event=>{
   if(event.data?.type==="VL_NOTIFICATION_CLICKED"){
+   debug("Получено сообщение VL_NOTIFICATION_CLICKED: "+JSON.stringify({event:event.data.data?.event||null,senderId:event.data.data?.sender_id||null,sourceClientId:event.source?.id||null,visibilityState:document.visibilityState,hasFocus:document.hasFocus(),url:location.href}));
    if(event.data.data?.event==="new_message"){
     openChatFromNotification(event.data.data.sender_id).catch(error=>debug("Не удалось открыть переписку из уведомления: "+(error.message||String(error))));
    }
@@ -2649,18 +2650,24 @@ els.peer.addEventListener("change",()=>{
 });
 
 document.addEventListener("visibilitychange",()=>{
+ debug("Изменение visibilityState: "+JSON.stringify({visibilityState:document.visibilityState,hidden:document.hidden,hasFocus:document.hasFocus()}));
  if(!document.hidden){
   syncContactScreenOpenClass();
   reconcileOutgoingCallExpiry();
  }
 });
-window.addEventListener("pageshow",()=>{
+window.addEventListener("pageshow",event=>{
+ debug("Событие pageshow: "+JSON.stringify({persisted:event.persisted,visibilityState:document.visibilityState,hasFocus:document.hasFocus()}));
  syncContactScreenOpenClass();
  reconcileOutgoingCallExpiry();
 });
 window.addEventListener("focus",()=>{
+ debug("Окно получило focus: "+JSON.stringify({visibilityState:document.visibilityState,hasFocus:document.hasFocus()}));
  syncContactScreenOpenClass();
  reconcileOutgoingCallExpiry();
+});
+window.addEventListener("blur",()=>{
+ debug("Окно потеряло focus: "+JSON.stringify({visibilityState:document.visibilityState,hasFocus:document.hasFocus()}));
 });
 
 els.hangup.addEventListener("click",hangup);
