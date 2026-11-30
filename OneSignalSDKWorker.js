@@ -311,22 +311,30 @@ self.addEventListener("notificationclick",event=>{
     });
     try{
      const focused=await existing.focus();
+     const focusSucceeded=!!focused&&focused.focused!==false&&focused.visibilityState!=="hidden";
      await vlWriteLog("notification_focus_resolved",{
       requestedUrl:existing.url,
       returnedUrl:focused?.url||null,
       returnedVisibilityState:focused?.visibilityState||null,
-      returnedFocused:focused?.focused??null
+      returnedFocused:focused?.focused??null,
+      focusSucceeded
      });
-     try{
-      existing.postMessage({type:"VL_NOTIFICATION_CLICKED",data});
-      await vlWriteLog("notification_click_message_sent",{url:existing.url});
-     }catch(error){
-      await vlWriteLog("notification_click_message_failed",{
-       url:existing.url,
-       error:String(error?.message||error)
-      });
+     if(focusSucceeded){
+      try{
+       existing.postMessage({type:"VL_NOTIFICATION_CLICKED",data});
+       await vlWriteLog("notification_click_message_sent",{url:existing.url});
+      }catch(error){
+       await vlWriteLog("notification_click_message_failed",{
+        url:existing.url,
+        error:String(error?.message||error)
+       });
+      }
+      return;
      }
-     return;
+     await vlWriteLog("notification_focus_incomplete_opening_new_window",{
+      url:existing.url,
+      reason:"focus_resolved_but_window_not_visible_or_focused"
+     });
     }catch(error){
      await vlWriteLog("notification_focus_failed",{
       url:existing.url,
@@ -340,11 +348,23 @@ self.addEventListener("notificationclick",event=>{
    await vlWriteLog("notification_open_window_attempt",{url:targetUrl.href});
    try{
     const opened=await self.clients.openWindow(targetUrl.href);
+    let openedFocus=null;
+    let openedFocusError=null;
+    if(opened){
+     try{
+      openedFocus=await opened.focus();
+     }catch(error){
+      openedFocusError=String(error?.message||error);
+     }
+    }
     await vlWriteLog("notification_open_window_resolved",{
      opened:!!opened,
      url:opened?.url||null,
      visibilityState:opened?.visibilityState||null,
-     focused:opened?.focused??null
+     focused:opened?.focused??null,
+     focusResultVisibilityState:openedFocus?.visibilityState||null,
+     focusResultFocused:openedFocus?.focused??null,
+     focusError:openedFocusError
     });
    }catch(error){
     await vlWriteLog("notification_open_window_failed",{
@@ -381,7 +401,7 @@ self.addEventListener("message",event=>{
   return;
  }
  if(event.data?.type==="VL_GET_SW_STATUS"){
-  event.source?.postMessage({type:"VL_SW_STATUS",requestRole:event.data.role||"unknown",workerBuild:"2026-11-10-status-1",scriptURL:self.location.href,scope:self.registration.scope});
+  event.source?.postMessage({type:"VL_SW_STATUS",requestRole:event.data.role||"unknown",workerBuild:"2026-11-30-notification-focus-1",scriptURL:self.location.href,scope:self.registration.scope});
   return;
  }
  if(event.data?.type==="VL_GET_SW_LOG"){event.waitUntil(vlReadLog().then(logs=>event.source?.postMessage({type:"VL_SW_LOG",logs})).catch(()=>event.source?.postMessage({type:"VL_SW_LOG",logs:[]})));return;}
