@@ -287,100 +287,106 @@ self.addEventListener("notificationclick",event=>{
   if(data.event==="new_message"&&typeof data.sender_id==="string"&&/^[a-f0-9]{64}$/.test(data.sender_id)){
    targetUrl.searchParams.set("openChat",data.sender_id);
   }
-  await vlWriteLog("notification_click_started",{
-   event:data.event||null,
-   targetUrl:targetUrl.href
-  });
+
+  // Keep the notification-click activation window free of diagnostic I/O.
+  // Notify the existing app before focus so it can process the click even if
+  // Firefox refuses to select the tab.
+  let windows=[];
   try{
-   const windows=await self.clients.matchAll({type:"window",includeUncontrolled:true});
-   await vlWriteLog("notification_click_clients_found",{
-    count:windows.length,
-    clients:windows.map(client=>({
-     url:client.url,
-     visibilityState:client.visibilityState,
-     focused:client.focused,
-     type:client.type
-    }))
-   });
-   const existing=windows.find(client=>client.url.startsWith(self.registration.scope));
-   if(existing){
-    await vlWriteLog("notification_focus_attempt",{
-     url:existing.url,
-     visibilityStateBefore:existing.visibilityState,
-     focusedBefore:existing.focused
-    });
-    try{
-     const focused=await existing.focus();
-     const focusSucceeded=!!focused&&focused.focused!==false&&focused.visibilityState!=="hidden";
-     await vlWriteLog("notification_focus_resolved",{
-      requestedUrl:existing.url,
-      returnedUrl:focused?.url||null,
-      returnedVisibilityState:focused?.visibilityState||null,
-      returnedFocused:focused?.focused??null,
-      focusSucceeded
-     });
-     if(focusSucceeded){
-      try{
-       existing.postMessage({type:"VL_NOTIFICATION_CLICKED",data});
-       await vlWriteLog("notification_click_message_sent",{url:existing.url});
-      }catch(error){
-       await vlWriteLog("notification_click_message_failed",{
-        url:existing.url,
-        error:String(error?.message||error)
-       });
-      }
-      return;
-     }
-     await vlWriteLog("notification_focus_incomplete_opening_new_window",{
-      url:existing.url,
-      reason:"focus_resolved_but_window_not_visible_or_focused"
-     });
-    }catch(error){
-     await vlWriteLog("notification_focus_failed",{
-      url:existing.url,
-      error:String(error?.message||error)
-     });
-     // If focusing an existing tab fails, try opening the app URL instead.
-    }
-   }else{
-    await vlWriteLog("notification_focus_skipped",{reason:"no_matching_window"});
-   }
-   await vlWriteLog("notification_open_window_attempt",{url:targetUrl.href});
-   try{
-    const opened=await self.clients.openWindow(targetUrl.href);
-    let openedFocus=null;
-    let openedFocusError=null;
-    if(opened){
-     try{
-      openedFocus=await opened.focus();
-     }catch(error){
-      openedFocusError=String(error?.message||error);
-     }
-    }
-    await vlWriteLog("notification_open_window_resolved",{
-     opened:!!opened,
-     url:opened?.url||null,
-     visibilityState:opened?.visibilityState||null,
-     focused:opened?.focused??null,
-     focusResultVisibilityState:openedFocus?.visibilityState||null,
-     focusResultFocused:openedFocus?.focused??null,
-     focusError:openedFocusError
-    });
-   }catch(error){
-    await vlWriteLog("notification_open_window_failed",{
-     url:targetUrl.href,
-     error:String(error?.message||error)
-    });
-    throw error;
-   }
+   windows=await self.clients.matchAll({type:"window",includeUncontrolled:true});
   }catch(error){
-   await vlWriteLog("notification_click_handler_failed",{
-    error:String(error?.message||error),
-    stack:String(error?.stack||"")
-   });
-   throw error;
+   await vlWriteLog("notification_click_clients_failed",{error:String(error?.message||error)});
   }
- })());
+  const existing=windows.find(client=>client.url.startsWith(self.registration.scope));
+  if(existing){
+   let messageSent=false;
+   let messageError=null;
+   try{
+    existing.postMessage({type:"VL_NOTIFICATION_CLICKED",data});
+    messageSent=true;
+   }catch(error){
+    messageError=String(error?.message||error);
+   }
+
+   let focused=null;
+   let focusError=null;
+   try{
+    focused=await existing.focus();
+   }catch(error){
+    focusError=String(error?.message||error);
+   }
+   const focusSucceeded=!!focused&&focused.focused!==false&&focused.visibilityState!=="hidden";
+   if(focusSucceeded){
+    await vlWriteLog("notification_click_completed_existing",{event:data.event||null,url:existing.url,messageSent,messageError,visibilityState:focused.visibilityState||null,focused:focused.focused??null});
+    return;
+   }
+
+   // Do not await logging between an unsuccessful focus() and openWindow().
+   // Firefox may reject openWindow once the notification-click activation expires.
+   let opened=null;
+   let openError=null;
+   try{
+    opened=await self.clients.openWindow(targetUrl.href);
+   }catch(error){
+    openError=String(error?.message||error);
+   }
+   let openedFocus=null;
+   let openedFocusError=null;
+   if(opened){
+    try{
+     openedFocus=await opened.focus();
+    }catch(error){
+     openedFocusError=String(error?.message||error);
+    }
+   }
+   await vlWriteLog("notification_click_fallback_result",{
+    event:data.event||null,
+    existingUrl:existing.url,
+    messageSent,
+    messageError,
+    focusError,
+    returnedVisibilityState:focused?.visibilityState||null,
+    returnedFocused:focused?.focused??null,
+    opened:!!opened,
+    openedUrl:opened?.url||null,
+    openError,
+    openedFocusVisibilityState:openedFocus?.visibilityState||null,
+    openedFocusFocused:openedFocus?.focused??null,
+    openedFocusError
+   });
+   return;
+  }
+
+  // No app tab exists: open immediately, before writing diagnostic entries.
+  let opened=null;
+  let openError=null;
+  try{
+   opened=await self.clients.openWindow(targetUrl.href);
+  }catch(error){
+   openError=String(error?.message||error);
+  }
+  let openedFocus=null;
+  let openedFocusError=null;
+  if(opened){
+   try{
+    openedFocus=await opened.focus();
+   }catch(error){
+    openedFocusError=String(error?.message||error);
+   }
+  }
+  await vlWriteLog("notification_click_open_without_existing_result",{
+   event:data.event||null,
+   clientsFound:windows.length,
+   opened:!!opened,
+   openedUrl:opened?.url||null,
+   openError,
+   openedFocusVisibilityState:openedFocus?.visibilityState||null,
+   openedFocusFocused:openedFocus?.focused??null,
+   openedFocusError
+  });
+ })().catch(async error=>{
+  await vlWriteLog("notification_click_handler_failed",{error:String(error?.message||error),stack:String(error?.stack||"")});
+ }));
 });
 
 async function vlReadPushes(){
