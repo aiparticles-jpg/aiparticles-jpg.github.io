@@ -221,16 +221,42 @@ export async function submitSupabaseInvitationAcceptance({ contact, sender }) {
 
 const SUPABASE_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-export function subscribeSupabaseInbox(userId, onMessage, onStatus = () => {}) {
+export function subscribeSupabaseInbox(userId, onMessage, onStatus = () => {}, onDiagnostic = () => {}) {
   if (typeof userId !== "string" || !SUPABASE_UUID_RE.test(userId) || typeof onMessage !== "function") {
     throw new TypeError("A valid Supabase inbox identity and message handler are required.");
   }
   return getSupabaseClient()
     .channel("inbox:" + userId.toLowerCase(), { config: { private: true } })
     .on("broadcast", { event: "INSERT" }, message => {
-      // The database trigger broadcasts the complete inserted row to inbox:<recipient>.
+      // Log the broadcast boundary before extracting or handing off the row.
       const record = message?.payload?.record || message?.record || null;
-      Promise.resolve(onMessage(record)).catch(error => console.error("VoiceLink Supabase inbox handler failed:", error));
+      const meta = {
+        event: message?.event || message?.type || "INSERT",
+        hasPayload: !!message?.payload,
+        hasRecord: !!record,
+        sender: typeof record?.sender_id === "string" ? record.sender_id.slice(0, 8) : null,
+        recipientSeq: record?.recipient_seq == null ? null : String(record.recipient_seq),
+        createdAt: record?.created_at || null
+      };
+      try { onDiagnostic("broadcast_callback_received", meta); }
+      catch (error) { console.error("VoiceLink Realtime diagnostic callback failed:", error); }
+      if (!record) {
+        try { onDiagnostic("broadcast_without_record", meta); } catch {}
+        return;
+      }
+      try { onDiagnostic("record_extracted", meta); }
+      catch (error) { console.error("VoiceLink Realtime diagnostic callback failed:", error); }
+      Promise.resolve()
+        .then(() => onMessage(record))
+        .then(() => {
+          try { onDiagnostic("application_handler_resolved", meta); }
+          catch (error) { console.error("VoiceLink Realtime diagnostic callback failed:", error); }
+        })
+        .catch(error => {
+          const failure = { ...meta, error: error?.message || String(error) };
+          try { onDiagnostic("application_handler_rejected", failure); } catch {}
+          console.error("VoiceLink Supabase inbox handler failed:", error);
+        });
     })
     .subscribe(status => onStatus(status));
 }
