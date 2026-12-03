@@ -346,44 +346,18 @@ self.addEventListener("notificationclick",event=>{
    }catch(error){
     focusError=String(error?.message||error);
    }
-   const focusSucceeded=!!focused&&focused.focused!==false&&focused.visibilityState!=="hidden";
-   if(focusSucceeded){
-    await vlWriteClickLog("notification_click_completed_existing",{event:data.event||null,url:existing.url,messageSent,messageError,visibilityState:focused.visibilityState||null,focused:focused.focused??null});
-    return;
-   }
-
-   // Do not await logging between an unsuccessful focus() and openWindow().
-   // Firefox may reject openWindow once the notification-click activation expires.
-   let opened=null;
-   let openError=null;
-   try{
-    opened=await self.clients.openWindow(targetUrl.href);
-   }catch(error){
-    openError=String(error?.message||error);
-   }
-   let openedFocus=null;
-   let openedFocusError=null;
-   if(opened){
-    try{
-     openedFocus=await opened.focus();
-    }catch(error){
-     openedFocusError=String(error?.message||error);
-    }
-   }
-   await vlWriteClickLog("notification_click_fallback_result",{
+   // A matching VoiceLink tab already exists. Firefox may reject focus() or
+   // return a WindowClient that still reports hidden; neither means the tab
+   // is absent. The message above is enough for the app to process the click.
+   // Never create a second tab when an existing VoiceLink client was found.
+   await vlWriteClickLog("notification_click_existing_tab_result",{
     event:data.event||null,
     existingUrl:existing.url,
     messageSent,
     messageError,
     focusError,
     returnedVisibilityState:focused?.visibilityState||null,
-    returnedFocused:focused?.focused??null,
-    opened:!!opened,
-    openedUrl:opened?.url||null,
-    openError,
-    openedFocusVisibilityState:openedFocus?.visibilityState||null,
-    openedFocusFocused:openedFocus?.focused??null,
-    openedFocusError
+    returnedFocused:focused?.focused??null
    });
    return;
   }
