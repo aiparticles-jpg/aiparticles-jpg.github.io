@@ -1811,7 +1811,8 @@ function enqueueSupabaseInboxRecord(record,source="Realtime"){
  debug("[Supabase inbox] запись добавлена в очередь: "+meta+".");
  const task=supabaseInboxQueue.then(()=>processSupabaseInboxRecord(record,source));
  supabaseInboxQueue=task.catch(error=>{
-  debug("[Supabase inbox] ВРЕМЕННАЯ ОШИБКА обработки: "+meta+"; "+(error.message||String(error)));
+  debug("[Supabase inbox] ВРЕМЕННАЯ ОШИБКА обработки: "+meta+"; "+(error.message||String(error))+"; повтор через 5 секунд.");
+  setTimeout(scheduleSupabaseInboxRecovery,5000);
  });
  return task;
 }
