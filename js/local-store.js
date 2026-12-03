@@ -780,12 +780,20 @@ export async function markSupabaseIncomingSequenceHandledOutOfOrder(peerId, sequ
       result = "next";
       return;
     }
+    if (target - current > 64n) {
+      result = "out_of_window";
+      return;
+    }
     const skipKey = "supabase_sequence_skips:" + peer;
     const skipRequest = store.get(skipKey);
     skipRequest.onsuccess = () => {
       const skipRecord = skipRequest.result || { key: skipKey, sequences: [] };
       const skipped = new Set((Array.isArray(skipRecord.sequences) ? skipRecord.sequences : [])
         .map(value => validateSupabaseSequence(value)));
+      if (!skipped.has(sequence) && skipped.size >= 8) {
+        result = "limit";
+        return;
+      }
       if (!skipped.has(sequence)) {
         skipped.add(sequence);
         skipRecord.sequences = [...skipped].sort((a, b) => BigInt(a) < BigInt(b) ? -1 : 1);
