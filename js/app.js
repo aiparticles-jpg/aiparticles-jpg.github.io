@@ -1,7 +1,7 @@
 import { WebRtcAudio } from "./webrtc.js?v=40";
 import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=14";
 import { getCurrentSignalingIdentity } from "./local-identity.js?v=3";
-import { listContacts, getContact, saveContact, updateContact, deleteContact, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, addConversationEvent, listConversationEvents, markConversationMessageDelivered, updateConversationMessageDeliveryStatus, findContactBySupabaseUserId, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, getSupabaseInboxCursor, setSupabaseInboxCursor, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity } from "./local-store.js?v=33";
+import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, addConversationEvent, listConversationEvents, markConversationMessageDelivered, updateConversationMessageDeliveryStatus, findContactBySupabaseUserId, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, getSupabaseInboxCursor, setSupabaseInboxCursor, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity } from "./local-store.js?v=34";
 import { INVITATION_FORMAT_VERSION, verifyContactPackage } from "./contact-exchange.js?v=18";
 import { isSupabaseContactActive } from "./supabase-contact-migration.mjs?v=1";
 import { initializeOneSignal, enableOneSignalPush, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics } from "./onesignal.js?v=8";
@@ -11,7 +11,7 @@ import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 
 const $=id=>document.getElementById(id);
 const els={
- contactList:$("contacts-list"),appNotice:$("app-notice"),supabaseStatus:$("supabase-status"),renderStatus:$("render-status"),serviceWorkerStatus:$("service-worker-status"),webPushStatus:$("web-push-status"),profileDockButton:$("profile-dock-button"),profileDockLabel:$("profile-dock-label"),profileScreen:$("profile-screen"),profileScreenBack:$("profile-screen-back"),invitationScreen:$("invitation-screen"),invitationScreenBack:$("invitation-screen-back"),invitationScreenStatus:$("invitation-screen-status"),diagnosticDockButton:$("diagnostic-dock-button"),contactDiagnosticButton:$("contact-diagnostic-button"),contactDiagnosticsFooter:$("contact-diagnostics-footer"),debugMode:$("debug-mode"),diagnosticScreen:$("diagnostic-screen"),diagnosticScreenBack:$("diagnostic-screen-back"),addContactFab:$("add-contact-fab"),addContactScreen:$("add-contact-screen"),addContactScreenBack:$("add-contact-screen-back"),firstContactWelcome:$("first-contact-welcome"),contactListItems:$("contacts-list-items"),contactSearch:$("contact-search"),contactSearchClear:$("contact-search-clear"),contactListEmpty:$("contacts-list-empty"),contactsCount:$("contacts-count"),contactScreen:$("contact-screen"),contactScreenBack:$("contact-screen-back"),contactScreenHeader:$("contact-screen-header"),contactScreenHeaderPlaceholder:$("contact-screen-header-placeholder"),callScreen:$("call-screen"),callScreenAvatar:$("call-screen-avatar"),callScreenName:$("call-screen-name"),callScreenStatus:$("call-screen-status"),contactDiagnosticsPlaceholder:$("contact-diagnostics-placeholder"),contactScreenAvatar:$("contact-screen-avatar"),contactScreenName:$("contact-screen-name"),contactScreenCall:$("contact-screen-call"),callError:$("call-error-message"),answerIncoming:$("answer-incoming"),contactScreenMenu:$("contact-screen-menu"),openContactEdit:$("open-contact-edit"),openContactDelete:$("open-contact-delete"),contactEditScreen:$("contact-edit-screen"),contactEditScreenBack:$("contact-edit-screen-back"),contactDeleteScreen:$("contact-delete-screen"),contactDeleteScreenBack:$("contact-delete-screen-back"),contactDeleteName:$("contact-delete-name"),confirmDeleteContact:$("confirm-delete-contact"),cancelDeleteContact:$("cancel-delete-contact"),brandAbout:$("brand-about"),headerMenu:$("header-menu"),openAboutScreen:$("open-about-screen"),openSettingsScreen:$("open-settings-screen"),aboutScreen:$("about-screen"),aboutScreenBack:$("about-screen-back"),settingsScreen:$("settings-screen"),settingsScreenBack:$("settings-screen-back"),peer:$("peer-contact"),connect:$("connect"),dismissIncoming:$("dismiss-incoming"),rejectIncoming:$("reject-incoming"),contactEditTools:$("contact-edit-tools"),editContactName:$("edit-contact-name"),saveContactName:$("save-contact-name"),indicator:$("connection-indicator"),
+ contactList:$("contacts-list"),appNotice:$("app-notice"),supabaseStatus:$("supabase-status"),renderStatus:$("render-status"),serviceWorkerStatus:$("service-worker-status"),webPushStatus:$("web-push-status"),profileDockButton:$("profile-dock-button"),profileDockLabel:$("profile-dock-label"),profileScreen:$("profile-screen"),profileScreenBack:$("profile-screen-back"),invitationScreen:$("invitation-screen"),invitationScreenBack:$("invitation-screen-back"),invitationScreenStatus:$("invitation-screen-status"),diagnosticDockButton:$("diagnostic-dock-button"),contactDiagnosticButton:$("contact-diagnostic-button"),contactDiagnosticsFooter:$("contact-diagnostics-footer"),debugMode:$("debug-mode"),diagnosticScreen:$("diagnostic-screen"),diagnosticScreenBack:$("diagnostic-screen-back"),supabaseLocalPeer:$("supabase-local-peer"),inspectSupabaseLocalStorage:$("inspect-supabase-local-storage"),supabaseLocalStorageStatus:$("supabase-local-storage-status"),supabaseLocalStorageOutput:$("supabase-local-storage-output"),addContactFab:$("add-contact-fab"),addContactScreen:$("add-contact-screen"),addContactScreenBack:$("add-contact-screen-back"),firstContactWelcome:$("first-contact-welcome"),contactListItems:$("contacts-list-items"),contactSearch:$("contact-search"),contactSearchClear:$("contact-search-clear"),contactListEmpty:$("contacts-list-empty"),contactsCount:$("contacts-count"),contactScreen:$("contact-screen"),contactScreenBack:$("contact-screen-back"),contactScreenHeader:$("contact-screen-header"),contactScreenHeaderPlaceholder:$("contact-screen-header-placeholder"),callScreen:$("call-screen"),callScreenAvatar:$("call-screen-avatar"),callScreenName:$("call-screen-name"),callScreenStatus:$("call-screen-status"),contactDiagnosticsPlaceholder:$("contact-diagnostics-placeholder"),contactScreenAvatar:$("contact-screen-avatar"),contactScreenName:$("contact-screen-name"),contactScreenCall:$("contact-screen-call"),callError:$("call-error-message"),answerIncoming:$("answer-incoming"),contactScreenMenu:$("contact-screen-menu"),openContactEdit:$("open-contact-edit"),openContactDelete:$("open-contact-delete"),contactEditScreen:$("contact-edit-screen"),contactEditScreenBack:$("contact-edit-screen-back"),contactDeleteScreen:$("contact-delete-screen"),contactDeleteScreenBack:$("contact-delete-screen-back"),contactDeleteName:$("contact-delete-name"),confirmDeleteContact:$("confirm-delete-contact"),cancelDeleteContact:$("cancel-delete-contact"),brandAbout:$("brand-about"),headerMenu:$("header-menu"),openAboutScreen:$("open-about-screen"),openSettingsScreen:$("open-settings-screen"),aboutScreen:$("about-screen"),aboutScreenBack:$("about-screen-back"),settingsScreen:$("settings-screen"),settingsScreenBack:$("settings-screen-back"),peer:$("peer-contact"),connect:$("connect"),dismissIncoming:$("dismiss-incoming"),rejectIncoming:$("reject-incoming"),contactEditTools:$("contact-edit-tools"),editContactName:$("edit-contact-name"),saveContactName:$("save-contact-name"),indicator:$("connection-indicator"),
  statusIcon:$("status-icon"),statusTitle:$("status-title"),statusText:$("status-text"),
  transport:$("transport-label"),tcp:$("tcp-fallback"),hangup:$("hangup"),micToggle:$("mic-toggle"),speakerToggle:$("speaker-toggle"),cameraToggle:$("camera-toggle"),cameraSwitch:$("camera-switch"),
  audio:$("remote-audio"),remoteVideo:$("remote-video"),localVideo:$("local-video"),callVideoStage:$("call-video-stage"),remoteVideoPlaceholder:$("remote-video-placeholder"),pilot:$("diagnostic-pilot"),cameraPilot:$("diagnostic-camera-pilot"),error:$("error-message"),debugLog:$("debug-log"),swDebugLog:$("sw-debug-log"),
@@ -2483,7 +2483,106 @@ async function refreshCameraDevices(){
   button.disabled=false;
  }
 }
-function openDiagnosticScreen(){diagnosticReturnFocus=document.activeElement;els.diagnosticScreen.classList.remove("hidden");document.body.classList.add("contact-screen-open");resetDiagnosticLogAutoFollow();els.diagnosticScreenBack.focus();refreshCameraDevices();}
+async function refreshSupabaseLocalDiagnosticPeers(){
+ const contacts=(await listContacts()).filter(isSupabaseContactActive);
+ const selected=els.peer.value||els.supabaseLocalPeer.value;
+ els.supabaseLocalPeer.replaceChildren();
+ for(const contact of contacts){
+  const option=new Option(contact.name+" · "+contact.user_id.slice(0,8),contact.user_id);
+  els.supabaseLocalPeer.add(option);
+ }
+ if(contacts.some(contact=>contact.user_id===selected))els.supabaseLocalPeer.value=selected;
+ else if(contacts.length)els.supabaseLocalPeer.value=contacts[0].user_id;
+}
+async function inspectSupabaseLocalStorage(){
+ const peer=els.supabaseLocalPeer.value;
+ if(!SupabaseSecureSignaling.validUserId(peer)){
+  els.supabaseLocalStorageStatus.textContent="Сначала выберите контакт.";
+  return;
+ }
+ els.inspectSupabaseLocalStorage.disabled=true;
+ els.supabaseLocalStorageStatus.textContent="Читаем локальную базу…";
+ els.supabaseLocalStorageOutput.textContent="Чтение…";
+ try{
+  const [contact,sequence,cursor,outbox,quarantine,conversation]=await Promise.all([
+   getContact(peer),getSupabaseSequenceState(peer),getSupabaseInboxCursor(state.supabaseUserId),
+   listSupabaseOutboxMessages(peer),listSupabaseInboxQuarantine(state.supabaseUserId),
+   listConversationEvents(peer)
+  ]);
+  const peerQuarantine=quarantine.filter(item=>item.sender_id===peer);
+  const keySlots=[
+   ["pending_secret",contact?.pending_secret],
+   ["invitation_id",contact?.invitation_id],
+   ["previous_secret",contact?.previous_secret],
+   ...(Array.isArray(contact?.historical_secrets)?contact.historical_secrets.map((item,index)=>["historical_secret_"+index,item?.secret]):[])
+  ];
+  const fingerprints=[];
+  for(const [slot,secret] of keySlots){
+   if(typeof secret!=="string"||!secret)continue;
+   try{
+    fingerprints.push({slot,fingerprint:await fingerprintSupabaseSharedSecret({
+     sharedSecret:secret,senderId:state.supabaseUserId,recipientId:peer
+    })});
+   }catch(error){fingerprints.push({slot,fingerprint_error:String(error?.name||"unknown")})}
+  }
+  const snapshot={
+   captured_at:new Date().toISOString(),
+   local_user_id:state.supabaseUserId,
+   peer:{user_id:peer,name:contact?.name||"контакт не найден"},
+   sequence_counters:sequence,
+   inbox:{recipient_seq_cursor:cursor},
+   outbox:{
+    count:outbox.length,
+    records:outbox.map(item=>({
+     sequence:String(item.sequence),type:String(item.type||"unknown"),
+     status:String(item.status||"unknown"),
+     created_at:item.created_at?new Date(item.created_at).toISOString():null,
+     encrypted_at:item.encrypted_at?new Date(item.encrypted_at).toISOString():null,
+     key_slot:item.key_slot||null,key_fingerprint:item.key_fingerprint||null,
+     encrypted_payload_present:!!item.payload
+    }))
+   },
+   quarantine:{
+    count:peerQuarantine.length,
+    records:peerQuarantine.map(item=>({
+     recipient_seq:String(item.recipient_seq),
+     sender_id:String(item.sender_id||"").slice(0,8),
+     sender_seq:item.record?.seq==null?null:String(item.record.seq),
+     created_at:item.record?.created_at||null,
+     reason:String(item.reason||"unknown"),
+     attempts:Number(item.attempts||0),
+     key_fingerprints:Array.isArray(item.key_fingerprints)?item.key_fingerprints:[]
+    }))
+   },
+   key_rotation:{
+    pending_secret_present:!!contact?.pending_secret,
+    current_secret_present:!!contact?.invitation_id,
+    previous_secret_present:!!contact?.previous_secret,
+    historical_secret_count:Array.isArray(contact?.historical_secrets)?contact.historical_secrets.length:0,
+    rotation_id_present:!!contact?.rotation_id,
+    pending_rotation_id_present:!!contact?.pending_rotation_id,
+    rotation_response_id_present:!!contact?.rotation_response_id,
+    shared_secret_created_at:contact?.shared_secret_created_at||null,
+    previous_secret_at:contact?.previous_secret_at||null,
+    key_fingerprints:fingerprints
+   },
+   local_conversation:{
+    event_count:conversation.length,
+    events:conversation.map(item=>({
+     type:String(item.type||"unknown"),direction:item.direction||null,
+     created_at:item.created_at||null,delivery_status:item.delivery_status||null
+    }))
+   },
+   note:"Только локальные данные этого браузера. Успешно отправленные записи удаляются из outbox."
+  };
+  els.supabaseLocalStorageOutput.textContent=JSON.stringify(snapshot,null,2);
+  els.supabaseLocalStorageStatus.textContent="Снимок готов. Записей очереди: "+outbox.length+"; записей карантина: "+quarantine.length+".";
+ }catch(error){
+  els.supabaseLocalStorageStatus.textContent="Не удалось прочитать локальные данные: "+String(error?.message||error);
+  els.supabaseLocalStorageOutput.textContent="";
+ }finally{els.inspectSupabaseLocalStorage.disabled=false}
+}
+function openDiagnosticScreen(){diagnosticReturnFocus=document.activeElement;els.diagnosticScreen.classList.remove("hidden");document.body.classList.add("contact-screen-open");resetDiagnosticLogAutoFollow();els.diagnosticScreenBack.focus();refreshCameraDevices();refreshSupabaseLocalDiagnosticPeers().catch(error=>{els.supabaseLocalStorageStatus.textContent="Ошибка списка контактов: "+String(error?.message||error)});}
 function closeDiagnosticScreen(){els.diagnosticScreen.classList.add("hidden");syncContactScreenOpenClass();if(diagnosticReturnFocus?.isConnected&&!diagnosticReturnFocus.classList.contains("hidden"))diagnosticReturnFocus.focus();else els.brandAbout.focus();diagnosticReturnFocus=null;}
 window.addEventListener("focus",()=>{if(!els.profileScreen.classList.contains("hidden"))updateInvitePushHint();});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&!els.profileScreen.classList.contains("hidden"))updateInvitePushHint();});
@@ -2495,6 +2594,7 @@ els.invitationScreenBack.addEventListener("click",closeInvitationScreen);
 els.profileDisplayName.addEventListener("input",persistProfileDisplayName);
 els.inviteContactName.addEventListener("input",updateInviteUrlLabel);
 els.diagnosticScreenBack.addEventListener("click",closeDiagnosticScreen);
+els.inspectSupabaseLocalStorage.addEventListener("click",inspectSupabaseLocalStorage);
 els.refreshCameraDevices.addEventListener("click",refreshCameraDevices);
 els.copyDebugLog.addEventListener("click",()=>copyDiagnosticLog(els.debugLog,els.copyDebugLog));
 els.copySwDebugLog.addEventListener("click",()=>copyDiagnosticLog(els.swDebugLog,els.copySwDebugLog));
