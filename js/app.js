@@ -1404,7 +1404,8 @@ async function createContactInvitationNow({expectedRevision=null}={}){
    (expectedRevision===null||expectedRevision===profileInviteRevision);
   if(!isCurrentRevision())return false;
   const invitationId=toBase64UrlBytes(crypto.getRandomValues(new Uint8Array(32)));
-  await createSupabaseInvitation(invitationId);
+  const registeredInvitation=await createSupabaseInvitation(invitationId);
+  if(registeredInvitation.user_id!==identity.user_id)throw Error("Supabase Auth UUID changed while creating the invitation. Please retry.");
   state.supabaseUserId=identity.user_id;
   const unsigned={
    version:INVITATION_FORMAT_VERSION,user_id:identity.user_id,
