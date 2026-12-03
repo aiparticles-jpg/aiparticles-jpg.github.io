@@ -26,7 +26,14 @@ const NEW_AT = Date.parse("2026-12-03T16:19:54.470Z");
 async function fp(secret) {
   return fingerprintSupabaseSharedSecret({ sharedSecret: secret, senderId: CHROME, recipientId: FIREFOX });
 }
-async function keyFingerprints(contact) {\n  const values = [contact.pending_secret, contact.invitation_id, contact.previous_secret, ...(contact.historical_secrets || []).map(item => item.secret)]\n    .filter((value, index, all) => typeof value === "string" && value && all.indexOf(value) === index);\n  const result = [];\n  for (const secret of values) result.push(await fingerprintSupabaseSharedSecret({ sharedSecret: secret, senderId: CHROME, recipientId: FIREFOX }));\n  return result.sort();\n}\nfunction candidates(contact) {
+async function keyFingerprints(contact) {
+  const values = [contact.pending_secret, contact.invitation_id, contact.previous_secret, ...(contact.historical_secrets || []).map(item => item.secret)]
+    .filter((value, index, all) => typeof value === "string" && value && all.indexOf(value) === index);
+  const result = [];
+  for (const secret of values) result.push(await fingerprintSupabaseSharedSecret({ sharedSecret: secret, senderId: CHROME, recipientId: FIREFOX }));
+  return result.sort();
+}
+function candidates(contact) {
   return [
     ["pending_secret", contact.pending_secret],
     ["invitation_id", contact.invitation_id],
