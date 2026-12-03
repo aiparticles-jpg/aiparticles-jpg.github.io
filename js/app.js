@@ -1,5 +1,5 @@
 import { WebRtcAudio } from "./webrtc.js?v=40";
-import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=7";
+import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=8";
 import { getCurrentSignalingIdentity } from "./local-identity.js?v=3";
 import { listContacts, getContact, saveContact, updateContact, deleteContact, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, addConversationEvent, listConversationEvents, markConversationMessageDelivered, updateConversationMessageDeliveryStatus, findContactBySupabaseUserId, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, getSupabaseInboxCursor, setSupabaseInboxCursor, migrateContactsToSupabaseIdentity } from "./local-store.js?v=28";
 import { INVITATION_FORMAT_VERSION, verifyContactPackage } from "./contact-exchange.js?v=18";
@@ -1657,6 +1657,7 @@ async function processSupabaseInboxRecord(record,source){
    return false;
   }
  }
+ let matchedKeySlot=null;
  if(!message){
   const keyCandidates=[
    ["pending_secret",contact.pending_secret],
@@ -1687,6 +1688,7 @@ async function processSupabaseInboxRecord(record,source){
     keyFingerprint=await fingerprintSupabaseSharedSecret({sharedSecret:secret,senderId:record.sender_id,recipientId:record.recipient_id});
     debug("[Supabase inbox] Отпечаток ключа: contact=«"+contact.name+"»; recipient_seq="+recipientSeq+"; key_slot="+slot+"; key_fingerprint="+keyFingerprint+"; envelope_v="+String(record.payload?.v??"unknown")+".");
     message=await decryptSupabaseInboxRecord(record,secret);
+    matchedKeySlot=slot;
     debug("[Supabase inbox] КЛЮЧ ПОДОШЁЛ: contact=«"+contact.name+"»; recipient_seq="+recipientSeq+
      "; key_slot="+slot+"; type="+message.type+"; seq="+message.seq+".");
     break;
@@ -1740,7 +1742,7 @@ async function processSupabaseInboxRecord(record,source){
   if(!state.secure||state.secure.closed||state.secure.me!==state.me){
    state.secure=createSecureSignaling(state.me,contact.user_id);
   }
-  await state.secure.handleSupabaseEnvelope(record,message,contact);
+  await state.secure.handleSupabaseEnvelope(record,message,contact,matchedKeySlot);
   debug("Supabase inbox: обработано сообщение v1 «"+message.type+"» от «"+contact.name+"»; seq="+message.seq+" ("+source+").");
  }else{
   debug("Supabase inbox: неизвестный тип «"+message.type+"» от «"+contact.name+
