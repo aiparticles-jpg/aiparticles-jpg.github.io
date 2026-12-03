@@ -1585,9 +1585,10 @@ function scheduleSupabaseInboxRecovery(){
 
 
 async function getInboxKeyFingerprintSnapshot(contact,record){
- if(!contact)return [];
- const secrets=[contact.pending_secret,contact.invitation_id,contact.previous_secret]
-  .filter((value,index,all)=>typeof value==="string"&&!!value&&all.indexOf(value)===index);
+ const secrets=contact
+  ?[contact.pending_secret,contact.invitation_id,contact.previous_secret]
+    .filter((value,index,all)=>typeof value==="string"&&!!value&&all.indexOf(value)===index)
+  :(await listIssuedInvitations()).filter(item=>item&&!item.revoked&&typeof item.secret==="string").map(item=>item.secret);
  const fingerprints=[];
  for(const secret of secrets){
   try{fingerprints.push(await fingerprintSupabaseSharedSecret({sharedSecret:secret,senderId:record.sender_id,recipientId:record.recipient_id}))}
