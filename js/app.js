@@ -1635,20 +1635,13 @@ async function retrySupabaseInboxQuarantine(){
     const keySetChanged=JSON.stringify(storedFingerprints)!==JSON.stringify(currentSnapshot);
     const sequenceGap=item.reason==="sender_sequence_gap";
     const eligible=sequenceGap||keySetChanged;
-    if(!eligible){
-     if(currentSnapshot.length===storedFingerprints.length&&
-        currentSnapshot.every((fingerprint,index)=>fingerprint===storedFingerprints[index])){
-      skippedUnchanged++;
-     }else{
-      skippedOther++;
-     }
-    }
+    if(!eligible)skippedUnchanged++;
     inventory.push({
      recipient_seq:String(item.recipient_seq),
      reason:String(item.reason||"unknown"),
      stored_fingerprints:storedFingerprints,
      current_fingerprints:currentSnapshot,
-     action:eligible?"retry":sequenceGap?"retry_sequence_gap":
+     action:sequenceGap?"retry_sequence_gap":
       keySetChanged?"retry_key_change":"skip_unchanged_fingerprints"
     });
     if(!eligible)continue;
