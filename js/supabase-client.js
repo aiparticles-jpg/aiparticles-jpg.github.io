@@ -93,7 +93,19 @@ export async function sendSupabaseMessage({ contact, type, body }) {
   // Sequence reservation and the recoverable outbox row share one IndexedDB transaction.
   const dedupeKey = supabaseOutboxDedupeKey(type, body);
   const queued = await enqueueSupabaseOutboxMessage(recipientId, type, body, dedupeKey);
-  const flushed = await flushSupabaseOutbox({ contact, senderId: identity.user_id });
+  let flushed;
+  try {
+    flushed = await flushSupabaseOutbox({ contact, senderId: identity.user_id });
+  } catch (error) {
+    const failure = new Error(error?.message || String(error));
+    failure.name = error?.name || "Error";
+    failure.retryable = error?.retryable === true ||
+      ["NetworkError", "AbortError", "TimeoutError"].includes(failure.name) ||
+      (failure.name === "TypeError" && /fetch|network|load failed/i.test(failure.message)) ||
+      [408, 429].includes(Number(error?.status)) || Number(error?.status) >= 500;
+    failure.queuedSequence = String(queued.sequence);
+    throw failure;
+  }
   const encrypted = flushed.encrypted.find(item => item.sequence === String(queued.sequence)) || null;
   const keyCandidates = [
     ["pending_secret", contact.pending_secret],

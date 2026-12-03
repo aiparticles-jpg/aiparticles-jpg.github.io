@@ -1,9 +1,10 @@
 import { getCurrentSignalingIdentity, getPeerSignalingIdentity, isUserId } from "./local-identity.js?v=3";
 import { resolveActiveInvitationGrantForUser, getContact, updateContact } from "./local-store.js?v=30";
-import { sendSupabaseMessage } from "./supabase-client.js?v=15";
+import { sendSupabaseMessage, flushSupabaseOutbox } from "./supabase-client.js?v=16";
 import { createPendingKeyPromotion, createHistoricalSecretRecovery } from "./supabase-key-rotation.mjs?v=2";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 const bytes=b=>b instanceof Uint8Array?b:new Uint8Array(b);
+const isRetryableTransportError=error=>!!error&&(error.retryable===true||["NetworkError","AbortError","TimeoutError"].includes(error.name)||(error.name==="TypeError"&&/fetch|network|load failed/i.test(error.message||""))||[408,429].includes(Number(error.status))||Number(error.status)>=500);
 const b64u=b=>{let s="";for(const x of bytes(b))s+=String.fromCharCode(x);return btoa(s).replaceAll("+","-").replaceAll("/","_").replace(/=+$/g,"")};
 const un64=s=>{const x=atob(s.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-s.length%4)%4));return Uint8Array.from(x,c=>c.charCodeAt(0))};
 
@@ -224,7 +225,24 @@ async handle(event){
    catch(error){this.onDebug("[e2ee] HISTORICAL KEY RECOVERY SEND FAILED: peer="+to.slice(0,8)+"; "+(error.message||String(error))+".");}
   }
   const body={...message};delete body.type;delete body.from;delete body.to;
-  const result=await sendSupabaseMessage({contact,type:message.type,body});
+  let result;
+  try{
+   result=await sendSupabaseMessage({contact,type:message.type,body});
+  }catch(error){
+   if(!isRetryableTransportError(error))throw error;
+   // The first attempt already persisted this exact encrypted envelope in IndexedDB.
+   // Retry the existing outbox rows; do not enqueue the signal a second time.
+   let recovered=false,lastError=error;
+   for(const delay of [500,1500,3000]){
+    await new Promise(resolve=>setTimeout(resolve,delay));
+    try{
+     const flushed=await flushSupabaseOutbox({contact});
+     if((flushed.encrypted||[]).some(item=>String(item.sequence)===String(error.queuedSequence))){recovered=true;result={sequence:error.queuedSequence,outgoingDiagnostics:[],envelopeVersion:1,recoveredFromOutbox:true};break;}
+    }catch(retryError){lastError=retryError;if(!isRetryableTransportError(retryError))break;}
+   }
+   if(!recovered)throw lastError;
+   this.onDebug("[Supabase outbox] ICE/сигнальное сообщение восстановлено повторной отправкой сохранённого шифротекста; новая запись не создавалась.");
+  }
   for(const item of result.outgoingDiagnostics||[]){
    this.onDebug("[e2ee] OUTGOING KEY INVENTORY: peer="+to.slice(0,8)+"; type="+message.type+"; seq="+String(item.sequence)+"; used_key_slot="+String(item.keySlot||"unknown")+"; used_key_fingerprint="+String(item.keyFingerprint||"unknown")+"; keys="+JSON.stringify(item.keyInventory||[])+"; reused_envelope="+!!item.reusedEnvelope+".");
   }

@@ -554,14 +554,22 @@ export class WebRtcAudio {
     pc.onicecandidate=event=>{
       if(event.candidate){
         this.lastIceCandidateAt=Date.now();this.localCandidateCount++;
-        if(this.iceBatching&&!this.iceBatching.stopped)this.pendingLocalCandidates.push(event.candidate.toJSON());
+        const batch=this.iceBatching;
+        if(batch&&!batch.stopped){
+          this.pendingLocalCandidates.push(event.candidate.toJSON());
+          if(batch.descriptionSent)this.flushIceBatch(4,batch).catch(error=>this.onError(error));
+        }
         const elapsed=this.iceGatheringStartedAt?((Date.now()-this.iceGatheringStartedAt)/1000).toFixed(3)+"s":"n/a";
         this.onState("PC["+this.pcDiagnosticId+"] ICE candidate #"+this.localCandidateCount+
           "; type="+(event.candidate.type||"unknown")+"; protocol="+(event.candidate.protocol||"unknown")+
           "; local="+(event.candidate.address||"n/a")+":"+(event.candidate.port??"n/a")+
           "; related="+(event.candidate.relatedAddress?event.candidate.relatedAddress+":"+(event.candidate.relatedPort??"n/a"):"n/a")+
-          "; elapsed="+elapsed+(this.iceBatching&&!this.iceBatching.stopped?"; queued for timed batch.":"; after 2s cutoff, not signaled."));
-      }else{if(this.iceBatching)this.iceBatching.gatheringComplete=true;this.onState("PC["+this.pcDiagnosticId+"] ICE end-of-candidates; total="+this.localCandidateCount+".")}
+          "; elapsed="+elapsed+(this.iceBatching&&!this.iceBatching.stopped?"; queued for signaling.":"; no active ICE batch."));
+      }else{
+        const batch=this.iceBatching;
+        if(batch&&!batch.stopped){batch.gatheringComplete=true;this.flushIceBatch(4,batch).catch(error=>this.onError(error));}
+        this.onState("PC["+this.pcDiagnosticId+"] ICE end-of-candidates; total="+this.localCandidateCount+".")
+      }
     };
     pc.onicecandidateerror=event=>{
       this.iceCandidateErrorCount++;const address=event.address||"",family=address?(address.includes(":")?"IPv6":"IPv4"):"unknown";
@@ -758,6 +766,11 @@ export class WebRtcAudio {
       if (this.pc !== pc) return;
       const reports = Array.from(stats.values());
       const fields = [];
+      const localAudioTrack=this.localStream?.getAudioTracks?.()[0]||null;
+      const senderAudioTrack=this.audioSender?.track||null;
+      fields.push("local-audio{micEnabled="+this.micEnabled+
+        "; localTrack="+(localAudioTrack?("state="+localAudioTrack.readyState+",enabled="+localAudioTrack.enabled+",muted="+localAudioTrack.muted):"absent")+
+        "; senderTrack="+(senderAudioTrack?("state="+senderAudioTrack.readyState+",enabled="+senderAudioTrack.enabled):"absent")+"}");
       const cameraTrack = this.videoStream?.getVideoTracks?.()[0];
       if (cameraTrack) fields.push("local-camera{" + this.describeCameraTrack(cameraTrack) + "}");
 
@@ -925,28 +938,37 @@ export class WebRtcAudio {
     this.cancelIceBatching();
     const sdp=String(description.sdp||"").replace(/^a=candidate:[^\r\n]*(?:\r?\n)?/gm,"").replace(/^a=end-of-candidates\r?\n?/gm,"");
     this.pendingLocalCandidates=[];this.localCandidateCount=0;
-    this.iceBatching={pc,description:{type:description.type,sdp},startedAt:0,gatheringComplete:false,stopped:false,sendQueue:Promise.resolve()};
+    this.iceBatching={pc,description:{type:description.type,sdp},startedAt:0,gatheringComplete:false,descriptionSent:false,endSent:false,sendFailed:false,stopped:false,sendQueue:Promise.resolve()};
   }
   scheduleIceBatches(pc){
     const batch=this.iceBatching;if(!batch||batch.pc!==pc)throw Error("ICE batch generation is unavailable.");
     if(!batch.startedAt)batch.startedAt=this.iceGatheringStartedAt||Date.now();
     const elapsed=Date.now()-batch.startedAt;
-    this.onState("PC["+this.pcDiagnosticId+"] timed ICE signaling scheduled at 200/500/2000ms; gathering is not awaited.");
-    [200,500,2000].forEach((cutoff,index)=>this.iceBatchTimers.push(setTimeout(()=>this.flushIceBatch(index+1,batch).catch(error=>this.onError(error)),Math.max(0,cutoff-elapsed))));
+    this.onState("PC["+this.pcDiagnosticId+"] ICE signaling scheduled at 200/500/2000ms; 2s is a flush checkpoint, not an end-of-candidates cutoff.");
+    [200,500,2000].forEach((checkpoint,index)=>this.iceBatchTimers.push(setTimeout(()=>this.flushIceBatch(index+1,batch).catch(error=>this.onError(error)),Math.max(0,checkpoint-elapsed))));
   }
   async flushIceBatch(index,batch){
     if(this.iceBatching!==batch||batch.stopped||this.pc!==batch.pc)return;
-    const candidates=this.pendingLocalCandidates.splice(0),end=batch.gatheringComplete||index===3;
-    if(end){batch.stopped=true;this.iceBatchTimers.forEach(clearTimeout);this.iceBatchTimers=[];}
-    let payload=null;
-    if(index===1)payload={description:batch.description,candidates,...(end?{endOfCandidates:true}:{})};
-    else if(candidates.length||end)payload={candidates,...(end?{endOfCandidates:true}:{})};
-    if(!payload){this.onState("PC["+this.pcDiagnosticId+"] ICE batch "+index+" skipped: no new candidates.");return;}
-    this.onState("PC["+this.pcDiagnosticId+"] sending ICE batch "+index+"; elapsed="+(Date.now()-batch.startedAt)+"ms; candidates="+candidates.length+"; endOfCandidates="+end+".");
-    const send=async()=>{if(this.iceBatching!==batch)return;await this.sendSignal(payload)};
-    batch.sendQueue=batch.sendQueue.then(send,send).catch(error=>this.onError(new Error("Не удалось передать ICE-пакет "+index+": "+(error.message||String(error)))));
-    await batch.sendQueue;
-    if(end)this.onState("PC["+this.pcDiagnosticId+"] ICE signaling cutoff reached; later local candidates will not be sent.");
+    const send=async()=>{
+      if(this.iceBatching!==batch||batch.stopped||batch.sendFailed||this.pc!==batch.pc)return;
+      const candidates=this.pendingLocalCandidates.slice();
+      const includeDescription=!batch.descriptionSent;
+      const end=batch.gatheringComplete&&!batch.endSent;
+      if(!includeDescription&&!candidates.length&&!end)return;
+      const payload={...(includeDescription?{description:batch.description}:{}),...(candidates.length?{candidates}:{}),...(end?{endOfCandidates:true}:{})};
+      this.onState("PC["+this.pcDiagnosticId+"] sending ICE batch "+index+"; elapsed="+(Date.now()-batch.startedAt)+"ms; description="+includeDescription+"; candidates="+candidates.length+"; endOfCandidates="+end+".");
+      await this.sendSignal(payload);
+      if(candidates.length)this.pendingLocalCandidates.splice(0,candidates.length);
+      if(includeDescription)batch.descriptionSent=true;
+      if(end){
+        batch.endSent=true;batch.stopped=true;
+        this.iceBatchTimers.forEach(clearTimeout);this.iceBatchTimers=[];
+        this.onState("PC["+this.pcDiagnosticId+"] ICE gathering completed and end-of-candidates was signaled.");
+      }
+    };
+    const task=batch.sendQueue.then(send,send);
+    batch.sendQueue=task.catch(error=>{batch.sendFailed=true;this.iceBatchTimers.forEach(clearTimeout);this.iceBatchTimers=[];this.onError(new Error("Не удалось передать ICE-пакет "+index+"; исходящая очередь сохранена, повторные enqueue остановлены: "+(error.message||String(error))));});
+    await task;
   }
   cancelIceBatching(){
     this.iceBatchTimers.forEach(clearTimeout);this.iceBatchTimers=[];
