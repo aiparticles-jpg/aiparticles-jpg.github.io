@@ -1,5 +1,5 @@
 import { getCurrentSignalingIdentity, getPeerSignalingIdentity, isUserId } from "./local-identity.js?v=3";
-import { hasActiveInvitationGrant, getContact, updateContact } from "./local-store.js?v=28";
+import { resolveActiveInvitationGrantForUser, getContact, updateContact } from "./local-store.js?v=29";
 import { sendSupabaseMessage } from "./supabase-client.js?v=14";
 import { createPendingKeyPromotion, createHistoricalSecretRecovery } from "./supabase-key-rotation.mjs?v=2";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
@@ -578,11 +578,16 @@ async handle(event){
   if(typeof receivedId!=="string"||!receivedId){
    return {ok:false,code:"GRANT_ID_MISSING",peer};
   }
-  let active=false;
-  try{active=await hasActiveInvitationGrant(receivedId,payload.from)}
+  let resolved;
+  try{resolved=await resolveActiveInvitationGrantForUser(payload.from,receivedId)}
   catch(error){return {ok:false,code:"INVITATION_CHECK_FAILED",detail:error.message||String(error),peer};}
-  if(!active)return {ok:false,code:"SENDER_NOT_ACTIVATED",grant_id:receivedId.slice(0,12),peer};
-  return {ok:true,code:"GRANT_VALID",grant_id:receivedId.slice(0,12),peer};
+  if(!resolved.ok)return {ok:false,code:resolved.code,grant_id:receivedId.slice(0,12),peer};
+  if(resolved.source==="local_lookup"){
+   this.onDebug("[Supabase v1] grant_id восстановлен по локальному приглашению: peer="+peer+
+    "; claimed_grant_id="+receivedId.slice(0,12)+"; resolved_grant_id="+resolved.grant_id.slice(0,12)+
+    "; source=locally_issued_and_activated_invitation.");
+  }
+  return {ok:true,code:resolved.code,grant_id:resolved.grant_id.slice(0,12),peer};
  }
  activateSession(sid){this.session=sid;this.ready=true;this.clearHelloRetry();}
  async sendSignal(payload){
