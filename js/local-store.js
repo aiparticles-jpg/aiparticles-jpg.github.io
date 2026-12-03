@@ -1,5 +1,5 @@
 import { partitionContactsForSupabaseMigration } from "./supabase-contact-migration.mjs";
-import { isActiveInvitationGrant } from "./supabase-grant-validation.mjs";
+import { isActiveInvitationGrant, resolveActiveInvitationGrant as resolveActiveInvitationGrantRecord } from "./supabase-grant-validation.mjs";
 const DB_NAME = "voicelink-local";
 const DB_VERSION = 6;
 const HISTORY_LIMIT = 10;
@@ -192,6 +192,17 @@ export async function hasActiveInvitationGrant(invitationId, userId) {
   const invitation = await requestValue(tx.objectStore("invitations").get(invitationId));
   await done;
   return isActiveInvitationGrant(invitation, userId);
+}
+
+export async function resolveActiveInvitationGrantForUser(userId, claimedId = null) {
+  if (typeof userId !== "string" || !USER_ID_UUID_RE.test(userId)) {
+    return { ok: false, code: "SENDER_NOT_ACTIVATED" };
+  }
+  const tx = await openTransaction("invitations", "readonly");
+  const done = transactionDone(tx);
+  const invitations = await requestValue(tx.objectStore("invitations").getAll());
+  await done;
+  return resolveActiveInvitationGrantRecord(invitations, userId, claimedId);
 }
 
 export async function getNtfyCursor(userId) {
