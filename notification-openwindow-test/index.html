@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>VoiceLink — диагностика Service Worker</title>
+<title>VoiceLink — navigate и focus после загрузки</title>
 <style>
 body{font:16px system-ui,sans-serif;max-width:720px;margin:32px auto;padding:0 16px;line-height:1.5}
 button{font:inherit;padding:12px 16px;margin:6px 6px 6px 0}
@@ -11,10 +11,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f3f3;padding:12px;
 </style>
 </head>
 <body>
-<h1>Диагностика Firefox Android: Service Worker</h1>
-<p>Проверяем, какой именно Service Worker получает нажатие push. Производственный VoiceLink не изменяется.</p>
-<p><b>Порядок:</b> обнови эту страницу, дождись статуса «Диагностическая версия активна», создай новое уведомление, переключись на другую вкладку и нажми именно его. Затем вернись сюда и обнови журнал.</p>
-<button id="prepare">Создать уведомление navigate()</button>
+<h1>Тест Firefox Android: focus после загрузки</h1>
+<p>Проверяем, изменится ли результат, если вызвать focus() только после того, как перенаправленная страница полностью загрузилась и сама сообщит Service Worker о готовности.</p>
+<p><b>Порядок:</b> обнови страницу, создай уведомление, оставь тестовую вкладку открытой, переключись на другую вкладку и нажми новое уведомление. После навигации страница автоматически сообщит Service Worker о готовности и тот вызовет focus().</p>
+<button id="prepare">Создать уведомление navigate + focus после загрузки</button>
 <button id="refresh">Обновить журнал</button>
 <h2>Состояние регистрации</h2>
 <pre id="status">Проверка…</pre>
@@ -28,21 +28,13 @@ async function readLogs(){
  const worker=registration?.active;
  if(!worker){logEl.textContent="Активный Service Worker не найден.";return}
  const channel=new MessageChannel();
- const timeout=setTimeout(()=>{logEl.textContent="Тайм-аут чтения журнала от "+worker.scriptURL;channel.port1.close()},5000);
- channel.port1.onmessage=e=>{
-  clearTimeout(timeout);logEl.textContent=JSON.stringify(e.data,null,2);channel.port1.close();
- };
+ const timeout=setTimeout(()=>{logEl.textContent="Тайм-аут чтения журнала.";channel.port1.close()},5000);
+ channel.port1.onmessage=e=>{clearTimeout(timeout);logEl.textContent=JSON.stringify(e.data,null,2);channel.port1.close()};
  worker.postMessage({type:"READ_TEST_LOG"},[channel.port2]);
 }
 async function showRegistration(){
  const describe=w=>w?({scriptURL:w.scriptURL,state:w.state}):null;
- statusEl.textContent=JSON.stringify({
-  page:location.href,
-  controller:navigator.serviceWorker.controller?.scriptURL||null,
-  active:describe(registration?.active),
-  waiting:describe(registration?.waiting),
-  installing:describe(registration?.installing)
- },null,2);
+ statusEl.textContent=JSON.stringify({page:location.href,controller:navigator.serviceWorker.controller?.scriptURL||null,active:describe(registration?.active),waiting:describe(registration?.waiting),installing:describe(registration?.installing)},null,2);
 }
 async function init(){
  if(!("serviceWorker" in navigator)){statusEl.textContent="Service Worker не поддерживается.";return}
@@ -51,6 +43,16 @@ async function init(){
  await navigator.serviceWorker.ready;
  await showRegistration();
  navigator.serviceWorker.addEventListener("controllerchange",showRegistration);
+ const via=new URL(location.href).searchParams.get("via");
+ if(via==="navigate-ready"){
+  const controller=navigator.serviceWorker.controller;
+  if(controller){
+   controller.postMessage({type:"PAGE_READY",pageUrl:location.href,marker:"page-ready-20261203"});
+   statusEl.textContent+="\nСтраница загрузилась после navigate(); отправлен PAGE_READY в Service Worker.";
+  }else{
+   statusEl.textContent+="\nОШИБКА: после навигации у страницы нет serviceWorker.controller.";
+  }
+ }
  await readLogs();
 }
 document.querySelector("#prepare").addEventListener("click",async()=>{
@@ -59,12 +61,12 @@ document.querySelector("#prepare").addEventListener("click",async()=>{
   let permission=Notification.permission;
   if(permission!=="granted")permission=await Notification.requestPermission();
   if(permission!=="granted")throw new Error("Разрешение не выдано: "+permission);
-  await registration.showNotification("VoiceLink — тест navigate() [diag 20261203]",{
+  await registration.showNotification("VoiceLink — navigate + focus после загрузки",{
    body:"Оставь тестовую вкладку открытой, переключись на другую и нажми это уведомление.",
-   tag:"voicelink-windowclient-navigate-diagnostic-20261203",
-   data:{test:"windowclient-navigate",marker:"notification-click-diagnostic-20261203"}
+   tag:"voicelink-navigate-ready-focus-20261203",
+   data:{test:"windowclient-navigate-ready",marker:"notification-click-ready-focus-20261203"}
   });
-  await showRegistration();
+  statusEl.textContent+="\nНовое диагностическое уведомление создано.";
  }catch(e){statusEl.textContent="Ошибка: "+(e?.message||e)}
 });
 document.querySelector("#refresh").addEventListener("click",async()=>{await showRegistration();await readLogs()});
