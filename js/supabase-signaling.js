@@ -1,5 +1,5 @@
 import { getCurrentSignalingIdentity, getPeerSignalingIdentity, isUserId } from "./local-identity.js?v=3";
-import { hasActiveInvitationGrant, getContact, updateContact } from "./local-store.js?v=27";
+import { hasActiveInvitationGrant, getContact, updateContact } from "./local-store.js?v=28";
 import { sendSupabaseMessage } from "./supabase-client.js?v=13";
 import { createPendingKeyPromotion } from "./supabase-key-rotation.mjs?v=1";
 const bytes=b=>b instanceof Uint8Array?b:new Uint8Array(b);
