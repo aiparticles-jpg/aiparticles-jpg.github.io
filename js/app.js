@@ -1,8 +1,9 @@
 import { WebRtcAudio } from "./webrtc.js?v=40";
 import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=7";
 import { getCurrentSignalingIdentity } from "./local-identity.js?v=3";
-import { listContacts, getContact, saveContact, updateContact, deleteContact, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, addConversationEvent, listConversationEvents, markConversationMessageDelivered, updateConversationMessageDeliveryStatus, findContactBySupabaseUserId, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, getSupabaseInboxCursor, setSupabaseInboxCursor, migrateContactsToSupabaseIdentity } from "./local-store.js?v=27";
+import { listContacts, getContact, saveContact, updateContact, deleteContact, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, addConversationEvent, listConversationEvents, markConversationMessageDelivered, updateConversationMessageDeliveryStatus, findContactBySupabaseUserId, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, getSupabaseInboxCursor, setSupabaseInboxCursor, migrateContactsToSupabaseIdentity } from "./local-store.js?v=28";
 import { INVITATION_FORMAT_VERSION, verifyContactPackage } from "./contact-exchange.js?v=18";
+import { isSupabaseContactActive } from "./supabase-contact-migration.mjs?v=1";
 import { initializeOneSignal, enableOneSignalPush, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics } from "./onesignal.js?v=8";
 import { sendPushEventToContact } from "./push-api.js?v=7";
 import { getSupabaseIdentity, createSupabaseInvitation, submitSupabaseInvitationAcceptance, subscribeSupabaseInbox, fetchSupabaseInbox, decryptSupabaseInboxRecord, flushSupabaseOutbox } from "./supabase-client.js?v=12";
@@ -1310,7 +1311,7 @@ function renderContactList(contacts){
  }
 }
 async function refreshContactOptions(selectUserId=""){
- const contacts=await listContacts();
+ const contacts=(await listContacts()).filter(isSupabaseContactActive);
  // A contact request can only arrive as a response to an invitation we issued.
  // That invitation already represents our consent, so migrate legacy pending
  // entries and accept every newly verified response automatically.
@@ -1757,7 +1758,7 @@ function startSupabaseInbox(){
 }
 
 async function redeemPendingSupabaseInvitations(){
- for(const contact of await listContacts()){
+ for(const contact of (await listContacts()).filter(isSupabaseContactActive)){
   if(contact.invitation_id&&!contact.supabase_invitation_attempted_at&&!contact.supabase_invitation_redeemed_at&&!contact.request_pending){
    await redeemSupabaseInvitationOnce(contact,"проверка сохранённых контактов");
   }
@@ -1766,7 +1767,7 @@ async function redeemPendingSupabaseInvitations(){
 
 async function flushPendingSupabaseOutboxes(source="повторная отправка") {
  if(!state.supabaseUserId)return;
- for(const contact of await listContacts()){
+ for(const contact of (await listContacts()).filter(isSupabaseContactActive)){
   if(!contact.user_id||!contact.invitation_id||
      (!contact.supabase_invitation_redeemed_at&&!contact.supabase_contact_accepted_at))continue;
   try{
@@ -2746,7 +2747,13 @@ async function initializeApp(){
   const identity=await getCurrentSignalingIdentity();
   state.me=identity.user_id;
   const migration=await migrateContactsToSupabaseIdentity(state.me);
-  debug("Локальная адресная книга переведена на Supabase Auth UUID: контактов="+migration.total_contacts+"; перенесено="+migration.migrated_contacts+".");
+  debug("Локальная адресная книга проверена для Supabase Auth UUID: записей="+migration.total_contacts+
+   "; перенесено="+migration.migrated_contacts+
+   "; требуют повторного приглашения="+migration.unresolved_contacts.length+".");
+  if(migration.unresolved_contacts.length){
+   debug("Старые контакты сохранены без изменений и временно исключены из звонков: "+
+    migration.unresolved_contacts.map(contact=>contact.name+" ("+contact.reason+")").join("; ")+".");
+  }
   await redeemPendingSupabaseInvitations();
   await flushPendingSupabaseOutboxes("запуск приложения");
   await refreshContactOptions();
@@ -2763,9 +2770,11 @@ async function initializeApp(){
    window.history.replaceState(null,"",cleanUrl.href);
   }
 
-  const contacts=await listContacts();
+  const contacts=(await listContacts()).filter(isSupabaseContactActive);
   els.debugUrl.textContent="Supabase · "+(state.supabaseUserId?state.supabaseUserId.slice(0,12)+"…":"недоступен");
-  setStatus("Локальная идентичность готова",contacts.length?"Выберите контакт для звонка.":"Сохранённых контактов пока нет.","idle");
+  setStatus("Локальная идентичность готова",contacts.length?"Выберите контакт для звонка.":migration.unresolved_contacts.length?
+   "Старые записи сохранены. Для восстановления связи потребуется новое приглашение.":
+   "Сохранённых контактов пока нет.","idle");
   document.documentElement.dataset.voicelinkBooted="true";
   updateWebPushStatus();
    checkServiceWorkerAvailability();
