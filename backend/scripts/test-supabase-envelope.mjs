@@ -8,7 +8,6 @@ if (!globalThis.crypto) globalThis.crypto = webcrypto;
 const senderId = "00000000-0000-4000-8000-000000000001";
 const recipientId = "00000000-0000-4000-8000-000000000002";
 const otherRecipientId = "00000000-0000-4000-8000-000000000003";
-const toBase64Url = bytes => Buffer.from(bytes).toString("base64url");
 
 async function main() {
   const invitationId = createInvitationId();
@@ -54,13 +53,13 @@ async function main() {
   const messageTypes = [
     ["contact_accept", { user_id: senderId, invitation_id: invitationId, request_id: "00000000-0000-4000-8000-000000000005" }],
     ["hello", { sid: "00000000-0000-4000-8000-000000000006", expiresAt: 1900000000000, invitation_id: invitationId }],
-    ["answer", { sid: "00000000-0000-4000-8000-000000000006", invitation_id: "00000000-0000-4000-8000-000000000004" }],
-    ["cancel", { sid: "00000000-0000-4000-8000-000000000006", expiresAt: 1900000000000, invitation_id: "00000000-0000-4000-8000-000000000004" }],
-    ["reject", { sid: "00000000-0000-4000-8000-000000000006", expiresAt: 1900000000000, invitation_id: "00000000-0000-4000-8000-000000000004" }],
-    ["rotation_response", { rotation_id: "00000000-0000-4000-8000-000000000007", encrypted_key: "ciphertext", invitation_id: "00000000-0000-4000-8000-000000000004" }],
-    ["data", { sid: "00000000-0000-4000-8000-000000000006", signal: { type: "signal", payload: { candidate: "candidate:1" } }, invitation_id: "00000000-0000-4000-8000-000000000004" }],
-    ["text", { message_id: "00000000-0000-4000-8000-000000000008", created_at: 1800000000000, text: "hello", invitation_id: "00000000-0000-4000-8000-000000000004" }],
-    ["delivered", { message_id: "00000000-0000-4000-8000-000000000008", created_at: 1800000000001, invitation_id: "00000000-0000-4000-8000-000000000004" }]
+    ["answer", { sid: "00000000-0000-4000-8000-000000000006", invitation_id: invitationId }],
+    ["cancel", { sid: "00000000-0000-4000-8000-000000000006", expiresAt: 1900000000000, invitation_id: invitationId }],
+    ["reject", { sid: "00000000-0000-4000-8000-000000000006", expiresAt: 1900000000000, invitation_id: invitationId }],
+    ["rotation_response", { rotation_id: "00000000-0000-4000-8000-000000000007", encrypted_key: "ciphertext", invitation_id: invitationId }],
+    ["data", { sid: "00000000-0000-4000-8000-000000000006", signal: { type: "signal", payload: { candidate: "candidate:1" } }, invitation_id: invitationId }],
+    ["text", { message_id: "00000000-0000-4000-8000-000000000008", created_at: 1800000000000, text: "hello", invitation_id: invitationId }],
+    ["delivered", { message_id: "00000000-0000-4000-8000-000000000008", created_at: 1800000000001, invitation_id: invitationId }]
   ];
   for (const [type, body] of messageTypes) {
     const candidate = { type, seq: "2", body };
