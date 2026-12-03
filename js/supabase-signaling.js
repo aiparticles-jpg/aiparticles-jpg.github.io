@@ -206,6 +206,7 @@ async handle(event){
   const body={...envelope};delete body.type;
   const result=await sendSupabaseMessage({contact,type:"key_recovery",body});
   await updateContact(to,{previous_secret_recovery_sent_fingerprint:fingerprint,previous_secret_recovery_sent_at:Date.now()});
+  this.onDebug("[e2ee] OUTGOING KEY INVENTORY: peer="+to.slice(0,8)+"; type=key_recovery; seq="+result.sequence+"; used_key_slot="+String(result.keySlot||"unknown")+"; used_key_fingerprint="+String(result.keyFingerprint||"unknown")+"; keys="+JSON.stringify(result.keyInventory||[])+"; encrypted_with_current_key=true.");
   this.onDebug("[e2ee] HISTORICAL KEY RECOVERY SENT: peer="+to.slice(0,8)+"; fingerprint="+fingerprint+"; seq="+result.sequence+"; encrypted_with_current_key=true.");
   return true;
  }
