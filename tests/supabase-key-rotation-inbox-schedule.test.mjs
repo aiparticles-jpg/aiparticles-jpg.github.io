@@ -253,7 +253,7 @@ test("all Realtime notification orders, duplicates, missed notifications and res
     senderIncoming: "60", recipientCursor: "3", quarantine: []
   };
   for (const order of permutations(rows)) {
-    const state = initialState();
+    let state = initialState();
     // Simulate Realtime callbacks arriving in any order. A callback ahead of
     // the durable cursor schedules recovery; it is not processed out of order.
     for (const record of order) {
@@ -261,8 +261,9 @@ test("all Realtime notification orders, duplicates, missed notifications and res
         await process(state, record);
       }
     }
-    // Simulate a browser restart: in-memory callback queue disappears, while
-    // IndexedDB state (cursor, keys, sender sequence, quarantine) survives.
+    // Simulate a browser restart: serialize/restore the durable IndexedDB-like
+    // state; only the in-memory callback queue is discarded.
+    state = structuredClone(state);
     await retryQuarantine(state);
     for (const record of rows.filter(item => BigInt(item.recipient_seq) > state.recipientCursor)) {
       await process(state, record);
