@@ -162,10 +162,12 @@ async handle(event){
   }
   if(m.type==="answer"&&!this.ready){
    if(!this.hello||this.helloDirection!=="outgoing"||p.sid!==this.hello.sid)return;
-   if(Date.now()>Number(this.hello.expiresAt)){
-    this.onDebug("[signaling] answer отброшен: срок исходящего вызова уже истёк; sid="+String(p.sid).slice(0,8)+".");
+   const answerCreatedAt=Number(n.time)*1000;
+   if(!Number.isFinite(answerCreatedAt)||answerCreatedAt>Number(this.hello.expiresAt)){
+    this.onDebug("[signaling] answer отброшен: сообщение создано после срока вызова или не содержит достоверного времени создания; sid="+String(p.sid).slice(0,8)+"; createdAt="+(Number.isFinite(answerCreatedAt)?new Date(answerCreatedAt).toISOString():"unknown")+"; expiresAt="+new Date(Number(this.hello.expiresAt)).toISOString()+".");
     return;
    }
+   this.onDebug("[signaling] answer создан до истечения вызова; принимаем независимо от задержки доставки; sid="+String(p.sid).slice(0,8)+"; deliveryDelayMs="+Math.max(0,Date.now()-answerCreatedAt)+".");
    await this.recordConversationEvent("answer",p,"incoming",Number(n.time)*1000||Date.now());this.onPeerMessage(this.peer);
    this.activateSession(p.sid);if(!this.readyNotified){this.readyNotified=true;this.onReady();}return;
   }
