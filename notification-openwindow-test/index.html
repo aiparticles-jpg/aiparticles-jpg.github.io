@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>VoiceLink — тест WindowClient.navigate()</title>
+<title>VoiceLink — диагностика Service Worker</title>
 <style>
 body{font:16px system-ui,sans-serif;max-width:720px;margin:32px auto;padding:0 16px;line-height:1.5}
 button{font:inherit;padding:12px 16px;margin:6px 6px 6px 0}
@@ -11,55 +11,64 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f3f3;padding:12px;
 </style>
 </head>
 <body>
-<h1>Тест Firefox Android: WindowClient.navigate()</h1>
-<p>Изолированный тест. Производственный Service Worker VoiceLink не изменяется.</p>
-<p><b>Порядок:</b> нажми «Создать уведомление», НЕ закрывай эту вкладку, переключись в Firefox на другую вкладку и нажми системное уведомление. Проверяем, сможет ли Service Worker перенаправить уже открытую фоновую вкладку на этот URL и затем вызвать focus().</p>
-<button id="prepare">Создать уведомление</button>
+<h1>Диагностика Firefox Android: Service Worker</h1>
+<p>Проверяем, какой именно Service Worker получает нажатие push. Производственный VoiceLink не изменяется.</p>
+<p><b>Порядок:</b> обнови эту страницу, дождись статуса «Диагностическая версия активна», создай новое уведомление, переключись на другую вкладку и нажми именно его. Затем вернись сюда и обнови журнал.</p>
+<button id="prepare">Создать уведомление navigate()</button>
 <button id="refresh">Обновить журнал</button>
-<h2>Результат</h2>
-<pre id="status">Ожидает запуска.</pre>
+<h2>Состояние регистрации</h2>
+<pre id="status">Проверка…</pre>
 <h2>Журнал Service Worker</h2>
 <pre id="log">Пока пусто.</pre>
 <script>
 const statusEl=document.querySelector("#status");
 const logEl=document.querySelector("#log");
 let registration;
-function showStatus(value){statusEl.textContent=value}
 async function readLogs(){
- if(!registration?.active){logEl.textContent="Service Worker ещё не активен.";return}
+ const worker=registration?.active;
+ if(!worker){logEl.textContent="Активный Service Worker не найден.";return}
  const channel=new MessageChannel();
- const timeout=setTimeout(()=>{logEl.textContent="Тайм-аут чтения журнала.";channel.port1.close()},4000);
+ const timeout=setTimeout(()=>{logEl.textContent="Тайм-аут чтения журнала от "+worker.scriptURL;channel.port1.close()},5000);
  channel.port1.onmessage=e=>{
-  clearTimeout(timeout);logEl.textContent=JSON.stringify(e.data.logs||e.data,null,2);channel.port1.close();
+  clearTimeout(timeout);logEl.textContent=JSON.stringify(e.data,null,2);channel.port1.close();
  };
- registration.active.postMessage({type:"READ_TEST_LOG"},[channel.port2]);
+ worker.postMessage({type:"READ_TEST_LOG"},[channel.port2]);
+}
+async function showRegistration(){
+ const describe=w=>w?({scriptURL:w.scriptURL,state:w.state}):null;
+ statusEl.textContent=JSON.stringify({
+  page:location.href,
+  controller:navigator.serviceWorker.controller?.scriptURL||null,
+  active:describe(registration?.active),
+  waiting:describe(registration?.waiting),
+  installing:describe(registration?.installing)
+ },null,2);
 }
 async function init(){
- if(!("serviceWorker" in navigator)){showStatus("Service Worker не поддерживается.");return}
+ if(!("serviceWorker" in navigator)){statusEl.textContent="Service Worker не поддерживается.";return}
  registration=await navigator.serviceWorker.register("./sw.js",{scope:"./"});
  await registration.update();
  await navigator.serviceWorker.ready;
- const params=new URL(location.href).searchParams;
- const opened=params.get("via")==="navigate";
- showStatus(opened?"СТРАНИЦА ПЕРЕЙДЕНА ЧЕРЕЗ WindowClient.navigate().":"Service Worker зарегистрирован. Можно создать уведомление.");
+ await showRegistration();
+ navigator.serviceWorker.addEventListener("controllerchange",showRegistration);
  await readLogs();
 }
 document.querySelector("#prepare").addEventListener("click",async()=>{
  try{
-  if(!("Notification" in window))throw new Error("Notifications API не поддерживается");
+  if(!registration?.active)throw new Error("Нет активного Service Worker");
   let permission=Notification.permission;
   if(permission!=="granted")permission=await Notification.requestPermission();
-  if(permission!=="granted")throw new Error("Разрешение на уведомления не выдано: "+permission);
-  await registration.showNotification("VoiceLink — тест navigate()",{
-   body:"Не закрывай вкладку теста. Переключись на другую вкладку и нажми это уведомление.",
-   tag:"voicelink-windowclient-navigate-test",
-   data:{test:"windowclient-navigate"}
+  if(permission!=="granted")throw new Error("Разрешение не выдано: "+permission);
+  await registration.showNotification("VoiceLink — тест navigate() [diag 20261203]",{
+   body:"Оставь тестовую вкладку открытой, переключись на другую и нажми это уведомление.",
+   tag:"voicelink-windowclient-navigate-diagnostic-20261203",
+   data:{test:"windowclient-navigate",marker:"notification-click-diagnostic-20261203"}
   });
-  showStatus("Уведомление создано. Оставь эту вкладку открытой, переключись на другую и нажми уведомление.");
- }catch(e){showStatus("Ошибка: "+(e?.message||e))}
+  await showRegistration();
+ }catch(e){statusEl.textContent="Ошибка: "+(e?.message||e)}
 });
-document.querySelector("#refresh").addEventListener("click",readLogs);
-init().catch(e=>showStatus("Ошибка инициализации: "+(e?.message||e)));
+document.querySelector("#refresh").addEventListener("click",async()=>{await showRegistration();await readLogs()});
+init().catch(e=>statusEl.textContent="Ошибка инициализации: "+(e?.message||e));
 </script>
 </body>
 </html>
