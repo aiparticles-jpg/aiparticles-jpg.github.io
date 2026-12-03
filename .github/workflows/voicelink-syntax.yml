@@ -58,6 +58,8 @@ jobs:
           node backend/scripts/test-supabase-grant-validation.mjs
           node backend/scripts/test-local-contact-migration.mjs
           node --test tests/supabase-key-rotation-*.test.mjs
+          node --check OneSignalSDKWorker.js
+          node --test tests/onesignal-service-worker-identity.test.mjs
       - name: Ensure the runtime has no legacy ntfy transport
         run: |
           set -eu
