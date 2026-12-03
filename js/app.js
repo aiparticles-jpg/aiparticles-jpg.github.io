@@ -1636,18 +1636,26 @@ async function retrySupabaseInboxQuarantine(){
     const keySetChanged=JSON.stringify(storedFingerprints)!==JSON.stringify(currentSnapshot);
     const sequenceGap=item.reason==="sender_sequence_gap";
     const validationFailure=item.reason==="invalid_key_recovery";
+    const aesDecryptFailure=item.reason==="aes_gcm_decrypt_failed";
     const validationRetryKey=senderId+":"+String(item.recipient_seq);
     const validationRetryPending=validationFailure&&!supabaseQuarantineValidationRetryAttempted.has(validationRetryKey);
-    const eligible=sequenceGap||validationRetryPending||keySetChanged;
+    // A failed AES-GCM quarantine entry gets exactly one diagnostic replay.
+    // quarantineSupabaseInboxRecord increments attempts on failure, making this
+    // retry durable across reloads instead of repeating it on every startup.
+    const aesDiagnosticRetryPending=aesDecryptFailure&&Number(item.attempts||0)<=1;
+    const eligible=sequenceGap||validationRetryPending||aesDiagnosticRetryPending||keySetChanged;
     if(!eligible)skippedUnchanged++;
     inventory.push({
      recipient_seq:String(item.recipient_seq),
      reason:String(item.reason||"unknown"),
+     attempts:Number(item.attempts||0),
      stored_fingerprints:storedFingerprints,
      current_fingerprints:currentSnapshot,
      action:sequenceGap?"retry_sequence_gap":
       validationRetryPending?"retry_validation_once":
+      aesDiagnosticRetryPending?"retry_aes_decrypt_once":
       keySetChanged?"retry_key_change":
+      aesDecryptFailure?"skip_aes_diagnostic_retry_already_attempted":
       validationFailure?"skip_validation_already_attempted":"skip_unchanged_fingerprints"
     });
     if(!eligible)continue;
