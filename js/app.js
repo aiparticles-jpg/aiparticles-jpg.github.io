@@ -1,5 +1,5 @@
 import { WebRtcAudio } from "./webrtc.js?v=41";
-import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=15";
+import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=16";
 import { getCurrentSignalingIdentity } from "./local-identity.js?v=3";
 import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, addConversationEvent, listConversationEvents, markConversationMessageDelivered, updateConversationMessageDeliveryStatus, findContactBySupabaseUserId, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, getSupabaseInboxCursor, setSupabaseInboxCursor, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity } from "./local-store.js?v=34";
 import { INVITATION_FORMAT_VERSION, verifyContactPackage } from "./contact-exchange.js?v=18";
@@ -168,7 +168,7 @@ function updateReplyInviteStatus(){
  const wasSent=!!sentContactRequests[peer]&&!completedContactRequests.has(peer);
  setInlineStatus(els.replyInviteStatus,wasSent?"Ответное приглашение этому контакту уже отправлялось. При необходимости его можно послать ещё раз.":"");
 }
-const state={secure:null,webrtc:null,supabaseUserId:null,role:null,peerPresent:false,connecting:false,hangingUp:false,disconnectTimer:null,callStarted:false,answeringCall:false,editingName:false,incomingCall:false,incomingTimer:null,callAttemptTimer:null,callAttemptSid:null,callTimer:null,outgoingCall:false,outgoingCallExpiresAt:null,ringingKind:null,ringContext:null,ringPulseTimer:null,ringOscillators:[],ringMasterGain:null,ringAnalyser:null,ringDiagnosticTimers:[],ringDiagnosticDone:false,ringResumePromise:null,callPeer:"",callPeerLabel:"",callReturnFocus:null,micMuted:false,speakerOutputId:null,audioOutputCount:null,audioOutputCheckPending:false};
+const state={secure:null,webrtc:null,supabaseUserId:null,role:null,peerPresent:false,connecting:false,hangingUp:false,disconnectTimer:null,callStarted:false,answeringCall:false,editingName:false,incomingCall:false,incomingTimer:null,callAttemptTimer:null,callAttemptSid:null,callTimer:null,callInboxRecoveryTimer:null,outgoingCall:false,outgoingCallExpiresAt:null,ringingKind:null,ringContext:null,ringPulseTimer:null,ringOscillators:[],ringMasterGain:null,ringAnalyser:null,ringDiagnosticTimers:[],ringDiagnosticDone:false,ringResumePromise:null,callPeer:"",callPeerLabel:"",callReturnFocus:null,micMuted:false,speakerOutputId:null,audioOutputCount:null,audioOutputCheckPending:false};
 let diagnosticReportStartedPerf=null;
 const diagnosticLogAutoFollow={main:true,serviceWorker:true};
 const MAX_DIAGNOSTIC_LOG_LINES=200;
@@ -722,7 +722,18 @@ function showIncomingCall({peer,peerId,sid,receivedAt}){
 }
 function stopOutgoingCall(){
  if(state.callTimer){clearTimeout(state.callTimer);state.callTimer=null}
+ if(state.callInboxRecoveryTimer){clearTimeout(state.callInboxRecoveryTimer);state.callInboxRecoveryTimer=null}
  state.outgoingCall=false;state.outgoingCallExpiresAt=null;stopRinging();
+}
+function scheduleOutgoingCallInboxRecovery(){
+ if(!state.outgoingCall||state.callInboxRecoveryTimer)return;
+ state.callInboxRecoveryTimer=window.setTimeout(()=>{
+  state.callInboxRecoveryTimer=null;
+  if(!state.outgoingCall)return;
+  debug("[Supabase inbox] страховочное восстановление во время исходящего вызова; Realtime может быть приостановлен в фоне.");
+  scheduleSupabaseInboxRecovery();
+  scheduleOutgoingCallInboxRecovery();
+ },2500);
 }
 function scheduleOutgoingCallExpiry(){
  if(state.callTimer){clearTimeout(state.callTimer);state.callTimer=null}
@@ -750,6 +761,7 @@ function startOutgoingCall({peer,expiresAt}){
  state.outgoingCall=true;state.outgoingCallExpiresAt=expiresAt;updateCallButtons();const peerLabel=state.callPeerLabel||"Контакт";els.callScreenStatus.textContent="Вызываем…";setStatus("Вызываем "+peerLabel,"Ожидаем ответа. Вызов завершится автоматически через 45 секунд.","wait");
  if(state.ringingKind!=="outgoing")startRinging("outgoing");
  scheduleOutgoingCallExpiry();
+ scheduleOutgoingCallInboxRecovery();
 }
 async function rejectIncoming(){
  if(!state.incomingCall)return;
@@ -1994,6 +2006,8 @@ function startSupabaseInbox(){
     scheduleSupabaseInboxRecovery();
    }else if(["CHANNEL_ERROR","TIMED_OUT","CLOSED"].includes(status)){
     setServiceStatus(els.supabaseStatus,"Переподключение…");
+    debug("[Supabase Realtime] канал потерян; немедленно проверяем durable inbox.");
+    scheduleSupabaseInboxRecovery();
    }
   },
   (stage,meta)=>{
@@ -2982,7 +2996,9 @@ els.peer.addEventListener("change",()=>{
 
 document.addEventListener("visibilitychange",()=>{
  debug("Изменение visibilityState: "+JSON.stringify({visibilityState:document.visibilityState,hidden:document.hidden,hasFocus:document.hasFocus()}));
+ if(document.hidden&&state.outgoingCall)scheduleOutgoingCallInboxRecovery();
  if(!document.hidden){
+  if(state.outgoingCall)scheduleSupabaseInboxRecovery();
   syncContactScreenOpenClass();
   reconcileOutgoingCallExpiry();
  }
