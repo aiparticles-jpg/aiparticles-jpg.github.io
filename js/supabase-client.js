@@ -74,6 +74,7 @@ export async function createSupabaseInvitation(invitationId) {
 function supabaseOutboxDedupeKey(type, body) {
   const id = body?.message_id ||
     (type === "rotation_response" ? body?.rotation_id : null) ||
+    (type === "key_recovery" ? body?.recovery_id : null) ||
     (["hello", "answer", "cancel", "reject"].includes(type) ? body?.sid : null);
   return typeof id === "string" && id ? type + ":" + id : null;
 }
