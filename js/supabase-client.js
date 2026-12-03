@@ -1,4 +1,4 @@
-import { encryptSupabaseMessage, decryptSupabaseMessage } from "./supabase-protocol.mjs?v=1";
+import { encryptSupabaseMessage, decryptSupabaseMessage, fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { enqueueSupabaseOutboxMessage, listSupabaseOutboxMessages, saveSupabaseOutboxEnvelope, deleteSupabaseOutboxMessage } from "./local-store.js?v=27";
 
 const SUPABASE_URL = "https://lcmccpecmtnqknthtijl.supabase.co";
@@ -92,8 +92,9 @@ export async function sendSupabaseMessage({ contact, type, body }) {
   // Sequence reservation and the recoverable outbox row share one IndexedDB transaction.
   const dedupeKey = supabaseOutboxDedupeKey(type, body);
   const queued = await enqueueSupabaseOutboxMessage(recipientId, type, body, dedupeKey);
-  await flushSupabaseOutbox({ contact, senderId: identity.user_id });
-  return { sequence: queued.sequence, queued: false };
+  const flushed = await flushSupabaseOutbox({ contact, senderId: identity.user_id });
+  const encrypted = flushed.encrypted.find(item => item.sequence === String(queued.sequence)) || null;
+  return { sequence: queued.sequence, queued: false, keyFingerprint: encrypted?.keyFingerprint || null, envelopeVersion: encrypted ? 1 : null };
 }
 
 /** Flush pending messages in sequence order; uncertain sends retain identical ciphertext for retry. */
@@ -112,17 +113,22 @@ async function flushSupabaseOutboxUnlocked({ contact, senderId = null }) {
   const supabase = getSupabaseClient();
   const pending = await listSupabaseOutboxMessages(recipientId);
   let sent = 0;
+  const encrypted = [];
   for (let message of pending) {
     if (!message.payload) {
       if (!message.body || typeof message.body !== "object") {
         throw new Error("В исходящей очереди Supabase повреждено неподготовленное сообщение.");
       }
+      const keyFingerprint = await fingerprintSupabaseSharedSecret({
+        sharedSecret: contact.invitation_id, senderId: sender, recipientId
+      });
       const payload = await encryptSupabaseMessage({
         sharedSecret: contact.invitation_id,
         senderId: sender,
         recipientId,
         message: { type: message.type, seq: message.sequence, body: message.body }
       });
+      encrypted.push({ sequence: String(message.sequence), keyFingerprint });
       message = await saveSupabaseOutboxEnvelope(message.id, payload);
     }
     const { data, error } = await supabase.rpc("submit_message", {
@@ -142,7 +148,7 @@ async function flushSupabaseOutboxUnlocked({ contact, senderId = null }) {
     await deleteSupabaseOutboxMessage(message.id);
     sent++;
   }
-  return { sent, remaining: (await listSupabaseOutboxMessages(recipientId)).length };
+  return { sent, remaining: (await listSupabaseOutboxMessages(recipientId)).length, encrypted };
 }
 
 
