@@ -713,7 +713,7 @@ export async function ensureSupabaseOutgoingSequence(peerId, minimumValue) {
   return minimum;
 }
 
-/** Advance incoming state only when the next expected sequence was processed. */
+/** Advance incoming state and consume any authenticated out-of-order control sequences. */
 export async function advanceSupabaseIncomingSequence(peerId, sequenceValue) {
   const peer = validateSupabasePeerId(peerId);
   const sequence = validateSupabaseSequence(sequenceValue);
@@ -729,12 +729,74 @@ export async function advanceSupabaseIncomingSequence(peerId, sequenceValue) {
     const current = BigInt(validateSupabaseSequence(record.incoming ?? "0"));
     if (target <= current) result = "duplicate";
     else if (target === current + 1n) {
-      record.incoming = sequence;
-      record.outgoing = validateSupabaseSequence(record.outgoing ?? "0");
-      record.updated_at = Date.now();
-      store.put(record);
-      result = "advanced";
+      let advanced = target;
+      const skipKey = "supabase_sequence_skips:" + peer;
+      const skipRequest = store.get(skipKey);
+      skipRequest.onsuccess = () => {
+        const skipRecord = skipRequest.result || { key: skipKey, sequences: [] };
+        const skipped = new Set((Array.isArray(skipRecord.sequences) ? skipRecord.sequences : [])
+          .map(value => validateSupabaseSequence(value)));
+        skipped.delete(sequence);
+        while (advanced < SUPABASE_MAX_SEQUENCE && skipped.has((advanced + 1n).toString())) {
+          advanced += 1n;
+          skipped.delete(advanced.toString());
+        }
+        record.incoming = advanced.toString();
+        record.outgoing = validateSupabaseSequence(record.outgoing ?? "0");
+        record.updated_at = Date.now();
+        store.put(record);
+        if (skipped.size) {
+          skipRecord.sequences = [...skipped].sort((a, b) => BigInt(a) < BigInt(b) ? -1 : 1);
+          store.put(skipRecord);
+        } else store.delete(skipKey);
+        result = "advanced";
+      };
     }
+  };
+  await done;
+  return result;
+}
+
+/**
+ * Remember a control envelope already authenticated with the current key and
+ * grant, even when earlier sender messages are missing. Its sequence is
+ * consumed automatically once the missing earlier messages are restored.
+ */
+export async function markSupabaseIncomingSequenceHandledOutOfOrder(peerId, sequenceValue) {
+  const peer = validateSupabasePeerId(peerId);
+  const sequence = validateSupabaseSequence(sequenceValue);
+  if (sequence === "0") throw new TypeError("Incoming sequence must start at one.");
+  const target = BigInt(sequence);
+  const tx = await openTransaction("meta", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("meta");
+  let result = "duplicate";
+  const stateRequest = store.get("supabase_sequence:" + peer);
+  stateRequest.onsuccess = () => {
+    const state = stateRequest.result || { key: "supabase_sequence:" + peer, outgoing: "0", incoming: "0" };
+    const current = BigInt(validateSupabaseSequence(state.incoming ?? "0"));
+    if (target <= current) return;
+    if (target === current + 1n) {
+      state.incoming = sequence;
+      state.outgoing = validateSupabaseSequence(state.outgoing ?? "0");
+      state.updated_at = Date.now();
+      store.put(state);
+      result = "advanced";
+      return;
+    }
+    const skipKey = "supabase_sequence_skips:" + peer;
+    const skipRequest = store.get(skipKey);
+    skipRequest.onsuccess = () => {
+      const skipRecord = skipRequest.result || { key: skipKey, sequences: [] };
+      const skipped = new Set((Array.isArray(skipRecord.sequences) ? skipRecord.sequences : [])
+        .map(value => validateSupabaseSequence(value)));
+      if (!skipped.has(sequence)) {
+        skipped.add(sequence);
+        skipRecord.sequences = [...skipped].sort((a, b) => BigInt(a) < BigInt(b) ? -1 : 1);
+        store.put(skipRecord);
+      }
+      result = "deferred";
+    };
   };
   await done;
   return result;
