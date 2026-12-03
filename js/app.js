@@ -1311,7 +1311,7 @@ function renderContactList(contacts){
  }
 }
 async function refreshContactOptions(selectUserId=""){
- const contacts=await listContacts();
+ const contacts=(await listContacts()).filter(isSupabaseContactActive);
  // A contact request can only arrive as a response to an invitation we issued.
  // That invitation already represents our consent, so migrate legacy pending
  // entries and accept every newly verified response automatically.
@@ -1758,7 +1758,7 @@ function startSupabaseInbox(){
 }
 
 async function redeemPendingSupabaseInvitations(){
- for(const contact of await listContacts()){
+ for(const contact of (await listContacts()).filter(isSupabaseContactActive)){
   if(contact.invitation_id&&!contact.supabase_invitation_attempted_at&&!contact.supabase_invitation_redeemed_at&&!contact.request_pending){
    await redeemSupabaseInvitationOnce(contact,"проверка сохранённых контактов");
   }
@@ -1767,7 +1767,7 @@ async function redeemPendingSupabaseInvitations(){
 
 async function flushPendingSupabaseOutboxes(source="повторная отправка") {
  if(!state.supabaseUserId)return;
- for(const contact of await listContacts()){
+ for(const contact of (await listContacts()).filter(isSupabaseContactActive)){
   if(!contact.user_id||!contact.invitation_id||
      (!contact.supabase_invitation_redeemed_at&&!contact.supabase_contact_accepted_at))continue;
   try{
