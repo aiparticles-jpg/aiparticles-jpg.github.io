@@ -76,11 +76,11 @@ function isUuid(value) {
 function validateRequest(body, now) {
   if (!body || typeof body !== "object" || Array.isArray(body) || body.v !== 1) return null;
   const { user_id, timestamp, event, call_id, recipient_subscription_id, expires_at, sender_name, invitation_id } = body;
-  if (typeof user_id !== "string" || !/^[a-f0-9]{64}$/.test(user_id)) return null;
+  if (!isUuid(user_id)) return null;
   if (!Number.isSafeInteger(timestamp) || Math.abs(now - timestamp) > WINDOW_MS) return null;
   if (!ALLOWED_EVENTS.has(event)) return null;
   if (!isUuid(call_id)) return null;
-  if (event === "contact_request" && !isUuid(invitation_id)) return null;
+  if (event === "contact_request" && (typeof invitation_id !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(invitation_id))) return null;
   if (typeof recipient_subscription_id !== "string" ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(recipient_subscription_id)) return null;
   if (!Number.isSafeInteger(expires_at)) return null;
