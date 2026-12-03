@@ -230,10 +230,10 @@ function permutations(items) {
 }
 
 async function makeRows() {
-  return [
+  const pair = await crypto.subtle.generateKey({\n    name: "RSA-OAEP", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256"\n  }, true, ["encrypt", "decrypt"]);\n  const publicKey = Buffer.from(await crypto.subtle.exportKey("spki", pair.publicKey)).toString("base64url");\n  return [
     await row({
       secret: B, seq: 58, recipientSeq: 1, type: "data",
-      body: { sid: ROTATION_ID, signal: { type: "signal", payload: { type: "offer" } }, rotation_request: { rotation_id: ROTATION_ID, public_key: "test-public-key" } }
+      body: { sid: ROTATION_ID, signal: { type: "signal", payload: { type: "offer" } }, rotation_request: { rotation_id: ROTATION_ID, public_key: publicKey } }
     }),
     await row({
       secret: C, seq: 59, recipientSeq: 2, type: "key_recovery",
