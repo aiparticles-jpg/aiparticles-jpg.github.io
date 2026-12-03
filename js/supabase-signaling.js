@@ -271,19 +271,55 @@ async handle(event){
   this.incomingSid=null;this.incomingEventId=null;this.incomingIdentity=null;this.incomingHello=null;
  }
  async acceptHistoricalKeyRecovery(peer,payload){
-  if(!this.validDecryptedPayload("key_recovery",payload)||payload.from!==peer||payload.to!==this.me)return false;
-  const grant=await this.hasCallGrant(payload);
-  if(!grant.ok){
-   this.onDebug("[e2ee] HISTORICAL KEY RECOVERY REJECTED: peer="+peer.slice(0,8)+"; grant="+grant.code+".");
+  const uuid=value=>typeof value==="string"&&/^[0-9a-f-]{36}$/i.test(value);
+  const secretValid=typeof payload?.shared_secret==="string"&&/^[A-Za-z0-9_-]{43}$/.test(payload.shared_secret);
+  const timestamp=Number(payload?.created_at);
+  const checks={
+   payload_object:!!payload&&typeof payload==="object"&&!Array.isArray(payload),
+   recovery_id_valid:uuid(payload?.recovery_id),
+   shared_secret_format_valid:secretValid,
+   fingerprint_format_valid:typeof payload?.fingerprint==="string"&&/^[0-9a-f]{16}$/.test(payload.fingerprint),
+   created_at_valid:Number.isSafeInteger(timestamp)&&timestamp>=0&&timestamp<=Date.now()+300000,
+   sender_matches:payload?.from===peer,
+   recipient_matches:payload?.to===this.me,
+   rotation_request_valid:!payload?.rotation_request||
+    (uuid(payload.rotation_request.rotation_id)&&typeof payload.rotation_request.public_key==="string"&&payload.rotation_request.public_key.length<=1000)
+  };
+  const failedChecks=Object.keys(checks).filter(key=>!checks[key]);
+  if(failedChecks.length||!this.validDecryptedPayload("key_recovery",payload)){
+   this.onDebug("[e2ee] HISTORICAL KEY RECOVERY REJECTED: peer="+String(peer).slice(0,8)+
+    "; reason=invalid_payload; failed_checks="+JSON.stringify(failedChecks.length?failedChecks:["protocol_validator"])+
+    "; metadata="+JSON.stringify({
+     recovery_id_type:typeof payload?.recovery_id,
+     shared_secret_length:typeof payload?.shared_secret==="string"?payload.shared_secret.length:null,
+     fingerprint_length:typeof payload?.fingerprint==="string"?payload.fingerprint.length:null,
+     created_at_type:typeof payload?.created_at,
+     created_at_safe_integer:Number.isSafeInteger(timestamp)
+    })+".");
    return false;
   }
-  const expected=await fingerprintSupabaseSharedSecret({sharedSecret:payload.shared_secret,senderId:peer,recipientId:this.me});
+  const grant=await this.hasCallGrant(payload);
+  if(!grant.ok){
+   this.onDebug("[e2ee] HISTORICAL KEY RECOVERY REJECTED: peer="+peer.slice(0,8)+"; reason=grant_rejected; grant="+grant.code+".");
+   return false;
+  }
+  let expected;
+  try{
+   expected=await fingerprintSupabaseSharedSecret({sharedSecret:payload.shared_secret,senderId:peer,recipientId:this.me});
+  }catch(error){
+   this.onDebug("[e2ee] HISTORICAL KEY RECOVERY REJECTED: peer="+peer.slice(0,8)+
+    "; reason=fingerprint_calculation_failed; error_name="+String(error?.name||"unknown")+".");
+   return false;
+  }
   if(expected!==payload.fingerprint){
    this.onDebug("[e2ee] HISTORICAL KEY RECOVERY REJECTED: peer="+peer.slice(0,8)+"; reason=fingerprint_mismatch; received="+payload.fingerprint+"; calculated="+expected+".");
    return false;
   }
   const contact=await getContact(peer);
-  if(!contact)return false;
+  if(!contact){
+   this.onDebug("[e2ee] HISTORICAL KEY RECOVERY REJECTED: peer="+peer.slice(0,8)+"; reason=contact_not_found.");
+   return false;
+  }
   const alreadyPresent=payload.shared_secret===contact.invitation_id||
    payload.shared_secret===contact.previous_secret||
    payload.shared_secret===contact.pending_secret||
@@ -293,9 +329,16 @@ async handle(event){
    return true;
   }
   const patch=createHistoricalSecretRecovery(contact,{
-   secret:payload.shared_secret,fingerprint:expected,recoveryId:payload.recovery_id,now:Number(payload.created_at)
+   secret:payload.shared_secret,fingerprint:expected,recoveryId:payload.recovery_id,now:timestamp
   });
-  if(!patch)return false;
+  if(!patch){
+   const history=Array.isArray(contact.historical_secrets)?contact.historical_secrets:[];
+   const duplicateRecoveryId=history.some(item=>item?.recovery_id===payload.recovery_id);
+   this.onDebug("[e2ee] HISTORICAL KEY RECOVERY REJECTED: peer="+peer.slice(0,8)+
+    "; reason=historical_store_rejected; duplicate_recovery_id="+duplicateRecoveryId+
+    "; historical_key_count="+history.length+"; active_key_unchanged=true.");
+   return false;
+  }
   await updateContact(peer,patch);
   this.onDebug("[e2ee] HISTORICAL KEY RECOVERY ACCEPTED: peer="+peer.slice(0,8)+"; fingerprint="+expected+"; historical_key_count="+patch.historical_secrets.length+"; active_key_unchanged=true.");
   return true;
