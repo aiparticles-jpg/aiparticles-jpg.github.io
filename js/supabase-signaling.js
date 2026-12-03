@@ -137,7 +137,7 @@ async handle(event){
    this.onPeerMessage(this.peer);this.outgoingRequest=null;this.clearHelloRetry();this.onRejectOutgoing({peer:this.peerName||"контакт",sid:p.sid});return;
   }
   if(m.type==="hello"){
-   if(this.hello&&this.helloDirection==="outgoing"&&Date.now()>Number(this.hello.expiresAt)){
+   if(this.hello&&this.helloDirection==="outgoing"&&Date.now()>=Number(this.hello.expiresAt)){
     this.onDebug("[signaling] новая входящая попытка заменяет просроченную исходящую; sid="+String(this.hello.sid).slice(0,8)+".");
     this.resetSession();
    }
