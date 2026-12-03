@@ -1,7 +1,7 @@
 import { WebRtcAudio } from "./webrtc.js?v=40";
 import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=9";
 import { getCurrentSignalingIdentity } from "./local-identity.js?v=3";
-import { listContacts, getContact, saveContact, updateContact, deleteContact, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, addConversationEvent, listConversationEvents, markConversationMessageDelivered, updateConversationMessageDeliveryStatus, findContactBySupabaseUserId, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, getSupabaseInboxCursor, setSupabaseInboxCursor, migrateContactsToSupabaseIdentity } from "./local-store.js?v=29";
+import { listContacts, getContact, saveContact, updateContact, deleteContact, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, addConversationEvent, listConversationEvents, markConversationMessageDelivered, updateConversationMessageDeliveryStatus, findContactBySupabaseUserId, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, getSupabaseInboxCursor, setSupabaseInboxCursor, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity } from "./local-store.js?v=30";
 import { INVITATION_FORMAT_VERSION, verifyContactPackage } from "./contact-exchange.js?v=18";
 import { isSupabaseContactActive } from "./supabase-contact-migration.mjs?v=1";
 import { initializeOneSignal, enableOneSignalPush, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics } from "./onesignal.js?v=8";
@@ -1583,7 +1583,57 @@ function scheduleSupabaseInboxRecovery(){
  });
 }
 
-async function processSupabaseInboxRecord(record,source){
+
+async function getInboxKeyFingerprintSnapshot(contact,record){
+ if(!contact)return [];
+ const secrets=[contact.pending_secret,contact.invitation_id,contact.previous_secret]
+  .filter((value,index,all)=>typeof value==="string"&&!!value&&all.indexOf(value)===index);
+ const fingerprints=[];
+ for(const secret of secrets){
+  try{fingerprints.push(await fingerprintSupabaseSharedSecret({sharedSecret:secret,senderId:record.sender_id,recipientId:record.recipient_id}))}
+  catch(error){debug("[Supabase inbox] Не удалось вычислить fingerprint ключа для карантина: "+(error.message||String(error)))}
+ }
+ return [...new Set(fingerprints)].sort();
+}
+
+async function quarantineSupabaseInboxRecord(record,reason,contact){
+ const fingerprints=await getInboxKeyFingerprintSnapshot(contact,record);
+ await saveSupabaseInboxQuarantine({userId:state.supabaseUserId,record,reason,keyFingerprints:fingerprints});
+ await setSupabaseInboxCursor(state.supabaseUserId,String(record.recipient_seq));
+ debug("[Supabase inbox] QUARANTINE: recipient_seq="+String(record.recipient_seq)+"; sender="+String(record.sender_id).slice(0,8)+
+  "; reason="+reason+"; key_fingerprints="+JSON.stringify(fingerprints)+
+  ". Зашифрованная запись сохранена локально; durable cursor продолжен.");
+ return "QUARANTINED";
+}
+
+async function retrySupabaseInboxQuarantine(){
+ if(!state.supabaseUserId)return;
+ const quarantined=await listSupabaseInboxQuarantine(state.supabaseUserId);
+ if(!quarantined.length)return;
+ const bySender=new Map();
+ for(const item of quarantined){
+  if(!bySender.has(item.sender_id))bySender.set(item.sender_id,[]);
+  bySender.get(item.sender_id).push(item);
+ }
+ for(const [senderId,items] of bySender){
+  const contact=await getContact(senderId);
+  const currentSnapshot=await getInboxKeyFingerprintSnapshot(contact,items[0].record);
+  const changed=items.some(item=>JSON.stringify(item.key_fingerprints||[])!==JSON.stringify(currentSnapshot));
+  if(!changed)continue;
+  debug("[Supabase inbox] Изменился набор ключей контакта «"+(contact?.name||senderId.slice(0,8))+
+   "»; повторная проверка карантина: "+items.length+" записей.");
+  for(const item of items){
+   const result=await processSupabaseInboxRecord(item.record,"повтор карантина",{replay:true});
+   if(result===true){
+    await deleteSupabaseInboxQuarantine(state.supabaseUserId,item.recipient_seq);
+    debug("[Supabase inbox] Карантинная запись восстановлена: recipient_seq="+item.recipient_seq+".");
+   }
+  }
+ }
+}
+
+async function processSupabaseInboxRecord(record,source,options={}){
+
  debug("[Supabase inbox] НАЧАЛО обработки: source="+source+"; recipient_seq="+String(record?.recipient_seq??"нет")+"; sender="+String(record?.sender_id||"нет").slice(0,8)+"; created_at="+String(record?.created_at||"нет")+".");
  if(!record||record.recipient_id!==state.supabaseUserId||typeof record.sender_id!=="string"||
     typeof record.created_at!=="string"||Number.isNaN(Date.parse(record.created_at)))return false;
@@ -1591,8 +1641,8 @@ async function processSupabaseInboxRecord(record,source){
  if(!/^[1-9][0-9]*$/.test(recipientSeq))return false;
  const cursor=BigInt(await getSupabaseInboxCursor(state.supabaseUserId));
  const currentRecipientSeq=BigInt(recipientSeq);
- if(currentRecipientSeq<=cursor)return true;
- if(currentRecipientSeq!==cursor+1n){
+ if(!options.replay&&currentRecipientSeq<=cursor)return true;
+ if(!options.replay&&currentRecipientSeq!==cursor+1n){
   debug("Supabase inbox: пропуск recipient_seq (ожидается "+(cursor+1n)+", получено "+recipientSeq+"); требуется восстановление.");
   return false;
  }
@@ -1653,8 +1703,8 @@ async function processSupabaseInboxRecord(record,source){
    debug("Supabase inbox: не найден контакт или подходящее локальное приглашение для sender_id="+record.sender_id+
     "; recipient_seq="+recipientSeq+"; issued_invitation_count="+issuedInvitations.length+
     "; decrypt_attempts="+invitationDecryptAttempts+"; auth_failures="+invitationDecryptFailures+
-    "; other_errors="+invitationDecryptOtherErrors+"; запись оставлена необработанной.");
-   return false;
+    "; other_errors="+invitationDecryptOtherErrors+"; запись отправлена в карантин.");
+   return await quarantineSupabaseInboxRecord(record,"unknown_contact_or_invitation",null);
   }
  }
  let matchedKeySlot=null;
@@ -1677,7 +1727,7 @@ async function processSupabaseInboxRecord(record,source){
   if(!keyCandidates.length){
    debug("[Supabase inbox] Нет ключей для контакта «"+contact.name+"»; sender="+record.sender_id.slice(0,8)+
     "; recipient_seq="+recipientSeq+"; key_slots="+JSON.stringify(keyDiagnostics)+".");
-   throw new Error("У контакта «"+contact.name+"» отсутствует общий ключ.");
+   return await quarantineSupabaseInboxRecord(record,"no_shared_key",contact);
   }
   debug("[Supabase inbox] Проверка ключей контакта «"+contact.name+"»: sender="+record.sender_id.slice(0,8)+
    "; recipient_seq="+recipientSeq+"; candidate_count="+keyCandidates.length+"; key_slots="+JSON.stringify(keyDiagnostics)+".");
@@ -1706,7 +1756,7 @@ async function processSupabaseInboxRecord(record,source){
     "; recipient="+record.recipient_id.slice(0,8)+"; recipient_seq="+recipientSeq+
     "; candidate_count="+keyCandidates.length+"; key_slots="+JSON.stringify(keyDiagnostics)+
     "; error_name="+String(error?.name||"unknown")+"; error_message="+String(error?.message||error).slice(0,240)+".");
-   throw error;
+   return await quarantineSupabaseInboxRecord(record,"aes_gcm_decrypt_failed",contact);
   }
  }
  const sequence=BigInt(message.seq);
@@ -1719,8 +1769,8 @@ async function processSupabaseInboxRecord(record,source){
 
  if(sequence>last+1n){
   debug("Supabase inbox: пропуск seq отправителя «"+contact.name+
-   "» (ожидается "+(last+1n)+", получено "+message.seq+"); запись оставлена до восстановления.");
-  return false;
+   "» (ожидается "+(last+1n)+", получено "+message.seq+"); запись помещена в карантин до восстановления предыдущего сообщения.");
+  return await quarantineSupabaseInboxRecord(record,"sender_sequence_gap",contact);
  }
 
  if(message.type==="contact_accept"){
@@ -1736,8 +1786,8 @@ async function processSupabaseInboxRecord(record,source){
  }else if(["hello","answer","cancel","reject","rotation_response","data","text","delivered"].includes(message.type)){
   if(!message.body||typeof message.body!=="object"||Array.isArray(message.body)||
      Object.hasOwn(message.body,"from")||Object.hasOwn(message.body,"to")){
-   debug("Supabase inbox: некорректное plaintext body v1 типа «"+message.type+"»; seq оставлен необработанным.");
-   return false;
+   debug("Supabase inbox: некорректное plaintext body v1 типа «"+message.type+"»; запись помещена в карантин.");
+   return await quarantineSupabaseInboxRecord(record,"invalid_message_body",contact);
   }
   if(!state.secure||state.secure.closed||state.secure.me!==state.me){
    state.secure=createSecureSignaling(state.me,contact.user_id);
@@ -1746,13 +1796,14 @@ async function processSupabaseInboxRecord(record,source){
   debug("Supabase inbox: обработано сообщение v1 «"+message.type+"» от «"+contact.name+"»; seq="+message.seq+" ("+source+").");
  }else{
   debug("Supabase inbox: неизвестный тип «"+message.type+"» от «"+contact.name+
-   "»; seq="+message.seq+" оставлен необработанным.");
-  return false;
+   "»; seq="+message.seq+" помещён в карантин.");
+  return await quarantineSupabaseInboxRecord(record,"unknown_message_type",contact);
  }
 
  const advanced=await advanceSupabaseIncomingSequence(record.sender_id,message.seq);
  if(advanced==="gap")return false;
  await setSupabaseInboxCursor(state.supabaseUserId,recipientSeq);
+ if(!options.replay)scheduleSupabaseInboxRecovery();
  return true;
 }
 function enqueueSupabaseInboxRecord(record,source="Realtime"){
@@ -1760,7 +1811,7 @@ function enqueueSupabaseInboxRecord(record,source="Realtime"){
  debug("[Supabase inbox] запись добавлена в очередь: "+meta+".");
  const task=supabaseInboxQueue.then(()=>processSupabaseInboxRecord(record,source));
  supabaseInboxQueue=task.catch(error=>{
-  debug("[Supabase inbox] ОШИБКА обработки: "+meta+"; "+(error.message||String(error)));
+  debug("[Supabase inbox] ВРЕМЕННАЯ ОШИБКА обработки: "+meta+"; "+(error.message||String(error)));
  });
  return task;
 }
@@ -1770,6 +1821,7 @@ async function recoverSupabaseInbox(){
  supabaseRecoveryRunning=true;
  let total=0;
  try{
+  await retrySupabaseInboxQuarantine();
   let cursor=await getSupabaseInboxCursor(state.supabaseUserId);
   while(true){
    const rows=await fetchSupabaseInbox(state.supabaseUserId,cursor,500);
@@ -1777,8 +1829,8 @@ async function recoverSupabaseInbox(){
    let blocked=false;
    for(const row of rows){
     const processed=await enqueueSupabaseInboxRecord(row,"восстановление durable inbox");
-    if(processed!==true){
-     debug("Supabase inbox: recipient cursor остановлен на recipient_seq="+row.recipient_seq+"; запись пока не обработана.");
+    if(processed!==true&&processed!=="QUARANTINED"){
+     debug("Supabase inbox: recipient cursor остановлен на recipient_seq="+row.recipient_seq+"; причина временная или требует восстановления.");
      blocked=true;
      break;
     }
@@ -1800,8 +1852,8 @@ function startSupabaseInbox(){
    debug("[Supabase Realtime] запись передана в приложение: "+meta+".");
    const task=enqueueSupabaseInboxRecord(record,"Realtime");
    return task.then(processed=>{
-    debug("[Supabase Realtime] результат обработки: "+meta+"; result="+(processed===true?"SUCCESS":processed===false?"NOT_PROCESSED":"UNKNOWN")+".");
-    if(processed!==true)scheduleSupabaseInboxRecovery();
+    debug("[Supabase Realtime] результат обработки: "+meta+"; result="+(processed===true?"SUCCESS":processed==="QUARANTINED"?"QUARANTINED":processed===false?"NOT_PROCESSED":"UNKNOWN")+".");
+    if(processed===false||processed==null)scheduleSupabaseInboxRecovery();
     return processed;
    });
   },
