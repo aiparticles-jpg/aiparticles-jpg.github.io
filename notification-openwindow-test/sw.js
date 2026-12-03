@@ -34,25 +34,47 @@ self.addEventListener("message",event=>{
  }
 });
 self.addEventListener("notificationclick",event=>{
- if(!event.notification?.data?.test)return;
+ if(event.notification?.data?.test!=="windowclient-navigate")return;
  event.stopImmediatePropagation();
  event.notification.close();
- // Critical test: openWindow is invoked immediately, before any await,
- // matchAll(), IndexedDB access, logging, or other asynchronous work.
- const target=new URL("./?opened=1",self.registration.scope).href;
- let openedPromise;
- try{
-  openedPromise=self.clients.openWindow(target);
- }catch(error){
-  event.waitUntil(writeLog("openWindow_threw_synchronously",{error:String(error?.message||error),target}));
-  return;
- }
+ const target=new URL("./?opened=1&via=navigate",self.registration.scope).href;
  event.waitUntil((async()=>{
+  let clientsList;
   try{
-   const client=await openedPromise;
-   await writeLog("openWindow_resolved",{target,opened:!!client,url:client?.url||null,visibilityState:client?.visibilityState||null,focused:client?.focused??null});
+   clientsList=await self.clients.matchAll({type:"window",includeUncontrolled:true});
   }catch(error){
-   await writeLog("openWindow_rejected",{target,error:String(error?.message||error),name:error?.name||null});
+   await writeLog("matchAll_rejected",{target,error:String(error?.message||error),name:error?.name||null});
+   return;
+  }
+  const client=clientsList.find(item=>item.url.startsWith(self.registration.scope));
+  if(!client){
+   await writeLog("navigate_no_existing_client",{target,clientsFound:clientsList.map(item=>item.url)});
+   return;
+  }
+  const before={url:client.url,visibilityState:client.visibilityState,focused:client.focused};
+  let navigated;
+  try{
+   navigated=await client.navigate(target);
+   await writeLog("navigate_resolved",{
+    target,before,returned:!!navigated,returnedUrl:navigated?.url||null,
+    visibilityState:navigated?.visibilityState||null,focused:navigated?.focused??null
+   });
+  }catch(error){
+   await writeLog("navigate_rejected",{target,before,error:String(error?.message||error),name:error?.name||null});
+   return;
+  }
+  if(!navigated){
+   await writeLog("navigate_resolved_null",{target,before});
+   return;
+  }
+  try{
+   const focused=await navigated.focus();
+   await writeLog("focus_after_navigate_resolved",{
+    target,returned:!!focused,url:focused?.url||navigated.url||null,
+    visibilityState:focused?.visibilityState||null,focused:focused?.focused??null
+   });
+  }catch(error){
+   await writeLog("focus_after_navigate_rejected",{target,url:navigated.url||null,error:String(error?.message||error),name:error?.name||null});
   }
  })());
 });
