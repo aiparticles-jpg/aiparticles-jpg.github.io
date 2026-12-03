@@ -1,7 +1,7 @@
 import { partitionContactsForSupabaseMigration } from "./supabase-contact-migration.mjs";
 import { isActiveInvitationGrant } from "./supabase-grant-validation.mjs";
 const DB_NAME = "voicelink-local";
-const DB_VERSION = 5;
+const DB_VERSION = 6;
 const HISTORY_LIMIT = 10;
 const USER_ID_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const INVITATION_ID_RE = /^(?:[A-Za-z0-9_-]{43}|[0-9a-f-]{36})$/i;
@@ -35,6 +35,11 @@ function openDatabase() {
       if (!db.objectStoreNames.contains("supabase_outbox")) {
         const outbox = db.createObjectStore("supabase_outbox", { keyPath: "id" });
         outbox.createIndex("peer_id", "peer_id");
+      }
+      if (!db.objectStoreNames.contains("supabase_inbox_quarantine")) {
+        const quarantine = db.createObjectStore("supabase_inbox_quarantine", { keyPath: "id" });
+        quarantine.createIndex("sender_id", "sender_id");
+        quarantine.createIndex("recipient_id", "recipient_id");
       }
     };
 
@@ -779,4 +784,55 @@ export async function setSupabaseInboxCursor(userId, recipientSeqValue) {
   };
   await done;
   return recipientSeq;
+}
+
+
+const SUPABASE_QUARANTINE_SEQ_RE = /^[1-9][0-9]*$/;
+
+/** Keep the encrypted inbox row locally when it cannot currently be processed. */
+export async function saveSupabaseInboxQuarantine({ userId, record, reason, keyFingerprints = [] }) {
+  const recipient = validateSupabasePeerId(userId);
+  if (!record || record.recipient_id?.toLowerCase() !== recipient ||
+      typeof record.sender_id !== "string" || !USER_ID_UUID_RE.test(record.sender_id) ||
+      !SUPABASE_QUARANTINE_SEQ_RE.test(String(record.recipient_seq ?? "")) ||
+      typeof reason !== "string" || !reason.trim() ||
+      !Array.isArray(keyFingerprints) || keyFingerprints.some(value => typeof value !== "string")) {
+    throw new TypeError("A valid encrypted Supabase inbox record and quarantine reason are required.");
+  }
+  const recipientSeq = String(record.recipient_seq);
+  const id = recipient + ":" + recipientSeq;
+  const tx = await openTransaction("supabase_inbox_quarantine", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("supabase_inbox_quarantine");
+  const previous = await requestValue(store.get(id));
+  store.put({
+    id, recipient_id: recipient, sender_id: record.sender_id.toLowerCase(),
+    recipient_seq: recipientSeq, record, reason,
+    key_fingerprints: [...new Set(keyFingerprints)].sort(),
+    first_seen_at: previous?.first_seen_at || Date.now(),
+    updated_at: Date.now(),
+    attempts: Number(previous?.attempts || 0) + 1
+  });
+  await done;
+  return id;
+}
+
+export async function listSupabaseInboxQuarantine(userId) {
+  const recipient = validateSupabasePeerId(userId);
+  const tx = await openTransaction("supabase_inbox_quarantine", "readonly");
+  const done = transactionDone(tx);
+  const records = await requestValue(tx.objectStore("supabase_inbox_quarantine").index("recipient_id").getAll(recipient));
+  await done;
+  return Array.isArray(records) ? records.sort((a, b) => BigInt(a.recipient_seq) < BigInt(b.recipient_seq) ? -1 : 1) : [];
+}
+
+export async function deleteSupabaseInboxQuarantine(userId, recipientSeqValue) {
+  const recipient = validateSupabasePeerId(userId);
+  const recipientSeq = String(recipientSeqValue);
+  if (!SUPABASE_QUARANTINE_SEQ_RE.test(recipientSeq)) throw new TypeError("A valid quarantined recipient_seq is required.");
+  const tx = await openTransaction("supabase_inbox_quarantine", "readwrite");
+  const done = transactionDone(tx);
+  tx.objectStore("supabase_inbox_quarantine").delete(recipient + ":" + recipientSeq);
+  await done;
+  return true;
 }
