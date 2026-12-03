@@ -1627,7 +1627,6 @@ async function retrySupabaseInboxQuarantine(){
    const contact=await getContact(senderId);
    let retried=0;
    let skippedUnchanged=0;
-   let skippedOther=0;
    const inventory=[];
    for(const item of items){
     const currentSnapshot=await getInboxKeyFingerprintSnapshot(contact,item.record);
@@ -1663,14 +1662,13 @@ async function retrySupabaseInboxQuarantine(){
      recipient_seq:items.map(item=>String(item.recipient_seq)),
      eligible:retried,
      skipped_unchanged_fingerprints:skippedUnchanged,
-     skipped_other:skippedOther,
      records:inventory
     })+".");
    }
    if(retried){
     debug("[Supabase inbox] Повтор карантина: sender="+senderId.slice(0,8)+"; pass="+pass+
      "; checked="+retried+"; skipped_unchanged="+skippedUnchanged+
-     "; skipped_other="+skippedOther+"; progress="+(progressedInPreviousPass?"yes":"no")+".");
+     "; progress="+(progressedInPreviousPass?"yes":"no")+".");
    }
   }
  }
