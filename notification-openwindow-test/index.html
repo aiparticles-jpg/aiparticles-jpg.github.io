@@ -3,24 +3,35 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>VoiceLink — navigate и focus после загрузки</title>
+<title>VoiceLink — тест Android Intent из уведомления</title>
 <style>
-body{font:16px system-ui,sans-serif;max-width:720px;margin:32px auto;padding:0 16px;line-height:1.5}
+body{font:16px system-ui,sans-serif;max-width:760px;margin:28px auto;padding:0 16px;line-height:1.5}
 button{font:inherit;padding:12px 16px;margin:6px 6px 6px 0}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f3f3;padding:12px;border-radius:8px}
+code{overflow-wrap:anywhere}
 </style>
 </head>
 <body>
-<h1>Тест Firefox Android: focus после загрузки</h1>
-<p>Проверяем, изменится ли результат, если вызвать focus() только после того, как перенаправленная страница полностью загрузилась и сама сообщит Service Worker о готовности.</p>
-<p><b>Порядок:</b> обнови страницу, создай уведомление, оставь тестовую вкладку открытой, переключись на другую вкладку и нажми новое уведомление. После навигации страница автоматически сообщит Service Worker о готовности и тот вызовет focus().</p>
-<button id="prepare">Создать уведомление navigate + focus после загрузки</button>
+<h1>Тест Firefox Android: Intent из уведомления</h1>
+<p>Проверяем два пути с одной и той же Android Intent-ссылкой: обычный переход по кнопке страницы и вызов <code>clients.openWindow(intent://...)</code> непосредственно при нажатии на системное уведомление.</p>
+<p><b>Порядок:</b></p>
+<ol>
+<li>Нажми «Проверить Intent со страницы». Посмотри, откроется ли Firefox/страница через Android Intent. Вернись на эту тестовую страницу.</li>
+<li>Нажми «Создать уведомление для Intent». Должно появиться системное уведомление.</li>
+<li>Оставь эту вкладку открытой, переключись на другую вкладку и нажми новое уведомление.</li>
+<li>Вернись на тестовую страницу и нажми «Обновить журнал». Смотри события с текущей сборкой.</li>
+</ol>
+<p>В обработчике нажатия уведомления Intent вызывается сразу, до любых <code>await</code>, чтения IndexedDB или поиска вкладок. Производственный VoiceLink и его Service Worker не затрагиваются.</p>
+<button id="pageIntent">Проверить Intent со страницы</button>
+<button id="prepare">Создать уведомление для Intent</button>
 <button id="refresh">Обновить журнал</button>
 <h2>Состояние регистрации</h2>
 <pre id="status">Проверка…</pre>
 <h2>Журнал Service Worker</h2>
 <pre id="log">Пока пусто.</pre>
 <script>
+const BUILD="vl-android-intent-click-20261203-1";
+const INTENT_URL="intent://aiparticles-jpg.github.io/notification-openwindow-test/?opened=1&via=android-intent#Intent;scheme=https;package=org.mozilla.firefox;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;end";
 const statusEl=document.querySelector("#status");
 const logEl=document.querySelector("#log");
 let registration;
@@ -34,7 +45,7 @@ async function readLogs(){
 }
 async function showRegistration(){
  const describe=w=>w?({scriptURL:w.scriptURL,state:w.state}):null;
- statusEl.textContent=JSON.stringify({page:location.href,controller:navigator.serviceWorker.controller?.scriptURL||null,active:describe(registration?.active),waiting:describe(registration?.waiting),installing:describe(registration?.installing)},null,2);
+ statusEl.textContent=JSON.stringify({build:BUILD,page:location.href,intentUrl:INTENT_URL,controller:navigator.serviceWorker.controller?.scriptURL||null,active:describe(registration?.active),waiting:describe(registration?.waiting),installing:describe(registration?.installing)},null,2);
 }
 async function init(){
  if(!("serviceWorker" in navigator)){statusEl.textContent="Service Worker не поддерживается.";return}
@@ -43,30 +54,24 @@ async function init(){
  await navigator.serviceWorker.ready;
  await showRegistration();
  navigator.serviceWorker.addEventListener("controllerchange",showRegistration);
- const via=new URL(location.href).searchParams.get("via");
- if(via==="navigate-ready"){
-  const controller=navigator.serviceWorker.controller;
-  if(controller){
-   controller.postMessage({type:"PAGE_READY",pageUrl:location.href,marker:"page-ready-20261203"});
-   statusEl.textContent+="\nСтраница загрузилась после navigate(); отправлен PAGE_READY в Service Worker.";
-  }else{
-   statusEl.textContent+="\nОШИБКА: после навигации у страницы нет serviceWorker.controller.";
-  }
- }
  await readLogs();
 }
+document.querySelector("#pageIntent").addEventListener("click",()=>{
+ statusEl.textContent+="\nПереход по Android Intent запрошен со страницы. Если Firefox/Android его обработает, эта страница может потерять фокус или открыться повторно.";
+ location.href=INTENT_URL;
+});
 document.querySelector("#prepare").addEventListener("click",async()=>{
  try{
   if(!registration?.active)throw new Error("Нет активного Service Worker");
   let permission=Notification.permission;
   if(permission!=="granted")permission=await Notification.requestPermission();
   if(permission!=="granted")throw new Error("Разрешение не выдано: "+permission);
-  await registration.showNotification("VoiceLink — navigate + focus после загрузки",{
-   body:"Оставь тестовую вкладку открытой, переключись на другую и нажми это уведомление.",
-   tag:"voicelink-navigate-ready-focus-20261203",
-   data:{test:"windowclient-navigate-ready",marker:"notification-click-ready-focus-20261203"}
+  await registration.showNotification("VoiceLink — тест Android Intent",{
+   body:"Нажми это уведомление. Service Worker сразу вызовет clients.openWindow() с Android Intent.",
+   tag:"voicelink-android-intent-click-20261203",
+   data:{test:"android-intent-notification-click",marker:"android-intent-notification-click-20261203"}
   });
-  statusEl.textContent+="\nНовое диагностическое уведомление создано.";
+  statusEl.textContent+="\nНовое тестовое системное уведомление создано. Нажми именно его.";
  }catch(e){statusEl.textContent="Ошибка: "+(e?.message||e)}
 });
 document.querySelector("#refresh").addEventListener("click",async()=>{await showRegistration();await readLogs()});
