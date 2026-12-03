@@ -111,15 +111,19 @@ function snapshot(contact) {
   };
 }
 
-test("previous B decrypts the rotation request; later recovery reproduces both observed key-slot layouts", async () => {
-  // At the start Firefox uses B and retains A as previous. Chrome still uses
-  // A, but B is in previous_secret (not historical_secrets), which is enough
-  // to decrypt Firefox's rotation request and create pending C.
+test("a delayed pending-key data envelope reproduces the two observed key-slot layouts", async () => {
+  // At the start of this trace Firefox already uses B and retains A as its
+  // previous key. Chrome still uses A, but has authenticated B in history.
+  // This is a required precondition for the modeled rotation request.
   const chrome = {
     invitation_id: A,
-    previous_secret: B,
-    previous_secret_at: NOV_28 - 1000,
-    shared_secret_created_at: NOV_28 - 1000
+    shared_secret_created_at: NOV_28,
+    historical_secrets: [{
+      secret: B,
+      fingerprint: await fingerprint(B, CHROME, FIREFOX),
+      recovery_id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      received_at: NOV_28 - 1000
+    }]
   };
   const firefox = {
     invitation_id: B,
@@ -152,7 +156,7 @@ test("previous B decrypts the rotation request; later recovery reproduces both o
     }
   });
   const requestResult = await decryptWithInventory(request, currentCandidates(chrome));
-  assert.equal(requestResult.slot, "previous_secret");
+  assert.equal(requestResult.slot, "historical_secret_0");
 
   // Chrome accepts the authenticated request and persists the new pending
   // key plus the response ID before sending the RSA-wrapped key under A.
@@ -189,49 +193,46 @@ test("previous B decrypts the rotation request; later recovery reproduces both o
   firefox.shared_secret_created_at = NOV_28;
   firefox.rotation_id = null;
 
-  // The first normal C-encrypted signaling envelope arrives before the
-  // historical-recovery feature is deployed. It promotes C on Chrome and
-  // replaces previous B with previous A.
+  // publish() sends key_recovery for Firefox's previous B before the
+  // following normal signaling message. key_recovery is encrypted with C.
+  const recoveryB = await seal({
+    secret: installedSecret, sender: FIREFOX, recipient: CHROME,
+    type: "key_recovery", seq: 59,
+    body: {
+      recovery_id: RECOVERY_B_ID,
+      shared_secret: B,
+      fingerprint: await fingerprint(B, FIREFOX, CHROME),
+      created_at: DEC_03
+    }
+  });
   const data = await seal({
     secret: installedSecret, sender: FIREFOX, recipient: CHROME,
-    type: "data", seq: 59,
+    type: "data", seq: 60,
     body: {
       sid: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
       signal: { type: "signal", payload: { type: "candidate" } }
     }
   });
 
-  // handleSupabaseEnvelope calls promotePendingKeyAfterAuthenticated because
-  // the first normal C message decrypted with pending_secret.
+  // The key_recovery record is handled specially: it may be accepted without
+  // advancing through missing sender sequences, but does not promote pending.
+  const recoveryResult = await decryptWithInventory(recoveryB, currentCandidates(chrome));
+  assert.equal(recoveryResult.slot, "pending_secret");
+  assert.equal(await acceptRecovery(chrome, {
+    ...recoveryResult.message.body,
+    fingerprint: await fingerprint(B, FIREFOX, CHROME)
+  }, FIREFOX, CHROME), true);
+  assert.equal(chrome.invitation_id, A);
+  assert.equal(chrome.pending_secret, installedSecret);
+
+  // The subsequent data envelope is the first normal message authenticated
+  // with pending C. handleSupabaseEnvelope then calls
+  // promotePendingKeyAfterAuthenticated for keySlot === "pending_secret".
   const dataResult = await decryptWithInventory(data, currentCandidates(chrome));
   assert.equal(dataResult.slot, "pending_secret");
   const promotion = createPendingKeyPromotion(chrome, DEC_03);
   assert.ok(promotion);
   Object.assign(chrome, promotion);
-  assert.equal(chrome.previous_secret, A);
-  assert.equal(chrome.historical_secrets, undefined);
-
-  // The historical-recovery feature was added later (after the observed
-  // 19:19 local promotion). On Firefox's next publish, B is sent as a
-  // key_recovery encrypted with current C. Chrome now has C active and A
-  // previous, so B is no longer in an active slot and can be stored in history.
-  const recoveryB = await seal({
-    secret: installedSecret, sender: FIREFOX, recipient: CHROME,
-    type: "key_recovery", seq: 60, createdAt: DEC_03 + 60_000,
-    body: {
-      recovery_id: RECOVERY_B_ID,
-      shared_secret: B,
-      fingerprint: await fingerprint(B, FIREFOX, CHROME),
-      created_at: DEC_03 + 60_000
-    }
-  });
-  const recoveryResult = await decryptWithInventory(recoveryB, currentCandidates(chrome));
-  assert.equal(recoveryResult.slot, "invitation_id");
-  assert.equal(await acceptRecovery(chrome, {
-    ...recoveryResult.message.body,
-    fingerprint: await fingerprint(B, FIREFOX, CHROME)
-  }, FIREFOX, CHROME), true);
-  assert.deepEqual(chrome.historical_secrets.map(item => item.secret), [B]);
 
   // On Chrome's next publish(), its previous A is sent as a key_recovery
   // encrypted with current C. Firefox stores A in historical_secrets.
