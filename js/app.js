@@ -1609,25 +1609,38 @@ async function quarantineSupabaseInboxRecord(record,reason,contact){
 
 async function retrySupabaseInboxQuarantine(){
  if(!state.supabaseUserId)return;
- const quarantined=await listSupabaseInboxQuarantine(state.supabaseUserId);
- if(!quarantined.length)return;
- const bySender=new Map();
- for(const item of quarantined){
-  if(!bySender.has(item.sender_id))bySender.set(item.sender_id,[]);
-  bySender.get(item.sender_id).push(item);
- }
- for(const [senderId,items] of bySender){
-  const contact=await getContact(senderId);
-  const currentSnapshot=await getInboxKeyFingerprintSnapshot(contact,items[0].record);
-  const changed=items.some(item=>JSON.stringify(item.key_fingerprints||[])!==JSON.stringify(currentSnapshot));
-  if(!changed)continue;
-  debug("[Supabase inbox] Изменился набор ключей контакта «"+(contact?.name||senderId.slice(0,8))+
-   "»; повторная проверка карантина: "+items.length+" записей.");
-  for(const item of items){
-   const result=await processSupabaseInboxRecord(item.record,"повтор карантина",{replay:true});
-   if(result===true){
-    await deleteSupabaseInboxQuarantine(state.supabaseUserId,item.recipient_seq);
-    debug("[Supabase inbox] Карантинная запись восстановлена: recipient_seq="+item.recipient_seq+".");
+ const initial=await listSupabaseInboxQuarantine(state.supabaseUserId);
+ if(!initial.length)return;
+ const senderIds=[...new Set(initial.map(item=>item.sender_id))];
+ for(const senderId of senderIds){
+  let progressedInPreviousPass=true;
+  let pass=0;
+  while(progressedInPreviousPass&&pass<=initial.length){
+   pass++;
+   progressedInPreviousPass=false;
+   const items=(await listSupabaseInboxQuarantine(state.supabaseUserId))
+    .filter(item=>item.sender_id===senderId)
+    .sort((a,b)=>BigInt(a.recipient_seq)<BigInt(b.recipient_seq)?-1:BigInt(a.recipient_seq)>BigInt(b.recipient_seq)?1:0);
+   if(!items.length)break;
+   const contact=await getContact(senderId);
+   let retried=0;
+   for(const item of items){
+    const currentSnapshot=await getInboxKeyFingerprintSnapshot(contact,item.record);
+    const keySetChanged=JSON.stringify(item.key_fingerprints||[])!==JSON.stringify(currentSnapshot);
+    const sequenceGap=item.reason==="sender_sequence_gap";
+    if(!sequenceGap&&!keySetChanged)continue;
+    retried++;
+    const result=await processSupabaseInboxRecord(item.record,"повтор карантина",{replay:true});
+    if(result===true){
+     await deleteSupabaseInboxQuarantine(state.supabaseUserId,item.recipient_seq);
+     progressedInPreviousPass=true;
+     debug("[Supabase inbox] Карантинная запись восстановлена: recipient_seq="+item.recipient_seq+
+      "; sender="+senderId.slice(0,8)+"; reason="+item.reason+".");
+    }
+   }
+   if(retried){
+    debug("[Supabase inbox] Повтор карантина: sender="+senderId.slice(0,8)+"; pass="+pass+
+     "; checked="+retried+"; progress="+(progressedInPreviousPass?"yes":"no")+".");
    }
   }
  }
