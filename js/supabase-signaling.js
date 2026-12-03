@@ -1,13 +1,14 @@
 import { getCurrentSignalingIdentity, getPeerSignalingIdentity, isUserId } from "./local-identity.js?v=3";
 import { hasActiveInvitationGrant, getContact, updateContact } from "./local-store.js?v=27";
 import { sendSupabaseMessage } from "./supabase-client.js?v=13";
+import { createPendingKeyPromotion } from "./supabase-key-rotation.mjs?v=1";
 const bytes=b=>b instanceof Uint8Array?b:new Uint8Array(b);
 const b64u=b=>{let s="";for(const x of bytes(b))s+=String.fromCharCode(x);return btoa(s).replaceAll("+","-").replaceAll("/","_").replace(/=+$/g,"")};
 const un64=s=>{const x=atob(s.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-s.length%4)%4));return Uint8Array.from(x,c=>c.charCodeAt(0))};
 
 export class SupabaseSecureSignaling {
  constructor({me,peer,onSignal,onStatus,onReady,onError,onDebug,onIncoming,onPeerMessage,onCancelIncoming,onDialing,onRejectOutgoing,onConversationEvent,onConversationDelivery,onConversationSent}) {
-  this.me=me;this.peer=peer;this.peerName="";this.peerInvitationId=null;this.role=peer?(me<peer?"A":"B"):null;
+  this.me=me;this.peer=peer;this.peerName="";this.peerGrantId=null;this.role=peer?(me<peer?"A":"B"):null;
   
   this.onSignal=onSignal;this.onStatus=onStatus||(()=>{});this.onReady=onReady||(()=>{});this.onError=onError||(()=>{});this.onDebug=onDebug||(()=>{});this.onIncoming=onIncoming||(()=>{});this.onPeerMessage=onPeerMessage||(()=>{});this.onCancelIncoming=onCancelIncoming||(()=>{});this.onDialing=onDialing||(()=>{});this.onRejectOutgoing=onRejectOutgoing||(()=>{});this.onConversationEvent=onConversationEvent||(()=>{});this.onConversationDelivery=onConversationDelivery||(()=>{});this.onConversationSent=onConversationSent||(()=>{});
   this.active=false;this.identity=null;this.hello=null;this.helloEnvelope=null;this.readyNotified=false;this.answer=null;this.answerEnvelope=null;this.lastAnswerAt=0;this.session=null;this.ready=false;this.seen=new Set();this.preAnswerMessageCount=0;this.publishQueue=Promise.resolve();this.closed=false;this.helloAttempts=0;this.helloRetryTimer=null;this.answerAttempts=0;this.answerRetryTimer=null;this.incomingSid=null;this.incomingEventId=null;this.incomingIdentity=null;this.incomingHello=null;this.outgoingRequest=null;this.helloDirection=null;this.answeringIncoming=false;this.cancelledSids=new Set();this.pendingCancels=new Map();this.acceptedSids=new Set();this.rateLimited=false;
@@ -38,7 +39,7 @@ export class SupabaseSecureSignaling {
    return true;
   }
 
-  async handleSupabaseEnvelope(record,message,contact){
+  async handleSupabaseEnvelope(record,message,contact,keySlot=null){
    if(!record||typeof record.sender_id!=="string"||!contact||
       contact.user_id?.toLowerCase()!==record.sender_id.toLowerCase()||
       !message||message.seq==null||typeof message.type!=="string"||
@@ -59,6 +60,7 @@ export class SupabaseSecureSignaling {
     // single active WebRTC session. Process them through the common v1 validator.
     if(message.type==="text"||message.type==="delivered")await this.inspectIncoming(event);
     else await this.handle(event);
+    if(keySlot==="pending_secret")await this.promotePendingKeyAfterAuthenticated(contact.user_id,payload,message.type);
    }catch(error){this.seen.delete(eventId);throw error;}
   }
 
@@ -139,7 +141,7 @@ async handle(event){
    const pending=this.pendingCancels.get(p.sid);
    if(pending){this.pendingCancels.delete(p.sid);this.incomingSid=p.sid;this.incomingIdentity=true;await this.processCancel(pending);if(this.cancelledSids.has(p.sid))return;}
    this.hello=p;this.helloDirection="incoming";this.incomingSid=p.sid;this.incomingIdentity=true;
-   const answer={sid:p.sid,from:this.me,to:this.peer,...(this.peerInvitationId?{invitation_id:this.peerInvitationId}:{})};
+   const answer={sid:p.sid,from:this.me,to:this.peer,...(this.peerGrantId?{invitation_id:this.peerGrantId}:{})};
    this.answer=answer;this.answerEnvelope=null;this.activateSession(p.sid);this.onDebug("[signaling] answer prepared; sending initial response");
    try{await this.sendAnswer()}catch(err){this.onError(err);if(err.retryable)this.scheduleAnswerRetry(5000);}return;
   }
@@ -168,7 +170,9 @@ async handle(event){
   }
   const body={...payload};
   delete body.from;delete body.to;
-  body.invitation_id=body.invitation_id||current.grant_id||current.invitation_id;
+  const grantId=body.grant_id||body.invitation_id||current.grant_id||current.invitation_id;
+  delete body.invitation_id;
+  if(typeof grantId==="string"&&grantId)body.grant_id=grantId;
   if(type!=="rotation_response"&&current.rotation_id&&current.rotation_public_key){
    body.rotation_request={rotation_id:current.rotation_id,public_key:current.rotation_public_key};
   }
@@ -199,11 +203,11 @@ async handle(event){
   await this.subscribe();
   const peerContact=await getPeerSignalingIdentity(this.peer);
   this.peerName=peerContact.name;
-  this.peerInvitationId=peerContact.grant_id||peerContact.invitation_id;
+  this.peerGrantId=peerContact.grant_id||peerContact.invitation_id;
   this.active=true;
   if(this.answeringIncoming&&this.helloDirection==="incoming"&&this.hello&&!this.answer){
    const p=this.hello;
-   this.answer={sid:p.sid,from:this.me,to:this.peer,...(this.peerInvitationId?{invitation_id:this.peerInvitationId}:{})};
+   this.answer={sid:p.sid,from:this.me,to:this.peer,...(this.peerGrantId?{invitation_id:this.peerGrantId}:{})};
    this.answerEnvelope=null;
    this.activateSession(p.sid);
    this.onDebug("[Supabase v1] принятое входящее hello восстановлено; отправляем answer.");
@@ -218,7 +222,7 @@ async handle(event){
   if(peer!==""&&(!isUserId(peer)||peer===this.me))throw Error("Выберите корректный локальный контакт.");
   if(peer===this.peer)return;
   if(this.active)throw Error("Нельзя менять контакт во время активного вызова.");
-  this.resetSession();this.peer=peer;this.peerName="";this.peerInvitationId=null;this.role=peer?(this.me<peer?"A":"B"):null;
+  this.resetSession();this.peer=peer;this.peerName="";this.peerGrantId=null;this.role=peer?(this.me<peer?"A":"B"):null;
  }
  acceptIncoming(){
   const sid=this.incomingSid;
@@ -230,6 +234,20 @@ async handle(event){
  dismissIncoming(){
   if(this.incomingEventId)this.rememberSeen(this.incomingEventId);
   this.incomingSid=null;this.incomingEventId=null;this.incomingIdentity=null;this.incomingHello=null;
+ }
+ async promotePendingKeyAfterAuthenticated(peer,payload,type){
+  if(!this.validDecryptedPayload(type,payload))return false;
+  const grant=await this.hasCallGrant(payload);
+  if(!grant.ok){
+   this.onDebug("[e2ee] pending_secret не активирован: сообщение не прошло проверку разрешения; code="+grant.code+".");
+   return false;
+  }
+  const contact=await getContact(peer);
+  const patch=createPendingKeyPromotion(contact);
+  if(!patch)return false;
+  await updateContact(peer,patch);
+  this.onDebug("[e2ee] получено аутентифицированное сообщение с pending_secret; новый ключ активирован, старый сохранён для чтения прежних сообщений.");
+  return true;
  }
  async processIncomingKeyRotation(peer,payload,type){
   const request=payload?.rotation_request;
@@ -334,12 +352,12 @@ async handle(event){
   let peerContact;
   try{peerContact=await getPeerSignalingIdentity(p.from)}catch(error){this.onDebug("[incoming] контакт не найден: "+(error.message||String(error)));return;}
   if(m.type==="cancel"){
-   this.peer=p.from;this.peerName=peerContact.name;this.peerInvitationId=peerContact.grant_id||peerContact.invitation_id;this.role=this.me<p.from?"A":"B";
+   this.peer=p.from;this.peerName=peerContact.name;this.peerGrantId=peerContact.grant_id||peerContact.invitation_id;this.role=this.me<p.from?"A":"B";
    try{await this.processCancel(m);if(n?.id)this.rememberSeen(n.id)}catch(error){this.onDebug("[incoming] cancel processing failed: "+(error.message||String(error)));}
    return;
   }
   if(m.type==="rotation_response"){
-   this.peer=p.from;this.peerName=peerContact.name;this.peerInvitationId=peerContact.grant_id||peerContact.invitation_id;this.role=this.me<p.from?"A":"B";
+   this.peer=p.from;this.peerName=peerContact.name;this.peerGrantId=peerContact.grant_id||peerContact.invitation_id;this.role=this.me<p.from?"A":"B";
    try{await this.verifySupabasePayload(m.type,p);if(n?.id)this.rememberSeen(n.id)}catch(error){this.onDebug("[incoming] rotation response failed: "+(error.message||String(error)));}
    return;
   }
@@ -347,7 +365,7 @@ async handle(event){
   if(this.active||this.ready||(this.incomingSid&&this.incomingSid!==p.sid)||this.outgoingRequest||this.hello){
    this.onDebug("[incoming] hello проигнорирован: уже обрабатывается другой вызов.");return;
   }
-  this.peer=p.from;this.peerName=peerContact.name;this.peerInvitationId=peerContact.grant_id||peerContact.invitation_id;this.role=this.me<p.from?"A":"B";
+  this.peer=p.from;this.peerName=peerContact.name;this.peerGrantId=peerContact.grant_id||peerContact.invitation_id;this.role=this.me<p.from?"A":"B";
   let verified=false;try{verified=await this.verifySupabasePayload(m.type,p)}catch(error){this.onDebug("[incoming] hello verification exception: "+(error.message||String(error)));return;}
   if(!verified)return;
   const expiresAt=Number(p.expiresAt);
@@ -381,7 +399,7 @@ async handle(event){
  }
  async rejectIncoming(){
   const sid=this.incomingSid;if(this.closed||!sid||!this.peer)return false;
-  const payload={sid,from:this.me,to:this.peer,...(this.peerInvitationId?{invitation_id:this.peerInvitationId}:{}),expiresAt:Date.now()+15000};
+  const payload={sid,from:this.me,to:this.peer,...(this.peerGrantId?{invitation_id:this.peerGrantId}:{}),expiresAt:Date.now()+15000};
   await this.publish(this.peer,await this.authenticated("reject",payload));
   await this.recordConversationEvent("reject",payload,"outgoing",Date.now());
   this.acceptedSids.add(sid);this.incomingSid=null;this.incomingEventId=null;this.incomingIdentity=null;
@@ -390,13 +408,13 @@ async handle(event){
  async cancelCall(){
   const request=this.outgoingRequest||this.hello;
   if(this.closed||!request||!["A","B"].includes(this.role))return false;
-  const payload={sid:request.sid,from:this.me,to:this.peer,...(this.peerInvitationId?{invitation_id:this.peerInvitationId}:{}),expiresAt:Date.now()+15000};
+  const payload={sid:request.sid,from:this.me,to:this.peer,...(this.peerGrantId?{invitation_id:this.peerGrantId}:{}),expiresAt:Date.now()+15000};
   await this.publish(this.peer,await this.authenticated("cancel",payload));
   this.outgoingRequest=null;this.onDebug("[Supabase v1] аутентифицированная отмена вызова отправлена.");return true;
  }
  async sendHello(){
   if(this.closed||this.ready||this.rateLimited||this.helloDirection==="incoming")return;
-  if(!this.hello){this.hello={sid:crypto.randomUUID(),from:this.me,to:this.peer,...(this.peerInvitationId?{invitation_id:this.peerInvitationId}:{}),expiresAt:Date.now()+45000};this.helloEnvelope=null;this.helloDirection="outgoing";}
+  if(!this.hello){this.hello={sid:crypto.randomUUID(),from:this.me,to:this.peer,...(this.peerGrantId?{invitation_id:this.peerGrantId}:{}),expiresAt:Date.now()+45000};this.helloEnvelope=null;this.helloDirection="outgoing";}
   this.helloAttempts++;this.onDebug("[Supabase v1] hello attempt "+this.helloAttempts+"/3");
   if(!this.helloEnvelope)this.helloEnvelope=await this.authenticated("hello",this.hello);
   await this.publish(this.peer,this.helloEnvelope);
@@ -431,12 +449,13 @@ async handle(event){
   try{contact=await getPeerSignalingIdentity(payload.from)}
   catch(error){return {ok:false,code:"IDENTITY_NOT_FOUND",detail:error.message||String(error),peer};}
   const savedId=contact?.grant_id||contact?.invitation_id||null;
-  if(payload.invitation_id!==savedId)return {ok:false,code:"INVITATION_ID_MISMATCH",received:String(payload.invitation_id||"нет").slice(0,12),saved:String(savedId||"нет").slice(0,12),peer};
+  const receivedId=payload.grant_id??payload.invitation_id; // invitation_id is accepted only for legacy encrypted messages.
+  if(receivedId!==savedId)return {ok:false,code:"GRANT_ID_MISMATCH",received:String(receivedId||"нет").slice(0,12),saved:String(savedId||"нет").slice(0,12),peer};
   let active=false;
   try{active=await hasActiveInvitationGrant(savedId,payload.from)}
   catch(error){return {ok:false,code:"INVITATION_CHECK_FAILED",detail:error.message||String(error),peer};}
-  if(!active)return {ok:false,code:"SENDER_NOT_ACTIVATED",invitation_id:String(savedId||"нет").slice(0,12),peer};
-  return {ok:true,code:"GRANT_VALID",invitation_id:String(savedId||"нет").slice(0,12),peer};
+  if(!active)return {ok:false,code:"SENDER_NOT_ACTIVATED",grant_id:String(savedId||"нет").slice(0,12),peer};
+  return {ok:true,code:"GRANT_VALID",grant_id:String(savedId||"нет").slice(0,12),peer};
  }
  activateSession(sid){this.session=sid;this.ready=true;this.clearHelloRetry();}
  async sendSignal(payload){
