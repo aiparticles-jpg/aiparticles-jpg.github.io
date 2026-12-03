@@ -1,0 +1,98 @@
+name: VoiceLink read-only rotation history inspection
+
+on:
+  push:
+    paths:
+      - ".github/workflows/inspect-supabase-rotation-history.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: voicelink-supabase-readonly-inspection
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install PostgreSQL client
+        run: npm install --no-save --no-package-lock pg@8.16.3
+
+      - name: Inspect Firefox inbox records from Chrome (read-only)
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          test -n "$SUPABASE_DB_URL" || (echo "Missing GitHub Actions secret: SUPABASE_DB_URL" && exit 1)
+          node <<'NODE'
+          const { Client } = require("pg");
+          const chrome = "31ebe68c-faa7-4c2e-8363-5003c1556b97";
+          const firefox = "67a312fc-d135-40f6-9b6c-b958c373e86b";
+          (async () => {
+            const db = new Client({
+              connectionString: process.env.SUPABASE_DB_URL,
+              ssl: { rejectUnauthorized: false },
+              connectionTimeoutMillis: 15000
+            });
+            await db.connect();
+            try {
+              const identity = await db.query(
+                "select current_database() as db, current_setting('server_version') as version"
+              );
+              console.log("CONNECTED:", JSON.stringify(identity.rows[0]));
+              const rows = await db.query(
+                `select recipient_seq, sender_id, recipient_id, created_at,
+                        jsonb_typeof(payload) as payload_kind,
+                        case when jsonb_typeof(payload) = 'object'
+                             then (select string_agg(key, ',' order by key)
+                                   from jsonb_object_keys(payload) as key)
+                             else null end as payload_keys,
+                        case when jsonb_typeof(payload) = 'object'
+                             then payload->>'v' else null end as envelope_version,
+                        case when jsonb_typeof(payload) = 'object'
+                             then length(payload->>'data') else null end as ciphertext_chars
+                   from public.messages
+                  where sender_id = $1::uuid and recipient_id = $2::uuid
+                    and recipient_seq between 95 and 140
+                  order by recipient_seq`,
+                [chrome, firefox]
+              );
+              console.log("CHROME_TO_FIREFOX_INBOX_ROWS:", JSON.stringify(rows.rows));
+              const reverse = await db.query(
+                `select recipient_seq, sender_id, recipient_id, created_at,
+                        jsonb_typeof(payload) as payload_kind,
+                        case when jsonb_typeof(payload) = 'object'
+                             then (select string_agg(key, ',' order by key)
+                                   from jsonb_object_keys(payload) as key)
+                             else null end as payload_keys,
+                        case when jsonb_typeof(payload) = 'object'
+                             then payload->>'v' else null end as envelope_version,
+                        case when jsonb_typeof(payload) = 'object'
+                             then length(payload->>'data') else null end as ciphertext_chars
+                   from public.messages
+                  where sender_id = $1::uuid and recipient_id = $2::uuid
+                  order by created_at desc
+                  limit 20`,
+                [firefox, chrome]
+              );
+              console.log("RECENT_FIREFOX_TO_CHROME_INBOX_ROWS:", JSON.stringify(reverse.rows));
+              console.log("READ_ONLY_INSPECTION_COMPLETE");
+            } finally {
+              await db.end();
+            }
+          })().catch(error => {
+            console.error("READ_ONLY_INSPECTION_FAILED:", error.message);
+            process.exitCode = 1;
+          });
+          NODE
