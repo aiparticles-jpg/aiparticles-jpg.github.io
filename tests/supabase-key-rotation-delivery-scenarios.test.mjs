@@ -322,7 +322,8 @@ test("permanent loss of the first normal C-encrypted message leaves Chrome pendi
     rotation_response_id: ROTATION_ID,
     historical_secrets: [{ secret: B, fingerprint: "0123456789abcdef", recovery_id: RECOVERY_B_ID, received_at: NOV_28 }]
   };
-  // With no normal C-encrypted envelope delivered, the inbox handler never\n  // reaches promotePendingKeyAfterAuthenticated; the persisted state is unchanged.
+  // With no normal C-encrypted envelope delivered, the inbox handler never
+  // reaches promotePendingKeyAfterAuthenticated; the persisted state is unchanged.
   assert.equal(chrome.invitation_id, A);
   assert.equal(chrome.pending_secret, C);
   assert.equal(chrome.previous_secret, undefined);
