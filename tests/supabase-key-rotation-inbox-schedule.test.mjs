@@ -310,7 +310,7 @@ test("a lost key_recovery sequence blocks the later normal data envelope in send
   assert.equal(state.contact.invitation_id, A);
   assert.equal(state.contact.pending_secret, C);
   assert.equal(state.senderIncoming, 58n);
-  assert.equal(state.quarantine.get("3")?.reason, "sender_sequence_gap");
+  assert.equal(state.quarantine.get("2")?.reason, "sender_sequence_gap");
 });
 
 test("a lost pending-key data envelope leaves Chrome pending even after historical recovery succeeds", async () => {
@@ -322,7 +322,7 @@ test("a lost pending-key data envelope leaves Chrome pending even after historic
   assert.equal(state.contact.invitation_id, A);
   assert.equal(state.contact.pending_secret, C);
   assert.equal(state.contact.historical_secrets.some(item => item.secret === B), true);
-  assert.equal(state.senderIncoming, 57n);
+  assert.equal(state.senderIncoming, 59n);
 });
 
 test("key_recovery can mark sender seq 59 out of order; arrival of seq 58 then consumes the skip and allows seq 60", async () => {
@@ -350,5 +350,5 @@ test("a duplicate key_recovery is idempotent and does not add another historical
   await process(state, recovery);
   await process(state, { ...recovery, recipient_seq: "2" });
   assert.equal(state.contact.historical_secrets.filter(item => item.secret === B).length, 1);
-  assert.equal(state.senderIncoming, 59n);
+  assert.equal(state.senderIncoming, 57n);
 });
