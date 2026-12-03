@@ -402,7 +402,7 @@ async function refreshAudioOutputCount(){
 }
 function updateCallButtons(){
  const expiredOutgoingAwaitingAnswer=state.secure?.helloDirection==="outgoing"&&
-  Date.now()>Number(state.secure.hello?.expiresAt)&&!state.outgoingCall&&!state.peerPresent;
+  Date.now()>=Number(state.secure.hello?.expiresAt)&&!state.outgoingCall&&!state.peerPresent;
  const active=!!(state.connecting||state.peerPresent||state.outgoingCall||
   (state.secure?.active&&!expiredOutgoingAwaitingAnswer)||state.callStarted||state.answeringCall);
 
@@ -904,7 +904,7 @@ async function ensureWebRtc(){
  if(!state.webrtc)state.webrtc=createWebRtcInstance();
 }
 function setSecurePeer(peer=""){
- if(state.secure?.helloDirection==="outgoing"&&Date.now()>Number(state.secure.hello?.expiresAt)){
+ if(state.secure?.helloDirection==="outgoing"&&Date.now()>=Number(state.secure.hello?.expiresAt)){
   debug("[signaling] очищаем просроченную исходящую попытку перед сменой контакта.");
   state.secure.resetSession();
  }
@@ -1149,7 +1149,7 @@ async function connect(){
   }
   state.webrtc.setCallAccepted(answering);
 
-  if(state.secure.helloDirection==="outgoing"&&Date.now()>Number(state.secure.hello?.expiresAt)){
+  if(state.secure.helloDirection==="outgoing"&&Date.now()>=Number(state.secure.hello?.expiresAt)){
    debug("[signaling] перед новым вызовом очищаем предыдущую просроченную попытку.");
    state.secure.resetSession();
   }
