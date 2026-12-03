@@ -663,7 +663,7 @@ export async function markConversationMessageDelivered(contactUserId, messageId,
 }
 
 export async function listConversationEvents(contactUserId) {
-  if (typeof contactUserId !== "string" || !/^[a-f0-9]{64}$/.test(contactUserId)) {
+  if (typeof contactUserId !== "string" || !USER_ID_UUID_RE.test(contactUserId)) {
     throw new TypeError("A valid contact ID is required.");
   }
   const tx = await openTransaction("conversation", "readonly");
