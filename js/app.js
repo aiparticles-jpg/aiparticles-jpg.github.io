@@ -1657,6 +1657,7 @@ async function processSupabaseInboxRecord(record,source){
    return false;
   }
  }
+ let matchedKeySlot=null;
  if(!message){
   const keyCandidates=[
    ["pending_secret",contact.pending_secret],
@@ -1681,7 +1682,6 @@ async function processSupabaseInboxRecord(record,source){
   debug("[Supabase inbox] Проверка ключей контакта «"+contact.name+"»: sender="+record.sender_id.slice(0,8)+
    "; recipient_seq="+recipientSeq+"; candidate_count="+keyCandidates.length+"; key_slots="+JSON.stringify(keyDiagnostics)+".");
   let lastDecryptError=null;
-  let matchedKeySlot=null;
   for(const [slot,secret] of keyCandidates){
    let keyFingerprint="не вычислен";
    try{
