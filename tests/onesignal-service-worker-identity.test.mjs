@@ -4,8 +4,10 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 const source = readFileSync(new URL("../OneSignalSDKWorker.js", import.meta.url), "utf8");
-const helper = source.match(/function vlIsContactUserId\\(value\\)\\s*\\{[\\s\\S]*?\\n\\}/)?.[0];
-assert.ok(helper, "Service Worker must define the shared contact UUID validator");
+const start = source.indexOf("function vlIsContactUserId(value)");
+const end = source.indexOf("\n}", start) + 2;
+assert.ok(start >= 0 && end > start, "Service Worker must define the shared contact UUID validator");
+const helper = source.slice(start, end);
 const isContactUserId = vm.runInNewContext("(" + helper + ")");
 
 test("contact identity validator accepts Supabase Auth UUIDs", () => {
@@ -21,6 +23,6 @@ test("contact identity validator rejects legacy hashes and malformed IDs", () =>
 });
 
 test("push name lookup and notification click both use the same UUID validator", () => {
-  assert.match(source, /async function vlFindContactName\\(userId\\)\\s*\\{\\s*if\\(!vlIsContactUserId\\(userId\\)\\)return ""/);
-  assert.match(source, /data\\.event==="new_message"&&vlIsContactUserId\\(data\\.sender_id\\)/);
+  assert.ok(source.includes('if(!vlIsContactUserId(userId))return "";'));
+  assert.ok(source.includes('data.event==="new_message"&&vlIsContactUserId(data.sender_id)'));
 });
