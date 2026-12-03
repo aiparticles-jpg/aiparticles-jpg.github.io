@@ -53,6 +53,21 @@ function aad(version, sender, recipient) {
   return encoder.encode("voicelink-supabase-envelope|v=" + version + "|sender=" + sender + "|recipient=" + recipient);
 }
 
+/** A short, non-secret fingerprint for comparing a shared key across devices. */
+export async function fingerprintSupabaseSharedSecret({ sharedSecret, senderId, recipientId }) {
+  requireCrypto();
+  const sender = uuid(senderId, "sender");
+  const recipient = uuid(recipientId, "recipient");
+  if (sender === recipient) throw new TypeError("Sender and recipient must be different.");
+  if (typeof sharedSecret !== "string" || !INVITATION_RE.test(sharedSecret) || decode64url(sharedSecret).length !== 32) {
+    throw new TypeError("Shared contact secret must be exactly 32 bytes.");
+  }
+  const pair = [sender, recipient].sort().join("|");
+  const input = encoder.encode("voicelink-supabase-key-fingerprint-v1|" + pair + "|" + sharedSecret);
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", input));
+  return Array.from(digest.slice(0, 8), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
 /** Generate the original raw 256-bit invitation ID; hashing happens only in PostgreSQL. */
 export function createInvitationId() {
   requireCrypto();
