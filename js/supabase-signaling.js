@@ -183,7 +183,7 @@ async handle(event){
   if(!message||typeof message.type!=="string")throw Error("Некорректное сообщение Supabase.");
   const body={...message};delete body.type;delete body.from;delete body.to;
   const result=await sendSupabaseMessage({contact,type:message.type,body});
-  this.onDebug("[Supabase v1] отправлено "+message.type+" контакту «"+(contact.name||to.slice(0,10))+"»; seq="+result.sequence+".");
+  this.onDebug("[Supabase v1] отправлено "+message.type+" контакту «"+(contact.name||to.slice(0,10))+"»; seq="+result.sequence+"; envelope_v="+(result.envelopeVersion||"existing-outbox")+"; key_fingerprint="+(result.keyFingerprint||"неизвестен")+".");
   return result;
  }
  async subscribe(){
