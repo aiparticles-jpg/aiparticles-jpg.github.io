@@ -115,6 +115,7 @@ export async function sendSupabaseMessage({ contact, type, body }) {
     keyFingerprint: encrypted?.keyFingerprint || null,
     keySlot: encrypted?.keySlot || "unknown_existing_envelope",
     keyInventory,
+    outgoingDiagnostics: flushed.encrypted.map(item => ({ ...item, keyInventory })),
     envelopeVersion: encrypted ? 1 : null
   };
 }
