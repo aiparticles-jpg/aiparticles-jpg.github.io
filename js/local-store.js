@@ -1,3 +1,4 @@
+import { partitionContactsForSupabaseMigration } from "./supabase-contact-migration.mjs";
 const DB_NAME = "voicelink-local";
 const DB_VERSION = 5;
 const HISTORY_LIMIT = 10;
@@ -282,22 +283,10 @@ export async function migrateContactsToSupabaseIdentity(currentUserId) {
   ]);
   const idMap = new Map();
   const migrated = [];
-  for (const contact of contacts) {
-    const oldId = String(contact.user_id || "");
-    const newId = USER_ID_UUID_RE.test(oldId) ? oldId.toLowerCase() :
-      (USER_ID_UUID_RE.test(String(contact.supabase_user_id || "")) ? contact.supabase_user_id.toLowerCase() : null);
-    if (!newId) {
-      tx.abort();
-      try { await done; } catch {}
-      throw new Error("Контакт «" + String(contact.name || "без имени") + "» не содержит Supabase Auth UUID. Старые данные сохранены, автоматическая миграция остановлена.");
-    }
+  const { migratable: candidates, unresolved } = partitionContactsForSupabaseMigration(contacts);
+  for (const candidate of candidates) {
+    const { contact, oldId, newId, currentKey } = candidate;
     if (oldId !== newId) idMap.set(oldId, newId);
-    const currentKey = typeof contact.invitation_secret === "string" ? contact.invitation_secret : contact.invitation_id;
-    if (typeof currentKey !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(currentKey)) {
-      tx.abort();
-      try { await done; } catch {}
-      throw new Error("У контакта «" + String(contact.name || "без имени") + "» отсутствует 256-битный ключ. Старые данные сохранены.");
-    }
     const grantId = contact.grant_id ||
       (typeof contact.invitation_id === "string" ? contact.invitation_id : currentKey);
     const record = { ...contact, user_id: newId, invitation_id: currentKey, grant_id: grantId,
@@ -339,7 +328,14 @@ export async function migrateContactsToSupabaseIdentity(currentUserId) {
         (typeof key === "string" && key.startsWith("ntfy_cursor:"))) metaStore.delete(key);
   }
   await done;
-  return { migrated_contacts: migrated.filter(item => item.oldId !== item.newId).length, total_contacts: migrated.length };
+  return {
+    migrated_contacts: migrated.filter(item => item.oldId !== item.newId).length,
+    total_contacts: contacts.length,
+    unresolved_contacts: unresolved.map(({ contact, reason }) => ({
+      name: String(contact?.name || "без имени"),
+      reason
+    }))
+  };
 }
 
 export async function saveContact(contact) {
