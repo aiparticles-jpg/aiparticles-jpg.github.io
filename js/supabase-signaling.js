@@ -2,9 +2,22 @@ import { getCurrentSignalingIdentity, getPeerSignalingIdentity, isUserId } from 
 import { hasActiveInvitationGrant, getContact, updateContact } from "./local-store.js?v=28";
 import { sendSupabaseMessage } from "./supabase-client.js?v=13";
 import { createPendingKeyPromotion } from "./supabase-key-rotation.mjs?v=1";
+import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 const bytes=b=>b instanceof Uint8Array?b:new Uint8Array(b);
 const b64u=b=>{let s="";for(const x of bytes(b))s+=String.fromCharCode(x);return btoa(s).replaceAll("+","-").replaceAll("/","_").replace(/=+$/g,"")};
 const un64=s=>{const x=atob(s.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-s.length%4)%4));return Uint8Array.from(x,c=>c.charCodeAt(0))};
+
+
+async function rotationKeyState(contact,localId,peerId){
+ const slots=[["invitation_id",contact?.invitation_id],["previous_secret",contact?.previous_secret],["pending_secret",contact?.pending_secret]];
+ const keys=[];
+ for(const [slot,secret] of slots){
+  if(typeof secret!=="string"||!secret)continue;
+  try{keys.push({slot,fingerprint:await fingerprintSupabaseSharedSecret({sharedSecret:secret,senderId:localId,recipientId:peerId})});}
+  catch(error){keys.push({slot,fingerprint_error:String(error?.name||"unknown")});}
+ }
+ return {keys,rotation_id:contact?.rotation_id||null,pending_rotation_id:contact?.pending_rotation_id||null,rotation_response_id:contact?.rotation_response_id||null,shared_secret_created_at:Number(contact?.shared_secret_created_at)||null,previous_secret_at:Number(contact?.previous_secret_at)||null,rotation_started_at:Number(contact?.rotation_started_at)||null};
+}
 
 export class SupabaseSecureSignaling {
  constructor({me,peer,onSignal,onStatus,onReady,onError,onDebug,onIncoming,onPeerMessage,onCancelIncoming,onDialing,onRejectOutgoing,onConversationEvent,onConversationDelivery,onConversationSent}) {
@@ -152,13 +165,17 @@ async handle(event){
   }
  }
  async beginKeyRotation(peer,contact){
-  if(contact.rotation_id&&contact.rotation_private_key)return contact;
-  if(contact.pending_secret||contact.previous_secret)return contact;
+  const before=await rotationKeyState(contact,this.me,peer);
+  if(contact.rotation_id&&contact.rotation_private_key){this.onDebug("[e2ee] ROTATION BEGIN REUSED: peer="+peer.slice(0,8)+"; state="+JSON.stringify(before)+".");return contact;}
+  if(contact.pending_secret||contact.previous_secret){this.onDebug("[e2ee] ROTATION BEGIN BLOCKED: peer="+peer.slice(0,8)+"; reason="+(contact.pending_secret?"pending_secret_exists":"previous_secret_exists")+"; state="+JSON.stringify(before)+".");return contact;}
   const pair=await crypto.subtle.generateKey({name:"RSA-OAEP",modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:"SHA-256"},true,["encrypt","decrypt"]);
   const pub=await crypto.subtle.exportKey("spki",pair.publicKey),priv=await crypto.subtle.exportKey("pkcs8",pair.privateKey);
   const privateKey=await crypto.subtle.importKey("pkcs8",priv,{name:"RSA-OAEP",hash:"SHA-256"},false,["decrypt"]);
   new Uint8Array(priv).fill(0);
-  return updateContact(peer,{rotation_id:crypto.randomUUID(),rotation_public_key:b64u(pub),rotation_private_key:privateKey,rotation_started_at:Date.now()});
+  const rotationId=crypto.randomUUID();
+  const updated=await updateContact(peer,{rotation_id:rotationId,rotation_public_key:b64u(pub),rotation_private_key:privateKey,rotation_started_at:Date.now()});
+  this.onDebug("[e2ee] ROTATION INITIATED: peer="+peer.slice(0,8)+"; rotation_id="+rotationId+"; state_before="+JSON.stringify(before)+"; state_after="+JSON.stringify(await rotationKeyState(updated,this.me,peer))+".");
+  return updated;
  }
  async authenticated(type,payload){
   const peer=payload?.to||this.peer;
@@ -243,9 +260,16 @@ async handle(event){
    return false;
   }
   const contact=await getContact(peer);
+  const before=await rotationKeyState(contact,this.me,peer);
   const patch=createPendingKeyPromotion(contact);
-  if(!patch)return false;
+  if(!patch){
+   this.onDebug("[e2ee] ROTATION PROMOTION SKIPPED: peer="+peer.slice(0,8)+"; type="+type+"; state="+JSON.stringify(before)+".");
+   return false;
+  }
+  const promotedFingerprint=await fingerprintSupabaseSharedSecret({sharedSecret:patch.invitation_id,senderId:this.me,recipientId:peer});
   await updateContact(peer,patch);
+  const after=await rotationKeyState(await getContact(peer),this.me,peer);
+  this.onDebug("[e2ee] ROTATION PROMOTED: peer="+peer.slice(0,8)+"; type="+type+"; new_current_fingerprint="+promotedFingerprint+"; state_before="+JSON.stringify(before)+"; state_after="+JSON.stringify(after)+".");
   this.onDebug("[e2ee] получено аутентифицированное сообщение с pending_secret; новый ключ активирован, старый сохранён для чтения прежних сообщений.");
   return true;
  }
@@ -253,23 +277,27 @@ async handle(event){
   const request=payload?.rotation_request;
   if(request){
    let contact=await getContact(peer);if(!contact)return;
+   this.onDebug("[e2ee] ROTATION REQUEST RECEIVED: peer="+peer.slice(0,8)+"; rotation_id="+request.rotation_id+"; state_before="+JSON.stringify(await rotationKeyState(contact,this.me,peer))+".");
    if(contact.rotation_id&&contact.rotation_private_key){
     if(this.me<peer)return;
     await updateContact(peer,{rotation_id:null,rotation_public_key:null,rotation_private_key:null,rotation_started_at:null});
     contact=await getContact(peer);
    }
-   if(contact.pending_secret&&contact.pending_rotation_id!==request.rotation_id)return;
+   if(contact.pending_secret&&contact.pending_rotation_id!==request.rotation_id){this.onDebug("[e2ee] ROTATION REQUEST REJECTED: peer="+peer.slice(0,8)+"; incoming_rotation_id="+request.rotation_id+"; existing_pending_rotation_id="+String(contact.pending_rotation_id||"none")+"; state="+JSON.stringify(await rotationKeyState(contact,this.me,peer))+".");return;}
    let encryptedKey=contact.rotation_response_id===request.rotation_id?contact.rotation_response_ciphertext:null;
    if(typeof encryptedKey!=="string"){
     try{
      const publicKey=await crypto.subtle.importKey("spki",un64(request.public_key),{name:"RSA-OAEP",hash:"SHA-256"},false,["encrypt"]);
      const next=crypto.getRandomValues(new Uint8Array(32));
      encryptedKey=b64u(await crypto.subtle.encrypt({name:"RSA-OAEP"},publicKey,next));
-     await updateContact(peer,{pending_secret:b64u(next),pending_rotation_id:request.rotation_id,rotation_response_id:request.rotation_id,rotation_response_ciphertext:encryptedKey});
+     const pendingSecret=b64u(next);
+     await updateContact(peer,{pending_secret:pendingSecret,pending_rotation_id:request.rotation_id,rotation_response_id:request.rotation_id,rotation_response_ciphertext:encryptedKey});
      next.fill(0);
+     this.onDebug("[e2ee] ROTATION PENDING KEY CREATED: peer="+peer.slice(0,8)+"; rotation_id="+request.rotation_id+"; pending_fingerprint="+await fingerprintSupabaseSharedSecret({sharedSecret:pendingSecret,senderId:this.me,recipientId:peer})+"; state="+JSON.stringify(await rotationKeyState(await getContact(peer),this.me,peer))+".");
     }catch(error){this.onDebug("[e2ee] запрос ротации отклонён: "+(error.message||String(error)));return;}
    }
    await this.publish(peer,await this.authenticated("rotation_response",{from:this.me,to:peer,rotation_id:request.rotation_id,encrypted_key:encryptedKey}));
+   this.onDebug("[e2ee] ROTATION RESPONSE SENT: peer="+peer.slice(0,8)+"; rotation_id="+request.rotation_id+"; state="+JSON.stringify(await rotationKeyState(await getContact(peer),this.me,peer))+".");
    this.onDebug("[e2ee] ответ с новым симметричным ключом отправлен через Supabase v1.");
   }
   if(type==="rotation_response"){
@@ -279,7 +307,11 @@ async handle(event){
     const raw=new Uint8Array(await crypto.subtle.decrypt({name:"RSA-OAEP"},contact.rotation_private_key,un64(payload.encrypted_key)));
     if(raw.length!==32)throw Error("Некорректная длина нового ключа.");
     const next=b64u(raw);raw.fill(0);
+    const before=await rotationKeyState(contact,this.me,peer);
+    const nextFingerprint=await fingerprintSupabaseSharedSecret({sharedSecret:next,senderId:this.me,recipientId:peer});
     await updateContact(peer,{previous_secret:contact.invitation_id,previous_secret_at:Date.now(),invitation_id:next,shared_secret_created_at:Date.now(),rotation_id:null,rotation_public_key:null,rotation_private_key:null,rotation_started_at:null});
+    const after=await rotationKeyState(await getContact(peer),this.me,peer);
+    this.onDebug("[e2ee] ROTATION RESPONSE APPLIED: peer="+peer.slice(0,8)+"; rotation_id="+payload.rotation_id+"; new_current_fingerprint="+nextFingerprint+"; state_before="+JSON.stringify(before)+"; state_after="+JSON.stringify(after)+".");
     this.onDebug("[e2ee] новый ключ получен; исходящие сообщения переключены на него, старый ключ оставлен для приёма.");
    }catch(error){this.onDebug("[e2ee] не удалось обработать ответ ротации: "+(error.message||String(error)));}
   }
