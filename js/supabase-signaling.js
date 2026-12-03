@@ -37,6 +37,7 @@ export class SupabaseSecureSignaling {
   if(type==="answer")return uuid(p.sid);
   if(type==="cancel"||type==="reject")return uuid(p.sid)&&Number.isFinite(Number(p.expiresAt));
   if(type==="rotation_response")return uuid(p.rotation_id)&&typeof p.encrypted_key==="string";
+  if(type==="key_recovery")return uuid(p.recovery_id)&&typeof p.shared_secret==="string"&&/^[A-Za-z0-9_-]{43}$/.test(p.shared_secret)&&typeof p.fingerprint==="string"&&/^[0-9a-f]{16}$/.test(p.fingerprint)&&Number.isSafeInteger(Number(p.created_at))&&Number(p.created_at)>=0&&Number(p.created_at)<=Date.now()+300000;
   if(type==="data")return uuid(p.sid)&&p.signal&&typeof p.signal==="object"&&!Array.isArray(p.signal);
   return false;
  }
