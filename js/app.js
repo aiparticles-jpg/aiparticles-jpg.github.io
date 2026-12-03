@@ -1,11 +1,11 @@
 import { WebRtcAudio } from "./webrtc.js?v=40";
-import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=6";
-import { getCurrentSignalingIdentity } from "./local-identity.js?v=2";
-import { listContacts, getContact, saveContact, updateContact, deleteContact, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, addConversationEvent, listConversationEvents, markConversationMessageDelivered, updateConversationMessageDeliveryStatus, findContactBySupabaseUserId, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, getSupabaseInboxCursor, setSupabaseInboxCursor } from "./local-store.js?v=26";
-import { INVITATION_FORMAT_VERSION, verifyContactPackage } from "./contact-exchange.js?v=17";
+import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=7";
+import { getCurrentSignalingIdentity } from "./local-identity.js?v=3";
+import { listContacts, getContact, saveContact, updateContact, deleteContact, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, addConversationEvent, listConversationEvents, markConversationMessageDelivered, updateConversationMessageDeliveryStatus, findContactBySupabaseUserId, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, getSupabaseInboxCursor, setSupabaseInboxCursor, migrateContactsToSupabaseIdentity } from "./local-store.js?v=27";
+import { INVITATION_FORMAT_VERSION, verifyContactPackage } from "./contact-exchange.js?v=18";
 import { initializeOneSignal, enableOneSignalPush, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics } from "./onesignal.js?v=8";
 import { sendPushEventToContact } from "./push-api.js?v=6";
-import { getSupabaseIdentity, createSupabaseInvitation, submitSupabaseInvitationAcceptance, subscribeSupabaseInbox, fetchSupabaseInbox, decryptSupabaseInboxRecord, flushSupabaseOutbox } from "./supabase-client.js?v=11";
+import { getSupabaseIdentity, createSupabaseInvitation, submitSupabaseInvitationAcceptance, subscribeSupabaseInbox, fetchSupabaseInbox, decryptSupabaseInboxRecord, flushSupabaseOutbox } from "./supabase-client.js?v=12";
 
 const $=id=>document.getElementById(id);
 const els={
@@ -1403,26 +1403,13 @@ async function createContactInvitationNow({expectedRevision=null}={}){
    displayName===getProfileDisplayName()&&inviteContactName===getInviteContactName()&&
    (expectedRevision===null||expectedRevision===profileInviteRevision);
   if(!isCurrentRevision())return false;
-  let supabaseUserId=state.supabaseUserId;
-  if(!supabaseUserId){
-   try{const supabaseIdentity=await getSupabaseIdentity();supabaseUserId=supabaseIdentity.user_id;state.supabaseUserId=supabaseUserId;}
-   catch(error){debug("Supabase Auth недоступен; приглашение будет совместимо со старым транспортом: "+(error.message||String(error)));}
-  }
-  let supabaseInvitation=null;
-  try{
-   supabaseInvitation=await createSupabaseInvitation();
-   supabaseUserId=supabaseInvitation.supabase_user_id;
-   state.supabaseUserId=supabaseUserId;
-  }catch(error){
-   debug("Не удалось создать одноразовый маршрут Supabase; приглашение останется совместимым со старым транспортом: "+(error.message||String(error)));
-  }
+  const invitationId=toBase64UrlBytes(crypto.getRandomValues(new Uint8Array(32)));
+  await createSupabaseInvitation(invitationId);
+  state.supabaseUserId=identity.user_id;
   const unsigned={
    version:INVITATION_FORMAT_VERSION,user_id:identity.user_id,
-   ...(supabaseInvitation||{}),
    push_subscription_id:subscriptionId,
-   invitation_id:crypto.randomUUID(),
-   invitation_secret:toBase64UrlBytes(crypto.getRandomValues(new Uint8Array(32))),
-   shared_secret_created_at:Date.now(),
+   invitation_id:invitationId,
    ...(displayName?{display_name:displayName}:{})
   };
   const contactPackage=unsigned;
@@ -1430,7 +1417,7 @@ async function createContactInvitationNow({expectedRevision=null}={}){
   const url=window.location.origin+window.location.pathname+"#contact="+encoded;
   if(!isCurrentRevision())return false;
   await createIssuedInvitation({
-   id:unsigned.invitation_id,secret:unsigned.invitation_secret,created_at:Date.now(),
+   id:unsigned.invitation_id,secret:unsigned.invitation_id,created_at:Date.now(),
    max_activations:1,local_contact_name:inviteContactName
   });
   if(!isCurrentRevision()){
@@ -1462,7 +1449,7 @@ async function createContactInvitationNow({expectedRevision=null}={}){
   }catch(qrError){
    setInlineStatus(els.invitationScreenStatus,"Ссылка создана. QR-код пока недоступен: "+(qrError.message||String(qrError)),true);
   }
-  debug("Создано защищённое приглашение; OneSignal="+(subscriptionId?"доступен":"недоступен")+"; Supabase route="+(supabaseInvitation?"создан":"не создан")+".");
+  debug("Создано защищённое приглашение; user_id=Supabase Auth UUID; единый invitation_id зарегистрирован в Supabase; OneSignal="+(subscriptionId?"доступен":"недоступен")+".");
   
   return true;
   }catch(error){
@@ -1545,8 +1532,7 @@ async function pasteContactInvitation(event){
  * The attempt is recorded before sending so it is never duplicated.
  */
 async function redeemSupabaseInvitationOnce(contact,source="импорт"){
- if(!contact?.user_id||!contact.supabase_user_id||!contact.supabase_invitation_id||
-    !contact.invitation_secret||contact.supabase_invitation_attempted_at||
+ if(!contact?.user_id||!contact.invitation_id||contact.supabase_invitation_attempted_at||
     contact.supabase_invitation_redeemed_at||contact.request_pending)return false;
  await updateContact(contact.user_id,{supabase_invitation_attempted_at:new Date().toISOString()});
  try{
@@ -1560,7 +1546,7 @@ async function redeemSupabaseInvitationOnce(contact,source="импорт"){
     ...(pushSubscriptionId?{push_subscription_id:pushSubscriptionId}:{})
    }
   });
-  await ensureSupabaseOutgoingSequence(contact.supabase_user_id,"1");
+  await ensureSupabaseOutgoingSequence(contact.user_id,"1");
   await updateContact(contact.user_id,{supabase_invitation_redeemed_at:new Date().toISOString()});
   debug("Supabase-приглашение погашено ("+source+"); связь создана, первое зашифрованное сообщение записано (created_at="+result.created_at+").");
   return true;
@@ -1607,7 +1593,7 @@ async function processSupabaseInboxRecord(record,source){
   debug("Supabase inbox: пропуск recipient_seq (ожидается "+(cursor+1n)+", получено "+recipientSeq+"); требуется восстановление.");
   return false;
  }
- let contact=await findContactBySupabaseUserId(record.sender_id);
+ let contact=await getContact(record.sender_id);
  let message=null;
  if(!contact){
   // First contact is also a normal v1 encrypted inbox message. Try the locally
@@ -1621,18 +1607,18 @@ async function processSupabaseInboxRecord(record,source){
     const body=candidate?.body;
     if(candidate.type!=="contact_accept"||candidate.seq!=="1"||
        !body||typeof body!=="object"||body.invitation_id!==issued.id||
-       typeof body.user_id!=="string"||!/^[a-f0-9]{64}$/.test(body.user_id)||
+       typeof body.user_id!=="string"||!SupabaseSecureSignaling.validUserId(body.user_id)||body.user_id.toLowerCase()!==record.sender_id.toLowerCase()||
        typeof body.request_id!=="string"||!/^[0-9a-f-]{36}$/i.test(body.request_id))continue;
     const activation=await consumeIssuedInvitation({invitationId:issued.id,userId:body.user_id,requestId:body.request_id});
     if(!activation.accepted)throw new Error("Одноразовое локальное приглашение уже использовано или отозвано.");
-    const existing=await getContact(body.user_id);
+    const existing=await getContact(record.sender_id);
     const acceptedAt=new Date().toISOString();
     const contactData={
-     ...(existing||{}),user_id:body.user_id,
+     ...(existing||{}),user_id:record.sender_id,
      name:issued.local_contact_name||existing?.name||String(body.display_name||"").trim()||await nextGeneratedContactName(),
-     invitation_id:issued.id,invitation_secret:issued.secret,
-     shared_secret_created_at:Number(body.shared_secret_created_at)||issued.created_at,
-     supabase_user_id:record.sender_id,
+     invitation_id:issued.secret||issued.id,grant_id:issued.id,
+     shared_secret_created_at:Number(issued.created_at)||Date.now(),
+     
      supabase_contact_accepted_at:acceptedAt,
      supabase_invitation_redeemed_at:acceptedAt,
      last_interaction_at:existing?.last_interaction_at||acceptedAt,
@@ -1655,7 +1641,7 @@ async function processSupabaseInboxRecord(record,source){
   }
  }
  if(!message){
-  const secrets=[contact.pending_secret,contact.invitation_secret,contact.previous_secret].filter(value=>typeof value==="string"&&value);
+  const secrets=[contact.pending_secret,contact.invitation_id,contact.previous_secret].filter(value=>typeof value==="string"&&value);
   if(!secrets.length)throw new Error("У контакта «"+contact.name+"» отсутствует общий ключ.");
   message=await decryptSupabaseInboxRecord(record,secrets);
  }
@@ -1771,7 +1757,7 @@ function startSupabaseInbox(){
 
 async function redeemPendingSupabaseInvitations(){
  for(const contact of await listContacts()){
-  if(contact.supabase_user_id&&contact.supabase_invitation_id&&!contact.supabase_invitation_attempted_at&&!contact.supabase_invitation_redeemed_at&&!contact.request_pending){
+  if(contact.invitation_id&&!contact.supabase_invitation_attempted_at&&!contact.supabase_invitation_redeemed_at&&!contact.request_pending){
    await redeemSupabaseInvitationOnce(contact,"проверка сохранённых контактов");
   }
  }
@@ -1780,7 +1766,7 @@ async function redeemPendingSupabaseInvitations(){
 async function flushPendingSupabaseOutboxes(source="повторная отправка") {
  if(!state.supabaseUserId)return;
  for(const contact of await listContacts()){
-  if(!contact.supabase_user_id||!contact.invitation_secret||
+  if(!contact.user_id||!contact.invitation_id||
      (!contact.supabase_invitation_redeemed_at&&!contact.supabase_contact_accepted_at))continue;
   try{
    const result=await flushSupabaseOutbox({contact});
@@ -1941,23 +1927,22 @@ async function importContactFromInput(){
   if(!name)throw Error("Укажите имя, под которым контакт будет сохранён только на этом устройстве.");
   const existing=await getContact(verified.user_id);
   if(existing&&!window.confirm("Этот контакт уже сохранён как «"+existing.name+"». Обновить данные приглашения? Локальное имя и история останутся без изменений."))return;
-  if(existing&&existing.invitation_id===verified.invitation_id&&existing.invitation_secret!==verified.invitation_secret)throw Error("Эта ссылка выдана до ротации ключа. Попросите контакт создать новое приглашение.");
   const localInvitation=await getIssuedInvitation(verified.invitation_id);
-  if(localInvitation&&(localInvitation.revoked||localInvitation.secret!==verified.invitation_secret))throw Error("Этот ID приглашения уже зарегистрирован с другим ключом или был отозван.");
-  if(!localInvitation)await createIssuedInvitation({id:verified.invitation_id,secret:verified.invitation_secret,created_at:verified.shared_secret_created_at,max_activations:1});
+  if(localInvitation&&(localInvitation.revoked||(localInvitation.secret||localInvitation.id)!==verified.invitation_id))throw Error("Этот ID приглашения уже зарегистрирован с другим ключом или был отозван.");
+  if(!localInvitation)await createIssuedInvitation({id:verified.invitation_id,secret:verified.invitation_id,created_at:Date.now(),max_activations:1});
   const localGrant=await consumeIssuedInvitation({invitationId:verified.invitation_id,userId:verified.user_id,requestId:crypto.randomUUID()});
   if(!localGrant.accepted)throw Error("Не удалось зарегистрировать локальное разрешение для контакта.");
   const addedAt=new Date().toISOString();
   await saveContact(existing
-   ?{...existing,...verified,name:existing.name,last_interaction_at:addedAt}
-   :{...verified,name,last_interaction_at:addedAt});
+   ?{...existing,...verified,grant_id:verified.invitation_id,name:existing.name,last_interaction_at:addedAt}
+   :{...verified,grant_id:verified.invitation_id,name,last_interaction_at:addedAt});
   if(saveSenderName){
    els.profileDisplayName.value=senderDisplayName;
    persistProfileDisplayName();
    debug("Имя отправителя сохранено в профиле по выбору пользователя.");
   }
   const savedContact=await getContact(verified.user_id);
-  if(savedContact?.supabase_user_id&&savedContact?.supabase_invitation_id&&!savedContact.supabase_invitation_attempted_at&&!savedContact.supabase_invitation_redeemed_at){
+  if(savedContact?.invitation_id&&!savedContact.supabase_invitation_attempted_at&&!savedContact.supabase_invitation_redeemed_at){
    await redeemSupabaseInvitationOnce(savedContact,"сразу после импорта");
   }
   await refreshContactOptions(verified.user_id);
@@ -2759,6 +2744,8 @@ async function initializeApp(){
   }
   const identity=await getCurrentSignalingIdentity();
   state.me=identity.user_id;
+  const migration=await migrateContactsToSupabaseIdentity(state.me);
+  debug("Локальная адресная книга переведена на Supabase Auth UUID: контактов="+migration.total_contacts+"; перенесено="+migration.migrated_contacts+".");
   await redeemPendingSupabaseInvitations();
   await flushPendingSupabaseOutboxes("запуск приложения");
   await refreshContactOptions();
