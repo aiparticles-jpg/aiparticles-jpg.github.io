@@ -1607,6 +1607,8 @@ async function quarantineSupabaseInboxRecord(record,reason,contact){
  return "QUARANTINED";
 }
 
+const supabaseQuarantineDiagnosticSignatures=new Map();
+
 async function retrySupabaseInboxQuarantine(){
  if(!state.supabaseUserId)return;
  const initial=await listSupabaseInboxQuarantine(state.supabaseUserId);
@@ -1624,11 +1626,24 @@ async function retrySupabaseInboxQuarantine(){
    if(!items.length)break;
    const contact=await getContact(senderId);
    let retried=0;
+   let skippedUnchanged=0;
+   const inventory=[];
    for(const item of items){
     const currentSnapshot=await getInboxKeyFingerprintSnapshot(contact,item.record);
-    const keySetChanged=JSON.stringify(item.key_fingerprints||[])!==JSON.stringify(currentSnapshot);
+    const storedFingerprints=Array.isArray(item.key_fingerprints)?item.key_fingerprints:[];
+    const keySetChanged=JSON.stringify(storedFingerprints)!==JSON.stringify(currentSnapshot);
     const sequenceGap=item.reason==="sender_sequence_gap";
-    if(!sequenceGap&&!keySetChanged)continue;
+    const eligible=sequenceGap||keySetChanged;
+    if(!eligible)skippedUnchanged++;
+    inventory.push({
+     recipient_seq:String(item.recipient_seq),
+     reason:String(item.reason||"unknown"),
+     stored_fingerprints:storedFingerprints,
+     current_fingerprints:currentSnapshot,
+     action:sequenceGap?"retry_sequence_gap":
+      keySetChanged?"retry_key_change":"skip_unchanged_fingerprints"
+    });
+    if(!eligible)continue;
     retried++;
     const result=await processSupabaseInboxRecord(item.record,"повтор карантина",{replay:true});
     if(result===true){
@@ -1638,9 +1653,22 @@ async function retrySupabaseInboxQuarantine(){
       "; sender="+senderId.slice(0,8)+"; reason="+item.reason+".");
     }
    }
+   const inventorySignature=JSON.stringify(inventory);
+   if(supabaseQuarantineDiagnosticSignatures.get(senderId)!==inventorySignature){
+    supabaseQuarantineDiagnosticSignatures.set(senderId,inventorySignature);
+    debug("[Supabase inbox] QUARANTINE INVENTORY: "+JSON.stringify({
+     sender:senderId.slice(0,8),
+     total:items.length,
+     recipient_seq:items.map(item=>String(item.recipient_seq)),
+     eligible:retried,
+     skipped_unchanged_fingerprints:skippedUnchanged,
+     records:inventory
+    })+".");
+   }
    if(retried){
     debug("[Supabase inbox] Повтор карантина: sender="+senderId.slice(0,8)+"; pass="+pass+
-     "; checked="+retried+"; progress="+(progressedInPreviousPass?"yes":"no")+".");
+     "; checked="+retried+"; skipped_unchanged="+skippedUnchanged+
+     "; progress="+(progressedInPreviousPass?"yes":"no")+".");
    }
   }
  }
