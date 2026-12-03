@@ -87,6 +87,15 @@ function initialState({ pending = false, incoming = "57" } = {}) {
     quarantine: new Map()
   };
 }
+async function putQuarantine(state, record, reason) {
+  const previous = state.quarantine.get(record.recipient_seq);
+  state.quarantine.set(record.recipient_seq, {
+    record,
+    reason,
+    attempts: (previous?.attempts || 0) + 1,
+    keyFingerprints: await keyFingerprints(state.contact)
+  });
+}
 function advanceSender(state, seq) {
   if (seq <= state.senderIncoming) return "duplicate";
   if (seq !== state.senderIncoming + 1n) return "gap";
@@ -128,9 +137,7 @@ async function process(state, record, { replay = false } = {}) {
 
   const opened = await decrypt(record, state.contact);
   if (!opened) {
-    state.quarantine.set(record.recipient_seq, {
-      record, reason: "aes_gcm_decrypt_failed", attempts: (state.quarantine.get(record.recipient_seq)?.attempts || 0) + 1
-    });
+    await putQuarantine(state, record, "aes_gcm_decrypt_failed");
     if (rseq > state.recipientCursor) state.recipientCursor = rseq;
     return "QUARANTINED";
   }
@@ -139,9 +146,7 @@ async function process(state, record, { replay = false } = {}) {
   const seq = BigInt(message.seq);
   if (message.type === "key_recovery") {
     if (!await acceptRecovery(state, message)) {
-      state.quarantine.set(record.recipient_seq, {
-        record, reason: "invalid_key_recovery", attempts: (state.quarantine.get(record.recipient_seq)?.attempts || 0) + 1
-      });
+      await putQuarantine(state, record, "invalid_key_recovery");
       if (rseq > state.recipientCursor) state.recipientCursor = rseq;
       return "QUARANTINED";
     }
@@ -149,9 +154,7 @@ async function process(state, record, { replay = false } = {}) {
       if (seq === state.senderIncoming + 1n) advanceSender(state, seq);
       else if (seq - state.senderIncoming <= 64n && (state.skipped.has(seq) || state.skipped.size < 8)) state.skipped.add(seq);
       else {
-        state.quarantine.set(record.recipient_seq, {
-          record, reason: "key_recovery_sequence_rejected", attempts: (state.quarantine.get(record.recipient_seq)?.attempts || 0) + 1
-        });
+        await putQuarantine(state, record, "key_recovery_sequence_rejected");
         if (rseq > state.recipientCursor) state.recipientCursor = rseq;
         return "QUARANTINED";
       }
@@ -165,9 +168,7 @@ async function process(state, record, { replay = false } = {}) {
     return true;
   }
   if (seq > state.senderIncoming + 1n) {
-    state.quarantine.set(record.recipient_seq, {
-      record, reason: "sender_sequence_gap", attempts: (state.quarantine.get(record.recipient_seq)?.attempts || 0) + 1
-    });
+    await putQuarantine(state, record, "sender_sequence_gap");
     if (rseq > state.recipientCursor) state.recipientCursor = rseq;
     return "QUARANTINED";
   }
