@@ -41,7 +41,7 @@ async function startVoiceLink() {
           return;
         }
 
-        await import("./app.js?v=334");
+        await import("./app.js?v=335");
         await new Promise(resolve => window.addEventListener("pagehide", resolve, { once: true }));
       }
     );
