@@ -4,7 +4,7 @@ import { getCurrentSignalingIdentity } from "./local-identity.js?v=3";
 import { listContacts, getContact, saveContact, updateContact, deleteContact, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, addConversationEvent, listConversationEvents, markConversationMessageDelivered, updateConversationMessageDeliveryStatus, findContactBySupabaseUserId, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, getSupabaseInboxCursor, setSupabaseInboxCursor, migrateContactsToSupabaseIdentity } from "./local-store.js?v=27";
 import { INVITATION_FORMAT_VERSION, verifyContactPackage } from "./contact-exchange.js?v=18";
 import { initializeOneSignal, enableOneSignalPush, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics } from "./onesignal.js?v=8";
-import { sendPushEventToContact } from "./push-api.js?v=6";
+import { sendPushEventToContact } from "./push-api.js?v=7";
 import { getSupabaseIdentity, createSupabaseInvitation, submitSupabaseInvitationAcceptance, subscribeSupabaseInbox, fetchSupabaseInbox, decryptSupabaseInboxRecord, flushSupabaseOutbox } from "./supabase-client.js?v=12";
 
 const $=id=>document.getElementById(id);
@@ -1934,8 +1934,8 @@ async function importContactFromInput(){
   if(!localGrant.accepted)throw Error("Не удалось зарегистрировать локальное разрешение для контакта.");
   const addedAt=new Date().toISOString();
   await saveContact(existing
-   ?{...existing,...verified,grant_id:verified.invitation_id,name:existing.name,last_interaction_at:addedAt}
-   :{...verified,grant_id:verified.invitation_id,name,last_interaction_at:addedAt});
+   ?{...existing,...verified,grant_id:verified.invitation_id,shared_secret_created_at:Date.now(),name:existing.name,last_interaction_at:addedAt}
+   :{...verified,grant_id:verified.invitation_id,shared_secret_created_at:Date.now(),name,last_interaction_at:addedAt});
   if(saveSenderName){
    els.profileDisplayName.value=senderDisplayName;
    persistProfileDisplayName();
