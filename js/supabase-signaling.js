@@ -1,7 +1,7 @@
 import { getCurrentSignalingIdentity, getPeerSignalingIdentity, isUserId } from "./local-identity.js?v=3";
 import { hasActiveInvitationGrant, getContact, updateContact } from "./local-store.js?v=28";
-import { sendSupabaseMessage } from "./supabase-client.js?v=13";
-import { createPendingKeyPromotion } from "./supabase-key-rotation.mjs?v=1";
+import { sendSupabaseMessage } from "./supabase-client.js?v=14";
+import { createPendingKeyPromotion, createHistoricalSecretRecovery } from "./supabase-key-rotation.mjs?v=2";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 const bytes=b=>b instanceof Uint8Array?b:new Uint8Array(b);
 const b64u=b=>{let s="";for(const x of bytes(b))s+=String.fromCharCode(x);return btoa(s).replaceAll("+","-").replaceAll("/","_").replace(/=+$/g,"")};
@@ -195,6 +195,19 @@ async handle(event){
   }
   return {type,...body};
  }
+ async sendHistoricalKeyRecovery(to,contact){
+  if(typeof contact.previous_secret!=="string"||!contact.previous_secret)return false;
+  const fingerprint=await fingerprintSupabaseSharedSecret({sharedSecret:contact.previous_secret,senderId:this.me,recipientId:to});
+  if(contact.previous_secret_recovery_sent_fingerprint===fingerprint)return false;
+  const recoveryId=crypto.randomUUID();
+  const payload={from:this.me,to,recovery_id:recoveryId,shared_secret:contact.previous_secret,fingerprint,created_at:Date.now()};
+  const envelope=await this.authenticated("key_recovery",payload);
+  const body={...envelope};delete body.type;
+  const result=await sendSupabaseMessage({contact,type:"key_recovery",body});
+  await updateContact(to,{previous_secret_recovery_sent_fingerprint:fingerprint,previous_secret_recovery_sent_at:Date.now()});
+  this.onDebug("[e2ee] HISTORICAL KEY RECOVERY SENT: peer="+to.slice(0,8)+"; fingerprint="+fingerprint+"; seq="+result.sequence+"; encrypted_with_current_key=true.");
+  return true;
+ }
  async publish(to,message){
   const contact=await getContact(to);
   if(!contact)throw Error("Контакт не найден в локальном списке.");
@@ -202,6 +215,10 @@ async handle(event){
    throw Error("Контакт ещё не подключён к Supabase. Дождитесь подтверждения приглашения.");
   }
   if(!message||typeof message.type!=="string")throw Error("Некорректное сообщение Supabase.");
+  if(message.type!=="key_recovery"&&contact.previous_secret){
+   try{await this.sendHistoricalKeyRecovery(to,contact);}
+   catch(error){this.onDebug("[e2ee] HISTORICAL KEY RECOVERY SEND FAILED: peer="+to.slice(0,8)+"; "+(error.message||String(error))+".");}
+  }
   const body={...message};delete body.type;delete body.from;delete body.to;
   const result=await sendSupabaseMessage({contact,type:message.type,body});
   this.onDebug("[Supabase v1] отправлено "+message.type+" контакту «"+(contact.name||to.slice(0,10))+"»; seq="+result.sequence+"; envelope_v="+(result.envelopeVersion||"existing-outbox")+"; key_fingerprint="+(result.keyFingerprint||"неизвестен")+".");
@@ -251,6 +268,36 @@ async handle(event){
  dismissIncoming(){
   if(this.incomingEventId)this.rememberSeen(this.incomingEventId);
   this.incomingSid=null;this.incomingEventId=null;this.incomingIdentity=null;this.incomingHello=null;
+ }
+ async acceptHistoricalKeyRecovery(peer,payload){
+  if(!this.validDecryptedPayload("key_recovery",payload)||payload.from!==peer||payload.to!==this.me)return false;
+  const grant=await this.hasCallGrant(payload);
+  if(!grant.ok){
+   this.onDebug("[e2ee] HISTORICAL KEY RECOVERY REJECTED: peer="+peer.slice(0,8)+"; grant="+grant.code+".");
+   return false;
+  }
+  const expected=await fingerprintSupabaseSharedSecret({sharedSecret:payload.shared_secret,senderId:peer,recipientId:this.me});
+  if(expected!==payload.fingerprint){
+   this.onDebug("[e2ee] HISTORICAL KEY RECOVERY REJECTED: peer="+peer.slice(0,8)+"; reason=fingerprint_mismatch; received="+payload.fingerprint+"; calculated="+expected+".");
+   return false;
+  }
+  const contact=await getContact(peer);
+  if(!contact)return false;
+  const alreadyPresent=payload.shared_secret===contact.invitation_id||
+   payload.shared_secret===contact.previous_secret||
+   payload.shared_secret===contact.pending_secret||
+   (Array.isArray(contact.historical_secrets)&&contact.historical_secrets.some(item=>item?.secret===payload.shared_secret));
+  if(alreadyPresent){
+   this.onDebug("[e2ee] HISTORICAL KEY RECOVERY ALREADY PRESENT: peer="+peer.slice(0,8)+"; fingerprint="+expected+".");
+   return true;
+  }
+  const patch=createHistoricalSecretRecovery(contact,{
+   secret:payload.shared_secret,fingerprint:expected,recoveryId:payload.recovery_id,now:Number(payload.created_at)
+  });
+  if(!patch)return false;
+  await updateContact(peer,patch);
+  this.onDebug("[e2ee] HISTORICAL KEY RECOVERY ACCEPTED: peer="+peer.slice(0,8)+"; fingerprint="+expected+"; historical_key_count="+patch.historical_secrets.length+"; active_key_unchanged=true.");
+  return true;
  }
  async promotePendingKeyAfterAuthenticated(peer,payload,type){
   if(!this.validDecryptedPayload(type,payload))return false;
