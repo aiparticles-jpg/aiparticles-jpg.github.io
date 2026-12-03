@@ -1,9 +1,10 @@
 import { getCurrentSignalingIdentity, getPeerSignalingIdentity, isUserId } from "./local-identity.js?v=3";
 import { resolveActiveInvitationGrantForUser, getContact, updateContact } from "./local-store.js?v=30";
-import { sendSupabaseMessage } from "./supabase-client.js?v=16";
+import { sendSupabaseMessage, flushSupabaseOutbox } from "./supabase-client.js?v=16";
 import { createPendingKeyPromotion, createHistoricalSecretRecovery } from "./supabase-key-rotation.mjs?v=2";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 const bytes=b=>b instanceof Uint8Array?b:new Uint8Array(b);
+const isRetryableTransportError=error=>!!error&&(error.retryable===true||error instanceof TypeError||["NetworkError","AbortError","TimeoutError"].includes(error.name)||[408,429].includes(Number(error.status))||Number(error.status)>=500);
 const b64u=b=>{let s="";for(const x of bytes(b))s+=String.fromCharCode(x);return btoa(s).replaceAll("+","-").replaceAll("/","_").replace(/=+$/g,"")};
 const un64=s=>{const x=atob(s.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-s.length%4)%4));return Uint8Array.from(x,c=>c.charCodeAt(0))};
 
@@ -228,7 +229,7 @@ async handle(event){
   try{
    result=await sendSupabaseMessage({contact,type:message.type,body});
   }catch(error){
-   if(!error?.retryable)throw error;
+   if(!isRetryableTransportError(error))throw error;
    // The first attempt already persisted this exact encrypted envelope in IndexedDB.
    // Retry the existing outbox rows; do not enqueue the signal a second time.
    let recovered=false,lastError=error;
@@ -237,7 +238,7 @@ async handle(event){
     try{
      const flushed=await flushSupabaseOutbox({contact});
      if(flushed.sent>0||flushed.remaining===0){recovered=true;result={sequence:null,outgoingDiagnostics:[],envelopeVersion:1,recoveredFromOutbox:true};break;}
-    }catch(retryError){lastError=retryError;if(!retryError?.retryable)break;}
+    }catch(retryError){lastError=retryError;if(!isRetryableTransportError(retryError))break;}
    }
    if(!recovered)throw lastError;
    this.onDebug("[Supabase outbox] ICE/сигнальное сообщение восстановлено повторной отправкой сохранённого шифротекста; новая запись не создавалась.");
