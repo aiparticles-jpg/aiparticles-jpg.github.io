@@ -151,7 +151,7 @@ export async function listIssuedInvitations() {
 }
 
 export async function consumeIssuedInvitation({ invitationId, userId, requestId }) {
-  if (typeof invitationId !== "string" || !/^[0-9a-f-]{36}$/i.test(invitationId) ||
+  if (typeof invitationId !== "string" || !INVITATION_ID_RE.test(invitationId) ||
       typeof userId !== "string" || !USER_ID_UUID_RE.test(userId) ||
       typeof requestId !== "string" || !/^[0-9a-f-]{36}$/i.test(requestId)) return { accepted: false, reason: "invalid" };
   const tx = await openTransaction("invitations", "readwrite");
