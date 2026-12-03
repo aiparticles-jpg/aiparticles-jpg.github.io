@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>VoiceLink — тест открытия уведомления</title>
+<title>VoiceLink — тест WindowClient.navigate()</title>
 <style>
 body{font:16px system-ui,sans-serif;max-width:720px;margin:32px auto;padding:0 16px;line-height:1.5}
 button{font:inherit;padding:12px 16px;margin:6px 6px 6px 0}
@@ -11,9 +11,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f3f3;padding:12px;
 </style>
 </head>
 <body>
-<h1>Тест Firefox Android: открытие из уведомления</h1>
-<p>Изолированный тест. Рабочий Service Worker VoiceLink и его обработчик уведомлений не изменяются.</p>
-<p>Нажми «Создать уведомление», затем полностью закрой эту вкладку. Нажми появившееся системное уведомление. Если Firefox откроет эту тестовую страницу, результат будет показан здесь.</p>
+<h1>Тест Firefox Android: WindowClient.navigate()</h1>
+<p>Изолированный тест. Производственный Service Worker VoiceLink не изменяется.</p>
+<p><b>Порядок:</b> нажми «Создать уведомление», НЕ закрывай эту вкладку, переключись в Firefox на другую вкладку и нажми системное уведомление. Проверяем, сможет ли Service Worker перенаправить уже открытую фоновую вкладку на этот URL и затем вызвать focus().</p>
 <button id="prepare">Создать уведомление</button>
 <button id="refresh">Обновить журнал</button>
 <h2>Результат</h2>
@@ -28,7 +28,7 @@ function showStatus(value){statusEl.textContent=value}
 async function readLogs(){
  if(!registration?.active){logEl.textContent="Service Worker ещё не активен.";return}
  const channel=new MessageChannel();
- const timeout=setTimeout(()=>{logEl.textContent="Тайм-аут чтения журнала.";channel.port1.close()},3000);
+ const timeout=setTimeout(()=>{logEl.textContent="Тайм-аут чтения журнала.";channel.port1.close()},4000);
  channel.port1.onmessage=e=>{
   clearTimeout(timeout);logEl.textContent=JSON.stringify(e.data.logs||e.data,null,2);channel.port1.close();
  };
@@ -37,9 +37,11 @@ async function readLogs(){
 async function init(){
  if(!("serviceWorker" in navigator)){showStatus("Service Worker не поддерживается.");return}
  registration=await navigator.serviceWorker.register("./sw.js",{scope:"./"});
+ await registration.update();
  await navigator.serviceWorker.ready;
- const opened=new URL(location.href).searchParams.get("opened");
- showStatus(opened==="1"?"СТРАНИЦА ОТКРЫТА ИЗ УВЕДОМЛЕНИЯ. Проверяем журнал ниже.":"Service Worker зарегистрирован. Можно создать уведомление.");
+ const params=new URL(location.href).searchParams;
+ const opened=params.get("via")==="navigate";
+ showStatus(opened?"СТРАНИЦА ПЕРЕЙДЕНА ЧЕРЕЗ WindowClient.navigate().":"Service Worker зарегистрирован. Можно создать уведомление.");
  await readLogs();
 }
 document.querySelector("#prepare").addEventListener("click",async()=>{
@@ -48,12 +50,12 @@ document.querySelector("#prepare").addEventListener("click",async()=>{
   let permission=Notification.permission;
   if(permission!=="granted")permission=await Notification.requestPermission();
   if(permission!=="granted")throw new Error("Разрешение на уведомления не выдано: "+permission);
-  await registration.showNotification("VoiceLink — тест открытия",{
-   body:"Нажми сюда после закрытия тестовой вкладки Firefox.",
-   tag:"voicelink-openwindow-isolated-test",
-   data:{test:true}
+  await registration.showNotification("VoiceLink — тест navigate()",{
+   body:"Не закрывай вкладку теста. Переключись на другую вкладку и нажми это уведомление.",
+   tag:"voicelink-windowclient-navigate-test",
+   data:{test:"windowclient-navigate"}
   });
-  showStatus("Уведомление создано. Теперь закрой эту вкладку и нажми уведомление.");
+  showStatus("Уведомление создано. Оставь эту вкладку открытой, переключись на другую и нажми уведомление.");
  }catch(e){showStatus("Ошибка: "+(e?.message||e))}
 });
 document.querySelector("#refresh").addEventListener("click",readLogs);
