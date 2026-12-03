@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
+import { createSerialTaskQueue } from "../js/supabase-inbox-queue.mjs";
 import {
   createHistoricalSecretRecovery,
   createPendingKeyPromotion
@@ -378,4 +379,54 @@ test("a duplicate key_recovery is idempotent and does not add another historical
   await process(state, { ...recovery, recipient_seq: "2" });
   assert.equal(state.contact.historical_secrets.filter(item => item.secret === B).length, 1);
   assert.equal(state.senderIncoming, 57n);
+});
+
+test("Realtime processing and quarantine replay share one FIFO and cannot mutate inbox state concurrently", async () => {
+  const enqueue = createSerialTaskQueue();
+  const events = [];
+  let active = 0;
+  let maxActive = 0;
+  let releaseRealtime;
+  const realtimeGate = new Promise(resolve => { releaseRealtime = resolve; });
+
+  const realtime = enqueue(async () => {
+    active++;
+    maxActive = Math.max(maxActive, active);
+    events.push("realtime:start");
+    await realtimeGate;
+    events.push("realtime:finish");
+    active--;
+    return true;
+  });
+  const replay = enqueue(async () => {
+    active++;
+    maxActive = Math.max(maxActive, active);
+    events.push("quarantine-replay:start");
+    events.push("quarantine-replay:finish");
+    active--;
+    return true;
+  });
+
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepEqual(events, ["realtime:start"]);
+  assert.equal(maxActive, 1);
+
+  releaseRealtime();
+  assert.equal(await realtime, true);
+  assert.equal(await replay, true);
+  assert.deepEqual(events, [
+    "realtime:start",
+    "realtime:finish",
+    "quarantine-replay:start",
+    "quarantine-replay:finish"
+  ]);
+  assert.equal(maxActive, 1);
+});
+
+test("a failed inbox task does not poison the shared queue", async () => {
+  const enqueue = createSerialTaskQueue();
+  await assert.rejects(enqueue(async () => { throw new Error("transient"); }), /transient/);
+  const result = await enqueue(async () => "processed-after-failure");
+  assert.equal(result, "processed-after-failure");
 });
