@@ -1611,9 +1611,41 @@ async function quarantineSupabaseInboxRecord(record,reason,contact){
 const supabaseQuarantineDiagnosticSignatures=new Map();
 const supabaseQuarantineValidationRetryAttempted=new Set();
 
+let supabaseQuarantineStorageSnapshotSignature=null;
+
 async function retrySupabaseInboxQuarantine(){
  if(!state.supabaseUserId)return;
- const initial=await listSupabaseInboxQuarantine(state.supabaseUserId);
+ let initial;
+ try{
+  initial=await listSupabaseInboxQuarantine(state.supabaseUserId);
+ }catch(error){
+  debug("[Supabase inbox] QUARANTINE STORAGE SNAPSHOT: "+JSON.stringify({
+   status:"read_failed",
+   user:state.supabaseUserId.slice(0,8),
+   errorName:String(error?.name||"Error"),
+   errorMessage:String(error?.message||error)
+  })+".");
+  throw error;
+ }
+ const storageSnapshot={
+  status:initial.length?"records_present":"empty",
+  user:state.supabaseUserId.slice(0,8),
+  count:initial.length,
+  recipient_seq:initial.map(item=>String(item.recipient_seq)),
+  records:initial.map(item=>({
+   recipient_seq:String(item.recipient_seq),
+   sender:String(item.sender_id||"").slice(0,8),
+   reason:String(item.reason||"unknown"),
+   attempts:Number(item.attempts||0),
+   first_seen_at:item.first_seen_at||null,
+   updated_at:item.updated_at||null
+  }))
+ };
+ const storageSnapshotSignature=JSON.stringify(storageSnapshot);
+ if(storageSnapshotSignature!==supabaseQuarantineStorageSnapshotSignature){
+  supabaseQuarantineStorageSnapshotSignature=storageSnapshotSignature;
+  debug("[Supabase inbox] QUARANTINE STORAGE SNAPSHOT: "+storageSnapshotSignature+".");
+ }
  if(!initial.length)return;
  const senderIds=[...new Set(initial.map(item=>item.sender_id))];
  for(const senderId of senderIds){
