@@ -90,7 +90,8 @@ const VL_APP_EVENTS=new Set([
  "contact_request",
  "call_cancelled",
  "call_ignored",
- "call_ended"
+ "call_ended",
+ "call_answered"
 ]);
 function vlIsContactUserId(value){
  return typeof value==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
@@ -232,6 +233,7 @@ function vlNotificationBody(data,name){
   case "call_cancelled":return "Вызов от "+who+" отменён.";
   case "call_ignored":return "Вызов от "+who+" отклонён.";
   case "call_ended":return "Звонок с "+who+" завершён.";
+  case "call_answered":return "Собеседник ответил на ваш вызов. Нажмите, чтобы открыть VoiceLink.";
   default:return "Новое событие VoiceLink.";
  }
 }
@@ -413,7 +415,7 @@ self.addEventListener("message",event=>{
   return;
  }
  if(event.data?.type==="VL_GET_SW_STATUS"){
-  event.source?.postMessage({type:"VL_SW_STATUS",requestRole:event.data.role||"unknown",workerBuild:"2026-11-30-notification-click-journal-3",scriptURL:self.location.href,scope:self.registration.scope});
+  event.source?.postMessage({type:"VL_SW_STATUS",requestRole:event.data.role||"unknown",workerBuild:"2026-12-04-call-answer-wakeup-1",scriptURL:self.location.href,scope:self.registration.scope});
   return;
  }
  if(event.data?.type==="VL_GET_SW_LOG"){event.waitUntil(vlReadLog().then(logs=>event.source?.postMessage({type:"VL_SW_LOG",logs})).catch(()=>event.source?.postMessage({type:"VL_SW_LOG",logs:[]})));return;}
@@ -432,7 +434,7 @@ self.addEventListener("message",event=>{
 // an installed worker can remain waiting and the previous push handler keeps running.
 self.addEventListener("install",event=>{
  event.waitUntil((async()=>{
-  await vlWriteLog("install_skip_waiting_requested",{build:"2026-11-30-notification-click-journal-3"});
+  await vlWriteLog("install_skip_waiting_requested",{build:"2026-12-04-call-answer-wakeup-1"});
   await self.skipWaiting();
  })());
 });
@@ -440,7 +442,7 @@ self.addEventListener("install",event=>{
 self.addEventListener("activate",event=>{
  event.waitUntil((async()=>{
   await self.clients.claim();
-  await vlWriteLog("worker_activated",{build:"2026-11-30-notification-click-journal-3"});
+  await vlWriteLog("worker_activated",{build:"2026-12-04-call-answer-wakeup-1"});
  })());
 });
 
