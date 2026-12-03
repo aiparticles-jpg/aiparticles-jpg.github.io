@@ -10,7 +10,8 @@ const ALLOWED_EVENTS = new Set([
   "contact_request",
   "call_cancelled",
   "call_ignored",
-  "call_ended"
+  "call_ended",
+  "call_answered"
 ]);
 const WINDOW_MS = 60_000;
 const IDEMPOTENCY_TTL_MS = 120_000;
@@ -104,6 +105,7 @@ function notificationText(event) {
     case "call_cancelled": return "Входящий вызов отменён.";
     case "call_ignored": return "Вызов отклонён.";
     case "call_ended": return "Звонок завершён.";
+    case "call_answered": return "Собеседник ответил на ваш вызов в VoiceLink.";
     default: return "Новое событие VoiceLink.";
   }
 }
