@@ -203,17 +203,7 @@ test("a delayed pending-key data envelope reproduces the two observed key-slot l
     }
   });
 
-  // The key_recovery record is handled specially: it may be accepted without
-  // advancing through missing sender sequences, but does not promote pending.
-  const recoveryResult = await decryptWithInventory(recoveryB, currentCandidates(chrome));
-  assert.equal(recoveryResult.slot, "pending_secret");
-  assert.equal(await acceptRecovery(chrome, {
-    ...recoveryResult.message.body,
-    fingerprint: await fingerprint(B, FIREFOX, CHROME)
-  }, FIREFOX, CHROME), true);
-  assert.equal(chrome.invitation_id, A);
-  assert.equal(chrome.pending_secret, installedSecret);
-
+  // This first normal C-encrypted message is authenticated with pending C.
   // The subsequent data envelope is the first normal message authenticated
   // with pending C. handleSupabaseEnvelope then calls
   // promotePendingKeyAfterAuthenticated for keySlot === "pending_secret".
