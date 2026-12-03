@@ -26,3 +26,20 @@ test("push name lookup and notification click both use the same UUID validator",
   assert.ok(source.includes('if(!vlIsContactUserId(userId))return "";'));
   assert.ok(source.includes('data.event==="new_message"&&vlIsContactUserId(data.sender_id)'));
 });
+
+
+test("notification click never opens a duplicate tab when a VoiceLink tab exists", () => {
+  const start = source.indexOf('self.addEventListener("notificationclick"');
+  const end = source.indexOf("\nasync function vlReadPushes()", start);
+  assert.ok(start >= 0 && end > start, "notification click handler must exist");
+  const handler = source.slice(start, end);
+  const existingBranch = handler.indexOf("if(existing){");
+  const noExistingBranch = handler.indexOf("// No app tab exists:");
+  assert.ok(existingBranch >= 0 && noExistingBranch > existingBranch);
+  const existingPath = handler.slice(existingBranch, noExistingBranch);
+  assert.match(existingPath, /existing\.postMessage\(\{type:"VL_NOTIFICATION_CLICKED",data\}\)/);
+  assert.match(existingPath, /await existing\.focus\(\)/);
+  assert.match(existingPath, /return;/);
+  assert.doesNotMatch(existingPath, /clients\.openWindow\(/,
+    "openWindow must only be reachable when no VoiceLink tab exists");
+});
