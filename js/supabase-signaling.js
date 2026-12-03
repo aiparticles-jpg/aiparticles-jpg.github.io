@@ -334,12 +334,12 @@ async handle(event){
   let peerContact;
   try{peerContact=await getPeerSignalingIdentity(p.from)}catch(error){this.onDebug("[incoming] контакт не найден: "+(error.message||String(error)));return;}
   if(m.type==="cancel"){
-   this.peer=p.from;this.peerName=peerContact.name;this.peerInvitationId=peerContact.invitation_id;this.role=this.me<p.from?"A":"B";
+   this.peer=p.from;this.peerName=peerContact.name;this.peerInvitationId=peerContact.grant_id||peerContact.invitation_id;this.role=this.me<p.from?"A":"B";
    try{await this.processCancel(m);if(n?.id)this.rememberSeen(n.id)}catch(error){this.onDebug("[incoming] cancel processing failed: "+(error.message||String(error)));}
    return;
   }
   if(m.type==="rotation_response"){
-   this.peer=p.from;this.peerName=peerContact.name;this.peerInvitationId=peerContact.invitation_id;this.role=this.me<p.from?"A":"B";
+   this.peer=p.from;this.peerName=peerContact.name;this.peerInvitationId=peerContact.grant_id||peerContact.invitation_id;this.role=this.me<p.from?"A":"B";
    try{await this.verifySupabasePayload(m.type,p);if(n?.id)this.rememberSeen(n.id)}catch(error){this.onDebug("[incoming] rotation response failed: "+(error.message||String(error)));}
    return;
   }
@@ -347,7 +347,7 @@ async handle(event){
   if(this.active||this.ready||(this.incomingSid&&this.incomingSid!==p.sid)||this.outgoingRequest||this.hello){
    this.onDebug("[incoming] hello проигнорирован: уже обрабатывается другой вызов.");return;
   }
-  this.peer=p.from;this.peerName=peerContact.name;this.peerInvitationId=peerContact.invitation_id;this.role=this.me<p.from?"A":"B";
+  this.peer=p.from;this.peerName=peerContact.name;this.peerInvitationId=peerContact.grant_id||peerContact.invitation_id;this.role=this.me<p.from?"A":"B";
   let verified=false;try{verified=await this.verifySupabasePayload(m.type,p)}catch(error){this.onDebug("[incoming] hello verification exception: "+(error.message||String(error)));return;}
   if(!verified)return;
   const expiresAt=Number(p.expiresAt);
