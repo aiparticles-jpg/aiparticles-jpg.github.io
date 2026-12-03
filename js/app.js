@@ -1657,25 +1657,48 @@ async function processSupabaseInboxRecord(record,source){
   }
  }
  if(!message){
+  const keyCandidates=[
+   ["pending_secret",contact.pending_secret],
+   ["invitation_id",contact.invitation_id],
+   ["previous_secret",contact.previous_secret]
+  ].filter(([,value])=>typeof value==="string"&&!!value);
   const keyDiagnostics={
    pending_secret:typeof contact.pending_secret==="string"&&!!contact.pending_secret,
    invitation_id:typeof contact.invitation_id==="string"&&!!contact.invitation_id,
-   previous_secret:typeof contact.previous_secret==="string"&&!!contact.previous_secret
+   previous_secret:typeof contact.previous_secret==="string"&&!!contact.previous_secret,
+   rotation_id_present:typeof contact.rotation_id==="string"&&!!contact.rotation_id,
+   pending_rotation_id_present:typeof contact.pending_rotation_id==="string"&&!!contact.pending_rotation_id,
+   rotation_response_id_present:typeof contact.rotation_response_id==="string"&&!!contact.rotation_response_id,
+   shared_secret_created_at:Number(contact.shared_secret_created_at)||null,
+   previous_secret_at:Number(contact.previous_secret_at)||null
   };
-  const secrets=[contact.pending_secret,contact.invitation_id,contact.previous_secret].filter(value=>typeof value==="string"&&value);
-  if(!secrets.length){
+  if(!keyCandidates.length){
    debug("[Supabase inbox] Нет ключей для контакта «"+contact.name+"»; sender="+record.sender_id.slice(0,8)+
     "; recipient_seq="+recipientSeq+"; key_slots="+JSON.stringify(keyDiagnostics)+".");
    throw new Error("У контакта «"+contact.name+"» отсутствует общий ключ.");
   }
   debug("[Supabase inbox] Проверка ключей контакта «"+contact.name+"»: sender="+record.sender_id.slice(0,8)+
-   "; recipient_seq="+recipientSeq+"; candidate_count="+secrets.length+"; key_slots="+JSON.stringify(keyDiagnostics)+".");
-  try{
-   message=await decryptSupabaseInboxRecord(record,secrets);
-  }catch(error){
+   "; recipient_seq="+recipientSeq+"; candidate_count="+keyCandidates.length+"; key_slots="+JSON.stringify(keyDiagnostics)+".");
+  let lastDecryptError=null;
+  for(const [slot,secret] of keyCandidates){
+   try{
+    message=await decryptSupabaseInboxRecord(record,secret);
+    debug("[Supabase inbox] КЛЮЧ ПОДОШЁЛ: contact=«"+contact.name+"»; recipient_seq="+recipientSeq+
+     "; key_slot="+slot+"; type="+message.type+"; seq="+message.seq+".");
+    break;
+   }catch(error){
+    lastDecryptError=error;
+    debug("[Supabase inbox] Кандидат ключа отклонён: contact=«"+contact.name+"»; recipient_seq="+recipientSeq+
+     "; key_slot="+slot+"; error_name="+String(error?.name||"unknown")+
+     "; error_message="+String(error?.message||error).slice(0,160)+".");
+    if(error?.name!=="OperationError")throw error;
+   }
+  }
+  if(!message){
+   const error=lastDecryptError||new Error("Не найден подходящий ключ контакта.");
    debug("[Supabase inbox] ОШИБКА расшифровки: contact=«"+contact.name+"»; sender="+record.sender_id.slice(0,8)+
     "; recipient="+record.recipient_id.slice(0,8)+"; recipient_seq="+recipientSeq+
-    "; candidate_count="+secrets.length+"; key_slots="+JSON.stringify(keyDiagnostics)+
+    "; candidate_count="+keyCandidates.length+"; key_slots="+JSON.stringify(keyDiagnostics)+
     "; error_name="+String(error?.name||"unknown")+"; error_message="+String(error?.message||error).slice(0,240)+".");
    throw error;
   }
