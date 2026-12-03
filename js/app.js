@@ -1602,9 +1602,13 @@ async function processSupabaseInboxRecord(record,source){
   // issued one-time invitation secrets; a successful AES-GCM decrypt identifies
   // the invitation without exposing any routing metadata in the clear.
   const issuedInvitations=await listIssuedInvitations();
+  let invitationDecryptAttempts=0;
+  let invitationDecryptFailures=0;
+  let invitationDecryptOtherErrors=0;
   for(const issued of issuedInvitations){
    if(!issued||issued.revoked||typeof issued.secret!=="string")continue;
    try{
+    invitationDecryptAttempts++;
     const candidate=await decryptSupabaseInboxRecord(record,issued.secret);
     const body=candidate?.body;
     if(candidate.type!=="contact_accept"||candidate.seq!=="1"||
@@ -1633,19 +1637,48 @@ async function processSupabaseInboxRecord(record,source){
     debug("Supabase v1: первое зашифрованное сообщение приняло приглашение и создало контакт «"+contact.name+"».");
     break;
    }catch(error){
-    if(error?.name==="OperationError")continue;
+    if(error?.name==="OperationError"){
+     invitationDecryptFailures++;
+     continue;
+    }
+    invitationDecryptOtherErrors++;
+    debug("[Supabase inbox] Ошибка проверки локального приглашения: sender="+record.sender_id.slice(0,8)+
+     "; invitation_id_present="+!!issued.id+"; error_name="+String(error?.name||"unknown")+
+     "; error_message="+String(error?.message||error).slice(0,180)+".");
     if(error?.message?.includes("Одноразовое локальное приглашение"))throw error;
    }
   }
   if(!contact){
-   debug("Supabase inbox: не найден контакт или подходящее локальное приглашение для sender_id="+record.sender_id+"; recipient_seq="+recipientSeq+" оставлен необработанным.");
+   debug("Supabase inbox: не найден контакт или подходящее локальное приглашение для sender_id="+record.sender_id+
+    "; recipient_seq="+recipientSeq+"; issued_invitation_count="+issuedInvitations.length+
+    "; decrypt_attempts="+invitationDecryptAttempts+"; auth_failures="+invitationDecryptFailures+
+    "; other_errors="+invitationDecryptOtherErrors+"; запись оставлена необработанной.");
    return false;
   }
  }
  if(!message){
+  const keyDiagnostics={
+   pending_secret:typeof contact.pending_secret==="string"&&!!contact.pending_secret,
+   invitation_id:typeof contact.invitation_id==="string"&&!!contact.invitation_id,
+   previous_secret:typeof contact.previous_secret==="string"&&!!contact.previous_secret
+  };
   const secrets=[contact.pending_secret,contact.invitation_id,contact.previous_secret].filter(value=>typeof value==="string"&&value);
-  if(!secrets.length)throw new Error("У контакта «"+contact.name+"» отсутствует общий ключ.");
-  message=await decryptSupabaseInboxRecord(record,secrets);
+  if(!secrets.length){
+   debug("[Supabase inbox] Нет ключей для контакта «"+contact.name+"»; sender="+record.sender_id.slice(0,8)+
+    "; recipient_seq="+recipientSeq+"; key_slots="+JSON.stringify(keyDiagnostics)+".");
+   throw new Error("У контакта «"+contact.name+"» отсутствует общий ключ.");
+  }
+  debug("[Supabase inbox] Проверка ключей контакта «"+contact.name+"»: sender="+record.sender_id.slice(0,8)+
+   "; recipient_seq="+recipientSeq+"; candidate_count="+secrets.length+"; key_slots="+JSON.stringify(keyDiagnostics)+".");
+  try{
+   message=await decryptSupabaseInboxRecord(record,secrets);
+  }catch(error){
+   debug("[Supabase inbox] ОШИБКА расшифровки: contact=«"+contact.name+"»; sender="+record.sender_id.slice(0,8)+
+    "; recipient="+record.recipient_id.slice(0,8)+"; recipient_seq="+recipientSeq+
+    "; candidate_count="+secrets.length+"; key_slots="+JSON.stringify(keyDiagnostics)+
+    "; error_name="+String(error?.name||"unknown")+"; error_message="+String(error?.message||error).slice(0,240)+".");
+   throw error;
+  }
  }
  const sequence=BigInt(message.seq);
  const current=await getSupabaseSequenceState(record.sender_id);
