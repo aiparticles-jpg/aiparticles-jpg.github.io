@@ -777,11 +777,7 @@ export async function markSupabaseIncomingSequenceHandledOutOfOrder(peerId, sequ
     const current = BigInt(validateSupabaseSequence(state.incoming ?? "0"));
     if (target <= current) return;
     if (target === current + 1n) {
-      state.incoming = sequence;
-      state.outgoing = validateSupabaseSequence(state.outgoing ?? "0");
-      state.updated_at = Date.now();
-      store.put(state);
-      result = "advanced";
+      result = "next";
       return;
     }
     const skipKey = "supabase_sequence_skips:" + peer;
