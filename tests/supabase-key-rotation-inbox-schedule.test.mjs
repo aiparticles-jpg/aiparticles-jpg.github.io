@@ -289,8 +289,10 @@ test("all Realtime notification orders, duplicates, missed notifications and res
 test("a lost rotation request prevents C-encrypted recovery and data from promoting C", async () => {
   const [, recovery, data] = await makeRows();
   const state = initialState();
-  await process(state, recovery);
-  await process(state, data);
+  // The missing first row was never inserted, so later durable recipient_seq
+  // values are contiguous even though sender seq 58 is absent.
+  await process(state, { ...recovery, recipient_seq: "1" });
+  await process(state, { ...data, recipient_seq: "2" });
   await retryQuarantine(state);
   assert.equal(state.contact.invitation_id, A);
   assert.equal(state.contact.pending_secret, undefined);
@@ -302,7 +304,8 @@ test("a lost key_recovery sequence blocks the later normal data envelope in send
   const [request, , data] = await makeRows();
   const state = initialState();
   await process(state, request);
-  await process(state, data);
+  // The lost recovery row was never inserted; the data row gets next inbox seq.
+  await process(state, { ...data, recipient_seq: "2" });
   await retryQuarantine(state);
   assert.equal(state.contact.invitation_id, A);
   assert.equal(state.contact.pending_secret, C);
