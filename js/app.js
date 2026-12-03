@@ -2509,6 +2509,7 @@ async function inspectSupabaseLocalStorage(){
    listSupabaseOutboxMessages(peer),listSupabaseInboxQuarantine(state.supabaseUserId),
    listConversationEvents(peer)
   ]);
+  const peerQuarantine=quarantine.filter(item=>item.sender_id===peer);
   const keySlots=[
    ["pending_secret",contact?.pending_secret],
    ["invitation_id",contact?.invitation_id],
@@ -2542,8 +2543,8 @@ async function inspectSupabaseLocalStorage(){
     }))
    },
    quarantine:{
-    count:quarantine.length,
-    records:quarantine.map(item=>({
+    count:peerQuarantine.length,
+    records:peerQuarantine.map(item=>({
      recipient_seq:String(item.recipient_seq),
      sender_id:String(item.sender_id||"").slice(0,8),
      sender_seq:item.record?.seq==null?null:String(item.record.seq),
