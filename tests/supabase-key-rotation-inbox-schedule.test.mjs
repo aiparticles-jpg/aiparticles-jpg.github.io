@@ -198,10 +198,9 @@ async function retryQuarantine(state) {
       BigInt(a.record.recipient_seq) < BigInt(b.record.recipient_seq) ? -1 : 1
     );
     for (const item of items) {
-      const eligible = item.reason === "sender_sequence_gap" ||
-        item.reason === "key_recovery_sequence_rejected" ||
-        item.attempts <= 1 ||
-        JSON.stringify(candidates(state.contact).map(([slot]) => slot)) !== "[]";
+      const currentFingerprints = await keyFingerprints(state.contact);
+      const keySetChanged = JSON.stringify(item.keyFingerprints || []) !== JSON.stringify(currentFingerprints);
+      const eligible = item.reason === "sender_sequence_gap" || item.attempts <= 1 || keySetChanged;
       if (!eligible) continue;
       const result = await process(state, item.record, { replay: true });
       if (result === true) {
