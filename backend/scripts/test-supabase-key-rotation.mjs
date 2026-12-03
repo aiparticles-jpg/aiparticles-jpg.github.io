@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 "use strict";
 import assert from "node:assert/strict";
-import { createPendingKeyPromotion } from "../../js/supabase-key-rotation.mjs";
+import { createPendingKeyPromotion, createHistoricalSecretRecovery } from "../../js/supabase-key-rotation.mjs";
 
 const oldKey = "A".repeat(43);
 const newKey = "B".repeat(43);
@@ -31,3 +31,34 @@ assert.equal(createPendingKeyPromotion({ ...contact, previous_secret: "C".repeat
 assert.equal(createPendingKeyPromotion({ ...contact, pending_secret: oldKey }), null);
 assert.equal(createPendingKeyPromotion({ ...contact, pending_rotation_id: "bad" }), null);
 console.log("PASS: pending key promotion is gated by matching rotation metadata and preserves the previous key.");
+
+const recoveredKey = "C".repeat(43);
+const recoveryId = "00000000-0000-4000-8000-000000000009";
+const historicalPatch = createHistoricalSecretRecovery({
+  invitation_id: newKey,
+  previous_secret: "D".repeat(43),
+  pending_secret: null
+}, {
+  secret: recoveredKey,
+  fingerprint: "0123456789abcdef",
+  recoveryId,
+  now: 1800000001000
+});
+assert.deepEqual(historicalPatch, {
+  historical_secrets: [{
+    secret: recoveredKey,
+    fingerprint: "0123456789abcdef",
+    recovery_id: recoveryId,
+    received_at: 1800000001000
+  }]
+});
+assert.equal(createHistoricalSecretRecovery({ invitation_id: recoveredKey }, {
+  secret: recoveredKey, fingerprint: "0123456789abcdef", recoveryId
+}), null, "must not duplicate the current key");
+assert.equal(createHistoricalSecretRecovery({ historical_secrets: [{ secret: recoveredKey, fingerprint: "0123456789abcdef", recovery_id: recoveryId, received_at: 1 }] }, {
+  secret: recoveredKey, fingerprint: "0123456789abcdef", recoveryId
+}), null, "must not duplicate a recovered key");
+assert.equal(createHistoricalSecretRecovery({}, {
+  secret: recoveredKey, fingerprint: "bad", recoveryId
+}), null, "must reject malformed fingerprints");
+console.log("PASS: historical recovery adds a verified key without replacing current, previous, or pending slots.");

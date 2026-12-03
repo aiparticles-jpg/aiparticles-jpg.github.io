@@ -1,12 +1,12 @@
 import { WebRtcAudio } from "./webrtc.js?v=40";
-import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=10";
+import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=11";
 import { getCurrentSignalingIdentity } from "./local-identity.js?v=3";
-import { listContacts, getContact, saveContact, updateContact, deleteContact, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, addConversationEvent, listConversationEvents, markConversationMessageDelivered, updateConversationMessageDeliveryStatus, findContactBySupabaseUserId, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, getSupabaseInboxCursor, setSupabaseInboxCursor, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity } from "./local-store.js?v=30";
+import { listContacts, getContact, saveContact, updateContact, deleteContact, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, addConversationEvent, listConversationEvents, markConversationMessageDelivered, updateConversationMessageDeliveryStatus, findContactBySupabaseUserId, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, getSupabaseInboxCursor, setSupabaseInboxCursor, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity } from "./local-store.js?v=31";
 import { INVITATION_FORMAT_VERSION, verifyContactPackage } from "./contact-exchange.js?v=18";
 import { isSupabaseContactActive } from "./supabase-contact-migration.mjs?v=1";
 import { initializeOneSignal, enableOneSignalPush, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics } from "./onesignal.js?v=8";
 import { sendPushEventToContact } from "./push-api.js?v=7";
-import { getSupabaseIdentity, createSupabaseInvitation, submitSupabaseInvitationAcceptance, subscribeSupabaseInbox, fetchSupabaseInbox, decryptSupabaseInboxRecord, flushSupabaseOutbox } from "./supabase-client.js?v=13";
+import { getSupabaseIdentity, createSupabaseInvitation, submitSupabaseInvitationAcceptance, subscribeSupabaseInbox, fetchSupabaseInbox, decryptSupabaseInboxRecord, flushSupabaseOutbox } from "./supabase-client.js?v=14";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 
 const $=id=>document.getElementById(id);
@@ -1586,7 +1586,8 @@ function scheduleSupabaseInboxRecovery(){
 
 async function getInboxKeyFingerprintSnapshot(contact,record){
  const secrets=contact
-  ?[contact.pending_secret,contact.invitation_id,contact.previous_secret]
+  ?[contact.pending_secret,contact.invitation_id,contact.previous_secret,
+    ...(Array.isArray(contact.historical_secrets)?contact.historical_secrets.map(item=>item?.secret):[])]
     .filter((value,index,all)=>typeof value==="string"&&!!value&&all.indexOf(value)===index)
   :(await listIssuedInvitations()).filter(item=>item&&!item.revoked&&typeof item.secret==="string").map(item=>item.secret);
  const fingerprints=[];
@@ -1754,12 +1755,14 @@ async function processSupabaseInboxRecord(record,source,options={}){
   const keyCandidates=[
    ["pending_secret",contact.pending_secret],
    ["invitation_id",contact.invitation_id],
-   ["previous_secret",contact.previous_secret]
+   ["previous_secret",contact.previous_secret],
+   ...(Array.isArray(contact.historical_secrets)?contact.historical_secrets.map((item,index)=>["historical_secret_"+index,item?.secret]):[])
   ].filter(([,value])=>typeof value==="string"&&!!value);
   const keyDiagnostics={
    pending_secret:typeof contact.pending_secret==="string"&&!!contact.pending_secret,
    invitation_id:typeof contact.invitation_id==="string"&&!!contact.invitation_id,
    previous_secret:typeof contact.previous_secret==="string"&&!!contact.previous_secret,
+   historical_secret_count:Array.isArray(contact.historical_secrets)?contact.historical_secrets.length:0,
    rotation_id_present:typeof contact.rotation_id==="string"&&!!contact.rotation_id,
    pending_rotation_id_present:typeof contact.pending_rotation_id==="string"&&!!contact.pending_rotation_id,
    rotation_response_id_present:typeof contact.rotation_response_id==="string"&&!!contact.rotation_response_id,
@@ -1817,6 +1820,29 @@ async function processSupabaseInboxRecord(record,source,options={}){
  const sequence=BigInt(message.seq);
  const current=await getSupabaseSequenceState(record.sender_id);
  const last=BigInt(current.incoming);
+ if(message.type==="key_recovery"){
+  const payload={...message.body,from:record.sender_id,to:record.recipient_id};
+  const verifier=state.secure?.me===state.supabaseUserId
+   ?state.secure:createSecureSignaling(state.supabaseUserId,record.sender_id);
+  const accepted=await verifier.acceptHistoricalKeyRecovery(record.sender_id,payload);
+  if(!accepted)return await quarantineSupabaseInboxRecord(record,"invalid_key_recovery",contact);
+  let sequenceResult="duplicate";
+  if(sequence>last){
+   if(sequence===last+1n)sequenceResult=await advanceSupabaseIncomingSequence(record.sender_id,message.seq);
+   else{
+    sequenceResult=await markSupabaseIncomingSequenceHandledOutOfOrder(record.sender_id,message.seq);
+    if(sequenceResult==="next")sequenceResult=await advanceSupabaseIncomingSequence(record.sender_id,message.seq);
+   }
+  }
+  if(!["advanced","deferred","duplicate"].includes(sequenceResult)){
+   debug("[Supabase inbox] HISTORICAL KEY RECOVERY sequence rejected: reason="+sequenceResult+"; sender_seq="+message.seq+".");
+   return await quarantineSupabaseInboxRecord(record,"key_recovery_sequence_rejected",contact);
+  }
+  await setSupabaseInboxCursor(state.supabaseUserId,recipientSeq);
+  debug("[Supabase inbox] HISTORICAL KEY RECOVERY обработан вне очереди: recipient_seq="+recipientSeq+"; sender_seq="+message.seq+"; sequence_state="+sequenceResult+"; active_key_unchanged=true.");
+  scheduleSupabaseInboxRecovery();
+  return true;
+ }
  if(sequence<=last){
   await setSupabaseInboxCursor(state.supabaseUserId,recipientSeq);
   return true;

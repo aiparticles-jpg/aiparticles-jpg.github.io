@@ -26,3 +26,40 @@ export function createPendingKeyPromotion(contact, now = Date.now()) {
     rotation_response_ciphertext: null
   };
 }
+
+
+const MAX_HISTORICAL_SECRETS = 8;
+
+/**
+ * Add a separately authenticated historical key without replacing any active
+ * slot. The caller must verify the sender grant and key fingerprint first.
+ */
+export function createHistoricalSecretRecovery(contact, {
+  secret, fingerprint, recoveryId, now = Date.now()
+} = {}) {
+  if (!contact || typeof contact !== "object" ||
+      typeof secret !== "string" || !SECRET_RE.test(secret) ||
+      typeof fingerprint !== "string" || !/^[0-9a-f]{16}$/.test(fingerprint) ||
+      typeof recoveryId !== "string" || !UUID_RE.test(recoveryId) ||
+      !Number.isFinite(now) || now < 0) return null;
+
+  if (secret === contact.invitation_id ||
+      secret === contact.previous_secret ||
+      secret === contact.pending_secret) return null;
+
+  const existing = Array.isArray(contact.historical_secrets)
+    ? contact.historical_secrets.filter(item =>
+        item && typeof item.secret === "string" && SECRET_RE.test(item.secret) &&
+        typeof item.fingerprint === "string" && /^[0-9a-f]{16}$/.test(item.fingerprint) &&
+        typeof item.recovery_id === "string" && UUID_RE.test(item.recovery_id) &&
+        Number.isFinite(Number(item.received_at)))
+    : [];
+  if (existing.some(item => item.secret === secret || item.recovery_id === recoveryId)) return null;
+
+  return {
+    historical_secrets: [
+      ...existing.slice(-(MAX_HISTORICAL_SECRETS - 1)),
+      { secret, fingerprint, recovery_id: recoveryId, received_at: now }
+    ]
+  };
+}
