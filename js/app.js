@@ -1834,7 +1834,10 @@ async function processSupabaseInboxRecord(record,source,options={}){
     if(sequenceResult==="next")sequenceResult=await advanceSupabaseIncomingSequence(record.sender_id,message.seq);
    }
   }
-  if(!["advanced","deferred","duplicate"].includes(sequenceResult))throw new Error("Не удалось зафиксировать служебную последовательность восстановления ключа: "+sequenceResult);
+  if(!["advanced","deferred","duplicate"].includes(sequenceResult)){
+   debug("[Supabase inbox] HISTORICAL KEY RECOVERY sequence rejected: reason="+sequenceResult+"; sender_seq="+message.seq+".");
+   return await quarantineSupabaseInboxRecord(record,"key_recovery_sequence_rejected",contact);
+  }
   await setSupabaseInboxCursor(state.supabaseUserId,recipientSeq);
   debug("[Supabase inbox] HISTORICAL KEY RECOVERY обработан вне очереди: recipient_seq="+recipientSeq+"; sender_seq="+message.seq+"; sequence_state="+sequenceResult+"; active_key_unchanged=true.");
   scheduleSupabaseInboxRecovery();
