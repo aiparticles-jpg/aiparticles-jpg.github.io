@@ -4,7 +4,7 @@ import { sendSupabaseMessage, flushSupabaseOutbox } from "./supabase-client.js?v
 import { createPendingKeyPromotion, createHistoricalSecretRecovery } from "./supabase-key-rotation.mjs?v=2";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 const bytes=b=>b instanceof Uint8Array?b:new Uint8Array(b);
-const isRetryableTransportError=error=>!!error&&(error.retryable===true||error instanceof TypeError||["NetworkError","AbortError","TimeoutError"].includes(error.name)||[408,429].includes(Number(error.status))||Number(error.status)>=500);
+const isRetryableTransportError=error=>!!error&&(error.retryable===true||["NetworkError","AbortError","TimeoutError"].includes(error.name)||(error.name==="TypeError"&&/fetch|network|load failed/i.test(error.message||""))||[408,429].includes(Number(error.status))||Number(error.status)>=500);
 const b64u=b=>{let s="";for(const x of bytes(b))s+=String.fromCharCode(x);return btoa(s).replaceAll("+","-").replaceAll("/","_").replace(/=+$/g,"")};
 const un64=s=>{const x=atob(s.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-s.length%4)%4));return Uint8Array.from(x,c=>c.charCodeAt(0))};
 
@@ -237,7 +237,7 @@ async handle(event){
     await new Promise(resolve=>setTimeout(resolve,delay));
     try{
      const flushed=await flushSupabaseOutbox({contact});
-     if(flushed.sent>0||flushed.remaining===0){recovered=true;result={sequence:null,outgoingDiagnostics:[],envelopeVersion:1,recoveredFromOutbox:true};break;}
+     if((flushed.encrypted||[]).some(item=>String(item.sequence)===String(error.queuedSequence))){recovered=true;result={sequence:error.queuedSequence,outgoingDiagnostics:[],envelopeVersion:1,recoveredFromOutbox:true};break;}
     }catch(retryError){lastError=retryError;if(!isRetryableTransportError(retryError))break;}
    }
    if(!recovered)throw lastError;
