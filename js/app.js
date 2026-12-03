@@ -6,7 +6,8 @@ import { INVITATION_FORMAT_VERSION, verifyContactPackage } from "./contact-excha
 import { isSupabaseContactActive } from "./supabase-contact-migration.mjs?v=1";
 import { initializeOneSignal, enableOneSignalPush, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics } from "./onesignal.js?v=8";
 import { sendPushEventToContact } from "./push-api.js?v=7";
-import { getSupabaseIdentity, createSupabaseInvitation, submitSupabaseInvitationAcceptance, subscribeSupabaseInbox, fetchSupabaseInbox, decryptSupabaseInboxRecord, flushSupabaseOutbox } from "./supabase-client.js?v=12";
+import { getSupabaseIdentity, createSupabaseInvitation, submitSupabaseInvitationAcceptance, subscribeSupabaseInbox, fetchSupabaseInbox, decryptSupabaseInboxRecord, flushSupabaseOutbox } from "./supabase-client.js?v=13";
+import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 
 const $=id=>document.getElementById(id);
 const els={
@@ -1681,7 +1682,10 @@ async function processSupabaseInboxRecord(record,source){
    "; recipient_seq="+recipientSeq+"; candidate_count="+keyCandidates.length+"; key_slots="+JSON.stringify(keyDiagnostics)+".");
   let lastDecryptError=null;
   for(const [slot,secret] of keyCandidates){
+   let keyFingerprint="не вычислен";
    try{
+    keyFingerprint=await fingerprintSupabaseSharedSecret({sharedSecret:secret,senderId:record.sender_id,recipientId:record.recipient_id});
+    debug("[Supabase inbox] Отпечаток ключа: contact=«"+contact.name+"»; recipient_seq="+recipientSeq+"; key_slot="+slot+"; key_fingerprint="+keyFingerprint+"; envelope_v="+String(record.payload?.v??"unknown")+".");
     message=await decryptSupabaseInboxRecord(record,secret);
     debug("[Supabase inbox] КЛЮЧ ПОДОШЁЛ: contact=«"+contact.name+"»; recipient_seq="+recipientSeq+
      "; key_slot="+slot+"; type="+message.type+"; seq="+message.seq+".");
@@ -1689,7 +1693,7 @@ async function processSupabaseInboxRecord(record,source){
    }catch(error){
     lastDecryptError=error;
     debug("[Supabase inbox] Кандидат ключа отклонён: contact=«"+contact.name+"»; recipient_seq="+recipientSeq+
-     "; key_slot="+slot+"; error_name="+String(error?.name||"unknown")+
+     "; key_slot="+slot+"; key_fingerprint="+keyFingerprint+"; envelope_v="+String(record.payload?.v??"unknown")+"; error_name="+String(error?.name||"unknown")+
      "; error_message="+String(error?.message||error).slice(0,160)+".");
     if(error?.name!=="OperationError")throw error;
    }
