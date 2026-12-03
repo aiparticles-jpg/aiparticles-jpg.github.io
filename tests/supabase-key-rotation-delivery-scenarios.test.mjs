@@ -28,12 +28,12 @@ function b64url(bytes) {
   return Buffer.from(bytes).toString("base64url");
 }
 
-async function seal({ secret, sender, recipient, type, seq, body }) {
+async function seal({ secret, sender, recipient, type, seq, body, createdAt = DEC_03 }) {
   return {
     sender_id: sender,
     recipient_id: recipient,
     recipient_seq: null,
-    created_at: new Date(DEC_03).toISOString(),
+    created_at: new Date(createdAt).toISOString(),
     payload: await encryptSupabaseMessage({
       sharedSecret: secret,
       senderId: sender,
@@ -149,7 +149,7 @@ test("a delayed pending-key data envelope reproduces the two observed key-slot l
   // Firefox's rotation request is encrypted with its then-current B.
   const request = await seal({
     secret: B, sender: FIREFOX, recipient: CHROME,
-    type: "data", seq: 58,
+    type: "data", seq: 58, createdAt: NOV_28,
     body: {
       sid: ROTATION_ID,
       signal: { type: "signal", payload: { type: "offer" } },
@@ -173,7 +173,7 @@ test("a delayed pending-key data envelope reproduces the two observed key-slot l
 
   const response = await seal({
     secret: A, sender: CHROME, recipient: FIREFOX,
-    type: "rotation_response", seq: 68,
+    type: "rotation_response", seq: 68, createdAt: NOV_28,
     body: { rotation_id: ROTATION_ID, encrypted_key: b64url(encryptedKey) }
   });
   const responseResult = await decryptWithInventory(response, currentCandidates(firefox));
