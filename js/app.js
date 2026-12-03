@@ -1773,9 +1773,22 @@ async function processSupabaseInboxRecord(record,source,options={}){
   }
   debug("[Supabase inbox] Проверка ключей контакта «"+contact.name+"»: sender="+record.sender_id.slice(0,8)+
    "; recipient_seq="+recipientSeq+"; candidate_count="+keyCandidates.length+"; key_slots="+JSON.stringify(keyDiagnostics)+".");
+  const keyFingerprintBySlot=new Map();
+  const keyFingerprintInventory=[];
+  for(const [slot,secret] of keyCandidates){
+   try{
+    const fingerprint=await fingerprintSupabaseSharedSecret({sharedSecret:secret,senderId:record.sender_id,recipientId:record.recipient_id});
+    keyFingerprintBySlot.set(slot,fingerprint);
+    keyFingerprintInventory.push({slot,fingerprint});
+   }catch(error){
+    keyFingerprintInventory.push({slot,fingerprint_error:String(error?.name||"unknown")});
+   }
+  }
+  debug("[Supabase inbox] KEY FINGERPRINT INVENTORY: contact=«"+contact.name+"»; sender="+record.sender_id.slice(0,8)+
+   "; recipient_seq="+recipientSeq+"; keys="+JSON.stringify(keyFingerprintInventory)+".");
   let lastDecryptError=null;
   for(const [slot,secret] of keyCandidates){
-   let keyFingerprint="не вычислен";
+   let keyFingerprint=keyFingerprintBySlot.get(slot)||"не вычислен";
    try{
     keyFingerprint=await fingerprintSupabaseSharedSecret({sharedSecret:secret,senderId:record.sender_id,recipientId:record.recipient_id});
     debug("[Supabase inbox] Отпечаток ключа: contact=«"+contact.name+"»; recipient_seq="+recipientSeq+"; key_slot="+slot+"; key_fingerprint="+keyFingerprint+"; envelope_v="+String(record.payload?.v??"unknown")+".");
