@@ -1586,7 +1586,8 @@ function scheduleSupabaseInboxRecovery(){
 
 async function getInboxKeyFingerprintSnapshot(contact,record){
  const secrets=contact
-  ?[contact.pending_secret,contact.invitation_id,contact.previous_secret]
+  ?[contact.pending_secret,contact.invitation_id,contact.previous_secret,
+    ...(Array.isArray(contact.historical_secrets)?contact.historical_secrets.map(item=>item?.secret):[])]
     .filter((value,index,all)=>typeof value==="string"&&!!value&&all.indexOf(value)===index)
   :(await listIssuedInvitations()).filter(item=>item&&!item.revoked&&typeof item.secret==="string").map(item=>item.secret);
  const fingerprints=[];
@@ -1754,12 +1755,14 @@ async function processSupabaseInboxRecord(record,source,options={}){
   const keyCandidates=[
    ["pending_secret",contact.pending_secret],
    ["invitation_id",contact.invitation_id],
-   ["previous_secret",contact.previous_secret]
+   ["previous_secret",contact.previous_secret],
+   ...(Array.isArray(contact.historical_secrets)?contact.historical_secrets.map((item,index)=>["historical_secret_"+index,item?.secret]):[])
   ].filter(([,value])=>typeof value==="string"&&!!value);
   const keyDiagnostics={
    pending_secret:typeof contact.pending_secret==="string"&&!!contact.pending_secret,
    invitation_id:typeof contact.invitation_id==="string"&&!!contact.invitation_id,
    previous_secret:typeof contact.previous_secret==="string"&&!!contact.previous_secret,
+   historical_secret_count:Array.isArray(contact.historical_secrets)?contact.historical_secrets.length:0,
    rotation_id_present:typeof contact.rotation_id==="string"&&!!contact.rotation_id,
    pending_rotation_id_present:typeof contact.pending_rotation_id==="string"&&!!contact.pending_rotation_id,
    rotation_response_id_present:typeof contact.rotation_response_id==="string"&&!!contact.rotation_response_id,
