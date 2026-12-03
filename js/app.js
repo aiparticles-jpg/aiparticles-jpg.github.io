@@ -8,6 +8,7 @@ import { initializeOneSignal, enableOneSignalPush, getOptionalOneSignalSubscript
 import { sendPushEventToContact } from "./push-api.js?v=7";
 import { getSupabaseIdentity, createSupabaseInvitation, submitSupabaseInvitationAcceptance, subscribeSupabaseInbox, fetchSupabaseInbox, decryptSupabaseInboxRecord, flushSupabaseOutbox } from "./supabase-client.js?v=15";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
+import { createSerialTaskQueue } from "./supabase-inbox-queue.mjs?v=1";
 
 const $=id=>document.getElementById(id);
 const els={
@@ -1559,7 +1560,7 @@ async function redeemSupabaseInvitationOnce(contact,source="импорт"){
  }
 }
 let supabaseInboxChannel=null;
-let supabaseInboxQueue=Promise.resolve();
+const enqueueSupabaseInboxTask=createSerialTaskQueue();
 let supabaseRecoveryScheduled=false;
 let supabaseRecoveryRunning=false;
 let supabaseRecoveryRequested=false;
@@ -1693,7 +1694,7 @@ async function retrySupabaseInboxQuarantine(){
     if(!eligible)continue;
     if(validationRetryPending)supabaseQuarantineValidationRetryAttempted.add(validationRetryKey);
     retried++;
-    const result=await processSupabaseInboxRecord(item.record,"повтор карантина",{replay:true});
+    const result=await enqueueSupabaseInboxRecord(item.record,"повтор карантина",{replay:true});
     if(result===true){
      await deleteSupabaseInboxQuarantine(state.supabaseUserId,item.recipient_seq);
      progressedInPreviousPass=true;
@@ -1934,11 +1935,11 @@ async function processSupabaseInboxRecord(record,source,options={}){
  if(!options.replay)scheduleSupabaseInboxRecovery();
  return true;
 }
-function enqueueSupabaseInboxRecord(record,source="Realtime"){
+function enqueueSupabaseInboxRecord(record,source="Realtime",options={}){
  const meta="source="+source+"; recipient_seq="+String(record?.recipient_seq??"нет")+"; sender="+String(record?.sender_id||"нет").slice(0,8);
  debug("[Supabase inbox] запись добавлена в очередь: "+meta+".");
- const task=supabaseInboxQueue.then(()=>processSupabaseInboxRecord(record,source));
- supabaseInboxQueue=task.catch(error=>{
+ const task=enqueueSupabaseInboxTask(()=>processSupabaseInboxRecord(record,source,options));
+ task.catch(error=>{
   debug("[Supabase inbox] ВРЕМЕННАЯ ОШИБКА обработки: "+meta+"; "+(error.message||String(error))+"; повтор через 5 секунд.");
   setTimeout(scheduleSupabaseInboxRecovery,5000);
  });
