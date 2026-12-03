@@ -938,7 +938,7 @@ export class WebRtcAudio {
     this.cancelIceBatching();
     const sdp=String(description.sdp||"").replace(/^a=candidate:[^\r\n]*(?:\r?\n)?/gm,"").replace(/^a=end-of-candidates\r?\n?/gm,"");
     this.pendingLocalCandidates=[];this.localCandidateCount=0;
-    this.iceBatching={pc,description:{type:description.type,sdp},startedAt:0,gatheringComplete:false,descriptionSent:false,endSent:false,stopped:false,sendQueue:Promise.resolve()};
+    this.iceBatching={pc,description:{type:description.type,sdp},startedAt:0,gatheringComplete:false,descriptionSent:false,endSent:false,sendFailed:false,stopped:false,sendQueue:Promise.resolve()};
   }
   scheduleIceBatches(pc){
     const batch=this.iceBatching;if(!batch||batch.pc!==pc)throw Error("ICE batch generation is unavailable.");
@@ -950,7 +950,7 @@ export class WebRtcAudio {
   async flushIceBatch(index,batch){
     if(this.iceBatching!==batch||batch.stopped||this.pc!==batch.pc)return;
     const send=async()=>{
-      if(this.iceBatching!==batch||batch.stopped||this.pc!==batch.pc)return;
+      if(this.iceBatching!==batch||batch.stopped||batch.sendFailed||this.pc!==batch.pc)return;
       const candidates=this.pendingLocalCandidates.slice();
       const includeDescription=!batch.descriptionSent;
       const end=batch.gatheringComplete&&!batch.endSent;
@@ -967,7 +967,7 @@ export class WebRtcAudio {
       }
     };
     const task=batch.sendQueue.then(send,send);
-    batch.sendQueue=task.catch(error=>{this.onError(new Error("Не удалось передать ICE-пакет "+index+"; кандидаты сохранены для повтора: "+(error.message||String(error))));});
+    batch.sendQueue=task.catch(error=>{batch.sendFailed=true;this.iceBatchTimers.forEach(clearTimeout);this.iceBatchTimers=[];this.onError(new Error("Не удалось передать ICE-пакет "+index+"; исходящая очередь сохранена, повторные enqueue остановлены: "+(error.message||String(error))));});
     await task;
   }
   cancelIceBatching(){
