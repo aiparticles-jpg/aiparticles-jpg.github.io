@@ -92,6 +92,9 @@ const VL_APP_EVENTS=new Set([
  "call_ignored",
  "call_ended"
 ]);
+function vlIsContactUserId(value){
+ return typeof value==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
 
 function vlOpenPushDb(){
  return new Promise((resolve,reject)=>{
@@ -179,7 +182,7 @@ function vlParsePushData(parsed){
  return {};
 }
 async function vlFindContactName(userId){
- if(typeof userId!=="string"||!/^[a-f0-9]{64}$/.test(userId))return "";
+ if(!vlIsContactUserId(userId))return "";
  let db;
  try{
   db=await new Promise((resolve,reject)=>{
@@ -311,7 +314,7 @@ self.addEventListener("notificationclick",event=>{
  event.notification.close();
  event.waitUntil((async()=>{
   const targetUrl=new URL(self.registration.scope);
-  if(data.event==="new_message"&&typeof data.sender_id==="string"&&/^[a-f0-9]{64}$/.test(data.sender_id)){
+  if(data.event==="new_message"&&vlIsContactUserId(data.sender_id)){
    targetUrl.searchParams.set("openChat",data.sender_id);
   }
 
