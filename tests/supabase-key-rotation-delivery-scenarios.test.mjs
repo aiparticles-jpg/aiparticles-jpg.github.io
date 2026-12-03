@@ -328,3 +328,55 @@ test("permanent loss of the first normal C-encrypted message leaves Chrome pendi
   assert.equal(chrome.pending_secret, C);
   assert.equal(chrome.previous_secret, undefined);
 });
+
+test("an earlier B recovery cannot bootstrap a later B-encrypted rotation under the current previous-key guard", async () => {
+  // The only current-code path that adds B to Chrome's history is a
+  // key_recovery sent by Firefox while B occupies Firefox.previous_secret.
+  // That recovery is encrypted with Firefox's current A.
+  const firefox = {
+    invitation_id: A,
+    previous_secret: B,
+    previous_secret_at: NOV_28,
+    shared_secret_created_at: NOV_28
+  };
+  const chrome = { invitation_id: A, historical_secrets: [] };
+  const recovery = await seal({
+    secret: A, sender: FIREFOX, recipient: CHROME,
+    type: "key_recovery", seq: 57, createdAt: NOV_28,
+    body: {
+      recovery_id: RECOVERY_B_ID,
+      shared_secret: B,
+      fingerprint: await fingerprint(B, FIREFOX, CHROME),
+      created_at: NOV_28
+    }
+  });
+  const decrypted = await decryptWithInventory(recovery, currentCandidates(chrome));
+  assert.equal(decrypted.slot, "invitation_id");
+  assert.equal(await acceptRecovery(chrome, {
+    ...decrypted.message.body,
+    fingerprint: await fingerprint(B, FIREFOX, CHROME)
+  }, FIREFOX, CHROME), true);
+  assert.deepEqual(chrome.historical_secrets.map(item => item.secret), [B]);
+
+  // Re-importing a package updates invitation_id but merges over the existing
+  // contact; it does not clear previous_secret. Thus the sender still cannot
+  // begin another rotation after the recovery that seeded Chrome's history.
+  const reimportedFirefox = {
+    ...firefox,
+    invitation_id: B,
+    grant_id: B,
+    shared_secret_created_at: DEC_03
+  };
+  assert.equal(reimportedFirefox.previous_secret, B);
+
+  // Even if a pending C state were somehow forced, the production promotion
+  // helper rejects it while previous_secret is occupied. beginKeyRotation()
+  // has the same previous_secret guard before creating a request at all.
+  const forcedPending = {
+    ...reimportedFirefox,
+    pending_secret: C,
+    pending_rotation_id: ROTATION_ID,
+    rotation_response_id: ROTATION_ID
+  };
+  assert.equal(createPendingKeyPromotion(forcedPending, DEC_03), null);
+});
