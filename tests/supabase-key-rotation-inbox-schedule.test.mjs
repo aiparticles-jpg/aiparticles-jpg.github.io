@@ -286,6 +286,33 @@ test("all Realtime notification orders, duplicates, missed notifications and res
   assert.deepEqual(snapshot(missed), expected);
 });
 
+test("quarantined C-envelopes recover after the delayed rotation request changes the key inventory", async () => {
+  const [request, recovery, data] = await makeRows();
+  const state = initialState();
+
+  // Adversarial server insertion order: sender seq 59 arrives before seq 58.
+  // The first C-encrypted control record cannot decrypt yet and is quarantined.
+  await process(state, { ...recovery, recipient_seq: "1" });
+  assert.equal(state.quarantine.get("1")?.reason, "aes_gcm_decrypt_failed");
+
+  // The delayed seq 58 request decrypts with historical B and persists pending C.
+  await process(state, { ...request, recipient_seq: "2" });
+  assert.equal(state.contact.pending_secret, C);
+
+  // Seq 60 decrypts with pending C but is quarantined because sender seq 59
+  // has not yet been accepted.
+  await process(state, { ...data, recipient_seq: "3" });
+  assert.equal(state.quarantine.get("3")?.reason, "sender_sequence_gap");
+
+  // Startup quarantine replay sees the changed key fingerprint, restores seq
+  // 59 first, then retries seq 60 in order and promotes C.
+  await retryQuarantine(state);
+  assert.equal(state.contact.invitation_id, C);
+  assert.equal(state.contact.previous_secret, A);
+  assert.equal(state.senderIncoming, 60n);
+  assert.equal(state.quarantine.size, 0);
+});
+
 test("a lost rotation request prevents C-encrypted recovery and data from promoting C", async () => {
   const [, recovery, data] = await makeRows();
   const state = initialState();
