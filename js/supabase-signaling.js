@@ -1,6 +1,6 @@
-import { getCurrentSignalingIdentity, getPeerSignalingIdentity, isUserId } from "./local-identity.js?v=1";
-import { hasActiveInvitationGrant, getContact, updateContact } from "./local-store.js?v=26";
-import { sendSupabaseMessage } from "./supabase-client.js?v=10";
+import { getCurrentSignalingIdentity, getPeerSignalingIdentity, isUserId } from "./local-identity.js?v=3";
+import { hasActiveInvitationGrant, getContact, updateContact } from "./local-store.js?v=27";
+import { sendSupabaseMessage } from "./supabase-client.js?v=12";
 const bytes=b=>b instanceof Uint8Array?b:new Uint8Array(b);
 const b64u=b=>{let s="";for(const x of bytes(b))s+=String.fromCharCode(x);return btoa(s).replaceAll("+","-").replaceAll("/","_").replace(/=+$/g,"")};
 const un64=s=>{const x=atob(s.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-s.length%4)%4));return Uint8Array.from(x,c=>c.charCodeAt(0))};
@@ -40,7 +40,7 @@ export class SupabaseSecureSignaling {
 
   async handleSupabaseEnvelope(record,message,contact){
    if(!record||typeof record.sender_id!=="string"||!contact||
-      contact.supabase_user_id?.toLowerCase()!==record.sender_id.toLowerCase()||
+      contact.user_id?.toLowerCase()!==record.sender_id.toLowerCase()||
       !message||message.seq==null||typeof message.type!=="string"||
       !message.body||typeof message.body!=="object"||Array.isArray(message.body)||
       Object.hasOwn(message.body,"from")||Object.hasOwn(message.body,"to")||
@@ -161,14 +161,14 @@ async handle(event){
  async authenticated(type,payload){
   const peer=payload?.to||this.peer;
   const contact=await getContact(peer);
-  if(!contact?.invitation_secret)throw Error("Не найден общий ключ контакта. Попросите собеседника повторно обменяться приглашениями.");
+  if(!contact?.invitation_id)throw Error("Не найден общий ключ контакта. Попросите собеседника повторно обменяться приглашениями.");
   let current=contact;
   if(type!=="rotation_response"&&!current.rotation_id&&!current.pending_secret&&!current.previous_secret&&Date.now()-(Number(current.shared_secret_created_at)||Date.now())>=24*60*60*1000){
    current=await this.beginKeyRotation(peer,current)||current;
   }
   const body={...payload};
   delete body.from;delete body.to;
-  body.invitation_id=body.invitation_id||current.invitation_id;
+  body.invitation_id=body.invitation_id||current.grant_id||current.invitation_id;
   if(type!=="rotation_response"&&current.rotation_id&&current.rotation_public_key){
    body.rotation_request={rotation_id:current.rotation_id,public_key:current.rotation_public_key};
   }
@@ -177,7 +177,7 @@ async handle(event){
  async publish(to,message){
   const contact=await getContact(to);
   if(!contact)throw Error("Контакт не найден в локальном списке.");
-  if(!contact.supabase_user_id||(!contact.supabase_invitation_redeemed_at&&!contact.supabase_contact_accepted_at)){
+  if(!contact.user_id||(!contact.supabase_invitation_redeemed_at&&!contact.supabase_contact_accepted_at)){
    throw Error("Контакт ещё не подключён к Supabase. Дождитесь подтверждения приглашения.");
   }
   if(!message||typeof message.type!=="string")throw Error("Некорректное сообщение Supabase.");
@@ -199,7 +199,7 @@ async handle(event){
   await this.subscribe();
   const peerContact=await getPeerSignalingIdentity(this.peer);
   this.peerName=peerContact.name;
-  this.peerInvitationId=peerContact.invitation_id;
+  this.peerInvitationId=peerContact.grant_id||peerContact.invitation_id;
   this.active=true;
   if(this.answeringIncoming&&this.helloDirection==="incoming"&&this.hello&&!this.answer){
    const p=this.hello;
@@ -261,7 +261,7 @@ async handle(event){
     const raw=new Uint8Array(await crypto.subtle.decrypt({name:"RSA-OAEP"},contact.rotation_private_key,un64(payload.encrypted_key)));
     if(raw.length!==32)throw Error("Некорректная длина нового ключа.");
     const next=b64u(raw);raw.fill(0);
-    await updateContact(peer,{previous_secret:contact.invitation_secret,previous_secret_at:Date.now(),invitation_secret:next,shared_secret_created_at:Date.now(),rotation_id:null,rotation_public_key:null,rotation_private_key:null,rotation_started_at:null});
+    await updateContact(peer,{previous_secret:contact.invitation_id,previous_secret_at:Date.now(),invitation_id:next,shared_secret_created_at:Date.now(),rotation_id:null,rotation_public_key:null,rotation_private_key:null,rotation_started_at:null});
     this.onDebug("[e2ee] новый ключ получен; исходящие сообщения переключены на него, старый ключ оставлен для приёма.");
    }catch(error){this.onDebug("[e2ee] не удалось обработать ответ ротации: "+(error.message||String(error)));}
   }
@@ -313,7 +313,7 @@ async handle(event){
   const body=String(text||"").trim();if(!body||body.length>2000)throw Error("Сообщение должно содержать от 1 до 2000 символов.");
   const contact=await getContact(to);
   if(!contact)throw Error("Выберите сохранённый контакт.");
-  if(!contact.supabase_user_id||(!contact.supabase_invitation_redeemed_at&&!contact.supabase_contact_accepted_at))throw Error("Контакт ещё не подтвердил связь через Supabase.");
+  if(!contact.user_id||(!contact.supabase_invitation_redeemed_at&&!contact.supabase_contact_accepted_at))throw Error("Контакт ещё не подтвердил связь через Supabase.");
   if(!this.identity)await this.subscribe();
   const createdAt=Date.now(),payload={message_id:crypto.randomUUID(),from:this.me,to,created_at:createdAt,text:body};
   const saved=await this.recordConversationEvent("text",payload,"outgoing",createdAt,"sending");
@@ -334,12 +334,12 @@ async handle(event){
   let peerContact;
   try{peerContact=await getPeerSignalingIdentity(p.from)}catch(error){this.onDebug("[incoming] контакт не найден: "+(error.message||String(error)));return;}
   if(m.type==="cancel"){
-   this.peer=p.from;this.peerName=peerContact.name;this.peerInvitationId=peerContact.invitation_id;this.role=this.me<p.from?"A":"B";
+   this.peer=p.from;this.peerName=peerContact.name;this.peerInvitationId=peerContact.grant_id||peerContact.invitation_id;this.role=this.me<p.from?"A":"B";
    try{await this.processCancel(m);if(n?.id)this.rememberSeen(n.id)}catch(error){this.onDebug("[incoming] cancel processing failed: "+(error.message||String(error)));}
    return;
   }
   if(m.type==="rotation_response"){
-   this.peer=p.from;this.peerName=peerContact.name;this.peerInvitationId=peerContact.invitation_id;this.role=this.me<p.from?"A":"B";
+   this.peer=p.from;this.peerName=peerContact.name;this.peerInvitationId=peerContact.grant_id||peerContact.invitation_id;this.role=this.me<p.from?"A":"B";
    try{await this.verifySupabasePayload(m.type,p);if(n?.id)this.rememberSeen(n.id)}catch(error){this.onDebug("[incoming] rotation response failed: "+(error.message||String(error)));}
    return;
   }
@@ -347,7 +347,7 @@ async handle(event){
   if(this.active||this.ready||(this.incomingSid&&this.incomingSid!==p.sid)||this.outgoingRequest||this.hello){
    this.onDebug("[incoming] hello проигнорирован: уже обрабатывается другой вызов.");return;
   }
-  this.peer=p.from;this.peerName=peerContact.name;this.peerInvitationId=peerContact.invitation_id;this.role=this.me<p.from?"A":"B";
+  this.peer=p.from;this.peerName=peerContact.name;this.peerInvitationId=peerContact.grant_id||peerContact.invitation_id;this.role=this.me<p.from?"A":"B";
   let verified=false;try{verified=await this.verifySupabasePayload(m.type,p)}catch(error){this.onDebug("[incoming] hello verification exception: "+(error.message||String(error)));return;}
   if(!verified)return;
   const expiresAt=Number(p.expiresAt);
@@ -430,7 +430,7 @@ async handle(event){
   let contact;
   try{contact=await getPeerSignalingIdentity(payload.from)}
   catch(error){return {ok:false,code:"IDENTITY_NOT_FOUND",detail:error.message||String(error),peer};}
-  const savedId=contact?.invitation_id||null;
+  const savedId=contact?.grant_id||contact?.invitation_id||null;
   if(payload.invitation_id!==savedId)return {ok:false,code:"INVITATION_ID_MISMATCH",received:String(payload.invitation_id||"нет").slice(0,12),saved:String(savedId||"нет").slice(0,12),peer};
   let active=false;
   try{active=await hasActiveInvitationGrant(savedId,payload.from)}

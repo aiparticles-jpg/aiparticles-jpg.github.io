@@ -1,6 +1,8 @@
 const DB_NAME = "voicelink-local";
 const DB_VERSION = 5;
 const HISTORY_LIMIT = 10;
+const USER_ID_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const INVITATION_ID_RE = /^(?:[A-Za-z0-9_-]{43}|[0-9a-f-]{36})$/i;
 
 let databasePromise;
 
@@ -81,7 +83,7 @@ async function openTransaction(storeNames, mode) {
 
 
 export async function createIssuedInvitation({ id, secret, created_at = Date.now(), max_activations = 1, local_contact_name = "" }) {
-  if (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id) ||
+  if (typeof id !== "string" || !INVITATION_ID_RE.test(id) ||
       typeof secret !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(secret) ||
       !Number.isFinite(Number(created_at)) || !Number.isInteger(max_activations) || max_activations < 1 ||
       typeof local_contact_name !== "string") {
@@ -98,7 +100,7 @@ export async function createIssuedInvitation({ id, secret, created_at = Date.now
 }
 
 export async function updateIssuedInvitationLocalName(invitationId, localContactName = "") {
-  if (typeof invitationId !== "string" || !/^[0-9a-f-]{36}$/i.test(invitationId) ||
+  if (typeof invitationId !== "string" || !INVITATION_ID_RE.test(invitationId) ||
       typeof localContactName !== "string") {
     throw new TypeError("A valid invitation ID and local contact name are required.");
   }
@@ -119,7 +121,7 @@ export async function updateIssuedInvitationLocalName(invitationId, localContact
 }
 
 export async function getIssuedInvitation(invitationId) {
-  if (typeof invitationId !== "string" || !/^[0-9a-f-]{36}$/i.test(invitationId)) return null;
+  if (typeof invitationId !== "string" || !INVITATION_ID_RE.test(invitationId)) return null;
   const tx = await openTransaction("invitations", "readonly");
   const done = transactionDone(tx);
   const record = await requestValue(tx.objectStore("invitations").get(invitationId));
@@ -128,7 +130,7 @@ export async function getIssuedInvitation(invitationId) {
 }
 
 export async function deleteUnusedIssuedInvitation(invitationId) {
-  if (typeof invitationId !== "string" || !/^[0-9a-f-]{36}$/i.test(invitationId)) return false;
+  if (typeof invitationId !== "string" || !INVITATION_ID_RE.test(invitationId)) return false;
   const tx = await openTransaction("invitations", "readwrite");
   const done = transactionDone(tx);
   const store = tx.objectStore("invitations");
@@ -149,8 +151,8 @@ export async function listIssuedInvitations() {
 }
 
 export async function consumeIssuedInvitation({ invitationId, userId, requestId }) {
-  if (typeof invitationId !== "string" || !/^[0-9a-f-]{36}$/i.test(invitationId) ||
-      typeof userId !== "string" || !/^[a-f0-9]{64}$/.test(userId) ||
+  if (typeof invitationId !== "string" || !INVITATION_ID_RE.test(invitationId) ||
+      typeof userId !== "string" || !USER_ID_UUID_RE.test(userId) ||
       typeof requestId !== "string" || !/^[0-9a-f-]{36}$/i.test(requestId)) return { accepted: false, reason: "invalid" };
   const tx = await openTransaction("invitations", "readwrite");
   return new Promise((resolve, reject) => {
@@ -257,193 +259,100 @@ function transactionDone(transaction) {
   });
 }
 
-function toBase64Url(buffer) {
-  const bytes = new Uint8Array(buffer);
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/g, "");
-}
-
-function toHex(buffer) {
-  return Array.from(new Uint8Array(buffer), byte => byte.toString(16).padStart(2, "0")).join("");
-}
-
-// TEMPORARY COMPATIBILITY MIGRATION (remove only after legacy installations are no longer supported).
-// Older installations stored one ECDSA public identity key per participant.
-// For each saved legacy contact, both devices derive the same shared secret
-// and the same pair invitation ID from the two exchanged public identities.
-const LEGACY_SHARED_SECRET_MIGRATION = "legacy_public_key_shared_secret_v3";
-
-function decodeLegacyPublicKey(value) {
-  if (typeof value !== "string" || !/^[A-Za-z0-9_-]+$/.test(value)) {
-    throw new Error("Legacy public key is missing or malformed.");
+/**
+ * Atomically move old client-generated contact IDs to Supabase Auth UUIDs.
+ * Existing E2EE keys, activation grants, conversations and call history remain.
+ */
+export async function migrateContactsToSupabaseIdentity(currentUserId) {
+  if (typeof currentUserId !== "string" || !USER_ID_UUID_RE.test(currentUserId)) {
+    throw new TypeError("A valid current Supabase Auth UUID is required for local identity migration.");
   }
-  const base64 = value.replaceAll("-", "+").replaceAll("_", "/");
-  const binary = atob(base64 + "=".repeat((4 - value.length % 4) % 4));
-  return Uint8Array.from(binary, character => character.charCodeAt(0));
-}
-
-async function deriveLegacySharedSecret(identity, contact) {
-  if (!identity || !contact ||
-      !/^[a-f0-9]{64}$/.test(identity.user_id || "") ||
-      !/^[a-f0-9]{64}$/.test(contact.user_id || "")) {
-    throw new Error("Legacy participant IDs are invalid.");
-  }
-  const localBytes = decodeLegacyPublicKey(identity.public_key);
-  const peerBytes = decodeLegacyPublicKey(contact.public_key);
-  if (toHex(await crypto.subtle.digest("SHA-256", localBytes)) !== identity.user_id ||
-      toHex(await crypto.subtle.digest("SHA-256", peerBytes)) !== contact.user_id) {
-    throw new Error("Legacy public key fingerprint does not match user_id.");
-  }
-  const pair = [
-    { user_id: identity.user_id, public_key: identity.public_key },
-    { user_id: contact.user_id, public_key: contact.public_key }
-  ].sort((a, b) => a.user_id < b.user_id ? -1 : a.user_id > b.user_id ? 1 : 0);
-  const canonical = "voicelink-legacy-pair-secret-v1|" +
-    pair.map(item => item.user_id + ":" + item.public_key).join("|");
-  return toBase64Url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical)));
-}
-
-// The oldest contacts predate invitation IDs. Use one symmetric pair ID,
-// rather than depending on which side originally created an invitation.
-async function deriveLegacyInvitationId(firstUserId, secondUserId) {
-  const pair = [firstUserId, secondUserId].sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
-  const input = "voicelink-legacy-invitation-id-v1|" + pair.join("|");
-  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input)));
-  hash[6] = (hash[6] & 0x0f) | 0x50;
-  hash[8] = (hash[8] & 0x3f) | 0x80;
-  const hex = toHex(hash.slice(0, 16));
-  return hex.slice(0, 8) + "-" + hex.slice(8, 12) + "-" + hex.slice(12, 16) +
-    "-" + hex.slice(16, 20) + "-" + hex.slice(20, 32);
-}
-
-async function migrateLegacyPublicKeyContacts(storedIdentity, storedContacts) {
-  let identity = storedIdentity;
-  if (!identity?.user_id || !/^[a-f0-9]{64}$/.test(identity.user_id)) {
-    const random = crypto.getRandomValues(new Uint8Array(32));
-    identity = {
-      version: 3,
-      user_id: toHex(await crypto.subtle.digest("SHA-256", random)),
-      created_at: new Date().toISOString()
-    };
-    random.fill(0);
-  } else {
-    // Keep the existing user_id and ECDSA identity material. Changing user_id
-    // would change the ntfy topic and disconnect every existing contact.
-    identity = { ...identity, version: 3 };
-  }
-
-  const migratedContacts = [];
-  const migratedInvitations = [];
-  for (const contact of Array.isArray(storedContacts) ? storedContacts : []) {
-    // New v3 contacts already carry a random invitation secret and have no
-    // legacy ECDSA public_key field. Do not alter those records.
-    if (typeof contact.public_key !== "string") continue;
-    try {
-      const secret = await deriveLegacySharedSecret(identity, contact);
-      const invitationId = await deriveLegacyInvitationId(identity.user_id, contact.user_id);
-      const migrated = {
-        ...contact,
-        invitation_id: invitationId,
-        invitation_secret: secret,
-        shared_secret_created_at: Number(contact.shared_secret_created_at) || Date.now()
-      };
-      migratedContacts.push(migrated);
-
-      // Each device creates the same local grant for this trusted pair.
-      // This also upgrades contacts from versions that had no invitations store.
-      migratedInvitations.push({
-        id: invitationId,
-        secret,
-        created_at: Date.now(),
-        max_activations: 1,
-        activations: [{
-          user_id: contact.user_id,
-          request_id: crypto.randomUUID(),
-          activated_at: Date.now(),
-          status: "active"
-        }],
-        revoked: false
-      });
-    } catch {
-      // Keep incomplete contacts and their history intact. They can be paired
-      // again by importing a fresh invitation; never invent a secret for them.
-    }
-  }
-
-  const tx = await openTransaction(["meta", "contacts", "invitations"], "readwrite");
+  const tx = await openTransaction(["contacts", "invitations", "conversation", "history", "meta"], "readwrite");
   const done = transactionDone(tx);
-  tx.objectStore("meta").put({ key: "identity", value: identity });
-  // The saved pre-v3 invitation URL has an obsolete package format; a fresh
-  // v3 invitation is generated when push permission is available.
-  tx.objectStore("meta").delete("my_invitation");
-  for (const contact of migratedContacts) tx.objectStore("contacts").put(contact);
-
-  const invitationStore = tx.objectStore("invitations");
-  for (const invitation of migratedInvitations) {
-    const request = invitationStore.get(invitation.id);
-    request.onsuccess = () => {
-      const existing = request.result;
-      if (existing?.revoked) return;
-      const activations = Array.isArray(existing?.activations) ? [...existing.activations] : [];
-      if (!activations.some(item => item.user_id === invitation.activations[0].user_id)) {
-        activations.push(invitation.activations[0]);
-      }
-      invitationStore.put({
-        ...existing,
-        ...invitation,
-        created_at: Number(existing?.created_at) || invitation.created_at,
-        activations
-      });
-    };
-  }
-  tx.objectStore("meta").put({
-    key: LEGACY_SHARED_SECRET_MIGRATION,
-    value: {
-      version: 3,
-      completed_at: new Date().toISOString(),
-      migrated_contacts: migratedContacts.length,
-      migrated_invitations: migratedInvitations.length
-    }
-  });
-  await done;
-  return identity;
-}
-
-export async function getOrCreateIdentity() {
-  if (!globalThis.crypto?.subtle) {
-    throw new Error("This browser does not support the Web Crypto API.");
-  }
-  const tx = await openTransaction(["meta", "contacts", "invitations"], "readonly");
-  const done = transactionDone(tx);
-  const [identityRecord, migrationRecord, contacts] = await Promise.all([
-    requestValue(tx.objectStore("meta").get("identity")),
-    requestValue(tx.objectStore("meta").get(LEGACY_SHARED_SECRET_MIGRATION)),
-    requestValue(tx.objectStore("contacts").getAll())
+  const contactsStore = tx.objectStore("contacts");
+  const invitationsStore = tx.objectStore("invitations");
+  const conversationStore = tx.objectStore("conversation");
+  const historyStore = tx.objectStore("history");
+  const metaStore = tx.objectStore("meta");
+  const [contacts, invitations, conversations, history] = await Promise.all([
+    requestValue(contactsStore.getAll()),
+    requestValue(invitationsStore.getAll()),
+    requestValue(conversationStore.getAll()),
+    requestValue(historyStore.getAll())
   ]);
-  await done;
-
-  if (identityRecord?.value?.version === 3 &&
-      migrationRecord?.value?.version === 3 &&
-      identityRecord.value.user_id) {
-    return identityRecord.value;
+  const idMap = new Map();
+  const migrated = [];
+  for (const contact of contacts) {
+    const oldId = String(contact.user_id || "");
+    const newId = USER_ID_UUID_RE.test(oldId) ? oldId.toLowerCase() :
+      (USER_ID_UUID_RE.test(String(contact.supabase_user_id || "")) ? contact.supabase_user_id.toLowerCase() : null);
+    if (!newId) {
+      tx.abort();
+      try { await done; } catch {}
+      throw new Error("Контакт «" + String(contact.name || "без имени") + "» не содержит Supabase Auth UUID. Старые данные сохранены, автоматическая миграция остановлена.");
+    }
+    if (oldId !== newId) idMap.set(oldId, newId);
+    const currentKey = typeof contact.invitation_secret === "string" ? contact.invitation_secret : contact.invitation_id;
+    if (typeof currentKey !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(currentKey)) {
+      tx.abort();
+      try { await done; } catch {}
+      throw new Error("У контакта «" + String(contact.name || "без имени") + "» отсутствует 256-битный ключ. Старые данные сохранены.");
+    }
+    const grantId = contact.grant_id ||
+      (typeof contact.invitation_id === "string" ? contact.invitation_id : currentKey);
+    const record = { ...contact, user_id: newId, invitation_id: currentKey, grant_id: grantId,
+      shared_secret_created_at: Number(contact.shared_secret_created_at) || Date.now() };
+    delete record.supabase_user_id;
+    delete record.supabase_invitation_id;
+    delete record.invitation_secret;
+    migrated.push({ oldId, newId, record });
   }
-  return migrateLegacyPublicKeyContacts(
-    identityRecord?.value || null,
-    contacts
-  );
+  for (const item of migrated) {
+    if (item.oldId !== item.newId) contactsStore.delete(item.oldId);
+    const duplicate = item.oldId !== item.newId ? contacts.find(c => c.user_id === item.newId) : null;
+    contactsStore.put(duplicate ? { ...item.record, ...duplicate, user_id: item.newId,
+      invitation_id: item.record.invitation_id, grant_id: item.record.grant_id } : item.record);
+  }
+  for (const invitation of invitations) {
+    let changed = false;
+    if (Array.isArray(invitation.activations)) {
+      invitation.activations = invitation.activations.map(activation => {
+        const mapped = idMap.get(activation.user_id);
+        if (!mapped) return activation;
+        changed = true;
+        return { ...activation, user_id: mapped };
+      });
+    }
+    if (changed) invitationsStore.put(invitation);
+  }
+  for (const event of conversations) {
+    const mapped = idMap.get(event.contact_user_id);
+    if (mapped) conversationStore.put({ ...event, contact_user_id: mapped });
+  }
+  for (const entry of history) {
+    const mapped = idMap.get(entry.contact_user_id);
+    if (mapped) historyStore.put({ ...entry, contact_user_id: mapped });
+  }
+  const metaKeys = await requestValue(metaStore.getAllKeys());
+  for (const key of metaKeys) {
+    if (key === "identity" || key === "legacy_public_key_shared_secret_v3" ||
+        (typeof key === "string" && key.startsWith("ntfy_cursor:"))) metaStore.delete(key);
+  }
+  await done;
+  return { migrated_contacts: migrated.filter(item => item.oldId !== item.newId).length, total_contacts: migrated.length };
 }
 
 export async function saveContact(contact) {
   if (!contact || typeof contact !== "object" ||
-      typeof contact.user_id !== "string" || !/^[a-f0-9]{64}$/.test(contact.user_id) ||
-      typeof contact.invitation_id !== "string" || !/^[0-9a-f-]{36}$/i.test(contact.invitation_id) ||
-      typeof contact.invitation_secret !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(contact.invitation_secret) ||
-      (contact.supabase_user_id != null && (typeof contact.supabase_user_id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(contact.supabase_user_id)) ) ||
-      (contact.supabase_invitation_id != null && (typeof contact.supabase_invitation_id !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(contact.supabase_invitation_id)) ) ||
+      typeof contact.user_id !== "string" || !USER_ID_UUID_RE.test(contact.user_id) ||
+      typeof contact.invitation_id !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(contact.invitation_id) ||
+      (contact.grant_id != null && (typeof contact.grant_id !== "string" || !INVITATION_ID_RE.test(contact.grant_id))) ||
       (contact.push_subscription_id != null && (typeof contact.push_subscription_id !== "string" || !contact.push_subscription_id.trim())) || !contact.name)
-    throw new TypeError("A contact requires a local name, shared 256-bit secret, and invitation ID; push subscription ID is optional.");
-  const record={...contact,name:String(contact.name).trim(),updated_at:new Date().toISOString()};
+    throw new TypeError("A contact requires a Supabase Auth UUID, local name and 256-bit invitation key; push subscription ID is optional.");
+  const record={...contact,grant_id:contact.grant_id||contact.invitation_id,name:String(contact.name).trim(),updated_at:new Date().toISOString()};
+  delete record.supabase_user_id;
+  delete record.supabase_invitation_id;
+  delete record.invitation_secret;
   if(!record.name)throw new TypeError("Contact name cannot be empty.");
   const tx=await openTransaction("contacts","readwrite"),done=transactionDone(tx);
   tx.objectStore("contacts").put(record);await done;return record;
@@ -465,15 +374,10 @@ export async function getContact(userId) {
   return record || null;
 }
 
-/** Resolve a saved local contact from its independent Supabase Auth routing UUID. */
+/** Compatibility name: contacts are keyed directly by Supabase Auth UUID. */
 export async function findContactBySupabaseUserId(supabaseUserId) {
-  if (typeof supabaseUserId !== "string" ||
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(supabaseUserId)) return null;
-  const tx = await openTransaction("contacts", "readonly");
-  const done = transactionDone(tx);
-  const records = await requestValue(tx.objectStore("contacts").getAll());
-  await done;
-  return records.find(record => record.supabase_user_id === supabaseUserId.toLowerCase()) || null;
+  if (typeof supabaseUserId !== "string" || !USER_ID_UUID_RE.test(supabaseUserId)) return null;
+  return getContact(supabaseUserId.toLowerCase());
 }
 
 export async function updateContact(userId, updates) {
@@ -527,7 +431,7 @@ export async function deleteContact(userId) {
 export async function addConversationEvent(event) {
   if (!event || typeof event !== "object" ||
       typeof event.id !== "string" || !event.id ||
-      typeof event.contact_user_id !== "string" || !/^[a-f0-9]{64}$/.test(event.contact_user_id) ||
+      typeof event.contact_user_id !== "string" || !USER_ID_UUID_RE.test(event.contact_user_id) ||
       !["hello", "request", "answer", "reject", "text"].includes(event.type) ||
       !["incoming", "outgoing"].includes(event.direction) ||
       !Number.isFinite(Date.parse(event.created_at))) {
@@ -562,7 +466,7 @@ export async function addConversationEvent(event) {
 }
 
 export async function updateConversationMessageDeliveryStatus(contactUserId, messageId, status, updatedAt = new Date().toISOString()) {
-  if (typeof contactUserId !== "string" || !/^[a-f0-9]{64}$/.test(contactUserId) ||
+  if (typeof contactUserId !== "string" || !USER_ID_UUID_RE.test(contactUserId) ||
       typeof messageId !== "string" || !messageId || !["sent", "delivered"].includes(status) ||
       !Number.isFinite(Date.parse(updatedAt))) {
     throw new TypeError("A valid contact, message ID, delivery status, and timestamp are required.");
@@ -588,7 +492,7 @@ export async function markConversationMessageDelivered(contactUserId, messageId,
 }
 
 export async function listConversationEvents(contactUserId) {
-  if (typeof contactUserId !== "string" || !/^[a-f0-9]{64}$/.test(contactUserId)) {
+  if (typeof contactUserId !== "string" || !USER_ID_UUID_RE.test(contactUserId)) {
     throw new TypeError("A valid contact ID is required.");
   }
   const tx = await openTransaction("conversation", "readonly");

@@ -1,5 +1,5 @@
-import { getCurrentSignalingIdentity } from "./local-identity.js?v=2";
-import { getContact } from "./local-store.js";
+import { getCurrentSignalingIdentity } from "./local-identity.js?v=3";
+import { getContact } from "./local-store.js?v=27";
 
 const BACKEND_URL = "https://signal-backend-9tai.onrender.com";
 export async function sendPushEventToContact(userId, event, callId, expiresAt, onDiagnostic, extraData = {}) {

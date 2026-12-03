@@ -8,7 +8,6 @@ if (!globalThis.crypto) globalThis.crypto = webcrypto;
 const senderId = "00000000-0000-4000-8000-000000000001";
 const recipientId = "00000000-0000-4000-8000-000000000002";
 const otherRecipientId = "00000000-0000-4000-8000-000000000003";
-const toBase64Url = bytes => Buffer.from(bytes).toString("base64url");
 
 async function main() {
   const invitationId = createInvitationId();
@@ -16,7 +15,7 @@ async function main() {
   assert.equal(Buffer.from(invitationId, "base64url").length, 32);
   console.log("PASS: invitation ID is raw 32-byte Base64URL; no browser-side hash.");
 
-  const sharedSecret = toBase64Url(webcrypto.getRandomValues(new Uint8Array(32)));
+  const sharedSecret = invitationId;
   const message = { type: "hello", seq: "1", body: { sid: "test-call-id", offer: { type: "offer", sdp: "test-sdp" } } };
   const envelope = await encryptSupabaseMessage({ sharedSecret, senderId, recipientId, message });
   assert.deepEqual(Object.keys(envelope).sort(), ["data", "v"]);
@@ -52,15 +51,15 @@ async function main() {
   console.log("PASS: uint64 sequence bounds and prohibition of from/to fields are enforced.");
 
   const messageTypes = [
-    ["contact_accept", { user_id: "a".repeat(64), invitation_id: "00000000-0000-4000-8000-000000000004", request_id: "00000000-0000-4000-8000-000000000005" }],
-    ["hello", { sid: "00000000-0000-4000-8000-000000000006", expiresAt: 1900000000000, invitation_id: "00000000-0000-4000-8000-000000000004" }],
-    ["answer", { sid: "00000000-0000-4000-8000-000000000006", invitation_id: "00000000-0000-4000-8000-000000000004" }],
-    ["cancel", { sid: "00000000-0000-4000-8000-000000000006", expiresAt: 1900000000000, invitation_id: "00000000-0000-4000-8000-000000000004" }],
-    ["reject", { sid: "00000000-0000-4000-8000-000000000006", expiresAt: 1900000000000, invitation_id: "00000000-0000-4000-8000-000000000004" }],
-    ["rotation_response", { rotation_id: "00000000-0000-4000-8000-000000000007", encrypted_key: "ciphertext", invitation_id: "00000000-0000-4000-8000-000000000004" }],
-    ["data", { sid: "00000000-0000-4000-8000-000000000006", signal: { type: "signal", payload: { candidate: "candidate:1" } }, invitation_id: "00000000-0000-4000-8000-000000000004" }],
-    ["text", { message_id: "00000000-0000-4000-8000-000000000008", created_at: 1800000000000, text: "hello", invitation_id: "00000000-0000-4000-8000-000000000004" }],
-    ["delivered", { message_id: "00000000-0000-4000-8000-000000000008", created_at: 1800000000001, invitation_id: "00000000-0000-4000-8000-000000000004" }]
+    ["contact_accept", { user_id: senderId, invitation_id: invitationId, request_id: "00000000-0000-4000-8000-000000000005" }],
+    ["hello", { sid: "00000000-0000-4000-8000-000000000006", expiresAt: 1900000000000, invitation_id: invitationId }],
+    ["answer", { sid: "00000000-0000-4000-8000-000000000006", invitation_id: invitationId }],
+    ["cancel", { sid: "00000000-0000-4000-8000-000000000006", expiresAt: 1900000000000, invitation_id: invitationId }],
+    ["reject", { sid: "00000000-0000-4000-8000-000000000006", expiresAt: 1900000000000, invitation_id: invitationId }],
+    ["rotation_response", { rotation_id: "00000000-0000-4000-8000-000000000007", encrypted_key: "ciphertext", invitation_id: invitationId }],
+    ["data", { sid: "00000000-0000-4000-8000-000000000006", signal: { type: "signal", payload: { candidate: "candidate:1" } }, invitation_id: invitationId }],
+    ["text", { message_id: "00000000-0000-4000-8000-000000000008", created_at: 1800000000000, text: "hello", invitation_id: invitationId }],
+    ["delivered", { message_id: "00000000-0000-4000-8000-000000000008", created_at: 1800000000001, invitation_id: invitationId }]
   ];
   for (const [type, body] of messageTypes) {
     const candidate = { type, seq: "2", body };

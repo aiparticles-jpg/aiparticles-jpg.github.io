@@ -1,5 +1,5 @@
-import { createInvitationId, encryptSupabaseMessage, decryptSupabaseMessage } from "./supabase-protocol.mjs?v=1";
-import { enqueueSupabaseOutboxMessage, listSupabaseOutboxMessages, saveSupabaseOutboxEnvelope, deleteSupabaseOutboxMessage } from "./local-store.js?v=26";
+import { encryptSupabaseMessage, decryptSupabaseMessage } from "./supabase-protocol.mjs?v=1";
+import { enqueueSupabaseOutboxMessage, listSupabaseOutboxMessages, saveSupabaseOutboxEnvelope, deleteSupabaseOutboxMessage } from "./local-store.js?v=27";
 
 const SUPABASE_URL = "https://lcmccpecmtnqknthtijl.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_GEu1s4k6b44_2km0_9w1gw_3RuiN_S9";
@@ -7,6 +7,7 @@ const STORAGE_KEY = "voicelink-supabase-auth-v1";
 
 let client;
 const outboxFlushFallbacks = new Map();
+const decodeInvitationId = value => Uint8Array.from(atob(value.replaceAll("-","+").replaceAll("_","/")+"=".repeat((4-value.length%4)%4)), c => c.charCodeAt(0));
 
 export function getSupabaseClient() {
   if (client) return client;
@@ -28,11 +29,7 @@ export function getSupabaseClient() {
   return client;
 }
 
-/**
- * Returns the one network identity for the new transport: Supabase Anonymous
- * Auth UUID. The old local/ntfy identity is deliberately left untouched while
- * the production transport migration is in progress.
- */
+/** The one VoiceLink identity is the server-assigned Supabase Anonymous Auth UUID. */
 export async function getSupabaseIdentity() {
   const supabase = getSupabaseClient();
   let { data, error } = await supabase.auth.getSession();
@@ -57,18 +54,16 @@ export async function getSupabaseIdentity() {
  * stores SHA-256(raw ID). This helper is introduced separately from the live
  * ntfy exchange so the current contact handshake is not switched prematurely.
  */
-export async function createSupabaseInvitation() {
+export async function createSupabaseInvitation(invitationId) {
+  if (typeof invitationId !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(invitationId) ||
+      decodeInvitationId(invitationId).length !== 32) {
+    throw new TypeError("A raw 256-bit Base64URL invitation ID is required.");
+  }
   const identity = await getSupabaseIdentity();
   const supabase = getSupabaseClient();
-  const invitationId = createInvitationId();
-  const { error } = await supabase.rpc("create_invitation", {
-    p_invitation_id: invitationId
-  });
+  const { error } = await supabase.rpc("create_invitation", { p_invitation_id: invitationId });
   if (error) throw new Error("Не удалось зарегистрировать одноразовое приглашение Supabase: " + error.message);
-  return {
-    supabase_user_id: identity.user_id,
-    supabase_invitation_id: invitationId
-  };
+  return { user_id: identity.user_id };
 }
 
 
@@ -86,13 +81,13 @@ function supabaseOutboxDedupeKey(type, body) {
 /** Queue and send one encrypted message to an already linked contact. */
 export async function sendSupabaseMessage({ contact, type, body }) {
   if (!contact || typeof contact !== "object" ||
-      typeof contact.supabase_user_id !== "string" ||
-      typeof contact.invitation_secret !== "string" ||
+      typeof contact.user_id !== "string" || !SUPABASE_UUID_RE.test(contact.user_id) ||
+      typeof contact.invitation_id !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(contact.invitation_id) ||
       (!contact.supabase_invitation_redeemed_at && !contact.supabase_contact_accepted_at)) {
     throw new TypeError("Контакт ещё не подтвердил связь через Supabase или не содержит общего ключа.");
   }
   const identity = await getSupabaseIdentity();
-  const recipientId = contact.supabase_user_id.toLowerCase();
+  const recipientId = contact.user_id.toLowerCase();
   if (identity.user_id === recipientId) throw new Error("Нельзя отправить сообщение самому себе.");
   // Sequence reservation and the recoverable outbox row share one IndexedDB transaction.
   const dedupeKey = supabaseOutboxDedupeKey(type, body);
@@ -104,12 +99,12 @@ export async function sendSupabaseMessage({ contact, type, body }) {
 /** Flush pending messages in sequence order; uncertain sends retain identical ciphertext for retry. */
 async function flushSupabaseOutboxUnlocked({ contact, senderId = null }) {
   if (!contact || typeof contact !== "object" ||
-      typeof contact.supabase_user_id !== "string" ||
-      typeof contact.invitation_secret !== "string") {
+      typeof contact.user_id !== "string" || !SUPABASE_UUID_RE.test(contact.user_id) ||
+      typeof contact.invitation_id !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(contact.invitation_id)) {
     throw new TypeError("A valid Supabase contact is required to flush its outbox.");
   }
   const identity = senderId ? { user_id: senderId } : await getSupabaseIdentity();
-  const recipientId = contact.supabase_user_id.toLowerCase();
+  const recipientId = contact.user_id.toLowerCase();
   const sender = identity.user_id.toLowerCase();
   if (!SUPABASE_UUID_RE.test(sender) || !SUPABASE_UUID_RE.test(recipientId) || sender === recipientId) {
     throw new TypeError("Invalid Supabase sender or recipient identity.");
@@ -123,7 +118,7 @@ async function flushSupabaseOutboxUnlocked({ contact, senderId = null }) {
         throw new Error("В исходящей очереди Supabase повреждено неподготовленное сообщение.");
       }
       const payload = await encryptSupabaseMessage({
-        sharedSecret: contact.invitation_secret,
+        sharedSecret: contact.invitation_id,
         senderId: sender,
         recipientId,
         message: { type: message.type, seq: message.sequence, body: message.body }
@@ -153,7 +148,7 @@ async function flushSupabaseOutboxUnlocked({ contact, senderId = null }) {
 
 /** Serialize all outbox flushes for one recipient across tabs. */
 export async function flushSupabaseOutbox(options) {
-  const recipientId = options?.contact?.supabase_user_id;
+  const recipientId = options?.contact?.user_id;
   if (typeof recipientId !== "string" || !SUPABASE_UUID_RE.test(recipientId)) {
     throw new TypeError("A valid Supabase recipient is required to flush its outbox.");
   }
@@ -173,49 +168,43 @@ export async function flushSupabaseOutbox(options) {
 }
 export async function submitSupabaseInvitationAcceptance({ contact, sender }) {
   if (!contact || typeof contact !== "object" ||
-      typeof contact.supabase_user_id !== "string" ||
-      typeof contact.supabase_invitation_id !== "string" ||
-      typeof contact.invitation_secret !== "string" ||
-      !sender || typeof sender !== "object" ||
-      typeof sender.user_id !== "string" || !/^[a-f0-9]{64}$/.test(sender.user_id)) {
+      typeof contact.user_id !== "string" || !SUPABASE_UUID_RE.test(contact.user_id) ||
+      typeof contact.invitation_id !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(contact.invitation_id) ||
+      !sender || typeof sender !== "object") {
     throw new TypeError("Контакт или данные отправителя приглашения неполны.");
   }
-
   const identity = await getSupabaseIdentity();
-  if (identity.user_id === contact.supabase_user_id.toLowerCase()) {
-    throw new Error("Нельзя принять собственное Supabase-приглашение.");
+  const recipientId = contact.user_id.toLowerCase();
+  if (identity.user_id === recipientId) throw new Error("Нельзя принять собственное Supabase-приглашение.");
+  if (sender.user_id && sender.user_id.toLowerCase() !== identity.user_id) {
+    throw new Error("Идентификатор отправителя не совпадает с Supabase Auth session.");
   }
-
   const body = {
-    user_id: sender.user_id,
-    invitation_id: contact.invitation_id,
+    user_id: identity.user_id,
+    invitation_id: contact.grant_id || contact.invitation_id,
     request_id: crypto.randomUUID(),
-    shared_secret_created_at: Number(contact.shared_secret_created_at) || Date.now(),
     ...(typeof sender.display_name === "string" && sender.display_name.trim()
       ? { display_name: sender.display_name.trim().slice(0, 40) } : {}),
     ...(typeof sender.push_subscription_id === "string" && sender.push_subscription_id.trim()
       ? { push_subscription_id: sender.push_subscription_id.trim() } : {})
   };
   const payload = await encryptSupabaseMessage({
-    sharedSecret: contact.invitation_secret,
+    sharedSecret: contact.invitation_id,
     senderId: identity.user_id,
-    recipientId: contact.supabase_user_id,
+    recipientId,
     message: { type: "contact_accept", seq: "1", body }
   });
-
   const supabase = getSupabaseClient();
   const { data, error } = await supabase.rpc("submit_message", {
     p_payload: payload,
     p_recipient_id: null,
-    p_invitation_id: contact.supabase_invitation_id
+    p_invitation_id: contact.invitation_id
   });
-  if (error) {
-    throw new Error("Supabase не принял первое зашифрованное сообщение: " + error.message);
-  }
+  if (error) throw new Error("Supabase не принял первое зашифрованное сообщение: " + error.message);
   if (typeof data !== "string" || Number.isNaN(Date.parse(data))) {
     throw new Error("Supabase не вернул корректное время создания первого сообщения.");
   }
-  return { created_at: data, sender_id: identity.user_id, recipient_id: contact.supabase_user_id.toLowerCase() };
+  return { created_at: data, sender_id: identity.user_id, recipient_id: recipientId };
 }
 
 
