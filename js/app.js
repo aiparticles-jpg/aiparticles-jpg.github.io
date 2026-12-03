@@ -1,5 +1,5 @@
 import { WebRtcAudio } from "./webrtc.js?v=40";
-import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=11";
+import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=12";
 import { getCurrentSignalingIdentity } from "./local-identity.js?v=3";
 import { listContacts, getContact, saveContact, updateContact, deleteContact, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, addConversationEvent, listConversationEvents, markConversationMessageDelivered, updateConversationMessageDeliveryStatus, findContactBySupabaseUserId, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, getSupabaseInboxCursor, setSupabaseInboxCursor, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity } from "./local-store.js?v=31";
 import { INVITATION_FORMAT_VERSION, verifyContactPackage } from "./contact-exchange.js?v=18";
@@ -1609,6 +1609,7 @@ async function quarantineSupabaseInboxRecord(record,reason,contact){
 }
 
 const supabaseQuarantineDiagnosticSignatures=new Map();
+const supabaseQuarantineValidationRetryAttempted=new Set();
 
 async function retrySupabaseInboxQuarantine(){
  if(!state.supabaseUserId)return;
@@ -1634,7 +1635,10 @@ async function retrySupabaseInboxQuarantine(){
     const storedFingerprints=Array.isArray(item.key_fingerprints)?item.key_fingerprints:[];
     const keySetChanged=JSON.stringify(storedFingerprints)!==JSON.stringify(currentSnapshot);
     const sequenceGap=item.reason==="sender_sequence_gap";
-    const eligible=sequenceGap||keySetChanged;
+    const validationFailure=item.reason==="invalid_key_recovery";
+    const validationRetryKey=senderId+":"+String(item.recipient_seq);
+    const validationRetryPending=validationFailure&&!supabaseQuarantineValidationRetryAttempted.has(validationRetryKey);
+    const eligible=sequenceGap||validationRetryPending||keySetChanged;
     if(!eligible)skippedUnchanged++;
     inventory.push({
      recipient_seq:String(item.recipient_seq),
@@ -1642,9 +1646,12 @@ async function retrySupabaseInboxQuarantine(){
      stored_fingerprints:storedFingerprints,
      current_fingerprints:currentSnapshot,
      action:sequenceGap?"retry_sequence_gap":
-      keySetChanged?"retry_key_change":"skip_unchanged_fingerprints"
+      validationRetryPending?"retry_validation_once":
+      keySetChanged?"retry_key_change":
+      validationFailure?"skip_validation_already_attempted":"skip_unchanged_fingerprints"
     });
     if(!eligible)continue;
+    if(validationRetryPending)supabaseQuarantineValidationRetryAttempted.add(validationRetryKey);
     retried++;
     const result=await processSupabaseInboxRecord(item.record,"повтор карантина",{replay:true});
     if(result===true){
