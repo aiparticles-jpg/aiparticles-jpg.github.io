@@ -104,7 +104,7 @@ async function flushSupabaseOutboxUnlocked({ contact, senderId = null }) {
     throw new TypeError("A valid Supabase contact is required to flush its outbox.");
   }
   const identity = senderId ? { user_id: senderId } : await getSupabaseIdentity();
-  const recipientId = contact.supabase_user_id.toLowerCase();
+  const recipientId = contact.user_id.toLowerCase();
   const sender = identity.user_id.toLowerCase();
   if (!SUPABASE_UUID_RE.test(sender) || !SUPABASE_UUID_RE.test(recipientId) || sender === recipientId) {
     throw new TypeError("Invalid Supabase sender or recipient identity.");
