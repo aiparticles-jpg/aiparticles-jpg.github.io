@@ -1,5 +1,5 @@
 import { WebRtcAudio } from "./webrtc.js?v=41";
-import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=16";
+import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=17";
 import { getCurrentSignalingIdentity } from "./local-identity.js?v=3";
 import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, addConversationEvent, listConversationEvents, markConversationMessageDelivered, updateConversationMessageDeliveryStatus, findContactBySupabaseUserId, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, getSupabaseInboxCursor, setSupabaseInboxCursor, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity } from "./local-store.js?v=34";
 import { INVITATION_FORMAT_VERSION, verifyContactPackage } from "./contact-exchange.js?v=18";
@@ -787,12 +787,12 @@ async function finishRejectedCall(info){
 }
 async function finishNoAnswer(){
  if(!state.outgoingCall)return;
- stopRemoteAudioDiagnostics();stopOutgoingCall();clearIncomingUi();state.secure?.resetSession();
+ stopRemoteAudioDiagnostics();stopOutgoingCall();clearIncomingUi();
  if(state.webrtc){await state.webrtc.close({stopTracks:true});state.webrtc=null}
  els.audio.srcObject=null;els.remoteVideo.srcObject=null;els.localVideo.srcObject=null;updateCallVideoStage();els.hangup.disabled=true;els.pilot.disabled=false;els.transport.textContent="Не выбран";
  state.callStarted=false;state.peerPresent=false;updateCallButtons();
  setStatus("Нет ответа","Время ожидания истекло. Вызов завершён только на этом устройстве; уведомление об отмене не отправлялось.","idle");
- debug("Исходящий вызов истёк через 45 секунд; отменяющий POST не отправлялся.");
+ debug("Локальное ожидание исходящего вызова истекло; signaling-сессия сохранена для принятия answer, созданного до expiresAt. Новые сообщения не отправлялись.");
  closeCallScreen();
 }
 let remoteAudioDiagnosticTimer=null;
@@ -901,6 +901,10 @@ async function ensureWebRtc(){
  if(!state.webrtc)state.webrtc=createWebRtcInstance();
 }
 function setSecurePeer(peer=""){
+ if(state.secure?.helloDirection==="outgoing"&&Date.now()>Number(state.secure.hello?.expiresAt)){
+  debug("[signaling] очищаем просроченную исходящую попытку перед сменой контакта.");
+  state.secure.resetSession();
+ }
  if(!state.secure||state.secure.active||state.connecting)return;
  const nextPeer=SupabaseSecureSignaling.validUserId(peer)&&peer!==state.secure.me?peer:"";
  if(state.secure.peer===nextPeer)return;
@@ -946,7 +950,29 @@ function createSecureSignaling(me,peer=""){
   },
   onRejectOutgoing:info=>{finishRejectedCall(info).catch(error=>showError(error.message||String(error)))},
   onDialing:info=>{if(!state.answeringCall){startOutgoingCall(info);sendPushEventToContact(state.callPeer||state.secure?.peer||info.peer,"incoming_call",info.callId,info.expiresAt,debug).then(()=>debug("OneSignal принял push входящего вызова.")).catch(error=>debug("Push не отправлен (сигнализация звонка работает через Supabase): "+error.message))}},
-  onReady:()=>{stopOutgoingCall();clearIncomingUi();stopRinging();return onSecureReady().catch(showError)},
+  onReady:()=>{
+   const secure=state.secure;
+   const lateOutgoingAnswer=!state.outgoingCall&&secure?.helloDirection==="outgoing";
+   const answerWake=secure?.role==="B"&&secure?.helloDirection==="incoming"&&
+    SupabaseSecureSignaling.validUserId(secure.peer)&&
+    SupabaseSecureSignaling.validUserId(secure.session)&&
+    Number.isFinite(Number(secure.hello?.expiresAt))
+     ?{peer:secure.peer,sid:secure.session,expiresAt:Number(secure.hello.expiresAt)}:null;
+   if(lateOutgoingAnswer){
+    debug("[signaling] получен своевременно созданный answer после локального тайм-аута; возобновляем интерфейс вызова.");
+    openCallScreen();
+    els.callScreenStatus.textContent="Собеседник ответил";
+   }
+   stopOutgoingCall();clearIncomingUi();stopRinging();
+   return onSecureReady().then(()=>{
+    if(answerWake){
+     debug("[push] отправляем единственное уведомление-пробуждение вызывающему; Supabase answer уже сохранён.");
+     sendPushEventToContact(answerWake.peer,"call_answered",answerWake.sid,answerWake.expiresAt,debug)
+      .then(()=>debug("[push] уведомление о принятии вызова принято OneSignal."))
+      .catch(error=>debug("[push] уведомление-пробуждение не отправлено; answer остаётся в durable inbox: "+(error.message||String(error))));
+    }
+   }).catch(showError);
+  },
   onError:e=>showError(e.message||String(e)),
   onDebug:debug
  });
@@ -1014,6 +1040,10 @@ if("serviceWorker" in navigator){
  navigator.serviceWorker.addEventListener("message",event=>{
   if(event.data?.type==="VL_NOTIFICATION_CLICKED"){
    debug("Получено сообщение VL_NOTIFICATION_CLICKED: "+JSON.stringify({event:event.data.data?.event||null,senderId:event.data.data?.sender_id||null,sourceClientId:event.source?.id||null,visibilityState:document.visibilityState,hasFocus:document.hasFocus(),url:location.href}));
+   if(event.data.data?.event==="call_answered"){
+    debug("[push] пользователь открыл уведомление об ответе; восстанавливаем durable inbox без дополнительного signaling-сообщения.");
+    scheduleSupabaseInboxRecovery();
+   }
    if(event.data.data?.event==="new_message"){
     openChatFromNotification(event.data.data.sender_id).catch(error=>debug("Не удалось открыть переписку из уведомления: "+(error.message||String(error))));
    }
@@ -1117,6 +1147,10 @@ async function connect(){
   }
   state.webrtc.setCallAccepted(answering);
 
+  if(state.secure.helloDirection==="outgoing"&&Date.now()>Number(state.secure.hello?.expiresAt)){
+   debug("[signaling] перед новым вызовом очищаем предыдущую просроченную попытку.");
+   state.secure.resetSession();
+  }
   await state.secure.start();
   els.hangup.disabled=false;
  }catch(e){
