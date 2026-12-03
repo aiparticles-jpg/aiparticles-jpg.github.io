@@ -401,7 +401,10 @@ async function refreshAudioOutputCount(){
  }
 }
 function updateCallButtons(){
- const active=!!(state.connecting||state.peerPresent||state.outgoingCall||state.secure?.active||state.callStarted||state.answeringCall);
+ const expiredOutgoingAwaitingAnswer=state.secure?.helloDirection==="outgoing"&&
+  Date.now()>Number(state.secure.hello?.expiresAt)&&!state.outgoingCall&&!state.peerPresent;
+ const active=!!(state.connecting||state.peerPresent||state.outgoingCall||
+  (state.secure?.active&&!expiredOutgoingAwaitingAnswer)||state.callStarted||state.answeringCall);
 
  els.connect.classList.toggle("hidden",active);
  els.connect.disabled=active||state.connecting;
@@ -953,7 +956,7 @@ function createSecureSignaling(me,peer=""){
   onReady:()=>{
    const secure=state.secure;
    const lateOutgoingAnswer=!state.outgoingCall&&secure?.helloDirection==="outgoing";
-   const answerWake=secure?.role==="B"&&secure?.helloDirection==="incoming"&&
+   const answerWake=secure?.helloDirection==="incoming"&&
     SupabaseSecureSignaling.validUserId(secure.peer)&&
     SupabaseSecureSignaling.validUserId(secure.session)&&
     Number.isFinite(Number(secure.hello?.expiresAt))
@@ -964,14 +967,13 @@ function createSecureSignaling(me,peer=""){
     els.callScreenStatus.textContent="Собеседник ответил";
    }
    stopOutgoingCall();clearIncomingUi();stopRinging();
-   return onSecureReady().then(()=>{
-    if(answerWake){
-     debug("[push] отправляем единственное уведомление-пробуждение вызывающему; Supabase answer уже сохранён.");
-     sendPushEventToContact(answerWake.peer,"call_answered",answerWake.sid,answerWake.expiresAt,debug)
-      .then(()=>debug("[push] уведомление о принятии вызова принято OneSignal."))
-      .catch(error=>debug("[push] уведомление-пробуждение не отправлено; answer остаётся в durable inbox: "+(error.message||String(error))));
-    }
-   }).catch(showError);
+   if(answerWake){
+    debug("[push] отправляем единственное уведомление-пробуждение вызывающему; Supabase answer уже сохранён.");
+    sendPushEventToContact(answerWake.peer,"call_answered",answerWake.sid,answerWake.expiresAt,debug)
+     .then(()=>debug("[push] уведомление о принятии вызова принято OneSignal."))
+     .catch(error=>debug("[push] уведомление-пробуждение не отправлено; answer остаётся в durable inbox: "+(error.message||String(error))));
+   }
+   return onSecureReady().catch(showError);
   },
   onError:e=>showError(e.message||String(e)),
   onDebug:debug
