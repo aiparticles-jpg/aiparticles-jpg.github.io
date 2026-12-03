@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHistoricalSecretRecovery, createPendingKeyPromotion } from "../js/supabase-key-rotation.mjs";
 
-// Symbolic 43-character test secrets. The fingerprint labels below refer to\n// the observed device snapshot; they are not hashes of these placeholders.\nconst keyA = "A".repeat(43);
+// Symbolic 43-character test secrets. The fingerprint labels below refer to
+// the observed device snapshot; they are not hashes of these placeholders.
+const keyA = "A".repeat(43);
 const keyB = "B".repeat(43);
 const keyC = "C".repeat(43);
 const rotationId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
