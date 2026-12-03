@@ -448,14 +448,18 @@ async handle(event){
   let contact;
   try{contact=await getPeerSignalingIdentity(payload.from)}
   catch(error){return {ok:false,code:"IDENTITY_NOT_FOUND",detail:error.message||String(error),peer};}
-  const savedId=contact?.grant_id||contact?.invitation_id||null;
-  const receivedId=payload.grant_id??payload.invitation_id; // invitation_id is accepted only for legacy encrypted messages.
-  if(receivedId!==savedId)return {ok:false,code:"GRANT_ID_MISMATCH",received:String(receivedId||"нет").slice(0,12),saved:String(savedId||"нет").slice(0,12),peer};
+  // The contact's saved grant belongs to the reverse direction: it is the
+  // invitation issued by the peer and imported on this device. For an
+  // incoming message, validate the grant this device issued to that peer.
+  const receivedId=payload.grant_id??payload.invitation_id; // invitation_id is legacy wire compatibility.
+  if(typeof receivedId!=="string"||!receivedId){
+   return {ok:false,code:"GRANT_ID_MISSING",peer};
+  }
   let active=false;
-  try{active=await hasActiveInvitationGrant(savedId,payload.from)}
+  try{active=await hasActiveInvitationGrant(receivedId,payload.from)}
   catch(error){return {ok:false,code:"INVITATION_CHECK_FAILED",detail:error.message||String(error),peer};}
-  if(!active)return {ok:false,code:"SENDER_NOT_ACTIVATED",grant_id:String(savedId||"нет").slice(0,12),peer};
-  return {ok:true,code:"GRANT_VALID",grant_id:String(savedId||"нет").slice(0,12),peer};
+  if(!active)return {ok:false,code:"SENDER_NOT_ACTIVATED",grant_id:receivedId.slice(0,12),peer};
+  return {ok:true,code:"GRANT_VALID",grant_id:receivedId.slice(0,12),peer};
  }
  activateSession(sid){this.session=sid;this.ready=true;this.clearHelloRetry();}
  async sendSignal(payload){
