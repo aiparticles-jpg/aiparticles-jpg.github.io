@@ -267,12 +267,13 @@ export async function migrateContactsToSupabaseIdentity(currentUserId) {
   if (typeof currentUserId !== "string" || !USER_ID_UUID_RE.test(currentUserId)) {
     throw new TypeError("A valid current Supabase Auth UUID is required for local identity migration.");
   }
-  const tx = await openTransaction(["contacts", "invitations", "conversation", "history"], "readwrite");
+  const tx = await openTransaction(["contacts", "invitations", "conversation", "history", "meta"], "readwrite");
   const done = transactionDone(tx);
   const contactsStore = tx.objectStore("contacts");
   const invitationsStore = tx.objectStore("invitations");
   const conversationStore = tx.objectStore("conversation");
   const historyStore = tx.objectStore("history");
+  const metaStore = tx.objectStore("meta");
   const [contacts, invitations, conversations, history] = await Promise.all([
     requestValue(contactsStore.getAll()),
     requestValue(invitationsStore.getAll()),
@@ -331,6 +332,11 @@ export async function migrateContactsToSupabaseIdentity(currentUserId) {
   for (const entry of history) {
     const mapped = idMap.get(entry.contact_user_id);
     if (mapped) historyStore.put({ ...entry, contact_user_id: mapped });
+  }
+  const metaKeys = await requestValue(metaStore.getAllKeys());
+  for (const key of metaKeys) {
+    if (key === "identity" || key === "legacy_public_key_shared_secret_v3" ||
+        (typeof key === "string" && key.startsWith("ntfy_cursor:"))) metaStore.delete(key);
   }
   await done;
   return { migrated_contacts: migrated.filter(item => item.oldId !== item.newId).length, total_contacts: migrated.length };
