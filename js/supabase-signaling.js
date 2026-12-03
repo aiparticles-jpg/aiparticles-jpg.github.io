@@ -1,6 +1,6 @@
 import { getCurrentSignalingIdentity, getPeerSignalingIdentity, isUserId } from "./local-identity.js?v=3";
-import { resolveActiveInvitationGrantForUser, getContact, updateContact } from "./local-store.js?v=29";
-import { sendSupabaseMessage } from "./supabase-client.js?v=14";
+import { resolveActiveInvitationGrantForUser, getContact, updateContact } from "./local-store.js?v=30";
+import { sendSupabaseMessage } from "./supabase-client.js?v=15";
 import { createPendingKeyPromotion, createHistoricalSecretRecovery } from "./supabase-key-rotation.mjs?v=2";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 const bytes=b=>b instanceof Uint8Array?b:new Uint8Array(b);
@@ -206,6 +206,9 @@ async handle(event){
   const body={...envelope};delete body.type;
   const result=await sendSupabaseMessage({contact,type:"key_recovery",body});
   await updateContact(to,{previous_secret_recovery_sent_fingerprint:fingerprint,previous_secret_recovery_sent_at:Date.now()});
+  for(const item of result.outgoingDiagnostics||[]){
+   this.onDebug("[e2ee] OUTGOING KEY INVENTORY: peer="+to.slice(0,8)+"; type=key_recovery; seq="+String(item.sequence)+"; used_key_slot="+String(item.keySlot||"unknown")+"; used_key_fingerprint="+String(item.keyFingerprint||"unknown")+"; keys="+JSON.stringify(item.keyInventory||[])+"; reused_envelope="+!!item.reusedEnvelope+"; encrypted_with_current_key=true.");
+  }
   this.onDebug("[e2ee] HISTORICAL KEY RECOVERY SENT: peer="+to.slice(0,8)+"; fingerprint="+fingerprint+"; seq="+result.sequence+"; encrypted_with_current_key=true.");
   return true;
  }
@@ -222,6 +225,9 @@ async handle(event){
   }
   const body={...message};delete body.type;delete body.from;delete body.to;
   const result=await sendSupabaseMessage({contact,type:message.type,body});
+  for(const item of result.outgoingDiagnostics||[]){
+   this.onDebug("[e2ee] OUTGOING KEY INVENTORY: peer="+to.slice(0,8)+"; type="+message.type+"; seq="+String(item.sequence)+"; used_key_slot="+String(item.keySlot||"unknown")+"; used_key_fingerprint="+String(item.keyFingerprint||"unknown")+"; keys="+JSON.stringify(item.keyInventory||[])+"; reused_envelope="+!!item.reusedEnvelope+".");
+  }
   this.onDebug("[Supabase v1] отправлено "+message.type+" контакту «"+(contact.name||to.slice(0,10))+"»; seq="+result.sequence+"; envelope_v="+(result.envelopeVersion||"existing-outbox")+"; key_fingerprint="+(result.keyFingerprint||"неизвестен")+".");
   return result;
  }

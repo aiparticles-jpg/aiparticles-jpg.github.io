@@ -635,7 +635,7 @@ export async function listSupabaseOutboxMessages(peerId) {
 }
 
 /** Save the stable encrypted envelope; plaintext body is no longer needed. */
-export async function saveSupabaseOutboxEnvelope(messageId, payload) {
+export async function saveSupabaseOutboxEnvelope(messageId, payload, keyMetadata = {}) {
   if (typeof messageId !== "string" || !payload || typeof payload !== "object" ||
       Array.isArray(payload) || payload.v !== 1 || typeof payload.data !== "string") {
     throw new TypeError("A valid outbox message ID and encrypted Supabase envelope are required.");
@@ -646,6 +646,10 @@ export async function saveSupabaseOutboxEnvelope(messageId, payload) {
   const record = await requestValue(store.get(messageId));
   if (!record) { tx.abort(); try { await done; } catch {} throw new Error("Supabase outbox reservation no longer exists."); }
   record.payload = payload;
+  if (typeof keyMetadata.keyFingerprint === "string" && /^[0-9a-f]{16}$/.test(keyMetadata.keyFingerprint)) {
+    record.key_fingerprint = keyMetadata.keyFingerprint;
+    record.key_slot = typeof keyMetadata.keySlot === "string" ? keyMetadata.keySlot : "unknown";
+  }
   delete record.body;
   record.status = "pending";
   record.encrypted_at = Date.now();

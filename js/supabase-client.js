@@ -1,5 +1,5 @@
 import { encryptSupabaseMessage, decryptSupabaseMessage, fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
-import { enqueueSupabaseOutboxMessage, listSupabaseOutboxMessages, saveSupabaseOutboxEnvelope, deleteSupabaseOutboxMessage } from "./local-store.js?v=27";
+import { enqueueSupabaseOutboxMessage, listSupabaseOutboxMessages, saveSupabaseOutboxEnvelope, deleteSupabaseOutboxMessage } from "./local-store.js?v=28";
 
 const SUPABASE_URL = "https://lcmccpecmtnqknthtijl.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_GEu1s4k6b44_2km0_9w1gw_3RuiN_S9";
@@ -95,7 +95,29 @@ export async function sendSupabaseMessage({ contact, type, body }) {
   const queued = await enqueueSupabaseOutboxMessage(recipientId, type, body, dedupeKey);
   const flushed = await flushSupabaseOutbox({ contact, senderId: identity.user_id });
   const encrypted = flushed.encrypted.find(item => item.sequence === String(queued.sequence)) || null;
-  return { sequence: queued.sequence, queued: false, keyFingerprint: encrypted?.keyFingerprint || null, envelopeVersion: encrypted ? 1 : null };
+  const keyCandidates = [
+    ["pending_secret", contact.pending_secret],
+    ["invitation_id", contact.invitation_id],
+    ["previous_secret", contact.previous_secret],
+    ...(Array.isArray(contact.historical_secrets) ? contact.historical_secrets.map((item, index) => ["historical_secret_" + index, item?.secret]) : [])
+  ].filter(([, secret]) => typeof secret === "string" && !!secret);
+  const keyInventory = [];
+  for (const [slot, secret] of keyCandidates) {
+    try {
+      keyInventory.push({ slot, fingerprint: await fingerprintSupabaseSharedSecret({ sharedSecret: secret, senderId: identity.user_id, recipientId }) });
+    } catch (error) {
+      keyInventory.push({ slot, fingerprint_error: String(error?.name || "unknown") });
+    }
+  }
+  return {
+    sequence: queued.sequence,
+    queued: false,
+    keyFingerprint: encrypted?.keyFingerprint || null,
+    keySlot: encrypted?.keySlot || "unknown_existing_envelope",
+    keyInventory,
+    outgoingDiagnostics: flushed.encrypted.map(item => ({ ...item, keyInventory })),
+    envelopeVersion: encrypted ? 1 : null
+  };
 }
 
 /** Flush pending messages in sequence order; uncertain sends retain identical ciphertext for retry. */
@@ -129,8 +151,15 @@ async function flushSupabaseOutboxUnlocked({ contact, senderId = null }) {
         recipientId,
         message: { type: message.type, seq: message.sequence, body: message.body }
       });
-      encrypted.push({ sequence: String(message.sequence), keyFingerprint });
-      message = await saveSupabaseOutboxEnvelope(message.id, payload);
+      encrypted.push({ sequence: String(message.sequence), keyFingerprint, keySlot: "invitation_id", reusedEnvelope: false });
+      message = await saveSupabaseOutboxEnvelope(message.id, payload, { keyFingerprint, keySlot: "invitation_id" });
+    } else {
+      encrypted.push({
+        sequence: String(message.sequence),
+        keyFingerprint: typeof message.key_fingerprint === "string" ? message.key_fingerprint : null,
+        keySlot: typeof message.key_slot === "string" ? message.key_slot : "unknown_existing_envelope",
+        reusedEnvelope: true
+      });
     }
     const { data, error } = await supabase.rpc("submit_message", {
       p_payload: message.payload,
