@@ -305,6 +305,8 @@ async function vlHandlePush(event){
 }
 
 self.addEventListener("notificationclick",event=>{
+ const userAgent=self.navigator?.userAgent||"";
+ const isFirefoxAndroid=/Android/i.test(userAgent)&&/Firefox\//i.test(userAgent);
  if(!event.notification?.data?.voicelink)return;
  event.stopImmediatePropagation();
  const data=event.notification.data;
@@ -334,6 +336,20 @@ self.addEventListener("notificationclick",event=>{
     messageSent=true;
    }catch(error){
     messageError=String(error?.message||error);
+   }
+
+   // Firefox Android cannot focus an existing tab or open a new one from notificationclick.
+   // The app handles VL_NOTIFICATION_CLICKED and prepares the conversation in its existing tab.
+   if(isFirefoxAndroid){
+    await vlWriteClickLog("notification_click_firefox_android_prepared_existing",{
+     event:data.event||null,
+     existingUrl:existing.url,
+     messageSent,
+     messageError,
+     focusAttempted:false,
+     openWindowAttempted:false
+    });
+    return;
    }
 
    let focused=null;
@@ -381,6 +397,17 @@ self.addEventListener("notificationclick",event=>{
     openedFocusVisibilityState:openedFocus?.visibilityState||null,
     openedFocusFocused:openedFocus?.focused??null,
     openedFocusError
+   });
+   return;
+  }
+
+  // Firefox Android cannot open a tab from this notification-click context.
+  if(isFirefoxAndroid){
+   await vlWriteClickLog("notification_click_firefox_android_no_existing_tab",{
+    event:data.event||null,
+    clientsFound:windows.length,
+    clientsError,
+    openWindowAttempted:false
    });
    return;
   }
@@ -436,7 +463,7 @@ self.addEventListener("message",event=>{
   return;
  }
  if(event.data?.type==="VL_GET_SW_STATUS"){
-  event.source?.postMessage({type:"VL_SW_STATUS",requestRole:event.data.role||"unknown",workerBuild:"2026-11-30-notification-click-journal-3",scriptURL:self.location.href,scope:self.registration.scope});
+  event.source?.postMessage({type:"VL_SW_STATUS",requestRole:event.data.role||"unknown",workerBuild:"2026-12-03-firefox-android-no-focus-1",scriptURL:self.location.href,scope:self.registration.scope});
   return;
  }
  if(event.data?.type==="VL_GET_SW_LOG"){event.waitUntil(vlReadLog().then(logs=>event.source?.postMessage({type:"VL_SW_LOG",logs})).catch(()=>event.source?.postMessage({type:"VL_SW_LOG",logs:[]})));return;}
@@ -455,7 +482,7 @@ self.addEventListener("message",event=>{
 // an installed worker can remain waiting and the previous push handler keeps running.
 self.addEventListener("install",event=>{
  event.waitUntil((async()=>{
-  await vlWriteLog("install_skip_waiting_requested",{build:"2026-11-30-notification-click-journal-3"});
+  await vlWriteLog("install_skip_waiting_requested",{build:"2026-12-03-firefox-android-no-focus-1"});
   await self.skipWaiting();
  })());
 });
@@ -463,7 +490,7 @@ self.addEventListener("install",event=>{
 self.addEventListener("activate",event=>{
  event.waitUntil((async()=>{
   await self.clients.claim();
-  await vlWriteLog("worker_activated",{build:"2026-11-30-notification-click-journal-3"});
+  await vlWriteLog("worker_activated",{build:"2026-12-03-firefox-android-no-focus-1"});
  })());
 });
 
