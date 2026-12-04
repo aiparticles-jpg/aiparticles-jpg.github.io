@@ -90,8 +90,7 @@ const VL_APP_EVENTS=new Set([
  "contact_request",
  "call_cancelled",
  "call_ignored",
- "call_ended",
- "call_answered"
+ "call_ended"
 ]);
 function vlIsContactUserId(value){
  return typeof value==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
@@ -415,7 +414,7 @@ self.addEventListener("message",event=>{
   return;
  }
  if(event.data?.type==="VL_GET_SW_STATUS"){
-  event.source?.postMessage({type:"VL_SW_STATUS",requestRole:event.data.role||"unknown",workerBuild:"2026-12-04-call-answer-wakeup-1",scriptURL:self.location.href,scope:self.registration.scope});
+  event.source?.postMessage({type:"VL_SW_STATUS",requestRole:event.data.role||"unknown",workerBuild:"2026-11-30-notification-click-journal-3",scriptURL:self.location.href,scope:self.registration.scope});
   return;
  }
  if(event.data?.type==="VL_GET_SW_LOG"){event.waitUntil(vlReadLog().then(logs=>event.source?.postMessage({type:"VL_SW_LOG",logs})).catch(()=>event.source?.postMessage({type:"VL_SW_LOG",logs:[]})));return;}
@@ -434,7 +433,7 @@ self.addEventListener("message",event=>{
 // an installed worker can remain waiting and the previous push handler keeps running.
 self.addEventListener("install",event=>{
  event.waitUntil((async()=>{
-  await vlWriteLog("install_skip_waiting_requested",{build:"2026-12-04-call-answer-wakeup-1"});
+  await vlWriteLog("install_skip_waiting_requested",{build:"2026-11-30-notification-click-journal-3"});
   await self.skipWaiting();
  })());
 });
@@ -442,7 +441,7 @@ self.addEventListener("install",event=>{
 self.addEventListener("activate",event=>{
  event.waitUntil((async()=>{
   await self.clients.claim();
-  await vlWriteLog("worker_activated",{build:"2026-12-04-call-answer-wakeup-1"});
+  await vlWriteLog("worker_activated",{build:"2026-11-30-notification-click-journal-3"});
  })());
 });
 
