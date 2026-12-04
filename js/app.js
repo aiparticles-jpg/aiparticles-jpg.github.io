@@ -956,23 +956,12 @@ function createSecureSignaling(me,peer=""){
   onReady:()=>{
    const secure=state.secure;
    const lateOutgoingAnswer=!state.outgoingCall&&secure?.helloDirection==="outgoing";
-   const answerWake=secure?.helloDirection==="incoming"&&
-    SupabaseSecureSignaling.validUserId(secure.peer)&&
-    SupabaseSecureSignaling.validUserId(secure.session)&&
-    Number.isFinite(Number(secure.hello?.expiresAt))
-     ?{peer:secure.peer,sid:secure.session,expiresAt:Number(secure.hello.expiresAt)}:null;
    if(lateOutgoingAnswer){
     debug("[signaling] получен своевременно созданный answer после локального тайм-аута; возобновляем интерфейс вызова.");
     openCallScreen();
     els.callScreenStatus.textContent="Собеседник ответил";
    }
    stopOutgoingCall();clearIncomingUi();stopRinging();
-   if(answerWake){
-    debug("[push] отправляем единственное уведомление-пробуждение вызывающему; Supabase answer уже сохранён.");
-    sendPushEventToContact(answerWake.peer,"call_answered",answerWake.sid,answerWake.expiresAt,debug)
-     .then(()=>debug("[push] уведомление о принятии вызова принято OneSignal."))
-     .catch(error=>debug("[push] уведомление-пробуждение не отправлено; answer остаётся в durable inbox: "+(error.message||String(error))));
-   }
    return onSecureReady().catch(showError);
   },
   onError:e=>showError(e.message||String(e)),
