@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <title>VoiceLink chat selection fixture</title>
+  <link rel="stylesheet" href="../css/style.css?v=127">
+  <style>
+    /* Test harness only: the application stylesheet and chat markup below are the originals. */
+    html,body{width:100%;height:100%;min-height:100%;margin:0;overflow:hidden}
+    body.contact-screen-open{overflow:hidden}
+    #contact-screen{display:grid!important;visibility:visible!important}
+    #contact-screen.hidden{display:grid!important}
+    #contact-screen-header-placeholder,#contact-diagnostics-placeholder{display:none!important}
+  </style>
+</head>
+<body class="contact-screen-open">
+  <section id="contact-screen" class="contact-screen" role="dialog" aria-modal="true" aria-labelledby="contact-screen-name">
+    <div id="contact-screen-header-placeholder"></div>
+    <header id="contact-screen-header" class="contact-screen-header">
+      <button id="contact-screen-back" class="contact-screen-back" type="button" aria-label="Вернуться к контактам"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg></button>
+      <span id="contact-screen-avatar" class="contact-screen-avatar">D</span>
+      <h2 id="contact-screen-name" class="contact-screen-name">damir</h2>
+      <button id="contact-screen-call" class="contact-screen-call" type="button" aria-label="Позвонить" title="Позвонить" disabled>
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.4 19.4 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.5 2.1L8 10a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 1z"/></svg>
+      </button>
+      <details id="contact-screen-menu" class="contact-screen-menu">
+        <summary aria-label="Дополнительные действия" title="Дополнительные действия">⋮</summary>
+        <div class="contact-screen-menu-content">
+          <button id="reply-contact-invite" class="contact-screen-menu-item hidden" type="button"><span class="contact-menu-icon" aria-hidden="true">↗</span><span class="contact-menu-label">Послать ответное приглашение ещё раз</span></button>
+          <button id="open-contact-delete" class="contact-screen-menu-item contact-screen-menu-item-danger" type="button"><span class="contact-menu-icon" aria-hidden="true">⌫</span>Удалить контакт</button>
+          <button id="open-contact-edit" class="contact-screen-menu-item" type="button"><span class="contact-menu-icon" aria-hidden="true">✎</span>Редактировать контакт</button>
+        </div>
+      </details>
+    </header>
+    <div class="contact-screen-content">
+      <div class="contact-call-content">
+        <div id="contact-request-actions" class="contact-request-actions hidden">
+          <p id="contact-request-detail-text" class="hint"></p>
+          <p id="contact-request-received-age" class="hint contact-request-age hidden"></p>
+          <p id="contact-request-age" class="hint contact-request-age hidden"></p>
+          <button id="accept-contact-request" class="button button-primary" type="button">Добавить контакт</button>
+          <button id="decline-contact-request" class="button button-secondary" type="button">Отклонить</button>
+        </div>
+        <div id="chat-events" class="chat-events" role="log" aria-live="polite" aria-relevant="additions text"></div>
+        <p id="reply-contact-invite-status" class="hint" aria-live="polite"></p>
+        <p id="error-message" class="error-message hidden" role="alert"></p>
+      </div>
+    </div>
+    <div id="contact-diagnostics-placeholder"></div>
+    <div id="contact-diagnostics-footer" class="contact-diagnostics-footer hidden">
+      <div class="contact-diagnostics-grid">
+        <div class="contact-diagnostics-info">
+          <div class="status-card">
+            <div class="status-icon" id="status-icon" aria-hidden="true">⌁</div>
+            <div class="status-copy">
+              <strong id="status-title">Ожидаем комнату</strong>
+              <span id="status-text">Выберите контакт и нажмите кнопку звонка.</span>
+            </div>
+          </div>
+          <div class="transport-row"><span>Транспорт</span><strong id="transport-label">Не выбран</strong></div>
+        </div>
+        <button id="contact-diagnostic-button" class="dock-action diagnostic-inline-action" type="button" aria-label="Открыть диагностику" title="Диагностика"><span class="dock-icon">⌁</span><span class="dock-label">Диагностика</span></button>
+      </div>
+    </div>
+    <form id="chat-composer" class="chat-composer">
+      <textarea id="chat-message" rows="1" maxlength="2000" placeholder="Сообщение…" aria-label="Текст сообщения"></textarea>
+      <button id="send-chat-message" class="chat-send-button" type="submit" aria-label="Отправить сообщение" title="Отправить сообщение" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4Z"/></svg></button>
+    </form>
+  </section>
+
+  <script>
+    const variant = new URLSearchParams(location.search).get("variant") || "baseline";
+    const eventsElement = document.getElementById("chat-events");
+    const chatMessage = document.getElementById("chat-message");
+    const sendButton = document.getElementById("send-chat-message");
+    const sampleEvents = [
+      ["incoming","Привет", "10:35"],
+      ["outgoing","привет", "10:42"],
+      ["incoming","Как дела?", "10:55"],
+      ["outgoing","Нормально, проверяю отображение сообщений и выделение текста.", "11:02"],
+      ["incoming","Выдели длинное сообщение, чтобы проверить, меняется ли положение чата.", "11:03"],
+      ["outgoing","Это длинное тестовое сообщение. Выдели его пальцем, дождись появления системного меню Firefox Android и посмотри, не смещаются ли область переписки, верхняя панель и поле ввода.", "11:04"],
+      ["incoming","После проверки нажми в пустом месте, чтобы снять выделение.", "11:05"],
+      ["outgoing","Повторная проверка после снятия выделения.", "11:06"],
+      ["incoming","Можно также выделять отдельные слова и строки.", "11:07"],
+      ["outgoing","Lorem ipsum dolor sit amet, consectetur adipiscing elit. Donec sed odio dui. Integer posuere erat a ante venenatis dapibus posuere velit aliquet.", "11:08"]
+    ];
+    function appendMessage(direction, text, timeText) {
+      const item = document.createElement("div");
+      item.className = "chat-event chat-event-message chat-event-" + direction;
+      const bubble = document.createElement("div");
+      bubble.className = "chat-message-bubble";
+      const body = document.createElement("div");
+      body.className = "chat-message-text";
+      body.textContent = text;
+      const meta = document.createElement("div");
+      meta.className = "chat-message-meta";
+      const time = document.createElement("time");
+      time.className = "chat-message-time";
+      time.textContent = timeText || new Date().toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"});
+      meta.append(time);
+      if (direction === "outgoing") {
+        const status = document.createElement("span");
+        status.className = "chat-message-status is-delivered";
+        status.setAttribute("aria-label","Доставлено");
+        status.textContent = "✓";
+        meta.append(status);
+      }
+      bubble.append(body,meta);
+      item.append(bubble);
+      eventsElement.append(item);
+    }
+    for (const [direction,text,time] of sampleEvents) appendMessage(direction,text,time);
+    eventsElement.scrollTop = eventsElement.scrollHeight;
+
+    chatMessage.addEventListener("input", () => { sendButton.disabled = !chatMessage.value.trim(); });
+    document.getElementById("chat-composer").addEventListener("submit", event => {
+      event.preventDefault();
+      const text = chatMessage.value.trim();
+      if (!text) return;
+      appendMessage("outgoing",text);
+      chatMessage.value = "";
+      sendButton.disabled = true;
+      eventsElement.scrollTop = eventsElement.scrollHeight;
+    });
+
+    function chatSelectionIsActive() {
+      const selection = document.getSelection();
+      if (!selection || selection.isCollapsed) return false;
+      return eventsElement.contains(selection.anchorNode) || eventsElement.contains(selection.focusNode);
+    }
+    let frozenViewport = null;
+    function syncChatVisualViewport() {
+      const root = document.documentElement;
+      if (variant === "candidate" && chatSelectionIsActive()) {
+        if (!frozenViewport) {
+          const viewport = window.visualViewport;
+          const height = Number.parseFloat(root.style.getPropertyValue("--vl-chat-viewport-height")) || viewport?.height || window.innerHeight;
+          const top = Number.parseFloat(root.style.getPropertyValue("--vl-chat-viewport-top")) || (viewport?.offsetTop || 0);
+          frozenViewport = {height,top};
+          root.style.setProperty("--vl-chat-viewport-height",Math.max(1,height)+"px");
+          root.style.setProperty("--vl-chat-viewport-top",Math.max(0,top)+"px");
+        }
+        report("selection-viewport-frozen");
+        return;
+      }
+      frozenViewport = null;
+      const inputFocused = document.activeElement === chatMessage;
+      if (!inputFocused) {
+        root.style.removeProperty("--vl-chat-viewport-height");
+        root.style.removeProperty("--vl-chat-viewport-top");
+        report("viewport-vars-cleared");
+        return;
+      }
+      const viewport = window.visualViewport;
+      const height = viewport?.height || window.innerHeight;
+      const isFirefox = navigator.userAgent.includes("Firefox/");
+      const top = viewport ? (isFirefox ? (viewport.offsetTop || 0) : (Number.isFinite(viewport.pageTop) ? viewport.pageTop : (window.scrollY + (viewport.offsetTop || 0)))) : window.scrollY;
+      root.style.setProperty("--vl-chat-viewport-height",Math.max(1,height)+"px");
+      root.style.setProperty("--vl-chat-viewport-top",Math.max(0,top)+"px");
+      report("viewport-vars-updated");
+    }
+    function report(reason) {
+      const viewport = window.visualViewport;
+      const selection = document.getSelection();
+      parent.postMessage({
+        type:"vl-chat-selection-diagnostic",
+        variant,
+        reason,
+        time:new Date().toLocaleTimeString("ru-RU",{hour12:false}),
+        vvHeight:viewport?.height ?? null,
+        vvOffsetTop:viewport?.offsetTop ?? null,
+        vvPageTop:viewport?.pageTop ?? null,
+        innerHeight:window.innerHeight,
+        scrollY:window.scrollY,
+        cssHeight:getComputedStyle(document.documentElement).getPropertyValue("--vl-chat-viewport-height").trim() || "(unset)",
+        cssTop:getComputedStyle(document.documentElement).getPropertyValue("--vl-chat-viewport-top").trim() || "(unset)",
+        selected:selection?.toString().slice(0,90) || ""
+      }, "*");
+    }
+    chatMessage.addEventListener("focus",syncChatVisualViewport);
+    chatMessage.addEventListener("blur",()=>requestAnimationFrame(syncChatVisualViewport));
+    window.visualViewport?.addEventListener("resize",syncChatVisualViewport);
+    window.visualViewport?.addEventListener("scroll",syncChatVisualViewport);
+    window.addEventListener("scroll",syncChatVisualViewport,{passive:true});
+    window.addEventListener("resize",syncChatVisualViewport);
+    if (variant === "candidate") {
+      document.addEventListener("selectionchange",()=>requestAnimationFrame(syncChatVisualViewport));
+    }
+    document.addEventListener("selectionchange",()=>report("selectionchange"));
+    window.visualViewport?.addEventListener("resize",()=>report("visualViewport.resize"));
+    window.visualViewport?.addEventListener("scroll",()=>report("visualViewport.scroll"));
+    window.addEventListener("load",()=>report("loaded"));
+    report("initialized");
+  </script>
+</body>
+</html>
