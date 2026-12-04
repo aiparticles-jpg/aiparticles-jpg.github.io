@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VoiceLink — тест выделения Firefox</title>
+<style>
+:root { color-scheme: dark; font-family: system-ui, sans-serif; background:#10141b; color:#edf2f8; }
+* { box-sizing:border-box; }
+body { margin:0; padding:16px; }
+h1 { font-size:20px; margin:0 0 8px; }
+.intro { color:#b7c2d0; line-height:1.45; margin:0 0 16px; }
+.panels { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; align-items:start; }
+.panel { min-width:0; border:1px solid #394657; border-radius:14px; padding:10px; background:#19212c; }
+.panel h2 { font-size:15px; margin:0 0 5px; }
+.panel p { font-size:12px; color:#b7c2d0; margin:0 0 9px; min-height:34px; }
+.screen { height:min(68vh,620px); min-height:390px; display:flex; flex-direction:column; overflow:hidden; border:1px solid #566579; border-radius:10px; background:#0d1722; }
+.header { flex:none; padding:11px; background:#26374a; font-weight:650; }
+.chat-events { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:10px; display:flex; flex-direction:column; gap:9px; }
+.msg { max-width:88%; padding:10px 11px; border-radius:13px; line-height:1.45; overflow-wrap:anywhere; user-select:text; -webkit-user-select:text; }
+.in { align-self:flex-start; background:#26384b; }
+.out { align-self:flex-end; background:#145b50; }
+.composer { flex:none; display:flex; gap:7px; padding:10px; background:#1b2938; border-top:1px solid #34465a; }
+.composer input { min-width:0; width:100%; padding:10px; border:1px solid #60738a; border-radius:8px; background:#101923; color:white; }
+.composer button { padding:8px 11px; }
+.metrics { font:11px/1.45 ui-monospace,monospace; color:#b8c7d8; white-space:pre-wrap; overflow-wrap:anywhere; margin-top:9px; min-height:62px; }
+.note { margin-top:14px; padding:10px; border-radius:9px; background:#202c3a; color:#cbd6e2; font-size:13px; line-height:1.45; }
+@media(max-width:650px) {
+ body { padding:10px; }
+ .panels { grid-template-columns:1fr; }
+ .panel p { min-height:0; }
+ .screen { height:56vh; min-height:340px; }
+}
+</style>
+</head>
+<body>
+<h1>VoiceLink: проверка выделения текста в Firefox</h1>
+<p class="intro">Сравни два одинаковых чата. В каждом зажми пальцем текст сообщения и выдели несколько строк. Повтори несколько раз, затем сними выделение. Не переключайся между вкладками во время одного сравнения.</p>
+<div class="panels">
+<section class="panel" id="old">
+ <h2>А — текущая логика</h2>
+ <p>Обработчик синхронизирует геометрию при каждом событии visualViewport, в том числе во время выделения.</p>
+ <div class="screen">
+  <div class="header">damir · старый вариант</div>
+  <div class="chat-events">
+   <div class="msg in">Привет! Проверяем, как Firefox отображает длинные сообщения в чате.</div>
+   <div class="msg out">Это длинное исходящее сообщение для проверки выделения. Выдели пальцем несколько строк текста, чтобы появилось системное меню Android с действиями Copy, Search, Select all и Share. Посмотри, меняется ли ширина сообщения, положение шапки, область переписки или нижняя панель ввода.</div>
+   <div class="msg in">После выделения попробуй прокрутить переписку и снова выделить фрагмент.</div>
+   <div class="msg out">Повтори эксперимент с этим сообщением. Здесь достаточно текста, чтобы выделение пересекало несколько строк и чтобы маркеры выделения оказались ближе к краю пузыря.</div>
+   <div class="msg in">Проверь также снятие выделения нажатием на пустое место.</div>
+   <div class="msg out">Контрольный текст: сообщение должно оставаться внутри своего пузыря, не растягивать соседние элементы и не сдвигать нижнюю панель.</div>
+  </div>
+  <form class="composer"><input placeholder="Сообщение…"><button type="button">➤</button></form>
+ </div>
+ <div class="metrics" aria-live="polite"></div>
+</section>
+<section class="panel" id="candidate">
+ <h2>Б — кандидат исправления</h2>
+ <p>Та же разметка, но синхронизация visualViewport временно пропускается, пока пользователь выделяет текст.</p>
+ <div class="screen">
+  <div class="header">damir · новый вариант</div>
+  <div class="chat-events">
+   <div class="msg in">Привет! Проверяем, как Firefox отображает длинные сообщения в чате.</div>
+   <div class="msg out">Это длинное исходящее сообщение для проверки выделения. Выдели пальцем несколько строк текста, чтобы появилось системное меню Android с действиями Copy, Search, Select all и Share. Посмотри, меняется ли ширина сообщения, положение шапки, область переписки или нижняя панель ввода.</div>
+   <div class="msg in">После выделения попробуй прокрутить переписку и снова выделить фрагмент.</div>
+   <div class="msg out">Повтори эксперимент с этим сообщением. Здесь достаточно текста, чтобы выделение пересекало несколько строк и чтобы маркеры выделения оказались ближе к краю пузыря.</div>
+   <div class="msg in">Проверь также снятие выделения нажатием на пустое место.</div>
+   <div class="msg out">Контрольный текст: сообщение должно оставаться внутри своего пузыря, не растягивать соседние элементы и не сдвигать нижнюю панель.</div>
+  </div>
+  <form class="composer"><input placeholder="Сообщение…"><button type="button">➤</button></form>
+ </div>
+ <div class="metrics" aria-live="polite"></div>
+</section>
+</div>
+<div class="note"><b>Важно:</b> это изолированный A/B-тест гипотезы, а не изменение рабочего приложения. Сравни прежде всего, «едет» ли компоновка в А и остаётся ли стабильной в Б. Если оба варианта ведут себя одинаково, гипотеза не подтверждается. Если в Б лучше — это сильный признак, но перед переносом исправления проверим, какое именно событие visualViewport приходит в Firefox.</div>
+<script>
+(() => {
+ const panels = [
+  { id:'old', mode:'old' },
+  { id:'candidate', mode:'candidate' }
+ ];
+ const describe = v => v ? ({height:Math.round(v.height),offsetTop:Math.round(v.offsetTop),pageTop:Math.round(v.pageTop)}) : null;
+ panels.forEach(({id,mode}) => {
+  const root=document.getElementById(id);
+  const screen=root.querySelector('.screen');
+  const input=root.querySelector('input');
+  const metrics=root.querySelector('.metrics');
+  let count=0;
+  const log=(reason)=>{
+   const vv=window.visualViewport;
+   const rect=screen.getBoundingClientRect();
+   metrics.textContent =
+    'Режим: '+mode+'\nСобытие: '+reason+' #'+(++count)+
+    '\nvisualViewport: '+JSON.stringify(describe(vv))+
+    '\nЭкран: top='+Math.round(rect.top)+' height='+Math.round(rect.height)+
+    '\nВыделение: '+(getSelection()?.toString().length||0)+' символов';
+  };
+  const sync=(reason)=>{
+   const hasSelection=!!getSelection()?.toString();
+   if(mode==='candidate' && hasSelection){ log(reason+' — пропуск при выделении'); return; }
+   if(document.activeElement!==input){
+    screen.style.removeProperty('--test-vv-height');
+    screen.style.removeProperty('--test-vv-top');
+   } else {
+    const vv=window.visualViewport;
+    screen.style.setProperty('--test-vv-height',(vv?.height||innerHeight)+'px');
+    screen.style.setProperty('--test-vv-top',(vv?.offsetTop||0)+'px');
+   }
+   log(reason);
+  };
+  window.visualViewport?.addEventListener('resize',()=>sync('visualViewport resize'));
+  window.visualViewport?.addEventListener('scroll',()=>sync('visualViewport scroll'));
+  input.addEventListener('focus',()=>sync('input focus'));
+  input.addEventListener('blur',()=>sync('input blur'));
+  document.addEventListener('selectionchange',()=>log('selectionchange'));
+  root.querySelector('.chat-events').addEventListener('scroll',()=>log('chat scroll'),{passive:true});
+  sync('initial');
+ });
+})();
+</script>
+</body>
+</html>
