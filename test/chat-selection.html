@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101827">
+  <title>VoiceLink — тест выделения сообщений</title>
+  <style>
+    *{box-sizing:border-box}
+    html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#0b1220;color:#edf4ff;font:14px/1.4 system-ui,sans-serif}
+    .frames{position:fixed;inset:0;display:flex;gap:1px;background:#334155}
+    iframe{display:block;width:100%;height:100%;border:0;background:#0b1220;flex:1 1 50%;min-width:0}
+    .toolbar{position:fixed;z-index:10000;top:calc(7px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:6px;padding:5px 7px;border:1px solid #64748b88;border-radius:14px;background:#101827ed;box-shadow:0 5px 24px #0008;white-space:nowrap}
+    .toolbar button{min-height:32px;padding:6px 10px;border:1px solid #475569;border-radius:9px;background:#1e293b;color:#e2e8f0;font:600 12px system-ui,sans-serif}
+    .toolbar button.active{border-color:#8be0c2;background:#21483e;color:#baf7e0}
+    .toolbar .close{padding:4px 9px;font-size:17px}
+    .reopen{display:none;position:fixed;z-index:10001;top:calc(7px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);padding:7px 12px;border:1px solid #64748b;border-radius:10px;background:#101827eF;color:#edf4ff;font-weight:700}
+    .diagnostics{position:fixed;z-index:9999;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));max-height:36vh;overflow:auto;padding:10px;border:1px solid #475569;border-radius:12px;background:#101827f2;box-shadow:0 8px 28px #0009;display:none}
+    .diagnostics.open{display:block}
+    .diag-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;font-size:12px;font-weight:700}
+    .diag-head button{padding:5px 8px;border:1px solid #475569;border-radius:8px;background:#1e293b;color:#edf4ff}
+    #log{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;color:#cbd5e1;font:10px/1.45 ui-monospace,monospace}
+    .hint{position:fixed;z-index:9998;left:8px;right:8px;bottom:8px;padding:7px 10px;border-radius:9px;background:#101827dd;color:#cbd5e1;text-align:center;font-size:11px;pointer-events:none}
+    @media(min-width:900px){.frames{flex-direction:row}}
+    @media(max-width:899px){
+      .frames{display:block}
+      iframe{position:absolute;inset:0;width:100%;height:100%;display:none}
+      iframe.active{display:block}
+    }
+    @media(min-width:900px){.toolbar .mobile-only{display:none}}
+  </style>
+</head>
+<body>
+  <div class="frames">
+    <iframe id="baseline" title="A — исходный чат" src="chat-selection-frame.html?variant=baseline" allow="clipboard-read; clipboard-write"></iframe>
+    <iframe id="candidate" title="B — проверка исправления" src="chat-selection-frame.html?variant=candidate" allow="clipboard-read; clipboard-write"></iframe>
+  </div>
+  <nav class="toolbar" id="toolbar" aria-label="Переключение тестовых чатов">
+    <button type="button" id="show-a" class="active">A · Исходный</button>
+    <button type="button" id="show-b">B · Исправление</button>
+    <button type="button" id="toggle-log">Логи</button>
+    <button type="button" id="close-toolbar" class="close" aria-label="Скрыть панель">×</button>
+  </nav>
+  <button type="button" class="reopen" id="reopen">Тест A / B</button>
+  <section class="diagnostics" id="diagnostics" aria-live="polite">
+    <div class="diag-head"><span>VisualViewport / выделение</span><button id="clear-log" type="button">Очистить</button></div>
+    <pre id="log">Ожидаем события от обоих iframe…</pre>
+  </section>
+  <div class="hint" id="hint">На телефоне переключайтесь между A и B; каждый чат остаётся загруженным и независимым.</div>
+  <script>
+    const a = document.getElementById("baseline");
+    const b = document.getElementById("candidate");
+    const toolbar = document.getElementById("toolbar");
+    const reopen = document.getElementById("reopen");
+    const diagnostics = document.getElementById("diagnostics");
+    const log = document.getElementById("log");
+    const hint = document.getElementById("hint");
+    const lines = [];
+    function select(which) {
+      document.getElementById("show-a").classList.toggle("active",which==="a");
+      document.getElementById("show-b").classList.toggle("active",which==="b");
+      if (matchMedia("(max-width: 899px)").matches) {
+        a.classList.toggle("active",which==="a");
+        b.classList.toggle("active",which==="b");
+      }
+      hint.textContent = which==="a" ? "A · Исходная реализация — выделите сообщение пальцем." : "B · Проверяемая гипотеза — повторите точно такое же выделение.";
+    }
+    document.getElementById("show-a").addEventListener("click",()=>select("a"));
+    document.getElementById("show-b").addEventListener("click",()=>select("b"));
+    document.getElementById("toggle-log").addEventListener("click",()=>diagnostics.classList.toggle("open"));
+    document.getElementById("close-toolbar").addEventListener("click",()=>{toolbar.style.display="none";reopen.style.display="block";});
+    reopen.addEventListener("click",()=>{reopen.style.display="none";toolbar.style.display="flex";});
+    document.getElementById("clear-log").addEventListener("click",()=>{lines.length=0;log.textContent="Лог очищен.";});
+    window.addEventListener("message",event=>{
+      if (event.origin !== location.origin || event.data?.type !== "vl-chat-selection-diagnostic") return;
+      const d=event.data;
+      const label=d.variant==="candidate"?"B":"A";
+      const row=label+" "+d.time+" "+d.reason+
+        " | vv="+d.vvHeight+" top="+d.vvOffsetTop+" pageTop="+d.vvPageTop+
+        " | inner="+d.innerHeight+" scrollY="+d.scrollY+
+        " | cssH="+d.cssHeight+" cssTop="+d.cssTop+
+        (d.selected?" | text="+JSON.stringify(d.selected):"");
+      lines.push(row);
+      while(lines.length>90)lines.shift();
+      log.textContent=lines.join("\n");
+      if(diagnostics.classList.contains("open"))diagnostics.scrollTop=diagnostics.scrollHeight;
+    });
+    if (matchMedia("(min-width: 900px)").matches) {
+      document.getElementById("show-a").classList.add("active");
+      document.getElementById("show-b").classList.add("active");
+      hint.textContent="A слева — оригинал; B справа — гипотеза. Повторите одинаковые действия в обоих окнах.";
+    } else {
+      a.classList.add("active");
+      select("a");
+    }
+  </script>
+</body>
+</html>
