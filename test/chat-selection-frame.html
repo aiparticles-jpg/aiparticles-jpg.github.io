@@ -5,12 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
   <title>VoiceLink chat selection fixture</title>
   <link rel="stylesheet" href="../css/style.css?v=127">
-  <style>
-    /* Test harness only: the application stylesheet and chat markup below are the originals. */
-    html,body{width:100%;height:100%;min-height:100%;margin:0;overflow:hidden}
-    body.contact-screen-open{overflow:hidden}
-    #contact-screen-header-placeholder,#contact-diagnostics-placeholder{display:none!important}
-  </style>
 </head>
 <body class="contact-screen-open">
     <section id="contact-screen" class="contact-screen" role="dialog" aria-modal="true" aria-labelledby="contact-screen-name">
@@ -101,6 +95,7 @@
       meta.className = "chat-message-meta";
       const time = document.createElement("time");
       time.className = "chat-message-time";
+      time.dateTime = new Date().toISOString();
       time.textContent = timeText || new Date().toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"});
       meta.append(time);
       if (direction === "outgoing") {
@@ -149,7 +144,7 @@
         return;
       }
       frozenViewport = null;
-      const inputFocused = document.activeElement === chatMessage;
+      const inputFocused = document.activeElement === chatMessage && !document.getElementById("contact-screen").classList.contains("hidden");
       if (!inputFocused) {
         root.style.removeProperty("--vl-chat-viewport-height");
         root.style.removeProperty("--vl-chat-viewport-top");
@@ -158,6 +153,7 @@
       }
       const viewport = window.visualViewport;
       const height = viewport?.height || window.innerHeight;
+      // Keep the production Firefox/Chrome viewport calculation unchanged.
       const isFirefox = navigator.userAgent.includes("Firefox/");
       const top = viewport ? (isFirefox ? (viewport.offsetTop || 0) : (Number.isFinite(viewport.pageTop) ? viewport.pageTop : (window.scrollY + (viewport.offsetTop || 0)))) : window.scrollY;
       root.style.setProperty("--vl-chat-viewport-height",Math.max(1,height)+"px");
