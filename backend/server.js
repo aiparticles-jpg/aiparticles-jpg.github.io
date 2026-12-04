@@ -10,8 +10,7 @@ const ALLOWED_EVENTS = new Set([
   "contact_request",
   "call_cancelled",
   "call_ignored",
-  "call_ended",
-  "call_answered"
+  "call_ended"
 ]);
 const WINDOW_MS = 60_000;
 const IDEMPOTENCY_TTL_MS = 120_000;
