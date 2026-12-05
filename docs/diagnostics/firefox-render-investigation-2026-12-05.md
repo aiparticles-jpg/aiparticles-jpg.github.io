@@ -81,3 +81,12 @@ For the next diagnostic page revision:
 - After the test completes, attempt automatic clipboard copy of the complete JSON result.
 - Keep the manual copy button available as fallback, because browser clipboard permission may reject automatic copying after asynchronous network operations.
 - Show clear status text for automatic-copy success or failure.
+
+## F5.1 diagnostic page copy controls
+Commit: `7f47a1e13e4462d19a9a36535f7db2d2d3d54e9f`.
+
+- Added a visible `Скопировать результат` button.
+- On test completion the page attempts to copy the full JSON automatically.
+- If automatic clipboard access is denied, the page displays a clear fallback instruction; the manual button remains available.
+- Updated the page banner to a distinct cyan F5.1 build marker so this revision is visually distinguishable from the previous pink F5 page.
+- This changes diagnostic-page UX only; no VoiceLink call/message logic changed.
