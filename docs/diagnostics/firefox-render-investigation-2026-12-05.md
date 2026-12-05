@@ -126,7 +126,7 @@ Commit: `75ffce62d9974fb0ab82219127aada2c6e816b40`.
 ## Test F6: trailing-slash path variant
 Run: 2026-12-05 14:42:43.465 UTC  
 Browser: Firefox 161 / Android 15.  
-Page: `/ __diag-fetch?test=F6-trailing-slash-20261205` (remove the space after the slash in this descriptive path); full URL: `https://signal-backend-9tai.onrender.com/__diag-fetch?test=F6-trailing-slash-20261205&utm_source=chatgpt.com`.  
+Page: `/__diag-fetch?test=F6-trailing-slash-20261205`; full URL: `https://signal-backend-9tai.onrender.com/__diag-fetch?test=F6-trailing-slash-20261205&utm_source=chatgpt.com`.  
 Deploy commit: `75ffce62d9974fb0ab82219127aada2c6e816b40`.
 
 Browser results:
