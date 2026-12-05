@@ -368,7 +368,7 @@ app.get("/__diag-fetch", (req, res) => {
     "Content-Type": "text/html; charset=utf-8",
     "X-Content-Type-Options": "nosniff"
   });
-  res.status(200).send(\`<!doctype html>
+  res.status(200).send(`<!doctype html>
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>VoiceLink — same-origin fetch test</title>
 <style>
@@ -400,7 +400,7 @@ btn.addEventListener("click",async()=>{
  out.textContent=JSON.stringify({environment:env,results},null,2);
  btn.disabled=false;
 });
-</script></html>\`);
+</script></html>`);
 });
 
 app.listen(port, "0.0.0.0", () => {
