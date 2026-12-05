@@ -53,21 +53,12 @@ html.lab-root-clip{overflow-x:clip!important}
 </div>
 <form class="chat-composer"><textarea aria-label="Сообщение" placeholder="Тестовая строка"></textarea><button class="chat-send-button" type="button">➤</button></form>
 </section>
-<div id="lab-offscreen">OFFSCREEN WIDE ELEMENT</div>
+
 <aside id="width-lab">
 <strong>Тест ширины Firefox · без app.js</strong>
-<div class="instructions">
-<strong>Порядок проверки</strong>
-Вверху чата четыре строки: обычный текст без бабла «привет», затем «привет» в штатном бабле; ниже такая же пара со словом «тест». Выделяй каждую строку целиком, снимая выделение между попытками. На странице больше нет старых тестовых сообщений.
-</div>
+<div class="instructions"><strong>Проверка</strong> По очереди выдели целиком четыре строки: обычный текст «привет», «привет» в бабле, обычный текст «тест», «тест» в бабле. Между попытками снимай выделение. Журнал должен показывать selectionchange и pointerup, координаты выделения, ширину документа и переполнение.</div>
 <div class="control-row">
-<button type="button" data-toggle="lab-chat-clip" aria-pressed="false">Чат: overflow-x hidden · выкл.</button>
-<button type="button" data-toggle="lab-min-width" aria-pressed="false">Цепочка: min-width 0 · выкл.</button>
-<button type="button" data-toggle="lab-root-clip" aria-pressed="false">Страница: overflow clip · выкл.</button>
-<button type="button" id="offscreen-toggle" aria-pressed="false">Элемент Bugzilla · выкл.</button>
-</div>
-<div class="control-row">
-<button type="button" id="hide-lab">Скрыть панель для теста слева</button>
+<button type="button" id="hide-lab">Скрыть панель</button>
 <button type="button" id="clear-log">Очистить журнал</button>
 </div>
 <button type="button" id="copy-log">Скопировать журнал</button>
@@ -77,47 +68,33 @@ html.lab-root-clip{overflow-x:clip!important}
 <button type="button" id="show-lab">Показать панель</button>
 <script>
 (()=>{
- const root=document.documentElement,log=document.getElementById("metrics"),off=document.getElementById("lab-offscreen");
- const lines=[];let sampleTimer=0,lastWidth=document.documentElement.scrollWidth;
- function snapshot(reason){
-  const sel=getSelection(),selected=sel&&!sel.isCollapsed?sel.toString():"";
-  let textRight=null;
-  if(selected&&sel.rangeCount){const r=sel.getRangeAt(0).getBoundingClientRect();textRight=Math.round(r.right*10)/10;}
-  const width=root.scrollWidth,delta=width-lastWidth;
-  const data={event:reason,selected:selected.slice(0,24),selectionTextRight:textRight,screenRight:innerWidth,selectionRightGap:textRight===null?null:Math.round((innerWidth-textRight)*10)/10,innerWidth,docWidth:width,expansion:delta,experiments:[...root.classList].filter(x=>x.startsWith("lab-")).concat(off.style.display==="block"?["offscreen-element"]:[])};
-  if(delta!==0)lastWidth=width;
-  lines.push(JSON.stringify(data));while(lines.length>24)lines.shift();log.textContent=lines.join("\\n");
+ const log=document.getElementById('metrics'), lines=[];
+ let lastWidth=document.documentElement.scrollWidth,timer=null;
+ const round=n=>Math.round(n*10)/10;
+ function snap(eventName){
+  const s=getSelection(), selected=s&&!s.isCollapsed?s.toString():'';
+  let rect=null;
+  if(selected&&s.rangeCount){const r=s.getRangeAt(0).getBoundingClientRect();rect={left:round(r.left),right:round(r.right),width:round(r.width)};}
+  const width=document.documentElement.scrollWidth;
+  const item={time:new Date().toISOString(),event:eventName,text:selected.slice(0,60),selectionRect:rect,screenWidth:innerWidth,documentWidth:width,overflow:width-innerWidth,widthChange:width-lastWidth};
+  lastWidth=width;lines.push(JSON.stringify(item));if(lines.length>40)lines.shift();log.textContent=lines.join('\n');
  }
- function sample(reason){snapshot(reason);clearInterval(sampleTimer);let n=0;sampleTimer=setInterval(()=>{snapshot(reason+" +"+(++n)*500+"ms");if(n>=4)clearInterval(sampleTimer)},500)}
- document.addEventListener("selectionchange",()=>sample("selectionchange"));
- document.addEventListener("pointerdown",e=>{if(!e.target.closest("#width-lab"))setTimeout(()=>snapshot("tap"),80)},true);
- document.querySelectorAll("[data-toggle]").forEach(b=>b.addEventListener("click",()=>{
-  const c=b.dataset.toggle,on=root.classList.toggle(c);
-  b.setAttribute("aria-pressed",String(on));
-  b.textContent=b.textContent.replace(/· (вкл\.|выкл\.)$/,on?"· вкл.":"· выкл.");
-  snapshot("experiment "+c+" "+(on?"ON":"OFF"));
- }));
- document.getElementById("offscreen-toggle").addEventListener("click",e=>{
-  const on=off.style.display!=="block";off.style.display=on?"block":"none";
-  e.currentTarget.setAttribute("aria-pressed",String(on));
-  e.currentTarget.textContent="Элемент Bugzilla · "+(on?"вкл.":"выкл.");
-  snapshot("experiment offscreen "+(on?"ON":"OFF"));
+ function sample(name){snap(name);clearInterval(timer);let n=0;timer=setInterval(()=>{snap(name+' +'+(++n)*400+'ms');if(n===5)clearInterval(timer);},400);}
+ document.addEventListener('selectionchange',()=>sample('selectionchange'));
+ document.addEventListener('pointerup',e=>{if(!e.target.closest('#width-lab'))sample('pointerup');},true);
+ document.addEventListener('touchend',e=>{if(!e.target.closest('#width-lab'))sample('touchend');},{capture:true,passive:true});
+ addEventListener('resize',()=>snap('resize'));
+ document.getElementById('clear-log').addEventListener('click',()=>{lines.length=0;log.textContent='Журнал очищен. Выдели одну из четырёх строк.';});
+ document.getElementById('copy-log').addEventListener('click',async()=>{
+  const status=document.getElementById('copy-status'),payload=lines.join('\n')||'Журнал пуст';
+  try{await navigator.clipboard.writeText(payload);status.textContent='Журнал скопирован.';}
+  catch(err){const ta=document.createElement('textarea');ta.value=payload;ta.style.position='fixed';ta.style.left='-9999px';document.body.append(ta);ta.select();const ok=document.execCommand('copy');ta.remove();status.textContent=ok?'Журнал скопирован.':'Не удалось скопировать журнал.';}
  });
- const panel=document.getElementById("width-lab"),showPanel=document.getElementById("show-lab");
- document.getElementById("hide-lab").addEventListener("click",()=>{panel.style.display="none";showPanel.style.display="block";snapshot("panel hidden for position test")});
- showPanel.addEventListener("click",()=>{panel.style.display="";showPanel.style.display="none";snapshot("panel shown")});
- document.getElementById("clear-log").addEventListener("click",()=>{lines.length=0;log.textContent="Журнал очищен. Следующие события появятся здесь.";document.getElementById("copy-status").textContent=""});
- document.getElementById("copy-log").addEventListener("click",async()=>{
-  const payload=lines.join("\n\n")||"Журнал пуст";
-  const status=document.getElementById("copy-status");
-  try{await navigator.clipboard.writeText(payload);status.textContent="Журнал скопирован в буфер обмена."}
-  catch(err){
-   const ta=document.createElement("textarea");ta.value=payload;ta.style.position="fixed";ta.style.opacity="0";document.body.append(ta);ta.select();
-   const ok=document.execCommand("copy");ta.remove();status.textContent=ok?"Журнал скопирован в буфер обмена.":"Не удалось скопировать автоматически. Разреши доступ к буферу обмена.";
-  }
- });
- addEventListener("resize",()=>snapshot("window resize"));
- document.getElementById("chat-events").scrollTop=0;\n snapshot("initial");
+ const panel=document.getElementById('width-lab'),show=document.getElementById('show-lab');
+ document.getElementById('hide-lab').addEventListener('click',()=>{panel.style.display='none';show.style.display='block';});
+ show.addEventListener('click',()=>{panel.style.display='';show.style.display='none';});
+ window.addEventListener('error',e=>{log.textContent='ОШИБКА JAVASCRIPT: '+e.message+' ('+e.filename+':'+e.lineno+')';});
+ snap('script-started');
 })();
 </script>
 </body>
