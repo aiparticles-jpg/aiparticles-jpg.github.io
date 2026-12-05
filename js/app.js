@@ -318,7 +318,7 @@ function updateWebPushStatus(){
  setServiceStatus(els.webPushStatus,label);
 }
 async function checkPushBackendAvailability(){
- const baseUrl="https://signal-backend-9tai.onrender.com/health";
+ const baseUrl="https://signal-backend-9tai.onrender.com/api/health";
  const started=performance.now();
  const onlineBefore=navigator.onLine,visibilityBefore=document.visibilityState;
  const requestId=crypto.randomUUID();
