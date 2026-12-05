@@ -1,0 +1,42 @@
+name: Apply Supabase recipient sequence migration
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "supabase/migrations/20261123020000_messages_recipient_sequence.sql"
+      - "backend/scripts/apply-supabase-recipient-sequence-migration.js"
+      - "backend/package.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-recipient-sequence-migration
+  cancel-in-progress: false
+
+jobs:
+  schema-migration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install migration dependencies
+        working-directory: backend
+        run: npm install --no-package-lock --no-audit --no-fund
+      - name: Apply recipient sequence migration
+        working-directory: backend
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          test -n "$SUPABASE_URL" || (echo "Missing GitHub Actions secret: SUPABASE_URL" && exit 1)
+          test -n "$SUPABASE_DB_URL" || (echo "Missing GitHub Actions secret: SUPABASE_DB_URL" && exit 1)
+          node scripts/apply-supabase-recipient-sequence-migration.js
