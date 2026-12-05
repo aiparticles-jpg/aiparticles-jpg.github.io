@@ -56,7 +56,7 @@ function makeBlobFrame(){
     await new Promise(done=>{const x=new XMLHttpRequest(),url=target+"?vl_diag="+encodeURIComponent(id())+"&probe=blob_xhr",t=performance.now();x.open("GET",url);x.timeout=12000;x.onload=()=>{send("BLOB_XHR_RESULT",{status:x.status,elapsedMs:Math.round((performance.now()-t)*10)/10,acao:x.getResponseHeader("access-control-allow-origin")});done()};x.onerror=()=>{send("BLOB_XHR_FAILED",{elapsedMs:Math.round((performance.now()-t)*10)/10});done()};x.ontimeout=()=>{send("BLOB_XHR_TIMEOUT",{});done()};x.send()});
     send("BLOB_DIAGNOSTICS_COMPLETE",{at:new Date().toISOString()});
   })();`;
-  const html='<!doctype html><meta charset="utf-8"><title>VoiceLink blob probe</title><script>'+childScript.replace(/<\\/script/gi,'<\\\\/script')+'<\\/script>';
+  const html='<!doctype html><meta charset="utf-8"><title>VoiceLink blob probe</title><scr'+'ipt>'+childScript+'</scr'+'ipt>';
   blobUrl=URL.createObjectURL(new Blob([html],{type:"text/html"}));
   blobFrame=document.createElement("iframe");blobFrame.title="Blob diagnostic frame";blobFrame.style.cssText="position:absolute;width:1px;height:1px;left:-10px;top:-10px;border:0";blobFrame.src=blobUrl;
   let ready=false;const finish=()=>{if(ready)return;ready=true;resolve();};
