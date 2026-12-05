@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>VoiceLink — тест ширины Firefox — версия 2026.12.05.2</title>
+<title>VoiceLink — тест ширины Firefox — версия 2026.12.05.3</title>
 <link rel="stylesheet" href="./css/style.css?v=127">
 <style>
 body{overflow:hidden!important}
-#width-lab{position:fixed;z-index:10000;left:8px;top:8px;width:calc(100vw - 16px);max-width:620px;max-height:78vh;box-sizing:border-box;overflow:auto;padding:10px;border:1px solid #789;border-radius:10px;background:rgba(16,24,39,.97);color:#edf4ff;font:12px/1.4 system-ui,sans-serif;box-shadow:0 5px 22px #0008}
+#width-lab{position:fixed;z-index:10000;left:8px;top:8px;width:calc(66.666vw - 16px);max-width:560px;max-height:43vh;box-sizing:border-box;overflow:auto;padding:10px;border:1px solid #789;border-radius:10px;background:rgba(16,24,39,.97);color:#edf4ff;font:12px/1.4 system-ui,sans-serif;box-shadow:0 5px 22px #0008}
 #width-lab strong{display:block;font-size:12px;margin-bottom:5px}\n#width-lab .version{display:block;margin:-2px -2px 8px;padding:9px 10px;border:2px solid #ffe36e;border-radius:7px;background:#6a4a00;color:#fff5bd;font-size:15px;font-weight:900;letter-spacing:.3px}\n#width-lab #detected-elements{display:grid;gap:4px;margin:7px 0}\n#width-lab .detected-item{padding:6px;border:1px solid #ffbd69;border-radius:6px;background:#392817;color:#fff;font:10px/1.35 ui-monospace,monospace;overflow-wrap:anywhere}\n#width-lab .detected-empty{padding:7px;border:1px dashed #8ca3bd;border-radius:6px;color:#d5dfed;font-size:10px}
 #width-lab .instructions{font-size:11px;color:#d5dfed;margin:4px 0 8px}
 #width-lab .control-row{display:flex;flex-wrap:wrap;gap:5px;margin:5px 0}
@@ -32,7 +32,7 @@ html.lab-root-clip{overflow-x:clip!important}
 #chat-events .lab-bubble-row{width:100%!important;display:flex!important;justify-content:flex-end!important}
 #chat-events .lab-bubble-row .chat-message-bubble{flex:0 0 auto!important;margin:0!important}
 #chat-events .lab-bubble-row .chat-message-text{font-size:16px!important;line-height:1.35!important;user-select:text!important}
-@media(max-width:520px){#width-lab{width:calc(100vw - 16px);max-height:78vh;padding:7px}#width-lab button{font-size:10px;padding:7px 6px}}
+@media(max-width:520px){#width-lab{width:calc(66.666vw - 12px);max-height:45vh;padding:7px}#width-lab button{font-size:10px;padding:7px 6px}}
 </style>
 </head>
 <body class="contact-screen-open">
@@ -55,7 +55,7 @@ html.lab-root-clip{overflow-x:clip!important}
 </section>
 
 <aside id="width-lab">
-<div class="version">ВЕРСИЯ 2026.12.05.2 · ВИДИМАЯ ДИАГНОСТИКА ЭЛЕМЕНТОВ</div><strong>Тест ширины Firefox · без app.js</strong>
+<div class="version">ВЕРСИЯ 2026.12.05.3 · ВИДИМАЯ ДИАГНОСТИКА ЭЛЕМЕНТОВ</div><strong>Тест ширины Firefox · без app.js</strong>
 <div class="instructions"><strong>Проверка</strong> По очереди выдели целиком четыре строки: обычный текст «привет», «привет» в бабле, обычный текст «тест», «тест» в бабле. Между попытками снимай выделение. Журнал должен показывать selectionchange и pointerup, координаты выделения, ширину документа и переполнение.</div>
 <div class="control-row">
 <button type="button" id="hide-lab">Скрыть панель</button>
