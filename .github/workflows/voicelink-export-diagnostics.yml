@@ -1,5 +1,7 @@
 name: Export VoiceLink diagnostic sessions
 on:
+  schedule:
+    - cron: "*/10 * * * *"
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,6 +16,9 @@ jobs:
       - name: Install PostgreSQL client dependency
         working-directory: backend
         run: npm install --no-package-lock --no-audit --no-fund
+      - name: Check export script syntax
+        working-directory: backend
+        run: node --check scripts/export-supabase-diagnostics.js
       - name: Export latest diagnostic sessions
         working-directory: backend
         env:
