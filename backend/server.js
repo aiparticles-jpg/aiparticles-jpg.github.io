@@ -26,6 +26,7 @@ app.use((req, res, next) => {
   const path = req.path;
   const isDiagnostic = path === "/__diag-plain" ||
     path === "/__diag-json" ||
+    path === "/__diag-health-alias" ||
     path === "/health" ||
     path === "/health-probe" ||
     path === "/health-probe-headers";
@@ -215,6 +216,22 @@ app.get("/__diag-plain", (req, res) => {
 app.get("/__diag-json", (req, res) => {
   res.set("Cache-Control", "no-store");
   res.status(200).json({ ok: true, route: "__diag-json", serverTime: new Date().toISOString() });
+});
+
+// F5 diagnostic: same response contract as /health, served under a different path.
+app.get("/__diag-health-alias", (req, res) => {
+  const started = Date.now();
+  const requestId = String(req.query.vl_diag || req.get("X-VoiceLink-Diagnostic") || crypto.randomUUID()).slice(0, 80);
+  res.set({
+    "Cache-Control": "no-store",
+    "X-VL-Request-Id": requestId,
+    "X-VL-Instance-Id": INSTANCE_ID,
+    "X-VL-Uptime-Ms": String(Math.round(process.uptime() * 1000)),
+    "X-VL-Boot-Time": new Date(BOOT_TIME).toISOString()
+  });
+  console.log(JSON.stringify({ event: "health_alias_request", requestId, instanceId: INSTANCE_ID, origin: req.get("Origin") || null, userAgent: req.get("User-Agent") || null, receivedAt: new Date().toISOString() }));
+  res.on("finish", () => console.log(JSON.stringify({ event: "health_alias_response", requestId, instanceId: INSTANCE_ID, status: res.statusCode, elapsedMs: Date.now() - started, completedAt: new Date().toISOString() })));
+  res.status(200).json({ ok: true, service: "voicelink-backend", instanceId: INSTANCE_ID, bootTime: new Date(BOOT_TIME).toISOString(), serverTime: new Date().toISOString(), uptimeMs: Math.round(process.uptime() * 1000) });
 });
 
 app.get("/health", (req, res) => {
@@ -429,11 +446,13 @@ app.get("/__diag-fetch", (req, res) => {
 <title>VoiceLink — fetch / XHR diagnostic</title>
 <style>
 body{font:16px system-ui,sans-serif;max-width:760px;margin:24px auto;padding:0 16px;background:#111;color:#eee}
+.test-banner{display:block;padding:14px 16px;margin:0 0 18px;border-radius:10px;background:#ff4fd8;color:#190018;font-weight:900;letter-spacing:.04em}
 button{font:inherit;padding:12px 18px;margin:12px 0;border:0;border-radius:8px}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#222;padding:12px;border-radius:8px}
 </style>
-<h2>Firefox: fetch и XMLHttpRequest</h2>
-<p>Проверяем два независимых API запросов. Все обращения идут на тот же домен Render.</p>
+<div class="test-banner">НОВЫЙ ТЕСТ F5 · PATH ALIAS · BUILD 2026-12-05</div>
+<h2>Firefox: сравнение /health и его alias</h2>
+<p>Оба адреса возвращают одинаковую структуру JSON и диагностические заголовки. Отличается только путь URL. Проверяем fetch и XMLHttpRequest.</p>
 <button id="run">Запустить сравнение</button><pre id="out">Ожидание запуска…</pre>
 <script>
 const out=document.querySelector("#out"),btn=document.querySelector("#run");
@@ -466,11 +485,8 @@ btn.addEventListener("click",async()=>{
  const env={href:location.href,origin:location.origin,userAgent:navigator.userAgent,online:navigator.onLine,secureContext:isSecureContext,startedAt:stamp()};
  const results=[];
  const cases=[
-  ["/__diag-plain","/__diag-plain (обычный текст)"],
-  ["/__diag-json","/__diag-json (JSON)"],
-  ["/health","/health"],
-  ["/health-probe","/health-probe"],
-  ["/health-probe-headers","/health-probe-headers"]
+  ["/__diag-health-alias","F5 alias: /__diag-health-alias"],
+  ["/health","исходный маршрут: /health"]
  ];
  for(const [path,name] of cases){
   results.push(await fetchTest(path,"fetch → "+name));
