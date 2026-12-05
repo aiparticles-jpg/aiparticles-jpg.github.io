@@ -1306,3 +1306,27 @@ html, body, .shell{
  right:auto;
  box-sizing:border-box;
 }
+
+/* Diagnostics: scroll the whole screen instead of squeezing every panel into the viewport. */
+.diagnostic-screen-content{
+ display:block;flex:1 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto;
+ padding:12px 14px calc(16px + env(safe-area-inset-bottom));
+ -webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+}
+.diagnostic-screen-content .diagnostic-content{display:block;width:100%;min-height:0;margin:0}
+.diagnostic-screen-content .actions{margin:0 0 12px}
+.diagnostic-screen-content .event-log-panel{
+ display:block;min-width:0;min-height:0;margin:0 0 18px;padding:0;
+ border:0;border-radius:0;background:transparent;
+}
+.diagnostic-screen-content .primary-event-log,
+.diagnostic-screen-content .secondary-event-log{flex:none}
+.diagnostic-screen-content .event-log-panel .panel-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 2px 8px}
+.diagnostic-screen-content .debug-log{display:block;width:100%;max-height:240px;min-height:72px;overflow:auto;margin:0;padding:11px;overscroll-behavior:contain}
+.diagnostic-screen-content .secondary-event-log .debug-log{max-height:180px}
+.diagnostic-screen-content .service-availability-panel{display:block;padding-top:0}
+.diagnostic-screen-content .service-status-row{grid-template-columns:minmax(0,1fr);gap:10px;margin-bottom:12px}
+.diagnostic-screen-content .service-status-item{min-width:0}
+.diagnostic-screen-content .service-status-note{display:block;margin:2px 0 0;color:var(--muted);font-size:10px;line-height:1.4}
+.diagnostic-screen-content .microphone-devices-panel{margin-top:4px}
+.diagnostic-screen-content .camera-devices-list{margin-top:6px}
