@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>VoiceLink — диагностика Firefox / Service Worker</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;padding:18px;background:#101827;color:#e5edf8;font:15px/1.5 system-ui,sans-serif}main{max-width:800px;margin:auto}h1{font-size:21px}p{color:#b8c7da}.actions{display:flex;gap:9px;flex-wrap:wrap}button{border:0;border-radius:9px;padding:12px 15px;background:#60a5fa;color:#101827;font-weight:700}button:disabled{opacity:.5}pre{padding:13px;background:#1e293b;border:1px solid #475569;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 ui-monospace,monospace;min-height:180px}.muted{font-size:12px;color:#94a3b8}
+</style>
+</head>
+<body><main>
+<h1>VoiceLink: Firefox и Service Worker</h1>
+<p>Сравнивает запросы к Render из обычной страницы GitHub Pages и из отдельного Blob-документа. Ничего не меняет в приложении, Service Worker не удаляет и регистрацию не отключает.</p>
+<div class="actions"><button id="run">Запустить диагностику</button><button id="copy" disabled>Скопировать результат</button></div>
+<p id="status" aria-live="polite">Ожидание запуска.</p>
+<pre id="out">Результаты появятся здесь.</pre>
+<p class="muted">Не закрывайте страницу до завершения. В конце скопируйте весь журнал и отправьте его сюда.</p>
+</main>
+<script>
+(() => {
+"use strict";
+const TARGET="https://signal-backend-9tai.onrender.com/health";
+const out=document.getElementById("out"),status=document.getElementById("status");
+const runButton=document.getElementById("run"),copyButton=document.getElementById("copy");
+let lines=[],running=false,blobFrame=null,blobUrl=null,blobTimer=null;
+const stamp=()=>new Date().toISOString();
+const uid=()=>crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(16).slice(2);
+function log(label,data){const s=stamp()+"  "+label+(data?"\n"+JSON.stringify(data,null,2):"");lines.push(s);out.textContent=lines.join("\n\n");out.scrollTop=out.scrollHeight;}
+function env(){return {href:location.href,origin:location.origin,userAgent:navigator.userAgent,online:navigator.onLine,secureContext:isSecureContext,controller:!!navigator.serviceWorker?.controller,controllerScript:navigator.serviceWorker?.controller?.scriptURL||null,visibility:document.visibilityState,referrer:document.referrer,connection:navigator.connection?{type:navigator.connection.type,effectiveType:navigator.connection.effectiveType,rtt:navigator.connection.rtt,downlink:navigator.connection.downlink,saveData:navigator.connection.saveData}:null,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone};}
+async function probeFetch(label,base,mode,cache="no-store"){
+ const url=TARGET+"?vl_diag="+encodeURIComponent(uid())+"&probe="+encodeURIComponent(label);
+ const started=performance.now();log(label+" START",{url,mode,cache});
+ try{const r=await fetch(url,{method:"GET",mode,credentials:"omit",cache,redirect:"follow"});let body=null;if(r.type!=="opaque")try{body=(await r.text()).slice(0,350)}catch(e){body="BODY ERROR "+String(e)}
+ const x={ok:r.ok,status:r.status,type:r.type,redirected:r.redirected,url:r.url,elapsedMs:Math.round((performance.now()-started)*10)/10,acao:r.headers.get("access-control-allow-origin"),server:r.headers.get("server"),body};log(label+" RESULT",x);return x;
+ }catch(e){const x={name:e.name,message:String(e.message||e),elapsedMs:Math.round((performance.now()-started)*10)/10,online:navigator.onLine};log(label+" FAILED",x);return x;}
+}
+function probeXHR(label){
+ return new Promise(resolve=>{const x=new XMLHttpRequest(),url=TARGET+"?vl_diag="+encodeURIComponent(uid())+"&probe="+encodeURIComponent(label),t=performance.now();log(label+" START",{url});
+ x.open("GET",url,true);x.timeout=12000;x.onload=()=>{const r={status:x.status,elapsedMs:Math.round((performance.now()-t)*10)/10,acao:x.getResponseHeader("access-control-allow-origin"),body:String(x.responseText).slice(0,300)};log(label+" RESULT",r);resolve(r)};
+ x.onerror=()=>{const r={event:"error",status:x.status,elapsedMs:Math.round((performance.now()-t)*10)/10};log(label+" FAILED",r);resolve(r)};
+ x.ontimeout=()=>{const r={event:"timeout",elapsedMs:Math.round((performance.now()-t)*10)/10};log(label+" FAILED",r);resolve(r)};x.send();
+ });
+}
+function makeBlobFrame(){
+ return new Promise(resolve=>{
+  if(blobFrame){blobFrame.remove();blobFrame=null;}
+  if(blobUrl){URL.revokeObjectURL(blobUrl);blobUrl=null;}
+  const childScript=`(async()=>{
+    const send=(label,data)=>parent.postMessage({kind:"VL_BLOB_DIAG",label,data},"*");
+    send("BLOB_DOCUMENT_READY",{href:location.href,origin:location.origin,controller:!!navigator.serviceWorker?.controller,controllerScript:navigator.serviceWorker?.controller?.scriptURL||null,online:navigator.onLine,secureContext:isSecureContext,referrer:document.referrer});
+    const target=${JSON.stringify(TARGET)};
+    const id=()=>crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(16).slice(2);
+    async function f(label,mode){const url=target+"?vl_diag="+encodeURIComponent(id())+"&probe=blob_"+label;const t=performance.now();send(label+"_START",{url,mode});try{const r=await fetch(url,{mode,credentials:"omit",cache:"no-store"});let body=null;if(r.type!=="opaque")try{body=(await r.text()).slice(0,300)}catch(e){body=String(e)}send(label+"_RESULT",{ok:r.ok,status:r.status,type:r.type,elapsedMs:Math.round((performance.now()-t)*10)/10,acao:r.headers.get("access-control-allow-origin"),body})}catch(e){send(label+"_FAILED",{name:e.name,message:String(e.message||e),elapsedMs:Math.round((performance.now()-t)*10)/10})}}
+    await f("BLOB_CORS_FETCH","cors");await f("BLOB_NO_CORS_FETCH","no-cors");
+    await new Promise(done=>{const x=new XMLHttpRequest(),url=target+"?vl_diag="+encodeURIComponent(id())+"&probe=blob_xhr",t=performance.now();x.open("GET",url);x.timeout=12000;x.onload=()=>{send("BLOB_XHR_RESULT",{status:x.status,elapsedMs:Math.round((performance.now()-t)*10)/10,acao:x.getResponseHeader("access-control-allow-origin")});done()};x.onerror=()=>{send("BLOB_XHR_FAILED",{elapsedMs:Math.round((performance.now()-t)*10)/10});done()};x.ontimeout=()=>{send("BLOB_XHR_TIMEOUT",{});done()};x.send()});
+    send("BLOB_DIAGNOSTICS_COMPLETE",{at:new Date().toISOString()});
+  })();`;
+  const html='<!doctype html><meta charset="utf-8"><title>VoiceLink blob probe</title><script>'+childScript.replace(/<\\/script/gi,'<\\\\/script')+'<\\/script>';
+  blobUrl=URL.createObjectURL(new Blob([html],{type:"text/html"}));
+  blobFrame=document.createElement("iframe");blobFrame.title="Blob diagnostic frame";blobFrame.style.cssText="position:absolute;width:1px;height:1px;left:-10px;top:-10px;border:0";blobFrame.src=blobUrl;
+  let ready=false;const finish=()=>{if(ready)return;ready=true;resolve();};
+  blobFrame.onload=()=>{log("BLOB_IFRAME_LOAD",{src:blobUrl});setTimeout(finish,18000);};
+  document.body.appendChild(blobFrame);blobTimer=setTimeout(()=>{log("BLOB_IFRAME_TIMEOUT",{loaded:!!blobFrame?.contentWindow});finish();},20000);
+ });
+}
+window.addEventListener("message",e=>{if(e.data?.kind==="VL_BLOB_DIAG")log("BLOB "+e.data.label,e.data.data);});
+window.addEventListener("securitypolicyviolation",e=>log("CSP_VIOLATION",{blockedURI:e.blockedURI,directive:e.effectiveDirective,sourceFile:e.sourceFile,line:e.lineNumber}));
+window.addEventListener("error",e=>log("WINDOW_ERROR",{message:e.message,source:e.filename,line:e.lineno}));
+document.addEventListener("visibilitychange",()=>log("VISIBILITY_CHANGE",{state:document.visibilityState}));
+copyButton.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(lines.join("\n\n"));status.textContent="Журнал скопирован."}catch(e){status.textContent="Копирование не удалось: "+String(e)}});
+runButton.addEventListener("click",async()=>{
+ if(running)return;running=true;runButton.disabled=true;copyButton.disabled=true;lines=[];out.textContent="";
+ log("ENVIRONMENT",env());
+ try{const reg=await navigator.serviceWorker?.getRegistration();log("SERVICE_WORKER_REGISTRATION",reg?{scope:reg.scope,active:reg.active?.scriptURL||null,waiting:reg.waiting?.scriptURL||null,installing:reg.installing?.scriptURL||null}:null)}catch(e){log("SERVICE_WORKER_REGISTRATION_ERROR",{message:String(e)})}
+ status.textContent="1/4: обычная страница — CORS Fetch";await probeFetch("TOP_CORS_FETCH",window,"cors");
+ status.textContent="2/4: обычная страница — no-cors Fetch и XHR";await probeFetch("TOP_NO_CORS_FETCH",window,"no-cors");await probeXHR("TOP_XHR");
+ status.textContent="3/4: отдельный Blob-документ — без изменения Service Worker";await makeBlobFrame();
+ status.textContent="4/4: сбор результатов";log("RESOURCE_TIMING",performance.getEntriesByType("resource").filter(x=>x.name.includes("signal-backend")).map(x=>({name:x.name,initiatorType:x.initiatorType,duration:x.duration,transferSize:x.transferSize,encodedBodySize:x.encodedBodySize,nextHopProtocol:x.nextHopProtocol,fetchStart:x.fetchStart,requestStart:x.requestStart,responseStart:x.responseStart,responseEnd:x.responseEnd})));
+ log("COMPLETE",{at:stamp(),online:navigator.onLine});
+ clearTimeout(blobTimer);if(blobFrame){blobFrame.remove();blobFrame=null}if(blobUrl){URL.revokeObjectURL(blobUrl);blobUrl=null}
+ status.textContent="Готово. Скопируйте журнал целиком и отправьте его сюда.";copyButton.disabled=false;runButton.disabled=false;running=false;
+});
+})();
+</script>
+</body></html>
