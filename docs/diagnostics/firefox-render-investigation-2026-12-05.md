@@ -113,3 +113,11 @@ Render log correlation for 14:40:45–14:42:30 UTC:
 
 ## Next experiment F6: trailing-slash path variant
 Test `/health/` with both fetch and XHR, alongside `/health` and the known-good alias. Express's default non-strict route matching should ordinarily allow a trailing slash to match the same `/health` handler, while the URL path presented upstream differs. This helps distinguish an exact-path special case from a broader route/response issue. No production route behavior should be changed; add only diagnostic-page test cases and logging if needed.
+
+## F6 implementation: trailing-slash diagnostic
+Commit: `75ffce62d9974fb0ab82219127aada2c6e816b40`.
+- Added `/health/` to diagnostic ingress tracing only.
+- Diagnostic page now tests alias, `/health/`, and `/health` with both fetch and XHR.
+- Kept automatic and manual result copying.
+- New amber banner: `F6 · TRAILING SLASH · AUTO COPY`.
+- No production health handler or VoiceLink call/message behavior changed.
