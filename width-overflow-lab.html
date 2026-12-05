@@ -28,15 +28,10 @@ html.lab-root-clip{overflow-x:clip!important}
 /* Контроль: простой текст и текст в штатном бабле, оба справа */
 #chat-events .lab-plain-row{display:flex!important;justify-content:flex-end!important;align-items:baseline!important;width:100%!important;max-width:100%!important;box-sizing:border-box!important;padding:3px 8px!important;margin:0!important;flex:0 0 auto!important}
 #chat-events .lab-plain-text{display:inline-block!important;visibility:visible!important;opacity:1!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;color:#fff!important;font-family:system-ui,sans-serif!important;font-size:16px!important;font-weight:400!important;line-height:1.35!important;white-space:pre!important;user-select:text!important}
-#chat-events .lab-position-test .chat-message-text{font-size:16px!important;line-height:1.35!important}
-#chat-events .lab-position-test{padding-right:8px!important}
-
-#chat-events .lab-position-test{display:flex!important;width:100%!important;box-sizing:border-box!important}
-#chat-events .lab-position-left{justify-content:flex-start!important}
-#chat-events .lab-position-center{justify-content:center!important}
-#chat-events .lab-position-right{justify-content:flex-end!important}
-#chat-events .lab-position-test .chat-message-bubble{flex:0 0 auto!important;margin-left:0!important;margin-right:0!important}
-#chat-events .lab-position-test .chat-message-text{user-select:text!important}
+#chat-events .lab-plain-row{width:100%!important;min-height:28px!important}
+#chat-events .lab-bubble-row{width:100%!important;display:flex!important;justify-content:flex-end!important}
+#chat-events .lab-bubble-row .chat-message-bubble{flex:0 0 auto!important;margin:0!important}
+#chat-events .lab-bubble-row .chat-message-text{font-size:16px!important;line-height:1.35!important;user-select:text!important}
 @media(max-width:520px){#width-lab{width:calc(66.666vw - 12px);max-height:45vh;padding:7px}#width-lab button{font-size:10px;padding:7px 6px}}
 </style>
 </head>
@@ -48,65 +43,11 @@ html.lab-root-clip{overflow-x:clip!important}
 <div class="contact-screen-content">
 <div class="contact-call-content">
 <div id="chat-events" class="chat-events" role="log">
-<div class="lab-plain-row"><span class="lab-plain-text">привет</span></div>
-<div class="chat-event chat-event-message chat-event-outgoing lab-position-test lab-position-right"><div class="chat-message-bubble"><div class="chat-message-text">привет</div><div class="chat-message-meta"><time class="chat-message-time">✓✓</time></div></div></div>
-<div class="lab-plain-row"><span class="lab-plain-text">тест</span></div>
-<div class="chat-event chat-event-message chat-event-outgoing lab-position-test lab-position-right"><div class="chat-message-bubble"><div class="chat-message-text">тест</div><div class="chat-message-meta"><time class="chat-message-time">✓✓</time></div></div></div>
+<div class="chat-event chat-event-message chat-event-outgoing lab-plain-row"><span class="lab-plain-text">привет</span></div>
+<div class="chat-event chat-event-message chat-event-outgoing lab-bubble-row"><div class="chat-message-bubble"><div class="chat-message-text">привет</div><div class="chat-message-meta"><time class="chat-message-time">✓✓</time></div></div></div>
+<div class="chat-event chat-event-message chat-event-outgoing lab-plain-row"><span class="lab-plain-text">тест</span></div>
+<div class="chat-event chat-event-message chat-event-outgoing lab-bubble-row"><div class="chat-message-bubble"><div class="chat-message-text">тест</div><div class="chat-message-meta"><time class="chat-message-time">✓✓</time></div></div></div>
 
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">тест</div><div class="chat-message-meta"><time class="chat-message-time">11:45</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">да</div><div class="chat-message-meta"><time class="chat-message-time">11:46</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">ок</div><div class="chat-message-meta"><time class="chat-message-time">11:47</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">угу</div><div class="chat-message-meta"><time class="chat-message-time">11:48</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">ага</div><div class="chat-message-meta"><time class="chat-message-time">11:49</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">нет</div><div class="chat-message-meta"><time class="chat-message-time">11:50</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">привет</div><div class="chat-message-meta"><time class="chat-message-time">11:51</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">есть</div><div class="chat-message-meta"><time class="chat-message-time">11:52</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">ага</div><div class="chat-message-meta"><time class="chat-message-time">11:53</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">хай</div><div class="chat-message-meta"><time class="chat-message-time">11:54</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">раз</div><div class="chat-message-meta"><time class="chat-message-time">11:55</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">два</div><div class="chat-message-meta"><time class="chat-message-time">11:56</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">три</div><div class="chat-message-meta"><time class="chat-message-time">11:57</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">пять</div><div class="chat-message-meta"><time class="chat-message-time">11:58</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">жду</div><div class="chat-message-meta"><time class="chat-message-time">11:59</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">вижу</div><div class="chat-message-meta"><time class="chat-message-time">11:60</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">давай</div><div class="chat-message-meta"><time class="chat-message-time">11:61</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">готово</div><div class="chat-message-meta"><time class="chat-message-time">11:62</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">хм</div><div class="chat-message-meta"><time class="chat-message-time">11:63</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">так</div><div class="chat-message-meta"><time class="chat-message-time">11:64</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">тест</div><div class="chat-message-meta"><time class="chat-message-time">11:65</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">да</div><div class="chat-message-meta"><time class="chat-message-time">11:66</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">ок</div><div class="chat-message-meta"><time class="chat-message-time">11:67</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">угу</div><div class="chat-message-meta"><time class="chat-message-time">11:68</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">ага</div><div class="chat-message-meta"><time class="chat-message-time">11:69</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">нет</div><div class="chat-message-meta"><time class="chat-message-time">11:70</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">привет</div><div class="chat-message-meta"><time class="chat-message-time">11:71</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">есть</div><div class="chat-message-meta"><time class="chat-message-time">11:72</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">ага</div><div class="chat-message-meta"><time class="chat-message-time">11:73</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">хай</div><div class="chat-message-meta"><time class="chat-message-time">11:74</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">раз</div><div class="chat-message-meta"><time class="chat-message-time">11:75</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">два</div><div class="chat-message-meta"><time class="chat-message-time">11:76</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">три</div><div class="chat-message-meta"><time class="chat-message-time">11:77</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">пять</div><div class="chat-message-meta"><time class="chat-message-time">11:78</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">жду</div><div class="chat-message-meta"><time class="chat-message-time">11:79</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">вижу</div><div class="chat-message-meta"><time class="chat-message-time">11:80</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">давай</div><div class="chat-message-meta"><time class="chat-message-time">11:81</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">готово</div><div class="chat-message-meta"><time class="chat-message-time">11:82</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">хм</div><div class="chat-message-meta"><time class="chat-message-time">11:83</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">так</div><div class="chat-message-meta"><time class="chat-message-time">11:84</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">тест</div><div class="chat-message-meta"><time class="chat-message-time">11:85</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">да</div><div class="chat-message-meta"><time class="chat-message-time">11:86</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">ок</div><div class="chat-message-meta"><time class="chat-message-time">11:87</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">угу</div><div class="chat-message-meta"><time class="chat-message-time">11:88</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">ага</div><div class="chat-message-meta"><time class="chat-message-time">11:89</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">нет</div><div class="chat-message-meta"><time class="chat-message-time">11:90</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">привет</div><div class="chat-message-meta"><time class="chat-message-time">11:91</time><span class="chat-message-status">✓✓</span></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">есть</div><div class="chat-message-meta"><time class="chat-message-time">11:92</time><span class="chat-message-status">✓✓</span></div></div></div>
-
-
-<div class="chat-event chat-event-message chat-event-outgoing lab-position-test lab-position-left"><div class="chat-message-bubble"><div class="chat-message-text">привет</div><div class="chat-message-meta"><time class="chat-message-time">ТЕСТ СЛЕВА</time></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing lab-position-test lab-position-center"><div class="chat-message-bubble"><div class="chat-message-text">привет</div><div class="chat-message-meta"><time class="chat-message-time">ТЕСТ ЦЕНТР</time></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing lab-position-test lab-position-right"><div class="chat-message-bubble"><div class="chat-message-text">привет</div><div class="chat-message-meta"><time class="chat-message-time">ТЕСТ СПРАВА</time></div></div></div>
-<div class="chat-event chat-event-message chat-event-outgoing lab-position-test lab-position-right"><div class="chat-message-bubble"><div class="chat-message-text">тест</div><div class="chat-message-meta"><time class="chat-message-time">КОРОТКОЕ СПРАВА</time></div></div></div>
 </div>
 </div>
 </div>
@@ -117,7 +58,7 @@ html.lab-root-clip{overflow-x:clip!important}
 <strong>Тест ширины Firefox · без app.js</strong>
 <div class="instructions">
 <strong>Порядок проверки</strong>
-В самом низу чата идут пары: обычный текст без бабла «привет», затем «привет» в штатном бабле; ниже такая же пара со словом «тест». Выделяй каждую строку целиком, снимая выделение между попытками. Сравни, появляется ли расширение у обычного текста и у бабла. Старые строки выше оставлены для предыдущих проверок.
+Вверху чата четыре строки: обычный текст без бабла «привет», затем «привет» в штатном бабле; ниже такая же пара со словом «тест». Выделяй каждую строку целиком, снимая выделение между попытками. На странице больше нет старых тестовых сообщений.
 </div>
 <div class="control-row">
 <button type="button" data-toggle="lab-chat-clip" aria-pressed="false">Чат: overflow-x hidden · выкл.</button>
