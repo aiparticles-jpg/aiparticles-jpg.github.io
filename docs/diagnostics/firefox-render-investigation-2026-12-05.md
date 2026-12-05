@@ -231,3 +231,6 @@ This single batch tests case sensitivity/path normalization, percent-encoded pat
 
 Page: `https://signal-backend-9tai.onrender.com/__diag-fetch?test=F8-batch-matrix-20261205`.
 Wait for the orange/red F8 banner before running. This is a diagnostic-only batch of local GET/HEAD requests; it does not call external services or modify production call/message flows.
+
+
+F8 follow-up instrumentation commit: `f36a404e2e23a3f3eb2b3ab83096e01d81cb487f`. Ingress tracing also records any request carrying the unique `vl_diag` query parameter, ensuring percent-encoded path variants are logged even if Express's decoded `req.path` does not match the health-path pattern.
