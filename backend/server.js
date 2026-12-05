@@ -28,6 +28,7 @@ app.use((req, res, next) => {
     path === "/__diag-json" ||
     path === "/__diag-health-alias" ||
     path === "/health" ||
+    path === "/health/" ||
     path === "/health-probe" ||
     path === "/health-probe-headers";
   if (!isDiagnostic) return next();
@@ -454,10 +455,10 @@ button{font:inherit;padding:12px 18px;margin:12px 8px 12px 0;border:0;border-rad
 #copyStatus{display:inline-block;font-size:14px;color:#b8f7d9}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#222;padding:12px;border-radius:8px}
 </style>
-<div class="test-banner">F5.1 · PATH ALIAS + AUTO COPY · BUILD 2026-12-05</div>
-<h2>Firefox: сравнение /health и его alias</h2>
-<p>Оба адреса возвращают одинаковую структуру JSON и диагностические заголовки. Отличается только путь URL. Проверяем fetch и XMLHttpRequest.</p>
-<button id="run">Запустить сравнение F5.1</button><button id="copy" disabled>Скопировать результат</button><span id="copyStatus" role="status">Сначала запусти тест.</span><pre id="out">Ожидание запуска…</pre>
+<div class="test-banner" style="background:#ffb84d;color:#321900">F6 · TRAILING SLASH · AUTO COPY · BUILD 2026-12-05</div>
+<h2>Firefox: проверка варианта /health/</h2>
+<p>Сравниваем исходный путь, путь со слешем на конце и рабочий alias. Проверяем fetch и XMLHttpRequest.</p>
+<button id="run">Запустить сравнение F6</button><button id="copy" disabled>Скопировать результат</button><span id="copyStatus" role="status">Сначала запусти тест.</span><pre id="out">Ожидание запуска…</pre>
 <script>
 const out=document.querySelector("#out"),btn=document.querySelector("#run"),copyBtn=document.querySelector("#copy"),copyStatus=document.querySelector("#copyStatus");
 const stamp=()=>new Date().toISOString();
@@ -505,7 +506,8 @@ btn.addEventListener("click",async()=>{
  const env={href:location.href,origin:location.origin,userAgent:navigator.userAgent,online:navigator.onLine,secureContext:isSecureContext,startedAt:stamp()};
  const results=[];
  const cases=[
-  ["/__diag-health-alias","F5 alias: /__diag-health-alias"],
+  ["/__diag-health-alias","рабочий alias: /__diag-health-alias"],
+  ["/health/","вариант со слешем: /health/"],
   ["/health","исходный маршрут: /health"]
  ];
  for(const [path,name] of cases){
