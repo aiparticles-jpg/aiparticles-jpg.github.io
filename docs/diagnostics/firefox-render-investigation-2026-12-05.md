@@ -180,3 +180,37 @@ Interpretation:
 - Any failed request with an Express ingress record shifts investigation to application/response handling.
 
 After the user runs F7, correlate exact diagnostic IDs and timestamp against Render app/request logs. Record the result here before selecting another test.
+
+
+## Test F7: neutral path name
+Run: 2026-12-05 14:46:02.786 UTC  
+Browser: Firefox 161 / Android 15.  
+Page: `/__diag-fetch?test=F7-neutral-path-name-20261205`.  
+Deploy commit: `2f3feb802b3d18bf6b76d53421ba6ae2bca36ea4`.
+
+Browser results:
+- `fetch` and XHR to neutral `/__diag-status`: HTTP 200 (132 ms / 135 ms).
+- `fetch` and XHR to known-good `/__diag-health-alias`: HTTP 200 (138 ms / 136 ms).
+- `fetch /health`: NetworkError after 21 ms.
+- `XHR /health`: error/status 0 after 21 ms.
+- Control fetch to `/__diag-fetch`: HTTP 200 (134 ms).
+- Diagnostic IDs:
+  - Neutral fetch: `diag_fetch_1796481962786_260f85ea3d53`
+  - Neutral XHR: `diag_xhr_1796481962919_e239e95e6f3778`
+  - Alias fetch: `diag_fetch_1796481963055_bf420d69ee1f9`
+  - Alias XHR: `diag_xhr_1796481963193_ab30e5c757f6d8`
+  - Control page: `diag_fetch_1796481963374_a567343eed58c8`
+
+Render app-log correlation for 14:45:55–14:48:30 UTC:
+- Both neutral-path Firefox requests have matching `diagnostic_ingress`, route-handler, and response logs; HTTP 200.
+- Both alias Firefox requests have matching ingress and alias-response logs; HTTP 200.
+- Diagnostic page request from Firefox reached Express and returned HTTP 200.
+- No Firefox ingress records were found for the failed `/health` fetch or XHR requests. The `/health` records in this interval are periodic Render health checks with User-Agent `Render/1.0`, and they returned HTTP 200.
+- The Render log query also shows the deployment becoming live at approximately 14:46:00.985 UTC; the user's F7 run began at 14:46:02.786 UTC, after the new instance had started and the page was served from it.
+- A macOS Chrome 137 request to `/__diag-status` is also present, but this was not a controlled Chrome request to `/health`; do not infer Chrome's behavior for that path from it.
+
+Conclusion:
+- F7 confirms that Firefox can fetch the same JSON response contract and headers from a path that does not contain `health`.
+- Combined with F5/F5.1/F6, the evidence strongly associates the failure with the `/health` URL family, before Express ingress.
+- This does not yet prove that Firefox itself blocks the path, nor identify a Render edge rule. The missing Firefox ingress is compatible with a browser-side block or rejection elsewhere before Express.
+- Keep the production `/health` endpoint and VoiceLink call/message behavior unchanged until a controlled browser/path comparison identifies the responsible layer.
