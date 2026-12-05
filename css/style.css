@@ -1284,3 +1284,13 @@ body{
 
 /* A hidden incoming-call dismiss button must remain hidden outside incoming-call state. */
 .call-screen-stage .contact-call-actions #dismiss-incoming.call-dismiss-action.hidden{display:none!important}
+
+/* Keep the chat root at the viewport width during native text selection. */
+body.contact-screen-open #contact-screen{
+ width:100vw;
+ max-width:100vw;
+ min-width:0;
+ left:0;
+ right:auto;
+ box-sizing:border-box;
+}
