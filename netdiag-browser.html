@@ -42,6 +42,11 @@ function probeXHR(label){
  x.ontimeout=()=>{const r={event:"timeout",elapsedMs:Math.round((performance.now()-t)*10)/10};log(label+" FAILED",r);resolve(r)};x.send();
  });
 }
+async function probePlainFetch(label,url){
+ const started=performance.now();log(label+" START",{url,mode:"no-cors",credentials:"omit",cache:"no-store"});
+ try{const r=await fetch(url,{method:"GET",mode:"no-cors",credentials:"omit",cache:"no-store",redirect:"follow"});const x={ok:r.ok,status:r.status,type:r.type,redirected:r.redirected,url:r.url,elapsedMs:Math.round((performance.now()-started)*10)/10};log(label+" RESULT",x);return x}
+ catch(e){const x={name:e.name,message:String(e.message||e),elapsedMs:Math.round((performance.now()-started)*10)/10,online:navigator.onLine};log(label+" FAILED",x);return x}
+}
 async function controlFetch(label,url){
  const started=performance.now();log(label+" START",{url,mode:"no-cors"});
  try{const r=await fetch(url,{method:"GET",mode:"no-cors",credentials:"omit",cache:"no-store"});const x={ok:r.ok,status:r.status,type:r.type,elapsedMs:Math.round((performance.now()-started)*10)/10};log(label+" RESULT",x);return x}
@@ -106,9 +111,12 @@ runButton.addEventListener("click",async()=>{
  await controlFetch("SAME_ORIGIN_FETCH",location.origin+"/netdiag-browser.html?vl_control="+encodeURIComponent(uid()));
  await controlFetch("CLOUDFLARE_CONTROL_FETCH","https://www.cloudflare.com/cdn-cgi/trace?vl_control="+encodeURIComponent(uid()));
  await controlFetch("EXAMPLE_COM_CONTROL_FETCH","https://example.com/?vl_control="+encodeURIComponent(uid()));
- status.textContent="3/4: отдельный Blob-документ — без изменения Service Worker";await makeBlobFrame();
- status.textContent="4/5: отдельный data: документ без Service Worker";await makeDataFrame();
-  status.textContent="5/5: сбор результатов";log("RESOURCE_TIMING",performance.getEntriesByType("resource").filter(x=>x.name.includes("signal-backend")).map(x=>({name:x.name,initiatorType:x.initiatorType,duration:x.duration,transferSize:x.transferSize,encodedBodySize:x.encodedBodySize,nextHopProtocol:x.nextHopProtocol,fetchStart:x.fetchStart,requestStart:x.requestStart,responseStart:x.responseStart,responseEnd:x.responseEnd})));
+ status.textContent="3/6: Render — точные URL без query-параметров";
+ await probePlainFetch("RENDER_HEALTH_PLAIN","https://signal-backend-9tai.onrender.com/health");
+ await probePlainFetch("RENDER_ROOT_PLAIN","https://signal-backend-9tai.onrender.com/");
+ status.textContent="4/6: отдельный Blob-документ — без изменения Service Worker";await makeBlobFrame();
+ status.textContent="5/6: отдельный data: документ без Service Worker";await makeDataFrame();
+  status.textContent="6/6: сбор результатов";log("RESOURCE_TIMING",performance.getEntriesByType("resource").filter(x=>x.name.includes("signal-backend")).map(x=>({name:x.name,initiatorType:x.initiatorType,duration:x.duration,transferSize:x.transferSize,encodedBodySize:x.encodedBodySize,nextHopProtocol:x.nextHopProtocol,fetchStart:x.fetchStart,requestStart:x.requestStart,responseStart:x.responseStart,responseEnd:x.responseEnd})));
  log("COMPLETE",{at:stamp(),online:navigator.onLine});
  clearTimeout(blobTimer);if(blobFrame){blobFrame.remove();blobFrame=null}if(blobUrl){URL.revokeObjectURL(blobUrl);blobUrl=null}
  status.textContent="Готово. Скопируйте журнал целиком и отправьте его сюда.";copyButton.disabled=false;runButton.disabled=false;running=false;
