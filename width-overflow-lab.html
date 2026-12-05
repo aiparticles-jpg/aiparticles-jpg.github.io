@@ -25,7 +25,12 @@ body{overflow:hidden!important}
 html.lab-chat-clip .chat-events{overflow-x:hidden!important}
 html.lab-min-width .contact-screen-content,html.lab-min-width .contact-call-content,html.lab-min-width .chat-events{min-width:0!important}
 html.lab-root-clip{overflow-x:clip!important}
-/* Одинаковое слово в трёх горизонтальных позициях */
+/* Контроль: простой текст и текст в штатном бабле, оба справа */
+#chat-events .lab-plain-row{display:flex!important;justify-content:flex-end!important;align-items:baseline!important;width:100%!important;box-sizing:border-box!important;padding:3px 8px!important;margin:0!important}
+#chat-events .lab-plain-text{display:inline-block!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;color:inherit!important;font:inherit!important;font-size:16px!important;line-height:1.35!important;white-space:pre!important;user-select:text!important}
+#chat-events .lab-position-test .chat-message-text{font-size:16px!important;line-height:1.35!important}
+#chat-events .lab-position-test{padding-right:8px!important}
+
 #chat-events .lab-position-test{display:flex!important;width:100%!important;box-sizing:border-box!important}
 #chat-events .lab-position-left{justify-content:flex-start!important}
 #chat-events .lab-position-center{justify-content:center!important}
@@ -92,6 +97,11 @@ html.lab-root-clip{overflow-x:clip!important}
 <div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">привет</div><div class="chat-message-meta"><time class="chat-message-time">11:91</time><span class="chat-message-status">✓✓</span></div></div></div>
 <div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">есть</div><div class="chat-message-meta"><time class="chat-message-time">11:92</time><span class="chat-message-status">✓✓</span></div></div></div>
 
+
+<div class="lab-plain-row"><span class="lab-plain-text">привет</span></div>
+<div class="chat-event chat-event-message chat-event-outgoing lab-position-test lab-position-right"><div class="chat-message-bubble"><div class="chat-message-text">привет</div><div class="chat-message-meta"><time class="chat-message-time">✓✓</time></div></div></div>
+<div class="lab-plain-row"><span class="lab-plain-text">тест</span></div>
+<div class="chat-event chat-event-message chat-event-outgoing lab-position-test lab-position-right"><div class="chat-message-bubble"><div class="chat-message-text">тест</div><div class="chat-message-meta"><time class="chat-message-time">✓✓</time></div></div></div>
 <div class="chat-event chat-event-message chat-event-outgoing lab-position-test lab-position-left"><div class="chat-message-bubble"><div class="chat-message-text">привет</div><div class="chat-message-meta"><time class="chat-message-time">ТЕСТ СЛЕВА</time></div></div></div>
 <div class="chat-event chat-event-message chat-event-outgoing lab-position-test lab-position-center"><div class="chat-message-bubble"><div class="chat-message-text">привет</div><div class="chat-message-meta"><time class="chat-message-time">ТЕСТ ЦЕНТР</time></div></div></div>
 <div class="chat-event chat-event-message chat-event-outgoing lab-position-test lab-position-right"><div class="chat-message-bubble"><div class="chat-message-text">привет</div><div class="chat-message-meta"><time class="chat-message-time">ТЕСТ СПРАВА</time></div></div></div>
@@ -106,9 +116,7 @@ html.lab-root-clip{overflow-x:clip!important}
 <strong>Тест ширины Firefox · без app.js</strong>
 <div class="instructions">
 <strong>Порядок проверки</strong>
-1. Внизу чата четыре контрольных сообщения. Выдели целиком «привет» СЛЕВА, затем ЦЕНТР, затем СПРАВА; каждый раз снимай выделение и жди 3 секунды.<br>
-2. Сравни «привет» СПРАВА с коротким «тест» СПРАВА. Так отделим влияние длины слова от его положения.<br>
-3. После этого можно повторить эксперименты ниже — по одному за раз.
+В самом низу чата идут пары: обычный текст без бабла «привет», затем «привет» в штатном бабле; ниже такая же пара со словом «тест». Выделяй каждую строку целиком, снимая выделение между попытками. Сравни, появляется ли расширение у обычного текста и у бабла. Старые строки выше оставлены для предыдущих проверок.
 </div>
 <div class="control-row">
 <button type="button" data-toggle="lab-chat-clip" aria-pressed="false">Чат: overflow-x hidden · выкл.</button>
@@ -128,17 +136,19 @@ html.lab-root-clip{overflow-x:clip!important}
 <script>
 (()=>{
  const root=document.documentElement,log=document.getElementById("metrics"),off=document.getElementById("lab-offscreen");
- const lines=[];let sampleTimer=0;
- const names=["#contact-screen",".contact-screen-content",".contact-call-content","#chat-events",".chat-event",".chat-message-bubble",".chat-message-text","#lab-offscreen"];
+ const lines=[];let sampleTimer=0,lastWidth=document.documentElement.scrollWidth;
  function snapshot(reason){
-  const vv=visualViewport;
-  const data={event:reason,innerWidth,docClient:root.clientWidth,docScroll:root.scrollWidth,bodyClient:document.body.clientWidth,bodyScroll:document.body.scrollWidth,visualViewport:vv?Math.round(vv.width*10)/10:null,selection:!!getSelection()?.toString(),activeExperiments:[...root.classList].filter(x=>x.startsWith("lab-")).concat(off.style.display==="block"?["offscreen-element"]:[])};
-  data.elements=names.map(sel=>{const e=document.querySelector(sel);if(!e||getComputedStyle(e).display==="none")return null;const r=e.getBoundingClientRect(),s=getComputedStyle(e);return {el:sel,left:+r.left.toFixed(1),right:+r.right.toFixed(1),width:+r.width.toFixed(1),client:e.clientWidth,scroll:e.scrollWidth,cssWidth:s.width,minWidth:s.minWidth,position:s.position,overflowX:s.overflowX,transform:s.transform}}).filter(Boolean);
-  lines.push(JSON.stringify(data));while(lines.length>40)lines.shift();log.textContent=lines.join("\n\n");
+  const sel=getSelection(),selected=sel&&!sel.isCollapsed?sel.toString():"";
+  let textRight=null;
+  if(selected&&sel.rangeCount){const r=sel.getRangeAt(0).getBoundingClientRect();textRight=Math.round(r.right*10)/10;}
+  const width=root.scrollWidth,delta=width-lastWidth;
+  const data={event:reason,selected:selected.slice(0,24),selectionTextRight:textRight,screenRight:innerWidth,selectionRightGap:textRight===null?null:Math.round((innerWidth-textRight)*10)/10,innerWidth,docWidth:width,expansion:delta,experiments:[...root.classList].filter(x=>x.startsWith("lab-")).concat(off.style.display==="block"?["offscreen-element"]:[])};
+  if(delta!==0)lastWidth=width;
+  lines.push(JSON.stringify(data));while(lines.length>24)lines.shift();log.textContent=lines.join("\\n");
  }
- function sample(reason){snapshot(reason);clearInterval(sampleTimer);let n=0;sampleTimer=setInterval(()=>{snapshot(reason+" +"+(++n)*250+"ms");if(n>=12)clearInterval(sampleTimer)},250)}
+ function sample(reason){snapshot(reason);clearInterval(sampleTimer);let n=0;sampleTimer=setInterval(()=>{snapshot(reason+" +"+(++n)*500+"ms");if(n>=4)clearInterval(sampleTimer)},500)}
  document.addEventListener("selectionchange",()=>sample("selectionchange"));
- document.addEventListener("pointerdown",e=>{if(!e.target.closest("#width-lab"))setTimeout(()=>snapshot("pointerdown/outside"),50)},true);
+ document.addEventListener("pointerdown",e=>{if(!e.target.closest("#width-lab"))setTimeout(()=>snapshot("tap"),80)},true);
  document.querySelectorAll("[data-toggle]").forEach(b=>b.addEventListener("click",()=>{
   const c=b.dataset.toggle,on=root.classList.toggle(c);
   b.setAttribute("aria-pressed",String(on));
