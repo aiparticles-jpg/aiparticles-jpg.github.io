@@ -85,7 +85,8 @@ function makeDataFrame(){
   document.body.appendChild(frame);frame.src=url;setTimeout(finish,15000);
  });
 }
-window.addEventListener("message",e=>{if(e.data?.kind==="VL_BLOB_DIAG")log("BLOB "+e.data.label,e.data.data);});\n window.addEventListener("message",e=>{if(e.data?.kind==="VL_DATA_DIAG")log("DATA "+e.data.label,e.data.data);});
+window.addEventListener("message",e=>{if(e.data?.kind==="VL_BLOB_DIAG")log("BLOB "+e.data.label,e.data.data);});
+window.addEventListener("message",e=>{if(e.data?.kind==="VL_DATA_DIAG")log("DATA "+e.data.label,e.data.data);});
 window.addEventListener("securitypolicyviolation",e=>log("CSP_VIOLATION",{blockedURI:e.blockedURI,directive:e.effectiveDirective,sourceFile:e.sourceFile,line:e.lineNumber}));
 window.addEventListener("error",e=>log("WINDOW_ERROR",{message:e.message,source:e.filename,line:e.lineno}));
 document.addEventListener("visibilitychange",()=>log("VISIBILITY_CHANGE",{state:document.visibilityState}));
