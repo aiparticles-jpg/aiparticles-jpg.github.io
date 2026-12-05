@@ -90,3 +90,26 @@ Commit: `7f47a1e13e4462d19a9a36535f7db2d2d3d54e9f`.
 - If automatic clipboard access is denied, the page displays a clear fallback instruction; the manual button remains available.
 - Updated the page banner to a distinct cyan F5.1 build marker so this revision is visually distinguishable from the previous pink F5 page.
 - This changes diagnostic-page UX only; no VoiceLink call/message logic changed.
+
+## Test F5.1: clipboard-enabled repeat of path alias test
+Run: 2026-12-05 14:40:51.458 UTC  
+Browser: Firefox 161 / Android 15.  
+Page: `/__diag-fetch?test=F5.1-auto-copy-20261205`.
+
+Browser results:
+- `fetch` and XHR to `/__diag-health-alias`: HTTP 200.
+- `fetch` to `/health`: NetworkError after 26 ms.
+- XHR to `/health`: error/status 0 after 15 ms.
+- Control request to `/__diag-fetch`: HTTP 200.
+
+Render log correlation for 14:40:45–14:42:30 UTC:
+- Both Firefox alias requests reached Express, with the exact diagnostic IDs from the browser output:
+  - `diag_fetch_1796481651458_344dd04b7d55d8`
+  - `diag_xhr_1796481651607_8db836a9c3b7d`
+- Both alias requests have ingress and response records, HTTP 200.
+- The page request with Firefox UA reached Express and returned HTTP 200.
+- No Firefox request to `/health` appears in ingress/app logs. The `/health` records in that interval are Render/1.0 health checks, which return HTTP 200.
+- Conclusion remains: failure is specific to the exact `/health` request path from Firefox and occurs before Express ingress. The evidence does not identify which upstream layer causes it.
+
+## Next experiment F6: trailing-slash path variant
+Test `/health/` with both fetch and XHR, alongside `/health` and the known-good alias. Express's default non-strict route matching should ordinarily allow a trailing slash to match the same `/health` handler, while the URL path presented upstream differs. This helps distinguish an exact-path special case from a broader route/response issue. No production route behavior should be changed; add only diagnostic-page test cases and logging if needed.
