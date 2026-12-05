@@ -2639,8 +2639,8 @@ async function uploadAccumulatedDiagnostics(){
  const status=els.diagnosticUploadStatus;
  if(status)status.textContent="Отправляем накопленные диагностические журналы в Supabase…";
  const capturedAt=new Date().toISOString();
- const appLog=String(els.debugLog?.textContent||"").replace(/\\b[A-Za-z0-9_-]{43}\\b/g,"[redacted-invitation-token]").slice(-60000);
- const serviceWorkerLog=String(els.swDebugLog?.textContent||"").replace(/\\b[A-Za-z0-9_-]{43}\\b/g,"[redacted-invitation-token]").slice(-60000);
+ const appLog=String(els.debugLog?.textContent||"").replace(/\b[A-Za-z0-9_-]{43}\b/g,"[redacted-invitation-token]").slice(-60000);
+ const serviceWorkerLog=String(els.swDebugLog?.textContent||"").replace(/\b[A-Za-z0-9_-]{43}\b/g,"[redacted-invitation-token]").slice(-60000);
  const appVersion=document.getElementById("app-version")?.textContent?.trim()||null;
  const metadata={
   browser:getBrowserDiagnosticName(),
