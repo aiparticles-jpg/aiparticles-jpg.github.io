@@ -6,13 +6,13 @@ import { INVITATION_FORMAT_VERSION, verifyContactPackage } from "./contact-excha
 import { isSupabaseContactActive } from "./supabase-contact-migration.mjs?v=1";
 import { initializeOneSignal, enableOneSignalPush, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics } from "./onesignal.js?v=8";
 import { sendPushEventToContact } from "./push-api.js?v=7";
-import { getSupabaseIdentity, createSupabaseInvitation, submitSupabaseInvitationAcceptance, subscribeSupabaseInbox, fetchSupabaseInbox, decryptSupabaseInboxRecord, flushSupabaseOutbox } from "./supabase-client.js?v=16";
+import { getSupabaseIdentity, createSupabaseInvitation, submitSupabaseInvitationAcceptance, submitSupabaseDiagnosticSnapshot, subscribeSupabaseInbox, fetchSupabaseInbox, decryptSupabaseInboxRecord, flushSupabaseOutbox } from "./supabase-client.js?v=16";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { createSerialTaskQueue } from "./supabase-inbox-queue.mjs?v=1";
 
 const $=id=>document.getElementById(id);
 const els={
- contactList:$("contacts-list"),appNotice:$("app-notice"),supabaseStatus:$("supabase-status"),renderStatus:$("render-status"),serviceWorkerStatus:$("service-worker-status"),webPushStatus:$("web-push-status"),profileDockButton:$("profile-dock-button"),profileDockLabel:$("profile-dock-label"),profileScreen:$("profile-screen"),profileScreenBack:$("profile-screen-back"),invitationScreen:$("invitation-screen"),invitationScreenBack:$("invitation-screen-back"),invitationScreenStatus:$("invitation-screen-status"),diagnosticDockButton:$("diagnostic-dock-button"),contactDiagnosticButton:$("contact-diagnostic-button"),contactDiagnosticsFooter:$("contact-diagnostics-footer"),debugMode:$("debug-mode"),diagnosticScreen:$("diagnostic-screen"),diagnosticScreenBack:$("diagnostic-screen-back"),supabaseLocalPeer:$("supabase-local-peer"),inspectSupabaseLocalStorage:$("inspect-supabase-local-storage"),supabaseLocalStorageStatus:$("supabase-local-storage-status"),supabaseLocalStorageOutput:$("supabase-local-storage-output"),addContactFab:$("add-contact-fab"),addContactScreen:$("add-contact-screen"),addContactScreenBack:$("add-contact-screen-back"),firstContactWelcome:$("first-contact-welcome"),contactListItems:$("contacts-list-items"),contactSearch:$("contact-search"),contactSearchClear:$("contact-search-clear"),contactListEmpty:$("contacts-list-empty"),contactsCount:$("contacts-count"),contactScreen:$("contact-screen"),contactScreenBack:$("contact-screen-back"),contactScreenHeader:$("contact-screen-header"),contactScreenHeaderPlaceholder:$("contact-screen-header-placeholder"),callScreen:$("call-screen"),callScreenAvatar:$("call-screen-avatar"),callScreenName:$("call-screen-name"),callScreenStatus:$("call-screen-status"),contactDiagnosticsPlaceholder:$("contact-diagnostics-placeholder"),contactScreenAvatar:$("contact-screen-avatar"),contactScreenName:$("contact-screen-name"),contactScreenCall:$("contact-screen-call"),callError:$("call-error-message"),answerIncoming:$("answer-incoming"),contactScreenMenu:$("contact-screen-menu"),openContactEdit:$("open-contact-edit"),openContactDelete:$("open-contact-delete"),contactEditScreen:$("contact-edit-screen"),contactEditScreenBack:$("contact-edit-screen-back"),contactDeleteScreen:$("contact-delete-screen"),contactDeleteScreenBack:$("contact-delete-screen-back"),contactDeleteName:$("contact-delete-name"),confirmDeleteContact:$("confirm-delete-contact"),cancelDeleteContact:$("cancel-delete-contact"),brandAbout:$("brand-about"),headerMenu:$("header-menu"),openAboutScreen:$("open-about-screen"),openSettingsScreen:$("open-settings-screen"),aboutScreen:$("about-screen"),aboutScreenBack:$("about-screen-back"),settingsScreen:$("settings-screen"),settingsScreenBack:$("settings-screen-back"),peer:$("peer-contact"),connect:$("connect"),dismissIncoming:$("dismiss-incoming"),rejectIncoming:$("reject-incoming"),contactEditTools:$("contact-edit-tools"),editContactName:$("edit-contact-name"),saveContactName:$("save-contact-name"),indicator:$("connection-indicator"),
+ contactList:$("contacts-list"),appNotice:$("app-notice"),supabaseStatus:$("supabase-status"),renderStatus:$("render-status"),serviceWorkerStatus:$("service-worker-status"),webPushStatus:$("web-push-status"),profileDockButton:$("profile-dock-button"),profileDockLabel:$("profile-dock-label"),profileScreen:$("profile-screen"),profileScreenBack:$("profile-screen-back"),invitationScreen:$("invitation-screen"),invitationScreenBack:$("invitation-screen-back"),invitationScreenStatus:$("invitation-screen-status"),diagnosticDockButton:$("diagnostic-dock-button"),contactDiagnosticButton:$("contact-diagnostic-button"),contactDiagnosticsFooter:$("contact-diagnostics-footer"),debugMode:$("debug-mode"),diagnosticScreen:$("diagnostic-screen"),diagnosticScreenBack:$("diagnostic-screen-back"),diagnosticUploadStatus:$("diagnostic-upload-status"),supabaseLocalPeer:$("supabase-local-peer"),inspectSupabaseLocalStorage:$("inspect-supabase-local-storage"),supabaseLocalStorageStatus:$("supabase-local-storage-status"),supabaseLocalStorageOutput:$("supabase-local-storage-output"),addContactFab:$("add-contact-fab"),addContactScreen:$("add-contact-screen"),addContactScreenBack:$("add-contact-screen-back"),firstContactWelcome:$("first-contact-welcome"),contactListItems:$("contacts-list-items"),contactSearch:$("contact-search"),contactSearchClear:$("contact-search-clear"),contactListEmpty:$("contacts-list-empty"),contactsCount:$("contacts-count"),contactScreen:$("contact-screen"),contactScreenBack:$("contact-screen-back"),contactScreenHeader:$("contact-screen-header"),contactScreenHeaderPlaceholder:$("contact-screen-header-placeholder"),callScreen:$("call-screen"),callScreenAvatar:$("call-screen-avatar"),callScreenName:$("call-screen-name"),callScreenStatus:$("call-screen-status"),contactDiagnosticsPlaceholder:$("contact-diagnostics-placeholder"),contactScreenAvatar:$("contact-screen-avatar"),contactScreenName:$("contact-screen-name"),contactScreenCall:$("contact-screen-call"),callError:$("call-error-message"),answerIncoming:$("answer-incoming"),contactScreenMenu:$("contact-screen-menu"),openContactEdit:$("open-contact-edit"),openContactDelete:$("open-contact-delete"),contactEditScreen:$("contact-edit-screen"),contactEditScreenBack:$("contact-edit-screen-back"),contactDeleteScreen:$("contact-delete-screen"),contactDeleteScreenBack:$("contact-delete-screen-back"),contactDeleteName:$("contact-delete-name"),confirmDeleteContact:$("confirm-delete-contact"),cancelDeleteContact:$("cancel-delete-contact"),brandAbout:$("brand-about"),headerMenu:$("header-menu"),openAboutScreen:$("open-about-screen"),openSettingsScreen:$("open-settings-screen"),aboutScreen:$("about-screen"),aboutScreenBack:$("about-screen-back"),settingsScreen:$("settings-screen"),settingsScreenBack:$("settings-screen-back"),peer:$("peer-contact"),connect:$("connect"),dismissIncoming:$("dismiss-incoming"),rejectIncoming:$("reject-incoming"),contactEditTools:$("contact-edit-tools"),editContactName:$("edit-contact-name"),saveContactName:$("save-contact-name"),indicator:$("connection-indicator"),
  statusIcon:$("status-icon"),statusTitle:$("status-title"),statusText:$("status-text"),
  transport:$("transport-label"),tcp:$("tcp-fallback"),hangup:$("hangup"),micToggle:$("mic-toggle"),speakerToggle:$("speaker-toggle"),cameraToggle:$("camera-toggle"),cameraSwitch:$("camera-switch"),
  audio:$("remote-audio"),remoteVideo:$("remote-video"),localVideo:$("local-video"),callVideoStage:$("call-video-stage"),remoteVideoPlaceholder:$("remote-video-placeholder"),pilot:$("diagnostic-pilot"),cameraPilot:$("diagnostic-camera-pilot"),error:$("error-message"),debugLog:$("debug-log"),swDebugLog:$("sw-debug-log"),
@@ -559,22 +559,49 @@ function scheduleRingTone(frequency,start,duration,{type="sine",volume=0.035,ram
  },{once:true});
  oscillator.start(start);oscillator.stop(start+duration);
 }
+let ringAudioContextDiagnosticSequence=0;
+const ringAudioContextDiagnosticIds=new WeakMap();
+function getRingAudioContextDiagnosticId(context){
+ if(!ringAudioContextDiagnosticIds.has(context))ringAudioContextDiagnosticIds.set(context,"ring-audio-"+(++ringAudioContextDiagnosticSequence));
+ return ringAudioContextDiagnosticIds.get(context);
+}
+function describeAudioUnlockEvent(event){
+ const target=event?.target;
+ const element=target instanceof Element?target:null;
+ return {
+  type:event?.type||"unknown",
+  target:element?(element.id?"#"+element.id:element.tagName.toLowerCase()+(element.classList?.length?"."+[...element.classList].slice(0,3).join("."):"")):String(target?.nodeName||target||"unknown"),
+  currentTarget:event?.currentTarget===document?"document":String(event?.currentTarget?.nodeName||"unknown"),
+  eventPhase:event?.eventPhase??null,
+  isTrusted:event?.isTrusted??null,
+  timeStamp:Number.isFinite(event?.timeStamp)?Math.round(event.timeStamp):null,
+  pointerType:event?.pointerType||null,
+  key:event?.key||null,
+  visibility:document.visibilityState,
+  hasFocus:document.hasFocus()
+ };
+}
 function unlockRingingAudio(event){
  try{
+  const eventInfo=describeAudioUnlockEvent(event);
   const target=event?.target;
   if(target instanceof Element&&target.closest("#connect, #contact-screen-call, #answer-incoming")){
-   debug("[ring] действие вызова: пользовательский click разблокирует аудио для звонка; предварительный запуск отключён.");
+   debug("[ring] unlock event: "+JSON.stringify({...eventInfo,action:"call-control; pre-unlock skipped"}));
    return;
   }
-  // Остальные пользовательские действия могут заранее разблокировать Web Audio
-  // для отдельной мелодии входящего вызова.
   const AudioContextClass=window.AudioContext||window.webkitAudioContext;
-  if(!AudioContextClass){debug("[ring] Web Audio API недоступен при разблокировке входящей мелодии.");return}
+  if(!AudioContextClass){debug("[ring] unlock event: "+JSON.stringify({...eventInfo,audioContext:"unsupported"}));return}
   if(!state.ringContext)state.ringContext=new AudioContextClass();
   const context=state.ringContext;
-  if(context.state==="suspended"){
-   debug("[ring] пользовательское действие: разблокируем AudioContext для входящей мелодии; visibility="+document.visibilityState+".");
-   context.resume().then(()=>debug("[ring] AudioContext после пользовательского действия: "+context.state+".")).catch(error=>debug("[ring] resume после пользовательского действия отклонён: "+(error.message||String(error))));
+  const contextId=getRingAudioContextDiagnosticId(context);
+  const stateBefore=context.state;
+  debug("[ring] unlock event: "+JSON.stringify({...eventInfo,contextId,stateBefore}));
+  if(stateBefore==="suspended"){
+   debug("[ring] resume requested: "+JSON.stringify({contextId,eventType:eventInfo.type,target:eventInfo.target,stateBefore,visibility:eventInfo.visibility}));
+   const resumePromise=context.resume();
+   debug("[ring] resume call returned: "+JSON.stringify({contextId,stateImmediatelyAfterCall:context.state}));
+   resumePromise.then(()=>debug("[ring] resume resolved: "+JSON.stringify({contextId,stateAfter:context.state,eventType:eventInfo.type,target:eventInfo.target})))
+    .catch(error=>debug("[ring] resume rejected: "+JSON.stringify({contextId,stateAfter:context.state,eventType:eventInfo.type,target:eventInfo.target,error:error?.message||String(error)})));
   }
  }catch(error){debug("[ring] ошибка подготовки аудио: "+(error.message||String(error)))}
 }
@@ -2608,7 +2635,39 @@ async function inspectSupabaseLocalStorage(){
   els.supabaseLocalStorageOutput.textContent="";
  }finally{els.inspectSupabaseLocalStorage.disabled=false}
 }
-function openDiagnosticScreen(){diagnosticReturnFocus=document.activeElement;els.diagnosticScreen.classList.remove("hidden");document.body.classList.add("contact-screen-open");resetDiagnosticLogAutoFollow();els.diagnosticScreenBack.focus();refreshCameraDevices();refreshSupabaseLocalDiagnosticPeers().catch(error=>{els.supabaseLocalStorageStatus.textContent="Ошибка списка контактов: "+String(error?.message||error)});}
+async function uploadAccumulatedDiagnostics(){
+ const status=els.diagnosticUploadStatus;
+ if(status)status.textContent="Отправляем накопленные диагностические журналы в Supabase…";
+ const capturedAt=new Date().toISOString();
+ const appLog=String(els.debugLog?.textContent||"").replace(/\\b[A-Za-z0-9_-]{43}\\b/g,"[redacted-invitation-token]").slice(-60000);
+ const serviceWorkerLog=String(els.swDebugLog?.textContent||"").replace(/\\b[A-Za-z0-9_-]{43}\\b/g,"[redacted-invitation-token]").slice(-60000);
+ const appVersion=document.getElementById("app-version")?.textContent?.trim()||null;
+ const metadata={
+  browser:getBrowserDiagnosticName(),
+  user_agent:String(navigator.userAgent||"").slice(0,500),
+  platform:String(navigator.platform||"").slice(0,100),
+  language:String(navigator.language||"").slice(0,40),
+  timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||null,
+  online:navigator.onLine,
+  visibility_state:document.visibilityState,
+  viewport:{width:window.innerWidth,height:window.innerHeight,device_pixel_ratio:window.devicePixelRatio||1},
+  screen:{width:screen.width,height:screen.height},
+  page_path:location.pathname
+ };
+ try{
+  const result=await submitSupabaseDiagnosticSnapshot({
+   captured_at:capturedAt,app_version:appVersion,metadata,app_log:appLog,service_worker_log:serviceWorkerLog
+  });
+  if(status)status.textContent="Диагностика отправлена в Supabase. Запись: "+result.id+".";
+  debug("Диагностическая сессия отправлена в Supabase; id="+result.id+"; app_log="+appLog.length+" символов; service_worker_log="+serviceWorkerLog.length+" символов.");
+ }catch(error){
+  const message=String(error?.message||error);
+  if(status)status.textContent="Не удалось отправить диагностику в Supabase: "+message;
+  console.error("VoiceLink diagnostic upload failed:",error);
+  debug("ОШИБКА отправки диагностики в Supabase: "+message);
+ }
+}
+function openDiagnosticScreen(){diagnosticReturnFocus=document.activeElement;els.diagnosticScreen.classList.remove("hidden");document.body.classList.add("contact-screen-open");resetDiagnosticLogAutoFollow();els.diagnosticScreenBack.focus();refreshCameraDevices();refreshSupabaseLocalDiagnosticPeers().catch(error=>{els.supabaseLocalStorageStatus.textContent="Ошибка списка контактов: "+String(error?.message||error)});void uploadAccumulatedDiagnostics();}
 function closeDiagnosticScreen(){els.diagnosticScreen.classList.add("hidden");syncContactScreenOpenClass();if(diagnosticReturnFocus?.isConnected&&!diagnosticReturnFocus.classList.contains("hidden"))diagnosticReturnFocus.focus();else els.brandAbout.focus();diagnosticReturnFocus=null;}
 window.addEventListener("focus",()=>{if(!els.profileScreen.classList.contains("hidden"))updateInvitePushHint();});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&!els.profileScreen.classList.contains("hidden"))updateInvitePushHint();});

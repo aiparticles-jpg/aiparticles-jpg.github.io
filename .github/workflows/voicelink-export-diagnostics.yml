@@ -1,0 +1,27 @@
+name: Export VoiceLink diagnostic sessions
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install PostgreSQL client dependency
+        working-directory: backend
+        run: npm install --no-package-lock --no-audit --no-fund
+      - name: Export latest diagnostic sessions
+        working-directory: backend
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          DIAGNOSTIC_EXPORT_PATH: diagnostic-sessions.json
+        run: node scripts/export-supabase-diagnostics.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voicelink-diagnostic-sessions
+          path: backend/diagnostic-sessions.json
+          retention-days: 7

@@ -48,6 +48,36 @@ export async function getSupabaseIdentity() {
   return { user_id: session.user.id.toLowerCase() };
 }
 
+/** Upload one bounded snapshot of the current application and Service Worker logs. */
+export async function submitSupabaseDiagnosticSnapshot(snapshot) {
+  if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) {
+    throw new TypeError("Диагностический снимок должен быть объектом.");
+  }
+  const appLog = typeof snapshot.app_log === "string" ? snapshot.app_log : "";
+  const serviceWorkerLog = typeof snapshot.service_worker_log === "string" ? snapshot.service_worker_log : "";
+  if (appLog.length > 60000 || serviceWorkerLog.length > 60000) {
+    throw new RangeError("Диагностический журнал превышает допустимый размер.");
+  }
+  const identity = await getSupabaseIdentity();
+  const supabase = getSupabaseClient();
+  const row = {
+    user_id: identity.user_id,
+    captured_at: typeof snapshot.captured_at === "string" ? snapshot.captured_at : new Date().toISOString(),
+    app_version: typeof snapshot.app_version === "string" ? snapshot.app_version.slice(0, 80) : null,
+    metadata: snapshot.metadata && typeof snapshot.metadata === "object" && !Array.isArray(snapshot.metadata)
+      ? snapshot.metadata : {},
+    app_log: appLog,
+    service_worker_log: serviceWorkerLog
+  };
+  const { data, error } = await supabase.from("diagnostic_sessions")
+    .insert(row)
+    .select("id,created_at")
+    .single();
+  if (error) throw new Error("Supabase не сохранил диагностическую сессию: " + error.message);
+  if (!data || data.id == null) throw new Error("Supabase не вернул идентификатор диагностической сессии.");
+  return { id: String(data.id), created_at: data.created_at || null };
+}
+
 /**
  * Creates the server-side one-time route for a future first message. The raw
  * ID is returned only to the caller for inclusion in an invitation; PostgreSQL
