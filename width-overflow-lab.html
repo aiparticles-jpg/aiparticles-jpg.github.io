@@ -18,6 +18,7 @@ body{overflow:hidden!important}
 #width-lab #copy-log{display:block;width:100%;padding:10px;background:#176b50;border-color:#69d7ae;font-size:12px}
 #width-lab #copy-status{min-height:14px;margin:4px 0;color:#a8e8cb;font-size:10px}
 #width-lab pre{max-height:100px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:9px/1.35 ui-monospace,monospace;margin:5px 0 0}
+#show-lab{display:none;position:fixed;z-index:10001;left:8px;top:8px;padding:8px 10px;border:1px solid #71839b;border-radius:8px;background:#26364d;color:#fff;font:600 12px system-ui,sans-serif}
 #contact-screen{top:0!important;height:100dvh!important}
 #contact-screen-header-placeholder,#contact-diagnostics-placeholder{display:none!important}
 #lab-offscreen{display:none;position:absolute;top:-100%;left:-9999px;right:-9999px;width:auto;height:1px;overflow:visible;white-space:nowrap;background:#f00}
@@ -116,12 +117,14 @@ html.lab-root-clip{overflow-x:clip!important}
 <button type="button" id="offscreen-toggle" aria-pressed="false">Элемент Bugzilla · выкл.</button>
 </div>
 <div class="control-row">
+<button type="button" id="hide-lab">Скрыть панель для теста слева</button>
 <button type="button" id="clear-log">Очистить журнал</button>
 </div>
 <button type="button" id="copy-log">Скопировать журнал</button>
 <div id="copy-status" aria-live="polite"></div>
 <pre id="metrics">Журнал запустился. Сначала проведи базовый тест без включённых экспериментов.</pre>
 </aside>
+<button type="button" id="show-lab">Показать панель</button>
 <script>
 (()=>{
  const root=document.documentElement,log=document.getElementById("metrics"),off=document.getElementById("lab-offscreen");
@@ -148,6 +151,9 @@ html.lab-root-clip{overflow-x:clip!important}
   e.currentTarget.textContent="Элемент Bugzilla · "+(on?"вкл.":"выкл.");
   snapshot("experiment offscreen "+(on?"ON":"OFF"));
  });
+ const panel=document.getElementById("width-lab"),showPanel=document.getElementById("show-lab");
+ document.getElementById("hide-lab").addEventListener("click",()=>{panel.style.display="none";showPanel.style.display="block";snapshot("panel hidden for position test")});
+ showPanel.addEventListener("click",()=>{panel.style.display="";showPanel.style.display="none";snapshot("panel shown")});
  document.getElementById("clear-log").addEventListener("click",()=>{lines.length=0;log.textContent="Журнал очищен. Следующие события появятся здесь.";document.getElementById("copy-status").textContent=""});
  document.getElementById("copy-log").addEventListener("click",async()=>{
   const payload=lines.join("\n\n")||"Журнал пуст";
