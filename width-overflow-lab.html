@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>VoiceLink — тест ширины Firefox — версия 2026.12.05.4</title>
+<title>VoiceLink — тест ширины Firefox — версия 2026.12.05.5</title>
 <link rel="stylesheet" href="./css/style.css?v=127">
 <style>
 body{overflow:hidden!important}
@@ -59,7 +59,7 @@ html.lab-root-clip{overflow-x:clip!important}
 </section>
 
 <aside id="width-lab">
-<div class="version">ВЕРСИЯ 2026.12.05.4 · ВИДИМАЯ ДИАГНОСТИКА ЭЛЕМЕНТОВ</div><strong>Тест ширины Firefox · без app.js</strong>
+<div class="version">ВЕРСИЯ 2026.12.05.5 · ВИДИМАЯ ДИАГНОСТИКА ЭЛЕМЕНТОВ</div><strong>Тест ширины Firefox · без app.js</strong>
 <div class="instructions"><strong>Проверка</strong> По очереди выдели целиком четыре строки: обычный текст «привет», «привет» в бабле, обычный текст «тест», «тест» в бабле. Между попытками снимай выделение. Журнал должен показывать selectionchange и pointerup, координаты выделения, ширину документа и переполнение.</div>
 <div class="control-row">
 <button type="button" id="hide-lab">Скрыть панель</button>
@@ -67,7 +67,7 @@ html.lab-root-clip{overflow-x:clip!important}
 </div>
 <button type="button" id="copy-log">Скопировать журнал</button>
 <div id="copy-status" aria-live="polite"></div>
-<strong>ЭЛЕМЕНТЫ, ВЫСТУПАЮЩИЕ ЗА ПРАВЫЙ КРАЙ</strong><div id="detected-elements"><div class="detected-empty">Пока нет данных. Выдели любую тестовую строку.</div></div><strong>ЖУРНАЛ СОБЫТИЙ</strong><pre id="metrics">Журнал запустился. Сначала проведи базовый тест без включённых экспериментов.</pre>
+<strong>ЭЛЕМЕНТЫ, ВЫСТУПАЮЩИЕ ЗА ПРАВЫЙ КРАЙ</strong><div id="detected-elements"><div class="detected-empty">Пока нет данных. Выдели любую тестовую строку.</div></div><strong>ЖУРНАЛ СОБЫТИЙ</strong><pre id="metrics">ДИАГНОСТИКА ЗАПУЩЕНА · script-started. Теперь выдели тестовую строку.</pre>
 </aside>
 <button type="button" id="show-lab">Показать панель</button>
 <script>
@@ -85,8 +85,7 @@ html.lab-root-clip{overflow-x:clip!important}
   const visible=document.getElementById('detected-elements');
   visible.innerHTML=offenders.length?offenders.map((x,i)=>'<div class="detected-item">#'+(i+1)+' '+x.tag+(x.id?'#'+x.id:'')+' '+x.cls+'<br>right='+x.right+'px · left='+x.left+'px · width='+x.width+'px · position='+x.position+' · scrollWidth='+x.scrollWidth+'px</div>').join(''):'<div class="detected-empty">Ни один элемент не выступает за правую границу ('+client+'px). documentWidth='+width+'px.</div>';
   const item={time:new Date().toISOString(),event:eventName,text:selected.slice(0,60),selectionRect:rect,screenWidth:innerWidth,documentWidth:width,documentClientWidth:client,visualViewport:vv?{width:round(vv.width),height:round(vv.height),scale:round(vv.scale),offsetLeft:round(vv.offsetLeft),pageLeft:round(vv.pageLeft)}:null,scrollX:round(window.scrollX),rightmostElements:offenders,overflow:width-innerWidth,widthChange:width-lastWidth};
-  lastWidth=width;lines.push(JSON.stringify(item));if(lines.length>40)lines.shift();log.textContent=lines.join('
-');
+  lastWidth=width;lines.push(JSON.stringify(item));if(lines.length>40)lines.shift();log.textContent=lines.join('\n');
  }
  function sample(name){snap(name);clearInterval(timer);let n=0;timer=setInterval(()=>{snap(name+' +'+(++n)*400+'ms');if(n===5)clearInterval(timer);},400);}
  document.addEventListener('selectionchange',()=>sample('selectionchange'));
@@ -95,8 +94,7 @@ html.lab-root-clip{overflow-x:clip!important}
  addEventListener('resize',()=>snap('resize'));
  document.getElementById('clear-log').addEventListener('click',()=>{lines.length=0;log.textContent='Журнал очищен. Выдели одну из четырёх строк.';});
  document.getElementById('copy-log').addEventListener('click',async()=>{
-  const status=document.getElementById('copy-status'),payload=lines.join('
-')||'Журнал пуст';
+  const status=document.getElementById('copy-status'),payload=lines.join('\n')||'Журнал пуст';
   try{await navigator.clipboard.writeText(payload);status.textContent='Журнал скопирован.';}
   catch(err){const ta=document.createElement('textarea');ta.value=payload;ta.style.position='fixed';ta.style.left='-9999px';document.body.append(ta);ta.select();const ok=document.execCommand('copy');ta.remove();status.textContent=ok?'Журнал скопирован.':'Не удалось скопировать журнал.';}
  });
