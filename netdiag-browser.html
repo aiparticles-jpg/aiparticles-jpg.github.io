@@ -68,6 +68,13 @@ async function probeResourceElement(label,path,kind) {
   setTimeout(()=>finish("timeout"),10000);
  });
 }
+function probeXHRUrl(label,url){
+ return new Promise(resolve=>{const x=new XMLHttpRequest(),t=performance.now();log(label+" START",{url});
+ x.open("GET",url,true);x.timeout=12000;x.onload=()=>{const r={status:x.status,elapsedMs:Math.round((performance.now()-t)*10)/10,acao:x.getResponseHeader("access-control-allow-origin"),server:x.getResponseHeader("server"),body:String(x.responseText).slice(0,350)};log(label+" RESULT",r);resolve(r)};
+ x.onerror=()=>{const r={event:"error",status:x.status,elapsedMs:Math.round((performance.now()-t)*10)/10};log(label+" FAILED",r);resolve(r)};
+ x.ontimeout=()=>{const r={event:"timeout",elapsedMs:Math.round((performance.now()-t)*10)/10};log(label+" FAILED",r);resolve(r)};x.send();
+ });
+}
 async function probePlainFetch(label,url){
  const started=performance.now();log(label+" START",{url,mode:"no-cors",credentials:"omit",cache:"no-store"});
  try{const r=await fetch(url,{method:"GET",mode:"no-cors",credentials:"omit",cache:"no-store",redirect:"follow"});const x={ok:r.ok,status:r.status,type:r.type,redirected:r.redirected,url:r.url,elapsedMs:Math.round((performance.now()-started)*10)/10};log(label+" RESULT",x);return x}
@@ -161,6 +168,10 @@ runButton.addEventListener("click",async()=>{
  await probeMatrix("RENDER_HEALTH_SLASH_REDIRECT_MANUAL","/health/","GET","no-cors",{redirect:"manual"});
  status.textContent="6/10: Render — кодирование пути и альтернативные URL";
  await probeMatrix("RENDER_HEALTH_ENCODED_LETTER","/%68ealth","GET","no-cors");
+ await probeMatrix("RENDER_HEALTH_ENCODED_LETTER_CORS","/%68ealth","GET","cors");
+ await probeXHRUrl("RENDER_HEALTH_ENCODED_LETTER_XHR","https://signal-backend-9tai.onrender.com/%68ealth?vl_diag="+encodeURIComponent(uid())+"&probe=encoded_xhr");
+ await probeMatrix("RENDER_HEALTH_DOUBLE_SLASH_CORS","//health","GET","cors");
+ await probeMatrix("RENDER_HEALTH_ENCODED_LETTER_QUERY","/%68ealth?probe=query_only","GET","cors");
  await probeMatrix("RENDER_HEALTH_ENCODED_SLASH","/health%2F","GET","no-cors");
  await probeMatrix("RENDER_HEALTH_SEMICOLON","/health;","GET","no-cors");
  await probeMatrix("RENDER_HEALTH_QUERY_ONLY","/health?probe=query_only","GET","no-cors");
