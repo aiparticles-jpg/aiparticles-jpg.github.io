@@ -377,7 +377,7 @@ app.get("/__diag-fetch", (req, res) => {
     "X-Content-Type-Options": "nosniff",
     "X-VL-Diagnostic-Page-Id": diagnosticId
   });
-  res.status(200).send(\`<!doctype html>
+  res.status(200).send(`<!doctype html>
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>VoiceLink — fetch / XHR diagnostic</title>
 <style>
@@ -424,7 +424,7 @@ btn.addEventListener("click",async()=>{
  out.textContent=JSON.stringify({environment:env,results},null,2);
  btn.disabled=false;
 });
-</script></html>\`);
+</script></html>`);
   res.on("finish", () => console.log(JSON.stringify({
     event: "fetch_diagnostic_page_response",
     diagnosticId,
