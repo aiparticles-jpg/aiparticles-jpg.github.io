@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>VoiceLink — тест ширины Firefox — версия 2026.12.05.6</title>
+<title>VoiceLink — тест ширины Firefox — версия 2026.12.05.8</title>
 <link rel="stylesheet" href="./css/style.css?v=127">
 <style>
 body{overflow:hidden!important}
@@ -66,7 +66,7 @@ html.lab-root-width-fix #contact-screen{width:100vw!important;max-width:100vw!im
 </section>
 
 <aside id="width-lab">
-<div class="version">ВЕРСИЯ 2026.12.05.7 · АНАЛИЗ ЦЕПОЧКИ ШИРИНЫ</div><strong>Тест ширины Firefox · без app.js</strong>
+<div class="version">ВЕРСИЯ 2026.12.05.8 · АНАЛИЗ ЦЕПОЧКИ ШИРИНЫ</div><strong>Тест ширины Firefox · без app.js</strong>
 <div class="instructions"><strong>Проверка</strong> По очереди выдели целиком четыре строки: обычный текст «привет», «привет» в бабле, обычный текст «тест», «тест» в бабле. Между попытками снимай выделение. Журнал должен показывать selectionchange и pointerup, координаты выделения, ширину документа и переполнение.</div>
 <div class="control-row">
 <button type="button" id="hide-lab">Скрыть панель</button>
@@ -74,6 +74,7 @@ html.lab-root-width-fix #contact-screen{width:100vw!important;max-width:100vw!im
 <button type="button" id="grid-track-fix" aria-pressed="false">Тест: grid minmax(0,1fr)</button>
 <button type="button" id="min-width-fix" aria-pressed="false">min-width:0 · ВЫКЛ</button>
 <button type="button" id="root-width-fix" aria-pressed="false">Корень 100vw · ВЫКЛ</button>
+<button type="button" id="root-clip-fix" aria-pressed="false">Корень overflow-x:clip · ВЫКЛ</button>
 </div>
 <button type="button" id="copy-log">Скопировать журнал</button>
 <div id="copy-status" aria-live="polite"></div>
@@ -106,11 +107,12 @@ html.lab-root-width-fix #contact-screen{width:100vw!important;max-width:100vw!im
  document.addEventListener('touchend',e=>{if(!e.target.closest('#width-lab'))sample('touchend');},{capture:true,passive:true});
  addEventListener('resize',()=>snap('resize'));
  document.getElementById('clear-log').addEventListener('click',()=>{lines.length=0;log.textContent='Журнал очищен. Выдели одну из четырёх строк.';});
- const gridBtn=document.getElementById('grid-track-fix'),minBtn=document.getElementById('min-width-fix'),rootBtn=document.getElementById('root-width-fix');
+ const gridBtn=document.getElementById('grid-track-fix'),minBtn=document.getElementById('min-width-fix'),rootBtn=document.getElementById('root-width-fix'),clipBtn=document.getElementById('root-clip-fix');
  function bindToggle(btn,cls,label){const sync=()=>{const on=document.documentElement.classList.contains(cls);btn.setAttribute('aria-pressed',String(on));btn.textContent=label+' · '+(on?'ВКЛ ✓':'ВЫКЛ');};btn.addEventListener('click',()=>{document.documentElement.classList.toggle(cls);sync();snap('toggle '+cls+' '+btn.getAttribute('aria-pressed'));});sync();}
  bindToggle(gridBtn,'lab-grid-track-fix','Grid minmax(0,1fr)');
  bindToggle(minBtn,'lab-min-width-fix','min-width:0');
  bindToggle(rootBtn,'lab-root-width-fix','Корень 100vw');
+ bindToggle(clipBtn,'lab-root-clip','Корень overflow-x:clip');
  document.getElementById('copy-log').addEventListener('click',async()=>{
   const status=document.getElementById('copy-status'),payload=lines.join('\n')||'Журнал пуст';
   try{await navigator.clipboard.writeText(payload);status.textContent='Журнал скопирован.';}
