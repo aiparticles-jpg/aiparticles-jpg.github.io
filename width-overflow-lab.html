@@ -3,12 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>VoiceLink — тест ширины Firefox — версия 2026.12.05.3</title>
+<title>VoiceLink — тест ширины Firefox — версия 2026.12.05.4</title>
 <link rel="stylesheet" href="./css/style.css?v=127">
 <style>
 body{overflow:hidden!important}
 #width-lab{position:fixed;z-index:10000;left:8px;top:8px;width:calc(66.666vw - 16px);max-width:560px;max-height:43vh;box-sizing:border-box;overflow:auto;padding:10px;border:1px solid #789;border-radius:10px;background:rgba(16,24,39,.97);color:#edf4ff;font:12px/1.4 system-ui,sans-serif;box-shadow:0 5px 22px #0008}
-#width-lab strong{display:block;font-size:12px;margin-bottom:5px}\n#width-lab .version{display:block;margin:-2px -2px 8px;padding:9px 10px;border:2px solid #ffe36e;border-radius:7px;background:#6a4a00;color:#fff5bd;font-size:15px;font-weight:900;letter-spacing:.3px}\n#width-lab #detected-elements{display:grid;gap:4px;margin:7px 0}\n#width-lab .detected-item{padding:6px;border:1px solid #ffbd69;border-radius:6px;background:#392817;color:#fff;font:10px/1.35 ui-monospace,monospace;overflow-wrap:anywhere}\n#width-lab .detected-empty{padding:7px;border:1px dashed #8ca3bd;border-radius:6px;color:#d5dfed;font-size:10px}
+#width-lab strong{display:block;font-size:12px;margin-bottom:5px}
+#width-lab .version{display:block;margin:-2px -2px 8px;padding:9px 10px;border:2px solid #ffe36e;border-radius:7px;background:#6a4a00;color:#fff5bd;font-size:15px;font-weight:900;letter-spacing:.3px}
+#width-lab #detected-elements{display:grid;gap:4px;margin:7px 0}
+#width-lab .detected-item{padding:6px;border:1px solid #ffbd69;border-radius:6px;background:#392817;color:#fff;font:10px/1.35 ui-monospace,monospace;overflow-wrap:anywhere}
+#width-lab .detected-empty{padding:7px;border:1px dashed #8ca3bd;border-radius:6px;color:#d5dfed;font-size:10px}
 #width-lab .instructions{font-size:11px;color:#d5dfed;margin:4px 0 8px}
 #width-lab .control-row{display:flex;flex-wrap:wrap;gap:5px;margin:5px 0}
 #width-lab button{margin:0;padding:7px 8px;border:1px solid #71839b;border-radius:7px;background:#26364d;color:#fff;font:600 11px/1.25 system-ui,sans-serif}
@@ -78,8 +82,11 @@ html.lab-root-clip{overflow-x:clip!important}
   const width=document.documentElement.scrollWidth;
   const vv=window.visualViewport, client=document.documentElement.clientWidth;
   const offenders=[...document.querySelectorAll('body *')].map(el=>{const r=el.getBoundingClientRect(),cs=getComputedStyle(el);return {el, right:round(r.right),left:round(r.left),w:round(r.width),pos:cs.position,sw:el.scrollWidth};}).filter(x=>x.right>client+2&&x.w>0).sort((a,b)=>b.right-a.right).slice(0,7).map(x=>({tag:x.el.tagName,id:x.el.id,cls:typeof x.el.className==='string'?x.el.className.slice(0,90):'',left:x.left,right:x.right,width:x.w,position:x.pos,scrollWidth:x.sw}));
-  const visible=document.getElementById('detected-elements');\n  visible.innerHTML=offenders.length?offenders.map((x,i)=>'<div class="detected-item">#'+(i+1)+' '+x.tag+(x.id?'#'+x.id:'')+' '+x.cls+'<br>right='+x.right+'px · left='+x.left+'px · width='+x.width+'px · position='+x.position+' · scrollWidth='+x.scrollWidth+'px</div>').join(''):'<div class="detected-empty">Ни один элемент не выступает за правую границу ('+client+'px). documentWidth='+width+'px.</div>';\n  const item={time:new Date().toISOString(),event:eventName,text:selected.slice(0,60),selectionRect:rect,screenWidth:innerWidth,documentWidth:width,documentClientWidth:client,visualViewport:vv?{width:round(vv.width),height:round(vv.height),scale:round(vv.scale),offsetLeft:round(vv.offsetLeft),pageLeft:round(vv.pageLeft)}:null,scrollX:round(window.scrollX),rightmostElements:offenders,overflow:width-innerWidth,widthChange:width-lastWidth};
-  lastWidth=width;lines.push(JSON.stringify(item));if(lines.length>40)lines.shift();log.textContent=lines.join('\n');
+  const visible=document.getElementById('detected-elements');
+  visible.innerHTML=offenders.length?offenders.map((x,i)=>'<div class="detected-item">#'+(i+1)+' '+x.tag+(x.id?'#'+x.id:'')+' '+x.cls+'<br>right='+x.right+'px · left='+x.left+'px · width='+x.width+'px · position='+x.position+' · scrollWidth='+x.scrollWidth+'px</div>').join(''):'<div class="detected-empty">Ни один элемент не выступает за правую границу ('+client+'px). documentWidth='+width+'px.</div>';
+  const item={time:new Date().toISOString(),event:eventName,text:selected.slice(0,60),selectionRect:rect,screenWidth:innerWidth,documentWidth:width,documentClientWidth:client,visualViewport:vv?{width:round(vv.width),height:round(vv.height),scale:round(vv.scale),offsetLeft:round(vv.offsetLeft),pageLeft:round(vv.pageLeft)}:null,scrollX:round(window.scrollX),rightmostElements:offenders,overflow:width-innerWidth,widthChange:width-lastWidth};
+  lastWidth=width;lines.push(JSON.stringify(item));if(lines.length>40)lines.shift();log.textContent=lines.join('
+');
  }
  function sample(name){snap(name);clearInterval(timer);let n=0;timer=setInterval(()=>{snap(name+' +'+(++n)*400+'ms');if(n===5)clearInterval(timer);},400);}
  document.addEventListener('selectionchange',()=>sample('selectionchange'));
@@ -88,7 +95,8 @@ html.lab-root-clip{overflow-x:clip!important}
  addEventListener('resize',()=>snap('resize'));
  document.getElementById('clear-log').addEventListener('click',()=>{lines.length=0;log.textContent='Журнал очищен. Выдели одну из четырёх строк.';});
  document.getElementById('copy-log').addEventListener('click',async()=>{
-  const status=document.getElementById('copy-status'),payload=lines.join('\n')||'Журнал пуст';
+  const status=document.getElementById('copy-status'),payload=lines.join('
+')||'Журнал пуст';
   try{await navigator.clipboard.writeText(payload);status.textContent='Журнал скопирован.';}
   catch(err){const ta=document.createElement('textarea');ta.value=payload;ta.style.position='fixed';ta.style.left='-9999px';document.body.append(ta);ta.select();const ok=document.execCommand('copy');ta.remove();status.textContent=ok?'Журнал скопирован.':'Не удалось скопировать журнал.';}
  });
