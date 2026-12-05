@@ -35,6 +35,7 @@ html.lab-min-width-fix #contact-screen>.chat-composer{min-width:0!important}
 html.lab-chat-clip .chat-events{overflow-x:hidden!important}
 html.lab-min-width .contact-screen-content,html.lab-min-width .contact-call-content,html.lab-min-width .chat-events{min-width:0!important}
 html.lab-root-clip{overflow-x:clip!important}
+html.lab-root-width-fix #contact-screen{width:100vw!important;max-width:100vw!important;left:0!important;right:auto!important;box-sizing:border-box!important}
 /* Контроль: простой текст и текст в штатном бабле, оба справа */
 #chat-events .lab-plain-row{display:flex!important;justify-content:flex-end!important;align-items:baseline!important;width:100%!important;max-width:100%!important;box-sizing:border-box!important;padding:3px 8px!important;margin:0!important;flex:0 0 auto!important}
 #chat-events .lab-plain-text{display:inline-block!important;visibility:visible!important;opacity:1!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;color:#fff!important;font-family:system-ui,sans-serif!important;font-size:16px!important;font-weight:400!important;line-height:1.35!important;white-space:pre!important;user-select:text!important}
@@ -65,13 +66,14 @@ html.lab-root-clip{overflow-x:clip!important}
 </section>
 
 <aside id="width-lab">
-<div class="version">ВЕРСИЯ 2026.12.05.6 · ВИДИМАЯ ДИАГНОСТИКА ЭЛЕМЕНТОВ</div><strong>Тест ширины Firefox · без app.js</strong>
+<div class="version">ВЕРСИЯ 2026.12.05.7 · АНАЛИЗ ЦЕПОЧКИ ШИРИНЫ</div><strong>Тест ширины Firefox · без app.js</strong>
 <div class="instructions"><strong>Проверка</strong> По очереди выдели целиком четыре строки: обычный текст «привет», «привет» в бабле, обычный текст «тест», «тест» в бабле. Между попытками снимай выделение. Журнал должен показывать selectionchange и pointerup, координаты выделения, ширину документа и переполнение.</div>
 <div class="control-row">
 <button type="button" id="hide-lab">Скрыть панель</button>
 <button type="button" id="clear-log">Очистить журнал</button>
 <button type="button" id="grid-track-fix" aria-pressed="false">Тест: grid minmax(0,1fr)</button>
-<button type="button" id="min-width-fix" aria-pressed="false">Тест: min-width:0</button>
+<button type="button" id="min-width-fix" aria-pressed="false">min-width:0 · ВЫКЛ</button>
+<button type="button" id="root-width-fix" aria-pressed="false">Корень 100vw · ВЫКЛ</button>
 </div>
 <button type="button" id="copy-log">Скопировать журнал</button>
 <div id="copy-status" aria-live="polite"></div>
@@ -93,7 +95,9 @@ html.lab-root-clip{overflow-x:clip!important}
   const visible=document.getElementById('detected-elements');
   visible.innerHTML=offenders.length?offenders.map((x,i)=>'<div class="detected-item">#'+(i+1)+' '+x.tag+(x.id?'#'+x.id:'')+' '+x.cls+'<br>right='+x.right+'px · left='+x.left+'px · width='+x.width+'px · position='+x.position+' · scrollWidth='+x.scrollWidth+'px</div>').join(''):'<div class="detected-empty">Ни один элемент не выступает за правую границу ('+client+'px). documentWidth='+width+'px.</div>';
   const root=document.getElementById("contact-screen"),rootRect=root.getBoundingClientRect(),rootCss=getComputedStyle(root),content=document.querySelector(".contact-screen-content"),contentCss=getComputedStyle(content);
-  const item={time:new Date().toISOString(),event:eventName,text:selected.slice(0,60),selectionRect:rect,screenWidth:innerWidth,rootRect:{left:round(rootRect.left),right:round(rootRect.right),width:round(rootRect.width),gridColumns:rootCss.gridTemplateColumns},contentMinWidth:contentCss.minWidth,documentWidth:width,documentClientWidth:client,visualViewport:vv?{width:round(vv.width),height:round(vv.height),scale:round(vv.scale),offsetLeft:round(vv.offsetLeft),pageLeft:round(vv.pageLeft)}:null,scrollX:round(window.scrollX),rightmostElements:offenders,overflow:width-innerWidth,widthChange:width-lastWidth};
+  const chainSelectors=['#contact-screen','#contact-screen-header','.contact-screen-content','.contact-call-content','#chat-events','.chat-composer'];
+  const layoutChain=chainSelectors.map(sel=>{const el=document.querySelector(sel);if(!el)return {selector:sel,missing:true};const r=el.getBoundingClientRect(),cs=getComputedStyle(el);return {selector:sel,left:round(r.left),right:round(r.right),rectWidth:round(r.width),cssWidth:cs.width,minWidth:cs.minWidth,maxWidth:cs.maxWidth,boxSizing:cs.boxSizing,display:cs.display,flex:cs.flex,gridColumns:cs.gridTemplateColumns,clientWidth:el.clientWidth,scrollWidth:el.scrollWidth};});
+  const item={time:new Date().toISOString(),event:eventName,text:selected.slice(0,60),selectionRect:rect,screenWidth:innerWidth,rootRect:{left:round(rootRect.left),right:round(rootRect.right),width:round(rootRect.width),cssWidth:rootCss.width,minWidth:rootCss.minWidth,maxWidth:rootCss.maxWidth,boxSizing:rootCss.boxSizing,gridColumns:rootCss.gridTemplateColumns},contentMinWidth:contentCss.minWidth,layoutChain,documentWidth:width,documentClientWidth:client,visualViewport:vv?{width:round(vv.width),height:round(vv.height),scale:round(vv.scale),offsetLeft:round(vv.offsetLeft),pageLeft:round(vv.pageLeft)}:null,scrollX:round(window.scrollX),rightmostElements:offenders,overflow:width-innerWidth,widthChange:width-lastWidth};
   lastWidth=width;lines.push(JSON.stringify(item));if(lines.length>40)lines.shift();log.textContent=lines.join('\n');
  }
  function sample(name){snap(name);clearInterval(timer);let n=0;timer=setInterval(()=>{snap(name+' +'+(++n)*400+'ms');if(n===5)clearInterval(timer);},400);}
@@ -102,7 +106,11 @@ html.lab-root-clip{overflow-x:clip!important}
  document.addEventListener('touchend',e=>{if(!e.target.closest('#width-lab'))sample('touchend');},{capture:true,passive:true});
  addEventListener('resize',()=>snap('resize'));
  document.getElementById('clear-log').addEventListener('click',()=>{lines.length=0;log.textContent='Журнал очищен. Выдели одну из четырёх строк.';});
- const gridBtn=document.getElementById('grid-track-fix'),minBtn=document.getElementById('min-width-fix');\n gridBtn.addEventListener('click',()=>{const on=document.documentElement.classList.toggle('lab-grid-track-fix');gridBtn.setAttribute('aria-pressed',String(on));gridBtn.textContent=on?'Отключить grid minmax':'Тест: grid minmax(0,1fr)';snap('toggle grid-track-fix '+on);});\n minBtn.addEventListener('click',()=>{const on=document.documentElement.classList.toggle('lab-min-width-fix');minBtn.setAttribute('aria-pressed',String(on));minBtn.textContent=on?'Отключить min-width:0':'Тест: min-width:0';snap('toggle min-width-fix '+on);});
+ const gridBtn=document.getElementById('grid-track-fix'),minBtn=document.getElementById('min-width-fix'),rootBtn=document.getElementById('root-width-fix');
+ function bindToggle(btn,cls,label){const sync=()=>{const on=document.documentElement.classList.contains(cls);btn.setAttribute('aria-pressed',String(on));btn.textContent=label+' · '+(on?'ВКЛ ✓':'ВЫКЛ');};btn.addEventListener('click',()=>{document.documentElement.classList.toggle(cls);sync();snap('toggle '+cls+' '+btn.getAttribute('aria-pressed'));});sync();}
+ bindToggle(gridBtn,'lab-grid-track-fix','Grid minmax(0,1fr)');
+ bindToggle(minBtn,'lab-min-width-fix','min-width:0');
+ bindToggle(rootBtn,'lab-root-width-fix','Корень 100vw');
  document.getElementById('copy-log').addEventListener('click',async()=>{
   const status=document.getElementById('copy-status'),payload=lines.join('\n')||'Журнал пуст';
   try{await navigator.clipboard.writeText(payload);status.textContent='Журнал скопирован.';}
