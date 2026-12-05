@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>VoiceLink — сравнение запросов Render</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;padding:18px;background:#101827;color:#e5edf8;font:15px/1.5 system-ui,sans-serif}main{max-width:800px;margin:auto}h1{font-size:21px}p{color:#b8c7da}.actions{display:flex;gap:9px;flex-wrap:wrap}button{border:0;border-radius:9px;padding:12px 15px;background:#60a5fa;color:#101827;font-weight:700}button:disabled{opacity:.5}pre{padding:13px;background:#1e293b;border:1px solid #475569;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 ui-monospace,monospace;min-height:180px}.muted{font-size:12px;color:#94a3b8}
+</style>
+</head>
+<body><main>
+<h1>VoiceLink: сравнение запросов к Render</h1>
+<p>Проверяет GET и безопасные POST-запросы к /health и /health-probe. POST с application/json автоматически вызывает CORS preflight (OPTIONS). Реальный /v1/push не вызывается: уведомления контактам не отправляются.</p>
+<div class="actions"><button id="run">Запустить диагностику</button><button id="copy" disabled>Скопировать результат</button></div>
+<p id="status" aria-live="polite">Ожидание запуска.</p>
+<pre id="out">Результаты появятся здесь.</pre>
+<p class="muted">Запросы не меняют данные и не отправляют push. Не закрывайте страницу до завершения.</p>
+</main>
+<script>
+(() => {
+"use strict";
+const BASE="https://signal-backend-9tai.onrender.com";
+const ORIGIN=location.origin;
+const out=document.getElementById("out"),status=document.getElementById("status");
+const runButton=document.getElementById("run"),copyButton=document.getElementById("copy");
+let lines=[],running=false;
+const stamp=()=>new Date().toISOString();
+const id=()=>crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(16).slice(2);
+function log(label,data){const s=stamp()+"  "+label+(data?"\n"+JSON.stringify(data,null,2):"");lines.push(s);out.textContent=lines.join("\n\n");out.scrollTop=out.scrollHeight;}
+async function probe(label,path,method,body,headers={}) {
+ const url=BASE+path+"?vl_diag_compare="+encodeURIComponent(id());
+ const options={method,mode:"cors",credentials:"omit",cache:"no-store",redirect:"follow",headers};
+ if(body!==undefined)options.body=body;
+ const started=performance.now();
+ log(label+" START",{url,method,mode:options.mode,headers,body:body===undefined?null:body});
+ try {
+  const response=await fetch(url,options);
+  const raw=await response.text().catch(e=>"BODY_READ_ERROR: "+String(e));
+  const result={status:response.status,ok:response.ok,type:response.type,redirected:response.redirected,url:response.url,elapsedMs:Math.round((performance.now()-started)*10)/10,acao:response.headers.get("access-control-allow-origin"),allowMethods:response.headers.get("access-control-allow-methods"),allowHeaders:response.headers.get("access-control-allow-headers"),server:response.headers.get("server"),body:raw.slice(0,500)};
+  log(label+" RESULT",result);return result;
+ } catch(error) {
+  const result={name:error.name,message:String(error.message||error),elapsedMs:Math.round((performance.now()-started)*10)/10,online:navigator.onLine};
+  log(label+" FAILED",result);return result;
+ }
+}
+async function run(){
+ if(running)return;running=true;runButton.disabled=true;copyButton.disabled=true;lines=[];out.textContent="";
+ log("ENVIRONMENT",{href:location.href,origin:ORIGIN,userAgent:navigator.userAgent,online:navigator.onLine,secureContext:isSecureContext,serviceWorkerController:!!navigator.serviceWorker?.controller,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone});
+ const json=JSON.stringify({diagnostic:true,source:"voicelink-netdiag",id:id(),sentAt:new Date().toISOString()});
+ const plain="voicelink diagnostic "+id();
+ const tests=[
+  ["GET_HEALTH_CORS","/health","GET",undefined,{}],
+  ["GET_HEALTH_PROBE_CORS","/health-probe","GET",undefined,{}],
+  ["POST_HEALTH_JSON_PREFLIGHT","/health","POST",json,{"Content-Type":"application/json"}],
+  ["POST_HEALTH_PROBE_JSON_PREFLIGHT","/health-probe","POST",json,{"Content-Type":"application/json"}],
+  ["POST_HEALTH_TEXT_SIMPLE","/health","POST",plain,{"Content-Type":"text/plain"}],
+  ["POST_HEALTH_PROBE_TEXT_SIMPLE","/health-probe","POST",plain,{"Content-Type":"text/plain"}]
+ ];
+ for(let i=0;i<tests.length;i++){
+  const [label,path,method,body,headers]=tests[i];
+  status.textContent=(i+1)+"/"+tests.length+": "+label;
+  await probe(label,path,method,body,headers);
+ }
+ log("NOTE",{corsPreflight:"For POST application/json, Firefox should automatically send OPTIONS before POST. DevTools is not required; server logs can confirm whether OPTIONS and POST arrived.",realPushEndpointCalled:false});
+ log("COMPLETE",{at:stamp()});
+ status.textContent="Готово. Скопируйте весь журнал и отправьте его сюда.";
+ copyButton.disabled=false;runButton.disabled=false;running=false;
+}
+runButton.addEventListener("click",run);
+copyButton.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(lines.join("\n\n"));status.textContent="Журнал скопирован."}catch(e){status.textContent="Копирование не удалось: "+String(e)}});
+})();
+</script>
+</body></html>
