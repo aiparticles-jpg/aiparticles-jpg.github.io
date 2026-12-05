@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>VoiceLink — тест ширины Firefox — версия 2026.12.05.8</title>
+<title>VoiceLink — тест ширины Firefox — версия 2026.12.05.9</title>
 <link rel="stylesheet" href="./css/style.css?v=127">
 <style>
 body{overflow:hidden!important}
@@ -66,7 +66,7 @@ html.lab-root-width-fix #contact-screen{width:100vw!important;max-width:100vw!im
 </section>
 
 <aside id="width-lab">
-<div class="version">ВЕРСИЯ 2026.12.05.8 · АНАЛИЗ ЦЕПОЧКИ ШИРИНЫ</div><strong>Тест ширины Firefox · без app.js</strong>
+<div class="version">ВЕРСИЯ 2026.12.05.9 · АНАЛИЗ ЦЕПОЧКИ ШИРИНЫ</div><strong>Тест ширины Firefox · без app.js</strong>
 <div class="instructions"><strong>Проверка</strong> По очереди выдели целиком четыре строки: обычный текст «привет», «привет» в бабле, обычный текст «тест», «тест» в бабле. Между попытками снимай выделение. Журнал должен показывать selectionchange и pointerup, координаты выделения, ширину документа и переполнение.</div>
 <div class="control-row">
 <button type="button" id="hide-lab">Скрыть панель</button>
@@ -84,7 +84,7 @@ html.lab-root-width-fix #contact-screen{width:100vw!important;max-width:100vw!im
 <script>
 (()=>{
  const log=document.getElementById('metrics'), lines=[];
- let lastWidth=document.documentElement.scrollWidth,timer=null;
+ let lastWidth=document.documentElement.scrollWidth,lastSignature='';
  const round=n=>Math.round(n*10)/10;
  function snap(eventName){
   const s=getSelection(), selected=s&&!s.isCollapsed?s.toString():'';
@@ -98,10 +98,16 @@ html.lab-root-width-fix #contact-screen{width:100vw!important;max-width:100vw!im
   const root=document.getElementById("contact-screen"),rootRect=root.getBoundingClientRect(),rootCss=getComputedStyle(root),content=document.querySelector(".contact-screen-content"),contentCss=getComputedStyle(content);
   const chainSelectors=['#contact-screen','#contact-screen-header','.contact-screen-content','.contact-call-content','#chat-events','.chat-composer'];
   const layoutChain=chainSelectors.map(sel=>{const el=document.querySelector(sel);if(!el)return {selector:sel,missing:true};const r=el.getBoundingClientRect(),cs=getComputedStyle(el);return {selector:sel,left:round(r.left),right:round(r.right),rectWidth:round(r.width),cssWidth:cs.width,minWidth:cs.minWidth,maxWidth:cs.maxWidth,boxSizing:cs.boxSizing,display:cs.display,flex:cs.flex,gridColumns:cs.gridTemplateColumns,clientWidth:el.clientWidth,scrollWidth:el.scrollWidth};});
-  const item={time:new Date().toISOString(),event:eventName,text:selected.slice(0,60),selectionRect:rect,screenWidth:innerWidth,rootRect:{left:round(rootRect.left),right:round(rootRect.right),width:round(rootRect.width),cssWidth:rootCss.width,minWidth:rootCss.minWidth,maxWidth:rootCss.maxWidth,boxSizing:rootCss.boxSizing,gridColumns:rootCss.gridTemplateColumns},contentMinWidth:contentCss.minWidth,layoutChain,documentWidth:width,documentClientWidth:client,visualViewport:vv?{width:round(vv.width),height:round(vv.height),scale:round(vv.scale),offsetLeft:round(vv.offsetLeft),pageLeft:round(vv.pageLeft)}:null,scrollX:round(window.scrollX),rightmostElements:offenders,overflow:width-innerWidth,widthChange:width-lastWidth};
-  lastWidth=width;lines.push(JSON.stringify(item));if(lines.length>40)lines.shift();log.textContent=lines.join('\n');
+  const signature=JSON.stringify({text:selected,rect,screenWidth:innerWidth,documentWidth:width,client,rootWidth:round(rootRect.width)});
+  const force=/^(toggle|resize|script-started|pointerup|touchend)/.test(eventName);
+  if(signature===lastSignature&&!force)return;
+  lastSignature=signature;
+  const item={time:new Date().toISOString().slice(11,23),event:eventName,text:selected.slice(0,30),selection:rect,window:innerWidth,document:width,client,overflow:width-innerWidth,root:round(rootRect.width),rootCss:rootCss.width};
+  if(offenders.length)item.outside=offenders.slice(0,3).map(x=>({tag:x.tag,id:x.id||'',right:x.right,width:x.w}));
+  if(/^(toggle|resize|script-started)/.test(eventName))item.chain=layoutChain.map(x=>({el:x.selector,w:x.rectWidth,min:x.minWidth,max:x.maxWidth,scroll:x.scrollWidth}));
+  lastWidth=width;lines.push(JSON.stringify(item));if(lines.length>20)lines.shift();log.textContent=lines.join('\\n');
  }
- function sample(name){snap(name);clearInterval(timer);let n=0;timer=setInterval(()=>{snap(name+' +'+(++n)*400+'ms');if(n===5)clearInterval(timer);},400);}
+ function sample(name){snap(name);}
  document.addEventListener('selectionchange',()=>sample('selectionchange'));
  document.addEventListener('pointerup',e=>{if(!e.target.closest('#width-lab'))sample('pointerup');},true);
  document.addEventListener('touchend',e=>{if(!e.target.closest('#width-lab'))sample('touchend');},{capture:true,passive:true});
