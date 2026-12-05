@@ -447,16 +447,31 @@ app.get("/__diag-fetch", (req, res) => {
 <style>
 body{font:16px system-ui,sans-serif;max-width:760px;margin:24px auto;padding:0 16px;background:#111;color:#eee}
 .test-banner{display:block;padding:14px 16px;margin:0 0 18px;border-radius:10px;background:#ff4fd8;color:#190018;font-weight:900;letter-spacing:.04em}
-button{font:inherit;padding:12px 18px;margin:12px 0;border:0;border-radius:8px}
+button{font:inherit;padding:12px 18px;margin:12px 8px 12px 0;border:0;border-radius:8px;font-weight:700}
+#run{background:#ff4fd8;color:#190018}
+#copy{background:#7cf0c8;color:#06251b}
+#copy:disabled{opacity:.45}
+#copyStatus{display:inline-block;font-size:14px;color:#b8f7d9}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#222;padding:12px;border-radius:8px}
 </style>
 <div class="test-banner">НОВЫЙ ТЕСТ F5 · PATH ALIAS · BUILD 2026-12-05</div>
 <h2>Firefox: сравнение /health и его alias</h2>
 <p>Оба адреса возвращают одинаковую структуру JSON и диагностические заголовки. Отличается только путь URL. Проверяем fetch и XMLHttpRequest.</p>
-<button id="run">Запустить сравнение</button><pre id="out">Ожидание запуска…</pre>
+<button id="run">Запустить сравнение F5</button><button id="copy" disabled>Скопировать результат</button><span id="copyStatus" role="status">Сначала запусти тест.</span><pre id="out">Ожидание запуска…</pre>
 <script>
-const out=document.querySelector("#out"),btn=document.querySelector("#run");
+const out=document.querySelector("#out"),btn=document.querySelector("#run"),copyBtn=document.querySelector("#copy"),copyStatus=document.querySelector("#copyStatus");
 const stamp=()=>new Date().toISOString();
+let resultText="";
+async function copyResult(){
+ if(!resultText)return false;
+ try{
+  if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(resultText);return true;}
+ }catch(e){}
+ try{
+  const area=document.createElement("textarea");area.value=resultText;area.setAttribute("readonly","");area.style.position="fixed";area.style.opacity="0";document.body.appendChild(area);area.select();
+  const ok=document.execCommand("copy");area.remove();return ok;
+ }catch(e){return false;}
+}
 function fetchTest(path,label){
  const id="diag_fetch_"+Date.now()+"_"+Math.random().toString(16).slice(2);
  const url=path+(path.includes("?")?"&":"?")+"vl_diag="+encodeURIComponent(id);
@@ -480,8 +495,13 @@ function xhrTest(path,label){
   try{x.send();}catch(e){resolve({label,path,error:{name:e.name,message:e.message},elapsedMs:Math.round(performance.now()-started)});}
  });
 }
+copyBtn.addEventListener("click",async()=>{
+ copyStatus.textContent="Копирую…";
+ const ok=await copyResult();
+ copyStatus.textContent=ok?"Результат скопирован.":"Не удалось скопировать автоматически. Выдели текст результата вручную.";
+});
 btn.addEventListener("click",async()=>{
- btn.disabled=true;out.textContent="Выполняется…";
+ btn.disabled=true;copyBtn.disabled=true;copyStatus.textContent="Тест выполняется…";out.textContent="Выполняется…";
  const env={href:location.href,origin:location.origin,userAgent:navigator.userAgent,online:navigator.onLine,secureContext:isSecureContext,startedAt:stamp()};
  const results=[];
  const cases=[
@@ -493,7 +513,11 @@ btn.addEventListener("click",async()=>{
   results.push(await xhrTest(path,"XHR → "+name));
  }
  results.push(await fetchTest("/__diag-fetch","fetch → эта же страница (контроль)"));
- out.textContent=JSON.stringify({environment:env,results},null,2);
+ resultText=JSON.stringify({environment:env,results},null,2);
+ out.textContent=resultText;
+ copyBtn.disabled=false;
+ const copied=await copyResult();
+ copyStatus.textContent=copied?"Результат автоматически скопирован.":"Автокопирование заблокировано браузером — нажми «Скопировать результат».";
  btn.disabled=false;
 });
 </script></html>`);
