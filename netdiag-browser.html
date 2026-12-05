@@ -97,7 +97,8 @@ runButton.addEventListener("click",async()=>{
  status.textContent="1/4: обычная страница — CORS Fetch";await probeFetch("TOP_CORS_FETCH",window,"cors");
  status.textContent="2/4: обычная страница — no-cors Fetch и XHR";await probeFetch("TOP_NO_CORS_FETCH",window,"no-cors");await probeXHR("TOP_XHR");
  status.textContent="3/4: отдельный Blob-документ — без изменения Service Worker";await makeBlobFrame();
- status.textContent="4/5: отдельный data: документ без Service Worker";await makeDataFrame();\n  status.textContent="5/5: сбор результатов";log("RESOURCE_TIMING",performance.getEntriesByType("resource").filter(x=>x.name.includes("signal-backend")).map(x=>({name:x.name,initiatorType:x.initiatorType,duration:x.duration,transferSize:x.transferSize,encodedBodySize:x.encodedBodySize,nextHopProtocol:x.nextHopProtocol,fetchStart:x.fetchStart,requestStart:x.requestStart,responseStart:x.responseStart,responseEnd:x.responseEnd})));
+ status.textContent="4/5: отдельный data: документ без Service Worker";await makeDataFrame();
+  status.textContent="5/5: сбор результатов";log("RESOURCE_TIMING",performance.getEntriesByType("resource").filter(x=>x.name.includes("signal-backend")).map(x=>({name:x.name,initiatorType:x.initiatorType,duration:x.duration,transferSize:x.transferSize,encodedBodySize:x.encodedBodySize,nextHopProtocol:x.nextHopProtocol,fetchStart:x.fetchStart,requestStart:x.requestStart,responseStart:x.responseStart,responseEnd:x.responseEnd})));
  log("COMPLETE",{at:stamp(),online:navigator.onLine});
  clearTimeout(blobTimer);if(blobFrame){blobFrame.remove();blobFrame=null}if(blobUrl){URL.revokeObjectURL(blobUrl);blobUrl=null}
  status.textContent="Готово. Скопируйте журнал целиком и отправьте его сюда.";copyButton.disabled=false;runButton.disabled=false;running=false;
