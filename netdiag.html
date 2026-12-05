@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>VoiceLink — сетевая диагностика</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;padding:20px;background:#101827;color:#e5edf8;font:15px/1.5 system-ui,sans-serif}main{max-width:760px;margin:auto}h1{font-size:22px}p{color:#b8c7da}.actions{display:flex;gap:10px;flex-wrap:wrap}button{border:0;border-radius:9px;padding:12px 16px;background:#60a5fa;color:#101827;font-weight:700}button:disabled{opacity:.55}pre{padding:14px;background:#1e293b;border:1px solid #475569;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 ui-monospace,monospace;min-height:150px}.muted{font-size:12px;color:#94a3b8}
+</style>
+</head>
+<body><main>
+<h1>Диагностика соединения VoiceLink → Render</h1>
+<p>Страница выполнит серию независимых проверок. Она не меняет настройки приложения, не отправляет данные Supabase и не использует авторизацию. В результат попадут только технические сведения о браузере, сети и HTTP-запросах.</p>
+<div class="actions"><button id="run">Запустить все проверки</button><button id="copy" disabled>Скопировать результат</button></div>
+<p id="status" aria-live="polite">Ожидание запуска.</p>
+<pre id="out">Результаты появятся здесь.</pre>
+<p class="muted">Не закрывайте страницу до завершения. Проверка обычно занимает несколько секунд, при сетевых тайм-аутах — до 30 секунд.</p>
+</main>
+<script>
+(() => {
+"use strict";
+const TARGET = "https://signal-backend-9tai.onrender.com/health";
+const out = document.getElementById("out");
+const status = document.getElementById("status");
+const runButton = document.getElementById("run");
+const copyButton = document.getElementById("copy");
+let lines = [];
+let running = false;
+const now = () => new Date().toISOString();
+const id = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now()+"-"+Math.random().toString(16).slice(2));
+function log(label, data) {
+  const line = now()+"  "+label+(data ? "\n"+JSON.stringify(data,null,2) : "");
+  lines.push(line); out.textContent = lines.join("\n\n"); out.scrollTop = out.scrollHeight;
+}
+function snapshot() {
+  let storage = "unknown";
+  try { storage = typeof localStorage; } catch(e) { storage = "blocked: "+e; }
+  return {
+    href: location.href, origin: location.origin, referrer: document.referrer,
+    userAgent: navigator.userAgent, language: navigator.language,
+    online: navigator.onLine, visibility: document.visibilityState,
+    secureContext: isSecureContext, serviceWorkerControlled: !!(navigator.serviceWorker && navigator.serviceWorker.controller),
+    serviceWorkerController: navigator.serviceWorker && navigator.serviceWorker.controller ? navigator.serviceWorker.controller.scriptURL : null,
+    connection: navigator.connection ? {effectiveType:navigator.connection.effectiveType,rtt:navigator.connection.rtt,downlink:navigator.connection.downlink,saveData:navigator.connection.saveData} : null,
+    localStorage: storage, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone
+  };
+}
+function timedFetch(label, url, options, timeoutMs=12000) {
+  return new Promise(resolve => {
+    const requestId = id();
+    const started = performance.now();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort("diagnostic-timeout"), timeoutMs);
+    log(label+" START", {requestId,url,options,timeoutMs});
+    fetch(url, {...options, signal:controller.signal}).then(async response => {
+      clearTimeout(timer);
+      const result = {
+        requestId, ok:response.ok, status:response.status, statusText:response.statusText,
+        type:response.type, redirected:response.redirected, responseUrl:response.url,
+        elapsedMs:Math.round((performance.now()-started)*100)/100,
+        headers: {}
+      };
+      for (const key of ["access-control-allow-origin","access-control-allow-credentials","vary","content-type","cache-control","location","server","cf-ray","x-vl-request-id","x-vl-instance-id"]) {
+        try { const value=response.headers.get(key); if(value!==null) result.headers[key]=value; } catch(e) {}
+      }
+      if (response.type !== "opaque") {
+        try { result.body=(await response.text()).slice(0,500); } catch(e) { result.bodyReadError=String(e); }
+      }
+      log(label+" RESULT",result); resolve(result);
+    }).catch(error => {
+      clearTimeout(timer);
+      const result={requestId,name:error && error.name,message:String(error && error.message || error),elapsedMs:Math.round((performance.now()-started)*100)/100,online:navigator.onLine};
+      log(label+" FAILED",result); resolve(result);
+    });
+  });
+}
+document.addEventListener("securitypolicyviolation", event => {
+  log("CSP VIOLATION", {blockedURI:event.blockedURI,directive:event.effectiveDirective,violatedDirective:event.violatedDirective,sourceFile:event.sourceFile,lineNumber:event.lineNumber,disposition:event.disposition});
+});
+window.addEventListener("online",()=>log("BROWSER ONLINE"));
+window.addEventListener("offline",()=>log("BROWSER OFFLINE"));
+window.addEventListener("error",e=>log("WINDOW ERROR",{message:e.message,source:e.filename,line:e.lineno}));
+window.addEventListener("unhandledrejection",e=>log("UNHANDLED REJECTION",{reason:String(e.reason)}));
+copyButton.addEventListener("click",async()=>{
+  try { await navigator.clipboard.writeText(lines.join("\n\n")); status.textContent="Результат скопирован."; }
+  catch(e) { status.textContent="Не удалось скопировать автоматически: "+String(e); }
+});
+runButton.addEventListener("click",async()=>{
+  if(running)return;
+  running=true; runButton.disabled=true; copyButton.disabled=true; lines=[];
+  out.textContent="";
+  log("ENVIRONMENT",snapshot());
+  log("POLICY",{
+    cspMeta:[...document.querySelectorAll('meta[http-equiv="Content-Security-Policy"]')].map(x=>x.content),
+    cspHeadersVisible:"Response headers for the page must be checked in browser network tools; JS cannot read the document response headers."
+  });
+  status.textContent="Проверка 1/4: same-origin GitHub Pages…";
+  await timedFetch("SAME_ORIGIN",location.origin+location.pathname+"?vl_diag="+encodeURIComponent(id()),{method:"GET",mode:"same-origin",cache:"no-store"},10000);
+  status.textContent="Проверка 2/4: Render CORS GET…";
+  await timedFetch("RENDER_CORS_GET",TARGET+"?vl_diag="+encodeURIComponent(id()),{method:"GET",mode:"cors",credentials:"omit",cache:"no-store"},12000);
+  status.textContent="Проверка 3/4: Render no-cors GET (проверка факта достижения сервера)…";
+  await timedFetch("RENDER_NO_CORS_GET",TARGET+"?vl_diag="+encodeURIComponent(id()),{method:"GET",mode:"no-cors",credentials:"omit",cache:"no-store"},12000);
+  status.textContent="Проверка 4/4: контрольный внешний запрос…";
+  await timedFetch("CONTROL_NO_CORS", "https://www.google.com/generate_204?vl_diag="+encodeURIComponent(id()),{method:"GET",mode:"no-cors",credentials:"omit",cache:"no-store"},12000);
+  log("COMPLETE",{finishedAt:now(),online:navigator.onLine});
+  status.textContent="Все проверки завершены. Нажмите «Скопировать результат» и пришлите мне текст.";
+  runButton.disabled=false;copyButton.disabled=false;running=false;
+});
+})();
+</script>
+</body></html>
