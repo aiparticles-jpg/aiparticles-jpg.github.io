@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#101827">
   <meta name="description" content="Приватный голосовой звонок через WebRTC с TCP-резервом.">
   <title>Voice Link — голосовой звонок</title>
-  <link rel="stylesheet" href="./css/style.css?v=129">
+  <link rel="stylesheet" href="./css/style.css?v=130">
   
 <style>
 .join-row .button{width:190px;flex:0 0 190px}
@@ -312,13 +312,18 @@
         <section class="event-log-panel service-availability-panel" aria-label="Статусы сервисов">
           <div class="service-status-row service-status-primary">
             <div class="debug-meta">OneSignal: <strong id="onesignal-status">Не запускался</strong></div>
-            <div class="debug-meta">Render (push backend): <strong id="render-status">Не проверялся</strong></div>
+            <div class="service-status-item"><div class="debug-meta">Push-сервис (Render): <strong id="render-status">Не проверялся</strong></div><small class="service-status-note">Отправка push-уведомлений.</small></div>
           </div>
           <div class="service-status-row service-status-secondary">
-            <div class="debug-meta">Supabase inbox: <strong id="ntfy-status">Ожидаем подключения…</strong></div>
+            <div class="service-status-item"><div class="debug-meta">Supabase Realtime: <strong id="supabase-status">Ожидает запуска</strong></div><small class="service-status-note">Подписка на входящие события; отсутствие новых сообщений — нормально.</small></div>
             <div class="debug-meta">Service Worker: <strong id="service-worker-status">Проверяем…</strong></div>
             <div class="debug-meta">Web Push: <strong id="web-push-status">Проверяем…</strong></div>
           </div>
+        </section>
+        <section class="event-log-panel microphone-devices-panel" aria-labelledby="microphone-devices-title">
+          <div class="panel-heading"><h2 id="microphone-devices-title" class="contact-edit-screen-title">Микрофоны</h2></div>
+          <p id="microphone-devices-status" class="debug-meta" aria-live="polite">Список ещё не проверялся.</p>
+          <ul id="microphone-devices-list" class="camera-devices-list"><li>Обновите список устройств в разделе «Камеры».</li></ul>
         </section>
       </div>
       </div>
@@ -402,6 +407,6 @@
     })();
   </script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script type="module" src="./js/bootstrap.js?v=6"></script>
+  <script type="module" src="./js/bootstrap.js?v=7"></script>
 </body>
 </html>
