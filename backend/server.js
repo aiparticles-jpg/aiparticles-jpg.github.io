@@ -361,6 +361,48 @@ app.post("/v1/test/realtime", async (req, res) => {
   }
 });
 
+
+app.get("/__diag-fetch", (req, res) => {
+  res.set({
+    "Cache-Control": "no-store",
+    "Content-Type": "text/html; charset=utf-8",
+    "X-Content-Type-Options": "nosniff"
+  });
+  res.status(200).send(\`<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VoiceLink — same-origin fetch test</title>
+<style>
+body{font:16px system-ui,sans-serif;max-width:760px;margin:24px auto;padding:0 16px;background:#111;color:#eee}
+button{font:inherit;padding:12px 18px;margin:12px 0;border:0;border-radius:8px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#222;padding:12px;border-radius:8px}
+.ok{color:#8fda9b}.bad{color:#ff9c9c}
+</style>
+<h2>Firefox: same-origin fetch</h2>
+<p>Страница и API находятся на одном домене Render. CORS здесь не требуется.</p>
+<button id="run">Запустить GET-тесты</button><pre id="out">Ожидание запуска…</pre>
+<script>
+const out=document.querySelector("#out"),btn=document.querySelector("#run");
+async function probe(path){
+ const id="same_origin_"+Date.now()+"_"+Math.random().toString(16).slice(2);
+ const url=path+"?vl_diag="+encodeURIComponent(id);
+ const started=performance.now();
+ try{
+  const r=await fetch(url,{method:"GET",cache:"no-store",credentials:"same-origin"});
+  const body=await r.text();
+  return {path,status:r.status,ok:r.ok,type:r.type,redirected:r.redirected,url:r.url,elapsedMs:Math.round(performance.now()-started),requestId:r.headers.get("x-vl-request-id"),instanceId:r.headers.get("x-vl-instance-id"),contentType:r.headers.get("content-type"),body:body.slice(0,1200)};
+ }catch(e){return {path,error:{name:e.name,message:e.message},elapsedMs:Math.round(performance.now()-started),online:navigator.onLine};}
+}
+btn.addEventListener("click",async()=>{
+ btn.disabled=true;out.textContent="Выполняется…";
+ const env={href:location.href,origin:location.origin,userAgent:navigator.userAgent,online:navigator.onLine,secureContext:isSecureContext,startedAt:new Date().toISOString()};
+ const results=[];
+ for(const path of ["/health","/health-probe","/health-probe-headers"]) results.push(await probe(path));
+ out.textContent=JSON.stringify({environment:env,results},null,2);
+ btn.disabled=false;
+});
+</script></html>\`);
+});
+
 app.listen(port, "0.0.0.0", () => {
   console.log(`VoiceLink backend listening on port ${port}`);
 });
