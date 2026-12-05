@@ -1285,8 +1285,20 @@ body{
 /* A hidden incoming-call dismiss button must remain hidden outside incoming-call state. */
 .call-screen-stage .contact-call-actions #dismiss-incoming.call-dismiss-action.hidden{display:none!important}
 
-/* Keep the chat root at the viewport width during native text selection. */
-body.contact-screen-open #contact-screen{
+/* Prevent Firefox Android's native text-selection handles from triggering
+   horizontal layout expansion. Keep every application screen root within the
+   viewport, not just the chat, so selection cannot widen the page. */
+html, body, .shell{
+ width:100%;
+ max-width:100vw;
+ min-width:0;
+ box-sizing:border-box;
+}
+.contact-request-screen,
+.contact-edit-screen,
+.add-contact-screen,
+.contact-screen,
+.call-screen{
  width:100vw;
  max-width:100vw;
  min-width:0;
