@@ -24,6 +24,13 @@ body{overflow:hidden!important}
 html.lab-chat-clip .chat-events{overflow-x:hidden!important}
 html.lab-min-width .contact-screen-content,html.lab-min-width .contact-call-content,html.lab-min-width .chat-events{min-width:0!important}
 html.lab-root-clip{overflow-x:clip!important}
+/* Одинаковое слово в трёх горизонтальных позициях */
+#chat-events .lab-position-test{display:flex!important;width:100%!important;box-sizing:border-box!important}
+#chat-events .lab-position-left{justify-content:flex-start!important}
+#chat-events .lab-position-center{justify-content:center!important}
+#chat-events .lab-position-right{justify-content:flex-end!important}
+#chat-events .lab-position-test .chat-message-bubble{flex:0 0 auto!important;margin-left:0!important;margin-right:0!important}
+#chat-events .lab-position-test .chat-message-text{user-select:text!important}
 @media(max-width:520px){#width-lab{width:calc(66.666vw - 12px);max-height:45vh;padding:7px}#width-lab button{font-size:10px;padding:7px 6px}}
 </style>
 </head>
@@ -86,6 +93,10 @@ html.lab-root-clip{overflow-x:clip!important}
 </div>
 </div>
 </div>
+<div class="chat-event chat-event-message chat-event-outgoing lab-position-test lab-position-left"><div class="chat-message-bubble"><div class="chat-message-text">привет</div><div class="chat-message-meta"><time class="chat-message-time">ТЕСТ СЛЕВА</time></div></div></div>
+<div class="chat-event chat-event-message chat-event-outgoing lab-position-test lab-position-center"><div class="chat-message-bubble"><div class="chat-message-text">привет</div><div class="chat-message-meta"><time class="chat-message-time">ТЕСТ ЦЕНТР</time></div></div></div>
+<div class="chat-event chat-event-message chat-event-outgoing lab-position-test lab-position-right"><div class="chat-message-bubble"><div class="chat-message-text">привет</div><div class="chat-message-meta"><time class="chat-message-time">ТЕСТ СПРАВА</time></div></div></div>
+<div class="chat-event chat-event-message chat-event-outgoing lab-position-test lab-position-right"><div class="chat-message-bubble"><div class="chat-message-text">тест</div><div class="chat-message-meta"><time class="chat-message-time">КОРОТКОЕ СПРАВА</time></div></div></div>
 <form class="chat-composer"><textarea aria-label="Сообщение" placeholder="Тестовая строка"></textarea><button class="chat-send-button" type="button">➤</button></form>
 </section>
 <div id="lab-offscreen">OFFSCREEN WIDE ELEMENT</div>
@@ -93,10 +104,9 @@ html.lab-root-clip{overflow-x:clip!important}
 <strong>Тест ширины Firefox · без app.js</strong>
 <div class="instructions">
 <strong>Порядок проверки</strong>
-1. Сначала ничего не нажимай: выдели одно короткое сообщение справа (3–5 букв) и подожди 3 секунды.<br>
-2. Щёлкни в свободной области справа, чтобы снять выделение. Проверь, вернулась ли ширина.<br>
-3. Затем включай ровно один эксперимент ниже (кнопка станет зелёной), повторяй выделение и снятие. Выключай его перед следующим экспериментом.<br>
-4. «Элемент Bugzilla» включай отдельно: это имитация скрытого широкого элемента за экраном.
+1. Внизу чата четыре контрольных сообщения. Выдели целиком «привет» СЛЕВА, затем ЦЕНТР, затем СПРАВА; каждый раз снимай выделение и жди 3 секунды.<br>
+2. Сравни «привет» СПРАВА с коротким «тест» СПРАВА. Так отделим влияние длины слова от его положения.<br>
+3. После этого можно повторить эксперименты ниже — по одному за раз.
 </div>
 <div class="control-row">
 <button type="button" data-toggle="lab-chat-clip" aria-pressed="false">Чат: overflow-x hidden · выкл.</button>
