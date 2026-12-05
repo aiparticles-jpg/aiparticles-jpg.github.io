@@ -466,6 +466,8 @@ btn.addEventListener("click",async()=>{
  const env={href:location.href,origin:location.origin,userAgent:navigator.userAgent,online:navigator.onLine,secureContext:isSecureContext,startedAt:stamp()};
  const results=[];
  const cases=[
+  ["/__diag-plain","/__diag-plain (обычный текст)"],
+  ["/__diag-json","/__diag-json (JSON)"],
   ["/health","/health"],
   ["/health-probe","/health-probe"],
   ["/health-probe-headers","/health-probe-headers"]
