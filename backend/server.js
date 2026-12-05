@@ -24,14 +24,9 @@ app.disable("x-powered-by");
 // Temporary ingress-to-Express trace for diagnostic routes only.
 app.use((req, res, next) => {
   const path = req.path;
-  const isDiagnostic = path === "/__diag-plain" ||
-    path === "/__diag-json" ||
-    path === "/__diag-health-alias" ||
-    path === "/__diag-status" ||
-    path === "/health" ||
-    path === "/health/" ||
-    path === "/health-probe" ||
-    path === "/health-probe-headers";
+  const isDiagnostic = path.startsWith("/__diag-") ||
+    /^\/(?:api\/)?health(?:\/|$|-|z)/i.test(path) ||
+    path === "/status";
   if (!isDiagnostic) return next();
 
   const started = Date.now();
@@ -43,6 +38,7 @@ app.use((req, res, next) => {
     diagnosticId: diagnosticId || null,
     method: req.method,
     path,
+    originalUrl: req.originalUrl,
     origin: req.get("Origin") || null,
     userAgent: req.get("User-Agent") || null,
     receivedAt: new Date().toISOString()
@@ -249,6 +245,22 @@ app.get("/__diag-health-alias", (req, res) => {
   });
   console.log(JSON.stringify({ event: "health_alias_request", requestId, instanceId: INSTANCE_ID, origin: req.get("Origin") || null, userAgent: req.get("User-Agent") || null, receivedAt: new Date().toISOString() }));
   res.on("finish", () => console.log(JSON.stringify({ event: "health_alias_response", requestId, instanceId: INSTANCE_ID, status: res.statusCode, elapsedMs: Date.now() - started, completedAt: new Date().toISOString() })));
+  res.status(200).json({ ok: true, service: "voicelink-backend", instanceId: INSTANCE_ID, bootTime: new Date(BOOT_TIME).toISOString(), serverTime: new Date().toISOString(), uptimeMs: Math.round(process.uptime() * 1000) });
+});
+
+// F8 diagnostic-only health-name variants. The production /health handler below is untouched.
+app.get(["/healthz", "/health-check", "/api/health"], (req, res) => {
+  const started = Date.now();
+  const requestId = String(req.query.vl_diag || req.get("X-VoiceLink-Diagnostic") || crypto.randomUUID()).slice(0, 80);
+  res.set({
+    "Cache-Control": "no-store",
+    "X-VL-Request-Id": requestId,
+    "X-VL-Instance-Id": INSTANCE_ID,
+    "X-VL-Uptime-Ms": String(Math.round(process.uptime() * 1000)),
+    "X-VL-Boot-Time": new Date(BOOT_TIME).toISOString()
+  });
+  console.log(JSON.stringify({ event: "health_variant_request", requestId, path: req.path, originalUrl: req.originalUrl, method: req.method, instanceId: INSTANCE_ID, userAgent: req.get("User-Agent") || null, receivedAt: new Date().toISOString() }));
+  res.on("finish", () => console.log(JSON.stringify({ event: "health_variant_response", requestId, path: req.path, method: req.method, instanceId: INSTANCE_ID, status: res.statusCode, elapsedMs: Date.now() - started, completedAt: new Date().toISOString() })));
   res.status(200).json({ ok: true, service: "voicelink-backend", instanceId: INSTANCE_ID, bootTime: new Date(BOOT_TIME).toISOString(), serverTime: new Date().toISOString(), uptimeMs: Math.round(process.uptime() * 1000) });
 });
 
@@ -472,10 +484,10 @@ button{font:inherit;padding:12px 18px;margin:12px 8px 12px 0;border:0;border-rad
 #copyStatus{display:inline-block;font-size:14px;color:#b8f7d9}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#222;padding:12px;border-radius:8px}
 </style>
-<div class="test-banner" style="background:#a7ff3f;color:#142600">F7 · NEUTRAL PATH NAME · AUTO COPY · BUILD 2026-12-05</div>
-<h2>Firefox: проверка нейтрального пути /__diag-status</h2>
-<p>Сравниваем два независимых адреса с одинаковым JSON-ответом: нейтральный /__diag-status, рабочий alias и исходный /health. Проверяем fetch и XMLHttpRequest.</p>
-<button id="run">Запустить сравнение F7</button><button id="copy" disabled>Скопировать результат</button><span id="copyStatus" role="status">Сначала запусти тест.</span><pre id="out">Ожидание запуска…</pre>
+<div class="test-banner" style="background:#ff5b36;color:#240900">F8 · BATCH URL / METHOD / API MATRIX · BUILD 2026-12-05</div>
+<h2>Firefox: расширенная матрица URL, методов и способов запроса</h2>
+<p>Один запуск проверяет варианты пути и кодирования, GET/HEAD, fetch/XHR и навигацию iframe. Нейтральный маршрут /__diag-status служит контролем.</p>
+<button id="run">Запустить полную матрицу F8</button><button id="copy" disabled>Скопировать результат</button><span id="copyStatus" role="status">Сначала запусти тест.</span><pre id="out">Ожидание запуска…</pre>
 <script>
 const out=document.querySelector("#out"),btn=document.querySelector("#run"),copyBtn=document.querySelector("#copy"),copyStatus=document.querySelector("#copyStatus");
 const stamp=()=>new Date().toISOString();
@@ -490,27 +502,43 @@ async function copyResult(){
   const ok=document.execCommand("copy");area.remove();return ok;
  }catch(e){return false;}
 }
-function fetchTest(path,label){
+function fetchTest(path,label,method="GET"){
  const id="diag_fetch_"+Date.now()+"_"+Math.random().toString(16).slice(2);
  const url=path+(path.includes("?")?"&":"?")+"vl_diag="+encodeURIComponent(id);
  const started=performance.now();
- return fetch(url,{method:"GET",cache:"no-store",credentials:"same-origin"}).then(async r=>{
+ return fetch(url,{method,cache:"no-store",credentials:"same-origin"}).then(async r=>{
   const body=await r.text();
-  return {label,path,status:r.status,ok:r.ok,type:r.type,redirected:r.redirected,url:r.url,elapsedMs:Math.round(performance.now()-started),diagnosticHeader:r.headers.get("x-vl-diagnostic-page-id"),requestId:r.headers.get("x-vl-request-id"),bodyPreview:body.slice(0,240)};
+  return {label,path,method,status:r.status,ok:r.ok,type:r.type,redirected:r.redirected,url:r.url,elapsedMs:Math.round(performance.now()-started),diagnosticHeader:r.headers.get("x-vl-diagnostic-page-id"),requestId:r.headers.get("x-vl-request-id"),bodyPreview:body.slice(0,240)};
  }).catch(e=>({label,path,error:{name:e.name,message:e.message},elapsedMs:Math.round(performance.now()-started),online:navigator.onLine}));
 }
-function xhrTest(path,label){
+function xhrTest(path,label,method="GET"){
  const id="diag_xhr_"+Date.now()+"_"+Math.random().toString(16).slice(2);
  const url=path+(path.includes("?")?"&":"?")+"vl_diag="+encodeURIComponent(id);
  const started=performance.now();
  return new Promise(resolve=>{
   const x=new XMLHttpRequest();
-  x.open("GET",url,true);x.timeout=10000;
-  x.onload=()=>resolve({label,path,status:x.status,readyState:x.readyState,responseType:x.responseType,contentType:x.getResponseHeader("content-type"),requestId:x.getResponseHeader("x-vl-request-id"),elapsedMs:Math.round(performance.now()-started),bodyPreview:String(x.responseText||"").slice(0,240)});
-  x.onerror=()=>resolve({label,path,event:"error",status:x.status,readyState:x.readyState,elapsedMs:Math.round(performance.now()-started)});
-  x.ontimeout=()=>resolve({label,path,event:"timeout",status:x.status,readyState:x.readyState,elapsedMs:Math.round(performance.now()-started)});
-  x.onabort=()=>resolve({label,path,event:"abort",status:x.status,readyState:x.readyState,elapsedMs:Math.round(performance.now()-started)});
+  x.open(method,url,true);x.timeout=10000;
+  x.onload=()=>resolve({label,path,method,status:x.status,readyState:x.readyState,responseType:x.responseType,contentType:x.getResponseHeader("content-type"),requestId:x.getResponseHeader("x-vl-request-id"),elapsedMs:Math.round(performance.now()-started),bodyPreview:String(x.responseText||"").slice(0,240)});
+  x.onerror=()=>resolve({label,path,method,event:"error",status:x.status,readyState:x.readyState,elapsedMs:Math.round(performance.now()-started)});
+  x.ontimeout=()=>resolve({label,path,method,event:"timeout",status:x.status,readyState:x.readyState,elapsedMs:Math.round(performance.now()-started)});
+  x.onabort=()=>resolve({label,path,method,event:"abort",status:x.status,readyState:x.readyState,elapsedMs:Math.round(performance.now()-started)});
   try{x.send();}catch(e){resolve({label,path,error:{name:e.name,message:e.message},elapsedMs:Math.round(performance.now()-started)});}
+ });
+}
+function iframeTest(path,label){
+ const id="diag_iframe_"+Date.now()+"_"+Math.random().toString(16).slice(2);
+ const url=path+(path.includes("?")?"&":"?")+"vl_diag="+encodeURIComponent(id);
+ const started=performance.now();
+ return new Promise(resolve=>{
+  const frame=document.createElement("iframe");
+  frame.style.cssText="position:fixed;width:1px;height:1px;left:-10px;top:-10px;opacity:0";
+  let settled=false;
+  const finish=(event)=>{if(settled)return;settled=true;let preview=null;try{preview=String(frame.contentDocument?.body?.innerText||"").slice(0,160)}catch(e){};frame.remove();resolve({label,path,event,elapsedMs:Math.round(performance.now()-started),bodyPreview:preview});};
+  frame.onload=()=>finish("load");
+  frame.onerror=()=>finish("error");
+  document.body.appendChild(frame);
+  frame.src=url;
+  setTimeout(()=>finish("timeout"),10000);
  });
 }
 copyBtn.addEventListener("click",async()=>{
@@ -523,14 +551,28 @@ btn.addEventListener("click",async()=>{
  const env={href:location.href,origin:location.origin,userAgent:navigator.userAgent,online:navigator.onLine,secureContext:isSecureContext,startedAt:stamp()};
  const results=[];
  const cases=[
-  ["/__diag-status","нейтральный путь: /__diag-status"],
-  ["/__diag-health-alias","рабочий alias: /__diag-health-alias"],
-  ["/health","исходный маршрут: /health"]
+  ["/__diag-status","нейтральный контроль"],
+  ["/__diag-health-alias","рабочий alias"],
+  ["/health","исходный путь"],
+  ["/HEALTH","верхний регистр"],
+  ["/Health","смешанный регистр"],
+  ["/%68ealth","percent-encoded первая буква"],
+  ["/he%61lth","percent-encoded середина"],
+  ["/health?probe=1","health с query string"],
+  ["/healthz","healthz"],
+  ["/health-check","health-check"],
+  ["/api/health","api/health"]
  ];
  for(const [path,name] of cases){
   results.push(await fetchTest(path,"fetch → "+name));
   results.push(await xhrTest(path,"XHR → "+name));
  }
+ for(const [path,name] of [["/health","health"],["/__diag-status","нейтральный контроль"]]){
+  results.push(await fetchTest(path,"fetch HEAD → "+name,"HEAD"));
+  results.push(await xhrTest(path,"XHR HEAD → "+name,"HEAD"));
+ }
+ results.push(await iframeTest("/health","iframe → health"));
+ results.push(await iframeTest("/__diag-status","iframe → нейтральный контроль"));
  results.push(await fetchTest("/__diag-fetch","fetch → эта же страница (контроль)"));
  resultText=JSON.stringify({environment:env,results},null,2);
  out.textContent=resultText;
