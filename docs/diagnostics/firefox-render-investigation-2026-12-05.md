@@ -214,3 +214,20 @@ Conclusion:
 - Combined with F5/F5.1/F6, the evidence strongly associates the failure with the `/health` URL family, before Express ingress.
 - This does not yet prove that Firefox itself blocks the path, nor identify a Render edge rule. The missing Firefox ingress is compatible with a browser-side block or rejection elsewhere before Express.
 - Keep the production `/health` endpoint and VoiceLink call/message behavior unchanged until a controlled browser/path comparison identifies the responsible layer.
+
+
+## F8 implementation: consolidated diagnostic matrix
+Commit: `af1a7d3863debf71d3f5d0eeee9c1de17fddb1f7`.
+- Replaced the narrow F7 page with one consolidated F8 matrix; new orange/red banner: `F8 · BATCH URL / METHOD / API MATRIX · BUILD 2026-12-05`.
+- GET tested using both fetch and XHR: `/__diag-status`, `/__diag-health-alias`, `/health`, `/HEALTH`, `/Health`, `/%68ealth`, `/he%61lth`, `/health?probe=1`, `/healthz`, `/health-check`, `/api/health`.
+- HEAD tested with fetch and XHR against `/health` and `/__diag-status`.
+- Hidden same-origin iframe navigation tested for `/health` and `/__diag-status`.
+- Added diagnostic-only routes for `/healthz`, `/health-check`, and `/api/health`, with the same JSON contract and headers as `/health`. Production `/health` handler is unchanged.
+- Expanded ingress tracing to record `req.path`, raw `req.originalUrl`, method, and User-Agent for health-like and diagnostic paths.
+- Automatic and manual JSON copy remain enabled. No VoiceLink call/message behavior changed.
+
+## F8 rationale
+This single batch tests case sensitivity/path normalization, percent-encoded path handling, query-string handling, health-keyword/prefix behavior, GET vs HEAD, and fetch/XHR vs same-origin document navigation. Correlate unique `vl_diag` IDs and exact raw URLs with Express ingress and Render request logs before drawing conclusions.
+
+Page: `https://signal-backend-9tai.onrender.com/__diag-fetch?test=F8-batch-matrix-20261205`.
+Wait for the orange/red F8 banner before running. This is a diagnostic-only batch of local GET/HEAD requests; it does not call external services or modify production call/message flows.
