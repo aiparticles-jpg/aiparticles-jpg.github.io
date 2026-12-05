@@ -146,6 +146,10 @@ runButton.addEventListener("click",async()=>{
  await controlFetch("EXAMPLE_COM_CONTROL_FETCH","https://example.com/?vl_control="+encodeURIComponent(uid()));
  status.textContent="3/8: Render — базовые URL и варианты пути";
  await probePlainFetch("RENDER_HEALTH_PLAIN","https://signal-backend-9tai.onrender.com/health");
+ await probeMatrix("RENDER_HEALTH_PROBE_MINIMAL_CORS","/health-probe","GET","cors");
+ await probeMatrix("RENDER_HEALTH_PROBE_HEADERS_CORS","/health-probe-headers","GET","cors");
+ await probeMatrix("RENDER_HEALTH_PROBE_MINIMAL_NO_CORS","/health-probe","GET","no-cors");
+ await probeMatrix("RENDER_HEALTH_PROBE_HEADERS_NO_CORS","/health-probe-headers","GET","no-cors");
  await probePlainFetch("RENDER_ROOT_PLAIN","https://signal-backend-9tai.onrender.com/");
  await probeMatrix("RENDER_HEALTH_TRAILING_SLASH_GET","/health/","GET","no-cors");
  await probeMatrix("RENDER_HEALTH_TRAILING_SLASH_CORS","/health/","GET","cors");
