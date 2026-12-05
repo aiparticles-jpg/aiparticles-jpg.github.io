@@ -149,3 +149,34 @@ Render log correlation, queried for 14:42:35–14:45:00 UTC:
 - A macOS Chrome 137 request to the alias was also visible in logs and succeeded, but it was not a controlled comparison of the health paths and should not be treated as one.
 
 Next diagnostic direction: test an independently named path that is not under the `/health` prefix but preserves the exact same response behavior, and consider a controlled Firefox-vs-Chrome comparison against both paths. Do not change production health or VoiceLink behavior based on this evidence alone.
+
+
+## F6 interpretation and next direction
+The trailing-slash variant failed in the same way as the original path. Both `/health/` and `/health` failed through fetch and XHR, while the existing alias succeeded. Render ingress logs contained the alias requests but no Firefox ingress for either health path. This weakens the exact-literal-`/health` hypothesis and motivates testing an unrelated path name with the same response contract.
+
+## F7 implementation: neutral path name
+Commit: `2f3feb802b3d18bf6b76d53421ba6ae2bca36ea4`.
+- Added diagnostic-only GET route `/__diag-status`.
+- It returns the same status, JSON structure, cache policy, and diagnostic headers as `/health`, under an unrelated path name.
+- Added ingress tracing for `/__diag-status`.
+- Updated the diagnostic page to compare `/__diag-status`, the known-good `/__diag-health-alias`, and `/health` using both fetch and XHR.
+- New high-contrast lime banner: `F7 · NEUTRAL PATH NAME · AUTO COPY · BUILD 2026-12-05`.
+- Automatic and manual result copying remain enabled.
+- No production `/health` handler or VoiceLink call/message behavior was changed.
+
+## Next test: F7 — neutral path name
+Page: `/__diag-fetch?test=F7-neutral-path-name-20261205`.
+Full URL: `https://signal-backend-9tai.onrender.com/__diag-fetch?test=F7-neutral-path-name-20261205`.
+Browser: Firefox 161 / Android 15.
+Compare fetch and XHR results for:
+- `/__diag-status` — unrelated path, health-equivalent response.
+- `/__diag-health-alias` — already-known working control.
+- `/health` — original failing path.
+
+Interpretation:
+- Neutral path succeeds and `/health` fails: strongly implicates path-specific handling of the health URL family before Express.
+- Neutral path and alias both fail: investigate intermittent/network/browser factors; the alias control should normally succeed.
+- Neutral path fails but alias succeeds: compare route registration/handler details and request logs; path name or route-specific handling remains implicated.
+- Any failed request with an Express ingress record shifts investigation to application/response handling.
+
+After the user runs F7, correlate exact diagnostic IDs and timestamp against Render app/request logs. Record the result here before selecting another test.
