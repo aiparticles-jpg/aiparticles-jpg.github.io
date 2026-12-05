@@ -418,9 +418,16 @@ btn.addEventListener("click",async()=>{
  btn.disabled=true;out.textContent="Выполняется…";
  const env={href:location.href,origin:location.origin,userAgent:navigator.userAgent,online:navigator.onLine,secureContext:isSecureContext,startedAt:stamp()};
  const results=[];
- results.push(await fetchTest("/health","fetch → /health"));
- results.push(await xhrTest("/health","XHR → /health"));
- results.push(await fetchTest("/__diag-fetch","fetch → эта же страница"));
+ const cases=[
+  ["/health","/health"],
+  ["/health-probe","/health-probe"],
+  ["/health-probe-headers","/health-probe-headers"]
+ ];
+ for(const [path,name] of cases){
+  results.push(await fetchTest(path,"fetch → "+name));
+  results.push(await xhrTest(path,"XHR → "+name));
+ }
+ results.push(await fetchTest("/__diag-fetch","fetch → эта же страница (контроль)"));
  out.textContent=JSON.stringify({environment:env,results},null,2);
  btn.disabled=false;
 });
