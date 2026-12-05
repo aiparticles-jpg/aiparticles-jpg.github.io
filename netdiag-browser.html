@@ -57,6 +57,17 @@ async function probeMatrix(label,path,method="GET",mode="no-cors",extra={}) {
   log(label+" FAILED",x);return x;
  }
 }
+async function probeResourceElement(label,path,kind) {
+ const url="https://signal-backend-9tai.onrender.com"+path+(path.includes("?")?"&":"?")+"vl_diag="+encodeURIComponent(uid())+"&probe="+encodeURIComponent(label);
+ const started=performance.now();log(label+" START",{url,kind});
+ return await new Promise(resolve=>{
+  let el,settled=false;const finish=(event)=>{if(settled)return;settled=true;const x={event,elapsedMs:Math.round((performance.now()-started)*10)/10};log(label+" RESULT",x);try{el?.remove()}catch{}resolve(x)};
+  if(kind==="image"){el=new Image();el.onload=()=>finish("load");el.onerror=()=>finish("error");el.src=url;document.body.appendChild(el)}
+  else if(kind==="script"){el=document.createElement("script");el.onload=()=>finish("load");el.onerror=()=>finish("error");el.src=url;document.head.appendChild(el)}
+  else {el=document.createElement("iframe");el.style.cssText="position:absolute;width:1px;height:1px;left:-10px;top:-10px;border:0";el.onload=()=>finish("load");el.onerror=()=>finish("error");el.src=url;document.body.appendChild(el)}
+  setTimeout(()=>finish("timeout"),10000);
+ });
+}
 async function probePlainFetch(label,url){
  const started=performance.now();log(label+" START",{url,mode:"no-cors",credentials:"omit",cache:"no-store"});
  try{const r=await fetch(url,{method:"GET",mode:"no-cors",credentials:"omit",cache:"no-store",redirect:"follow"});const x={ok:r.ok,status:r.status,type:r.type,redirected:r.redirected,url:r.url,elapsedMs:Math.round((performance.now()-started)*10)/10};log(label+" RESULT",x);return x}
@@ -139,13 +150,29 @@ runButton.addEventListener("click",async()=>{
  await probeMatrix("RENDER_HEALTH_HEAD_CORS","/health","HEAD","cors");
  await probeMatrix("RENDER_ROOT_HEAD_NO_CORS","/","HEAD","no-cors");
  await probeMatrix("RENDER_ROOT_CORS_GET","/","GET","cors");
- status.textContent="5/8: Render — сравнение cache и redirect режимов";
+ status.textContent="5/10: Render — сравнение cache, redirect и заголовка Accept";
  await probeMatrix("RENDER_HEALTH_CACHE_DEFAULT","/health","GET","no-cors",{cache:"default"});
+ await probeMatrix("RENDER_HEALTH_CACHE_RELOAD","/health","GET","no-cors",{cache:"reload"});
+ await probeMatrix("RENDER_HEALTH_ACCEPT_JSON","/health","GET","no-cors",{headers:{Accept:"application/json"}});
+ await probeMatrix("RENDER_HEALTH_ACCEPT_TEXT","/health","GET","no-cors",{headers:{Accept:"text/plain"}});
+ await probeMatrix("RENDER_HEALTH_ACCEPT_ANY","/health","GET","no-cors",{headers:{Accept:"*/*"}});
+ await probeMatrix("RENDER_HEALTH_RANGE","/health","GET","no-cors",{headers:{Range:"bytes=0-1023"}});
  await probeMatrix("RENDER_HEALTH_REDIRECT_MANUAL","/health","GET","no-cors",{redirect:"manual"});
  await probeMatrix("RENDER_HEALTH_SLASH_REDIRECT_MANUAL","/health/","GET","no-cors",{redirect:"manual"});
- status.textContent="6/8: отдельный Blob-документ — без изменения Service Worker";await makeBlobFrame();
- status.textContent="7/8: отдельный data: документ без Service Worker";await makeDataFrame();
- status.textContent="8/8: сбор результатов";log("RESOURCE_TIMING",performance.getEntriesByType("resource").filter(x=>x.name.includes("signal-backend")).map(x=>({name:x.name,initiatorType:x.initiatorType,duration:x.duration,transferSize:x.transferSize,encodedBodySize:x.encodedBodySize,nextHopProtocol:x.nextHopProtocol,fetchStart:x.fetchStart,requestStart:x.requestStart,responseStart:x.responseStart,responseEnd:x.responseEnd})));
+ status.textContent="6/10: Render — кодирование пути и альтернативные URL";
+ await probeMatrix("RENDER_HEALTH_ENCODED_LETTER","/%68ealth","GET","no-cors");
+ await probeMatrix("RENDER_HEALTH_ENCODED_SLASH","/health%2F","GET","no-cors");
+ await probeMatrix("RENDER_HEALTH_SEMICOLON","/health;","GET","no-cors");
+ await probeMatrix("RENDER_HEALTH_QUERY_ONLY","/health?probe=query_only","GET","no-cors");
+ await probeMatrix("RENDER_HEALTH_POST_TEXT","/health","POST","no-cors",{headers:{"Content-Type":"text/plain"},body:"vl diagnostic"});
+ status.textContent="7/10: Render — GET через элементы браузера (img/script/iframe)";
+ await probeResourceElement("RENDER_HEALTH_IMG","/health","image");
+ await probeResourceElement("RENDER_HEALTH_SCRIPT","/health","script");
+ await probeResourceElement("RENDER_HEALTH_IFRAME","/health","iframe");
+ await probeResourceElement("RENDER_ROOT_IMG","/","image");
+ status.textContent="8/10: отдельный Blob-документ — без изменения Service Worker";await makeBlobFrame();
+ status.textContent="9/10: отдельный data: документ без Service Worker";await makeDataFrame();
+ status.textContent="10/10: сбор результатов";log("RESOURCE_TIMING",performance.getEntriesByType("resource").filter(x=>x.name.includes("signal-backend")).map(x=>({name:x.name,initiatorType:x.initiatorType,duration:x.duration,transferSize:x.transferSize,encodedBodySize:x.encodedBodySize,nextHopProtocol:x.nextHopProtocol,fetchStart:x.fetchStart,requestStart:x.requestStart,responseStart:x.responseStart,responseEnd:x.responseEnd})));
  log("COMPLETE",{at:stamp(),online:navigator.onLine});
  clearTimeout(blobTimer);if(blobFrame){blobFrame.remove();blobFrame=null}if(blobUrl){URL.revokeObjectURL(blobUrl);blobUrl=null}
  status.textContent="Готово. Скопируйте журнал целиком и отправьте его сюда.";copyButton.disabled=false;runButton.disabled=false;running=false;
