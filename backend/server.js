@@ -27,6 +27,7 @@ app.use((req, res, next) => {
   const isDiagnostic = path === "/__diag-plain" ||
     path === "/__diag-json" ||
     path === "/__diag-health-alias" ||
+    path === "/__diag-status" ||
     path === "/health" ||
     path === "/health/" ||
     path === "/health-probe" ||
@@ -217,6 +218,22 @@ app.get("/__diag-plain", (req, res) => {
 app.get("/__diag-json", (req, res) => {
   res.set("Cache-Control", "no-store");
   res.status(200).json({ ok: true, route: "__diag-json", serverTime: new Date().toISOString() });
+});
+
+// F7 diagnostic: same health response contract under an unrelated path name.
+app.get("/__diag-status", (req, res) => {
+  const started = Date.now();
+  const requestId = String(req.query.vl_diag || req.get("X-VoiceLink-Diagnostic") || crypto.randomUUID()).slice(0, 80);
+  res.set({
+    "Cache-Control": "no-store",
+    "X-VL-Request-Id": requestId,
+    "X-VL-Instance-Id": INSTANCE_ID,
+    "X-VL-Uptime-Ms": String(Math.round(process.uptime() * 1000)),
+    "X-VL-Boot-Time": new Date(BOOT_TIME).toISOString()
+  });
+  console.log(JSON.stringify({ event: "diagnostic_status_request", requestId, instanceId: INSTANCE_ID, origin: req.get("Origin") || null, userAgent: req.get("User-Agent") || null, receivedAt: new Date().toISOString() }));
+  res.on("finish", () => console.log(JSON.stringify({ event: "diagnostic_status_response", requestId, instanceId: INSTANCE_ID, status: res.statusCode, elapsedMs: Date.now() - started, completedAt: new Date().toISOString() })));
+  res.status(200).json({ ok: true, service: "voicelink-backend", instanceId: INSTANCE_ID, bootTime: new Date(BOOT_TIME).toISOString(), serverTime: new Date().toISOString(), uptimeMs: Math.round(process.uptime() * 1000) });
 });
 
 // F5 diagnostic: same response contract as /health, served under a different path.
@@ -455,10 +472,10 @@ button{font:inherit;padding:12px 18px;margin:12px 8px 12px 0;border:0;border-rad
 #copyStatus{display:inline-block;font-size:14px;color:#b8f7d9}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#222;padding:12px;border-radius:8px}
 </style>
-<div class="test-banner" style="background:#ffb84d;color:#321900">F6 · TRAILING SLASH · AUTO COPY · BUILD 2026-12-05</div>
-<h2>Firefox: проверка варианта /health/</h2>
-<p>Сравниваем исходный путь, путь со слешем на конце и рабочий alias. Проверяем fetch и XMLHttpRequest.</p>
-<button id="run">Запустить сравнение F6</button><button id="copy" disabled>Скопировать результат</button><span id="copyStatus" role="status">Сначала запусти тест.</span><pre id="out">Ожидание запуска…</pre>
+<div class="test-banner" style="background:#a7ff3f;color:#142600">F7 · NEUTRAL PATH NAME · AUTO COPY · BUILD 2026-12-05</div>
+<h2>Firefox: проверка нейтрального пути /__diag-status</h2>
+<p>Сравниваем два независимых адреса с одинаковым JSON-ответом: нейтральный /__diag-status, рабочий alias и исходный /health. Проверяем fetch и XMLHttpRequest.</p>
+<button id="run">Запустить сравнение F7</button><button id="copy" disabled>Скопировать результат</button><span id="copyStatus" role="status">Сначала запусти тест.</span><pre id="out">Ожидание запуска…</pre>
 <script>
 const out=document.querySelector("#out"),btn=document.querySelector("#run"),copyBtn=document.querySelector("#copy"),copyStatus=document.querySelector("#copyStatus");
 const stamp=()=>new Date().toISOString();
@@ -506,8 +523,8 @@ btn.addEventListener("click",async()=>{
  const env={href:location.href,origin:location.origin,userAgent:navigator.userAgent,online:navigator.onLine,secureContext:isSecureContext,startedAt:stamp()};
  const results=[];
  const cases=[
+  ["/__diag-status","нейтральный путь: /__diag-status"],
   ["/__diag-health-alias","рабочий alias: /__diag-health-alias"],
-  ["/health/","вариант со слешем: /health/"],
   ["/health","исходный маршрут: /health"]
  ];
  for(const [path,name] of cases){
