@@ -20,6 +20,43 @@ const idempotencyCache = new Map();
 const rateCache = new Map();
 
 app.disable("x-powered-by");
+
+// Temporary ingress-to-Express trace for diagnostic routes only.
+app.use((req, res, next) => {
+  const path = req.path;
+  const isDiagnostic = path === "/__diag-plain" ||
+    path === "/__diag-json" ||
+    path === "/health" ||
+    path === "/health-probe" ||
+    path === "/health-probe-headers";
+  if (!isDiagnostic) return next();
+
+  const started = Date.now();
+  const diagnosticId = String(req.query.vl_diag || req.get("X-VoiceLink-Diagnostic") || "").slice(0, 80);
+  const traceId = crypto.randomUUID();
+  console.log(JSON.stringify({
+    event: "diagnostic_ingress",
+    traceId,
+    diagnosticId: diagnosticId || null,
+    method: req.method,
+    path,
+    origin: req.get("Origin") || null,
+    userAgent: req.get("User-Agent") || null,
+    receivedAt: new Date().toISOString()
+  }));
+  res.on("finish", () => console.log(JSON.stringify({
+    event: "diagnostic_ingress_response",
+    traceId,
+    diagnosticId: diagnosticId || null,
+    method: req.method,
+    path,
+    status: res.statusCode,
+    elapsedMs: Date.now() - started,
+    completedAt: new Date().toISOString()
+  })));
+  next();
+});
+
 app.use(express.json({ limit: "16kb", strict: true }));
 
 app.use((req, res, next) => {
@@ -169,6 +206,16 @@ async function submitWithRetry(event) {
 const crypto = require("crypto");
 const BOOT_TIME = Date.now();
 const INSTANCE_ID = crypto.randomUUID().slice(0, 12);
+
+app.get("/__diag-plain", (req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.type("text").status(200).send("voicelink diagnostic plain ok");
+});
+
+app.get("/__diag-json", (req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.status(200).json({ ok: true, route: "__diag-json", serverTime: new Date().toISOString() });
+});
 
 app.get("/health", (req, res) => {
   const started = Date.now();
