@@ -16,7 +16,7 @@ const els={
  statusIcon:$("status-icon"),statusTitle:$("status-title"),statusText:$("status-text"),
  transport:$("transport-label"),tcp:$("tcp-fallback"),hangup:$("hangup"),micToggle:$("mic-toggle"),speakerToggle:$("speaker-toggle"),cameraToggle:$("camera-toggle"),cameraSwitch:$("camera-switch"),
  audio:$("remote-audio"),remoteVideo:$("remote-video"),localVideo:$("local-video"),callVideoStage:$("call-video-stage"),remoteVideoPlaceholder:$("remote-video-placeholder"),pilot:$("diagnostic-pilot"),cameraPilot:$("diagnostic-camera-pilot"),error:$("error-message"),debugLog:$("debug-log"),swDebugLog:$("sw-debug-log"),
- copyDebugLog:$("copy-debug-log"),copySwDebugLog:$("copy-sw-debug-log"),debugUrl:$("debug-url"),debugState:$("debug-state"),oneSignalStatus:$("onesignal-status"),cameraDevicesStatus:$("camera-devices-status"),cameraDevicesList:$("camera-devices-list"),refreshCameraDevices:$("refresh-camera-devices"),
+ copyDebugLog:$("copy-debug-log"),copySwDebugLog:$("copy-sw-debug-log"),debugUrl:$("debug-url"),debugState:$("debug-state"),oneSignalStatus:$("onesignal-status"),cameraDevicesStatus:$("camera-devices-status"),cameraDevicesList:$("camera-devices-list"),microphoneDevicesStatus:$("microphone-devices-status"),microphoneDevicesList:$("microphone-devices-list"),refreshCameraDevices:$("refresh-camera-devices"),
   contactTools:$("contact-tools"),contactInvitationEntry:$("contact-invitation-entry"),contactInvitationDetails:$("contact-invitation-details"),contactPackage:$("contact-package"),pasteContact:$("paste-contact"),contactName:$("contact-name"),responseDisplayName:$("response-display-name"),saveResponseDisplayName:$("save-response-display-name"),saveResponseDisplayNameLabel:$("save-response-display-name-label"),responseDisplayNameSection:$("response-display-name-section"),importContact:$("import-contact"),scanQr:$("scan-qr"),qrVideo:$("qr-video"),qrStatus:$("qr-status"),profileDisplayName:$("profile-display-name"),inviteContactName:$("invite-contact-name"),inviteStatus:$("invite-status"),invitePushHint:$("invite-push-hint"),createInvite:$("create-invite"),inviteUrl:$("invite-url"),copyInviteInline:$("copy-invite-inline"),inviteQr:$("invite-qr"),replyInvite:$("reply-contact-invite"),replyInviteStatus:$("reply-contact-invite-status"),contactRequestText:$("contact-request-detail-text"),contactRequestReceivedAge:$("contact-request-received-age"),contactRequestAge:$("contact-request-age"),contactRequestActions:$("contact-request-actions"),acceptContactRequest:$("accept-contact-request"),declineContactRequest:$("decline-contact-request"),chatEvents:$("chat-events"),chatComposer:$("chat-composer"),chatMessage:$("chat-message"),sendChatMessage:$("send-chat-message")
 };
 const contactOverlayScreens=[
@@ -360,7 +360,7 @@ async function checkPushBackendAvailability(){
   }catch(probeError){
    const classification=!navigator.onLine?"DEVICE_OFFLINE":probeError?.name==="AbortError"?"PROBE_TIMEOUT":"BOTH_FETCHES_FAILED_UNRESOLVED";
    debug(`[backend-health] NO_CORS_FETCH_FAILED; classification=${classification}; elapsed=${Math.round(performance.now()-probeStarted)}ms; errorName=${probeError?.name||"unknown"}; errorMessage=${probeError?.message||String(probeError)}; online=${navigator.onLine}; requestId=${requestId}. DNS/TLS/routing/connection reset/Render edge remain indistinguishable from browser-side failures.`);
-   setServiceStatus(els.renderStatus,classification==="DEVICE_OFFLINE"?"Нет сети":classification==="PROBE_TIMEOUT"?"Тайм-аут":"Нет ответа (причина не определена)");
+   setServiceStatus(els.renderStatus,classification==="DEVICE_OFFLINE"?"Нет сети":classification==="PROBE_TIMEOUT"?"Тайм-аут":"Нет ответа");
   }finally{clearTimeout(probeTimer)}
  }finally{clearTimeout(timeout)}
 }
@@ -2026,7 +2026,9 @@ async function recoverSupabaseInbox(){
 }
 
 function startSupabaseInbox(){
- if(!state.supabaseUserId||supabaseInboxChannel)return;
+ if(!state.supabaseUserId){setServiceStatus(els.supabaseStatus,"Нет идентичности");return}
+ if(supabaseInboxChannel)return;
+ setServiceStatus(els.supabaseStatus,"Подключаемся…");
  debug("Supabase Realtime: подключаем приватную подписку inbox:"+state.supabaseUserId+".");
  supabaseInboxChannel=subscribeSupabaseInbox(state.supabaseUserId,
   record=>{
@@ -2042,10 +2044,14 @@ function startSupabaseInbox(){
   status=>{
    debug("Supabase Realtime status="+status+".");
    if(status==="SUBSCRIBED"){
-    setServiceStatus(els.supabaseStatus,"Подключён");
+    setServiceStatus(els.supabaseStatus,"Подписка активна");
     scheduleSupabaseInboxRecovery();
-   }else if(["CHANNEL_ERROR","TIMED_OUT","CLOSED"].includes(status)){
-    setServiceStatus(els.supabaseStatus,"Переподключение…");
+   }else if(status==="CHANNEL_ERROR"){
+    setServiceStatus(els.supabaseStatus,"Ошибка подписки");
+   }else if(status==="TIMED_OUT"){
+    setServiceStatus(els.supabaseStatus,"Тайм-аут");
+   }else if(status==="CLOSED"){
+    setServiceStatus(els.supabaseStatus,"Отключено");
    }
   },
   (stage,meta)=>{
@@ -2511,27 +2517,33 @@ let diagnosticReturnFocus=null;
 async function refreshCameraDevices(){
  const button=els.refreshCameraDevices;
  button.disabled=true;
- els.cameraDevicesStatus.textContent="Проверяем доступные камеры…";
+ els.cameraDevicesStatus.textContent="Проверяем…";
+ els.microphoneDevicesStatus.textContent="Проверяем…";
  els.cameraDevicesList.replaceChildren();
+ els.microphoneDevicesList.replaceChildren();
  try{
-  if(!navigator.mediaDevices?.enumerateDevices)throw new Error("Браузер не поддерживает получение списка устройств.");
+  if(!navigator.mediaDevices?.enumerateDevices)throw new Error("Браузер не поддерживает список устройств.");
   const devices=await navigator.mediaDevices.enumerateDevices();
-  const cameras=devices.filter(device=>device.kind==="videoinput");
-  if(!cameras.length){
-   els.cameraDevicesStatus.textContent="Камеры не обнаружены. Возможно, браузер пока не предоставил список устройств.";
-   const item=document.createElement("li");item.textContent="Список видеоустройств пуст.";els.cameraDevicesList.append(item);
-   return;
-  }
-  cameras.forEach((camera,index)=>{
-   const item=document.createElement("li");
-   const name=camera.label?.trim()||`Камера ${index+1} — название скрыто браузером`;
-   item.textContent=name;
-   els.cameraDevicesList.append(item);
-  });
-  const hiddenNames=cameras.some(camera=>!camera.label?.trim());
-  els.cameraDevicesStatus.textContent=`Обнаружено камер: ${cameras.length}.`+(hiddenNames?" Firefox или другой браузер может скрывать названия до предоставления разрешения на камеру.":"");
+  const renderDevices=(items,list,label)=>{
+   if(!items.length){
+    const empty=document.createElement("li");empty.textContent=`${label} не обнаружены.`;list.append(empty);
+    return {count:0,hidden:false};
+   }
+   items.forEach((device,index)=>{
+    const item=document.createElement("li");
+    item.textContent=device.label?.trim()||`${label.slice(0,-1)} ${index+1} — название скрыто браузером`;
+    list.append(item);
+   });
+   return {count:items.length,hidden:items.some(device=>!device.label?.trim())};
+  };
+  const cameras=renderDevices(devices.filter(device=>device.kind==="videoinput"),els.cameraDevicesList,"Камеры");
+  const microphones=renderDevices(devices.filter(device=>device.kind==="audioinput"),els.microphoneDevicesList,"Микрофоны");
+  els.cameraDevicesStatus.textContent=`Обнаружено камер: ${cameras.count}.`+(cameras.hidden?" Названия появятся после разрешения доступа к камере.":"");
+  els.microphoneDevicesStatus.textContent=`Обнаружено микрофонов: ${microphones.count}.`+(microphones.hidden?" Названия появятся после разрешения доступа к микрофону.":"");
  }catch(error){
-  els.cameraDevicesStatus.textContent="Не удалось получить список камер: "+(error.message||String(error));
+  const message="Не удалось получить список: "+(error.message||String(error));
+  els.cameraDevicesStatus.textContent=message;
+  els.microphoneDevicesStatus.textContent=message;
  }finally{
   button.disabled=false;
  }
