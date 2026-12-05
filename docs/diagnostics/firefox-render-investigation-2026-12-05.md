@@ -58,3 +58,26 @@ The test page must visibly identify itself as F5 with a distinct high-contrast c
 - Give every new test a new visible test ID and a distinct page banner/color so stale cached pages or unfinished deploys are obvious.
 - Wait for the exact commit's Render deploy to become LIVE before sharing the test URL.
 - Keep diagnostic-only changes isolated; do not change VoiceLink messaging/calling behavior.
+
+## Test F5: health path alias
+Page: `/__diag-fetch?test=F5-health-path-alias-20261205`  
+Run: 2026-12-05 14:37:52.963 UTC  
+Browser: Firefox 161 on Android 15. Deploy commit: `9827a9b232ce82ceb66182712f88a069c6fef689`, Render deploy `dep-dca235cs728c738fqf6g` was LIVE before the run.
+
+Results:
+- `fetch` and XHR to `/__diag-health-alias` both returned HTTP 200.
+- `fetch` to `/health` returned NetworkError; XHR returned error/status 0.
+- The alias response used the same JSON body shape and the same diagnostic headers as `/health`.
+- Control request to `/__diag-fetch` returned HTTP 200.
+- Alias ingress and response logs were present for both Firefox requests, including matching diagnostic IDs:
+  - `diag_fetch_1796481472963_aa9df25f9994e8`
+  - `diag_xhr_1796481473088_69468f76216ce`
+- No Firefox ingress record for the failing `/health` calls was found. Render's periodic health checks continued to reach `/health` successfully with User-Agent `Render/1.0`; these are not the user's Firefox requests.
+- Interpretation: URL-path-specific behavior is now the leading hypothesis. The alias proves the Express app can serve the same response contract. The failure appears before Express for the Firefox request to exact path `/health`. This still does not distinguish browser/network filtering from Render edge routing/filtering.
+
+## UX improvement requested after F5
+For the next diagnostic page revision:
+- Add a visible `Скопировать результат` button.
+- After the test completes, attempt automatic clipboard copy of the complete JSON result.
+- Keep the manual copy button available as fallback, because browser clipboard permission may reject automatic copying after asynchronous network operations.
+- Show clear status text for automatic-copy success or failure.
