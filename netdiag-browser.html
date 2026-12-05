@@ -11,7 +11,7 @@
 </head>
 <body><main>
 <h1>VoiceLink: Firefox и Service Worker</h1>
-<p>Сравнивает запросы к Render из обычной страницы GitHub Pages и из отдельного Blob-документа. Ничего не меняет в приложении, Service Worker не удаляет и регистрацию не отключает.</p>
+<p>Сравнивает запросы из обычной страницы, Blob-документа и отдельного data: документа с непрозрачным origin, который не должен контролироваться Service Worker. Ничего не меняет в приложении и не удаляет регистрацию.</p>
 <div class="actions"><button id="run">Запустить диагностику</button><button id="copy" disabled>Скопировать результат</button></div>
 <p id="status" aria-live="polite">Ожидание запуска.</p>
 <pre id="out">Результаты появятся здесь.</pre>
@@ -64,7 +64,28 @@ function makeBlobFrame(){
   document.body.appendChild(blobFrame);blobTimer=setTimeout(()=>{log("BLOB_IFRAME_TIMEOUT",{loaded:!!blobFrame?.contentWindow});finish();},20000);
  });
 }
-window.addEventListener("message",e=>{if(e.data?.kind==="VL_BLOB_DIAG")log("BLOB "+e.data.label,e.data.data);});
+function makeDataFrame(){
+ return new Promise(resolve=>{
+  const script=`(async()=>{
+   const send=(label,data)=>parent.postMessage({kind:"VL_DATA_DIAG",label,data},"*");
+   const target=${JSON.stringify("https://signal-backend-9tai.onrender.com/health")};
+   const id=()=>crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(16).slice(2);
+   send("DATA_DOCUMENT_READY",{href:location.href,origin:location.origin,online:navigator.onLine,controller:!!navigator.serviceWorker?.controller,secureContext:isSecureContext});
+   const url=target+"?vl_diag="+encodeURIComponent(id())+"&probe=data_no_cors";
+   const t=performance.now();try{const r=await fetch(url,{mode:"no-cors",credentials:"omit",cache:"no-store"});send("DATA_NO_CORS_RESULT",{ok:r.ok,status:r.status,type:r.type,elapsedMs:Math.round((performance.now()-t)*10)/10})}catch(e){send("DATA_NO_CORS_FAILED",{name:e.name,message:String(e.message||e),elapsedMs:Math.round((performance.now()-t)*10)/10})}
+   const u=target+"?vl_diag="+encodeURIComponent(id())+"&probe=data_script";
+   await new Promise(done=>{const s=document.createElement("script");s.src=u;s.onload=()=>{send("DATA_SCRIPT_LOAD",{elapsedMs:Math.round(performance.now()-t)});done()};s.onerror=()=>{send("DATA_SCRIPT_ERROR",{elapsedMs:Math.round(performance.now()-t),note:"Script load/decode failed; request may still have reached server"});done()};document.head.appendChild(s);setTimeout(()=>{send("DATA_SCRIPT_TIMEOUT",{});done()},10000)});
+   send("DATA_DIAGNOSTICS_COMPLETE",{at:new Date().toISOString()});
+  })();`;
+  const html='<!doctype html><meta charset="utf-8"><title>VoiceLink no-SW test</title><scr'+'ipt>'+script+'</scr'+'ipt>';
+  const url='data:text/html;charset=utf-8,'+encodeURIComponent(html);
+  const frame=document.createElement("iframe");frame.title="Uncontrolled data URL diagnostic";frame.style.cssText="position:absolute;width:1px;height:1px;left:-10px;top:-10px;border:0";
+  let done=false;const finish=()=>{if(done)return;done=true;frame.remove();resolve()};
+  frame.onload=()=>log("DATA_IFRAME_LOAD",{origin:"opaque data: origin"});
+  document.body.appendChild(frame);frame.src=url;setTimeout(finish,15000);
+ });
+}
+window.addEventListener("message",e=>{if(e.data?.kind==="VL_BLOB_DIAG")log("BLOB "+e.data.label,e.data.data);});\n window.addEventListener("message",e=>{if(e.data?.kind==="VL_DATA_DIAG")log("DATA "+e.data.label,e.data.data);});
 window.addEventListener("securitypolicyviolation",e=>log("CSP_VIOLATION",{blockedURI:e.blockedURI,directive:e.effectiveDirective,sourceFile:e.sourceFile,line:e.lineNumber}));
 window.addEventListener("error",e=>log("WINDOW_ERROR",{message:e.message,source:e.filename,line:e.lineno}));
 document.addEventListener("visibilitychange",()=>log("VISIBILITY_CHANGE",{state:document.visibilityState}));
@@ -76,7 +97,7 @@ runButton.addEventListener("click",async()=>{
  status.textContent="1/4: обычная страница — CORS Fetch";await probeFetch("TOP_CORS_FETCH",window,"cors");
  status.textContent="2/4: обычная страница — no-cors Fetch и XHR";await probeFetch("TOP_NO_CORS_FETCH",window,"no-cors");await probeXHR("TOP_XHR");
  status.textContent="3/4: отдельный Blob-документ — без изменения Service Worker";await makeBlobFrame();
- status.textContent="4/4: сбор результатов";log("RESOURCE_TIMING",performance.getEntriesByType("resource").filter(x=>x.name.includes("signal-backend")).map(x=>({name:x.name,initiatorType:x.initiatorType,duration:x.duration,transferSize:x.transferSize,encodedBodySize:x.encodedBodySize,nextHopProtocol:x.nextHopProtocol,fetchStart:x.fetchStart,requestStart:x.requestStart,responseStart:x.responseStart,responseEnd:x.responseEnd})));
+ status.textContent="4/5: отдельный data: документ без Service Worker";await makeDataFrame();\n  status.textContent="5/5: сбор результатов";log("RESOURCE_TIMING",performance.getEntriesByType("resource").filter(x=>x.name.includes("signal-backend")).map(x=>({name:x.name,initiatorType:x.initiatorType,duration:x.duration,transferSize:x.transferSize,encodedBodySize:x.encodedBodySize,nextHopProtocol:x.nextHopProtocol,fetchStart:x.fetchStart,requestStart:x.requestStart,responseStart:x.responseStart,responseEnd:x.responseEnd})));
  log("COMPLETE",{at:stamp(),online:navigator.onLine});
  clearTimeout(blobTimer);if(blobFrame){blobFrame.remove();blobFrame=null}if(blobUrl){URL.revokeObjectURL(blobUrl);blobUrl=null}
  status.textContent="Готово. Скопируйте журнал целиком и отправьте его сюда.";copyButton.disabled=false;runButton.disabled=false;running=false;
