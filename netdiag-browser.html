@@ -42,6 +42,21 @@ function probeXHR(label){
  x.ontimeout=()=>{const r={event:"timeout",elapsedMs:Math.round((performance.now()-t)*10)/10};log(label+" FAILED",r);resolve(r)};x.send();
  });
 }
+async function probeMatrix(label,path,method="GET",mode="no-cors",extra={}) {
+ const url="https://signal-backend-9tai.onrender.com"+path;
+ const started=performance.now();
+ const options={method,mode,credentials:"omit",cache:"no-store",redirect:"follow",...extra};
+ log(label+" START",{url,...options});
+ try {
+  const r=await fetch(url,options);
+  const x={ok:r.ok,status:r.status,type:r.type,redirected:r.redirected,url:r.url,elapsedMs:Math.round((performance.now()-started)*10)/10,acao:r.headers.get("access-control-allow-origin"),allowMethods:r.headers.get("access-control-allow-methods"),server:r.headers.get("server")};
+  if(r.type!=="opaque")try{x.body=(await r.text()).slice(0,250)}catch(e){x.bodyError=String(e)}
+  log(label+" RESULT",x);return x;
+ } catch(e) {
+  const x={name:e.name,message:String(e.message||e),elapsedMs:Math.round((performance.now()-started)*10)/10,online:navigator.onLine};
+  log(label+" FAILED",x);return x;
+ }
+}
 async function probePlainFetch(label,url){
  const started=performance.now();log(label+" START",{url,mode:"no-cors",credentials:"omit",cache:"no-store"});
  try{const r=await fetch(url,{method:"GET",mode:"no-cors",credentials:"omit",cache:"no-store",redirect:"follow"});const x={ok:r.ok,status:r.status,type:r.type,redirected:r.redirected,url:r.url,elapsedMs:Math.round((performance.now()-started)*10)/10};log(label+" RESULT",x);return x}
@@ -111,12 +126,26 @@ runButton.addEventListener("click",async()=>{
  await controlFetch("SAME_ORIGIN_FETCH",location.origin+"/netdiag-browser.html?vl_control="+encodeURIComponent(uid()));
  await controlFetch("CLOUDFLARE_CONTROL_FETCH","https://www.cloudflare.com/cdn-cgi/trace?vl_control="+encodeURIComponent(uid()));
  await controlFetch("EXAMPLE_COM_CONTROL_FETCH","https://example.com/?vl_control="+encodeURIComponent(uid()));
- status.textContent="3/6: Render — точные URL без query-параметров";
+ status.textContent="3/8: Render — базовые URL и варианты пути";
  await probePlainFetch("RENDER_HEALTH_PLAIN","https://signal-backend-9tai.onrender.com/health");
  await probePlainFetch("RENDER_ROOT_PLAIN","https://signal-backend-9tai.onrender.com/");
- status.textContent="4/6: отдельный Blob-документ — без изменения Service Worker";await makeBlobFrame();
- status.textContent="5/6: отдельный data: документ без Service Worker";await makeDataFrame();
-  status.textContent="6/6: сбор результатов";log("RESOURCE_TIMING",performance.getEntriesByType("resource").filter(x=>x.name.includes("signal-backend")).map(x=>({name:x.name,initiatorType:x.initiatorType,duration:x.duration,transferSize:x.transferSize,encodedBodySize:x.encodedBodySize,nextHopProtocol:x.nextHopProtocol,fetchStart:x.fetchStart,requestStart:x.requestStart,responseStart:x.responseStart,responseEnd:x.responseEnd})));
+ await probeMatrix("RENDER_HEALTH_TRAILING_SLASH_GET","/health/","GET","no-cors");
+ await probeMatrix("RENDER_HEALTH_TRAILING_SLASH_CORS","/health/","GET","cors");
+ await probeMatrix("RENDER_HEALTH_UPPERCASE_GET","/Health","GET","no-cors");
+ await probeMatrix("RENDER_HEALTH_JSON_SUFFIX_GET","/health.json","GET","no-cors");
+ await probeMatrix("RENDER_HEALTH_DOUBLE_SLASH_GET","//health","GET","no-cors");
+ status.textContent="4/8: Render — HEAD и разные режимы CORS";
+ await probeMatrix("RENDER_HEALTH_HEAD_NO_CORS","/health","HEAD","no-cors");
+ await probeMatrix("RENDER_HEALTH_HEAD_CORS","/health","HEAD","cors");
+ await probeMatrix("RENDER_ROOT_HEAD_NO_CORS","/","HEAD","no-cors");
+ await probeMatrix("RENDER_ROOT_CORS_GET","/","GET","cors");
+ status.textContent="5/8: Render — сравнение cache и redirect режимов";
+ await probeMatrix("RENDER_HEALTH_CACHE_DEFAULT","/health","GET","no-cors",{cache:"default"});
+ await probeMatrix("RENDER_HEALTH_REDIRECT_MANUAL","/health","GET","no-cors",{redirect:"manual"});
+ await probeMatrix("RENDER_HEALTH_SLASH_REDIRECT_MANUAL","/health/","GET","no-cors",{redirect:"manual"});
+ status.textContent="6/8: отдельный Blob-документ — без изменения Service Worker";await makeBlobFrame();
+ status.textContent="7/8: отдельный data: документ без Service Worker";await makeDataFrame();
+ status.textContent="8/8: сбор результатов";log("RESOURCE_TIMING",performance.getEntriesByType("resource").filter(x=>x.name.includes("signal-backend")).map(x=>({name:x.name,initiatorType:x.initiatorType,duration:x.duration,transferSize:x.transferSize,encodedBodySize:x.encodedBodySize,nextHopProtocol:x.nextHopProtocol,fetchStart:x.fetchStart,requestStart:x.requestStart,responseStart:x.responseStart,responseEnd:x.responseEnd})));
  log("COMPLETE",{at:stamp(),online:navigator.onLine});
  clearTimeout(blobTimer);if(blobFrame){blobFrame.remove();blobFrame=null}if(blobUrl){URL.revokeObjectURL(blobUrl);blobUrl=null}
  status.textContent="Готово. Скопируйте журнал целиком и отправьте его сюда.";copyButton.disabled=false;runButton.disabled=false;running=false;
