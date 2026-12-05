@@ -185,6 +185,50 @@ app.get("/health", (req, res) => {
   res.status(200).json({ ok: true, service: "voicelink-backend", instanceId: INSTANCE_ID, bootTime: new Date(BOOT_TIME).toISOString(), serverTime: new Date().toISOString(), uptimeMs: Math.round(process.uptime() * 1000) });
 });
 
+
+// Temporary Firefox Fetch diagnostic endpoints. Existing /health is unchanged.
+function sendHealthProbe(req, res, includeDiagnosticHeaders) {
+  const started = Date.now();
+  const requestId = String(req.query.vl_diag || crypto.randomUUID()).slice(0, 80);
+  res.set("Cache-Control", "no-store");
+  if (includeDiagnosticHeaders) {
+    res.set({
+      "X-VL-Request-Id": requestId,
+      "X-VL-Instance-Id": INSTANCE_ID,
+      "X-VL-Uptime-Ms": String(Math.round(process.uptime() * 1000)),
+      "X-VL-Boot-Time": new Date(BOOT_TIME).toISOString()
+    });
+  }
+  console.log(JSON.stringify({
+    event: "health_probe_request",
+    probe: includeDiagnosticHeaders ? "with_headers" : "minimal",
+    requestId,
+    instanceId: INSTANCE_ID,
+    origin: req.get("Origin") || null,
+    userAgent: req.get("User-Agent") || null,
+    receivedAt: new Date().toISOString()
+  }));
+  res.on("finish", () => console.log(JSON.stringify({
+    event: "health_probe_response",
+    probe: includeDiagnosticHeaders ? "with_headers" : "minimal",
+    requestId,
+    status: res.statusCode,
+    elapsedMs: Date.now() - started
+  })));
+  res.status(200).json({
+    ok: true,
+    service: "voicelink-backend",
+    probe: includeDiagnosticHeaders ? "with_headers" : "minimal",
+    instanceId: INSTANCE_ID,
+    bootTime: new Date(BOOT_TIME).toISOString(),
+    serverTime: new Date().toISOString(),
+    uptimeMs: Math.round(process.uptime() * 1000)
+  });
+}
+
+app.get("/health-probe", (req, res) => sendHealthProbe(req, res, false));
+app.get("/health-probe-headers", (req, res) => sendHealthProbe(req, res, true));
+
 app.post("/v1/push", async (req, res) => {
   const now = Date.now();
   cleanupCache(idempotencyCache, now);
