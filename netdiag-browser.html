@@ -42,6 +42,11 @@ function probeXHR(label){
  x.ontimeout=()=>{const r={event:"timeout",elapsedMs:Math.round((performance.now()-t)*10)/10};log(label+" FAILED",r);resolve(r)};x.send();
  });
 }
+async function controlFetch(label,url){
+ const started=performance.now();log(label+" START",{url,mode:"no-cors"});
+ try{const r=await fetch(url,{method:"GET",mode:"no-cors",credentials:"omit",cache:"no-store"});const x={ok:r.ok,status:r.status,type:r.type,elapsedMs:Math.round((performance.now()-started)*10)/10};log(label+" RESULT",x);return x}
+ catch(e){const x={name:e.name,message:String(e.message||e),elapsedMs:Math.round((performance.now()-started)*10)/10};log(label+" FAILED",x);return x}
+}
 function makeBlobFrame(){
  return new Promise(resolve=>{
   if(blobFrame){blobFrame.remove();blobFrame=null;}
@@ -97,6 +102,10 @@ runButton.addEventListener("click",async()=>{
  try{const reg=await navigator.serviceWorker?.getRegistration();log("SERVICE_WORKER_REGISTRATION",reg?{scope:reg.scope,active:reg.active?.scriptURL||null,waiting:reg.waiting?.scriptURL||null,installing:reg.installing?.scriptURL||null}:null)}catch(e){log("SERVICE_WORKER_REGISTRATION_ERROR",{message:String(e)})}
  status.textContent="1/4: обычная страница — CORS Fetch";await probeFetch("TOP_CORS_FETCH",window,"cors");
  status.textContent="2/4: обычная страница — no-cors Fetch и XHR";await probeFetch("TOP_NO_CORS_FETCH",window,"no-cors");await probeXHR("TOP_XHR");
+ status.textContent="Контрольные запросы: свой сайт и независимые внешние домены";
+ await controlFetch("SAME_ORIGIN_FETCH",location.origin+"/netdiag-browser.html?vl_control="+encodeURIComponent(uid()));
+ await controlFetch("CLOUDFLARE_CONTROL_FETCH","https://www.cloudflare.com/cdn-cgi/trace?vl_control="+encodeURIComponent(uid()));
+ await controlFetch("EXAMPLE_COM_CONTROL_FETCH","https://example.com/?vl_control="+encodeURIComponent(uid()));
  status.textContent="3/4: отдельный Blob-документ — без изменения Service Worker";await makeBlobFrame();
  status.textContent="4/5: отдельный data: документ без Service Worker";await makeDataFrame();
   status.textContent="5/5: сбор результатов";log("RESOURCE_TIMING",performance.getEntriesByType("resource").filter(x=>x.name.includes("signal-backend")).map(x=>({name:x.name,initiatorType:x.initiatorType,duration:x.duration,transferSize:x.transferSize,encodedBodySize:x.encodedBodySize,nextHopProtocol:x.nextHopProtocol,fetchStart:x.fetchStart,requestStart:x.requestStart,responseStart:x.responseStart,responseEnd:x.responseEnd})));
