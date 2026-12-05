@@ -363,44 +363,75 @@ app.post("/v1/test/realtime", async (req, res) => {
 
 
 app.get("/__diag-fetch", (req, res) => {
+  const started = Date.now();
+  const diagnosticId = String(req.query.vl_diag || crypto.randomUUID()).slice(0, 80);
+  console.log(JSON.stringify({
+    event: "fetch_diagnostic_page_request",
+    diagnosticId,
+    userAgent: req.get("User-Agent") || null,
+    receivedAt: new Date().toISOString()
+  }));
   res.set({
     "Cache-Control": "no-store",
     "Content-Type": "text/html; charset=utf-8",
-    "X-Content-Type-Options": "nosniff"
+    "X-Content-Type-Options": "nosniff",
+    "X-VL-Diagnostic-Page-Id": diagnosticId
   });
-  res.status(200).send(`<!doctype html>
+  res.status(200).send(\`<!doctype html>
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>VoiceLink — same-origin fetch test</title>
+<title>VoiceLink — fetch / XHR diagnostic</title>
 <style>
 body{font:16px system-ui,sans-serif;max-width:760px;margin:24px auto;padding:0 16px;background:#111;color:#eee}
 button{font:inherit;padding:12px 18px;margin:12px 0;border:0;border-radius:8px}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#222;padding:12px;border-radius:8px}
-.ok{color:#8fda9b}.bad{color:#ff9c9c}
 </style>
-<h2>Firefox: same-origin fetch</h2>
-<p>Страница и API находятся на одном домене Render. CORS здесь не требуется.</p>
-<button id="run">Запустить GET-тесты</button><pre id="out">Ожидание запуска…</pre>
+<h2>Firefox: fetch и XMLHttpRequest</h2>
+<p>Проверяем два независимых API запросов. Все обращения идут на тот же домен Render.</p>
+<button id="run">Запустить сравнение</button><pre id="out">Ожидание запуска…</pre>
 <script>
 const out=document.querySelector("#out"),btn=document.querySelector("#run");
-async function probe(path){
- const id="same_origin_"+Date.now()+"_"+Math.random().toString(16).slice(2);
- const url=path+"?vl_diag="+encodeURIComponent(id);
+const stamp=()=>new Date().toISOString();
+function fetchTest(path,label){
+ const id="diag_fetch_"+Date.now()+"_"+Math.random().toString(16).slice(2);
+ const url=path+(path.includes("?")?"&":"?")+"vl_diag="+encodeURIComponent(id);
  const started=performance.now();
- try{
-  const r=await fetch(url,{method:"GET",cache:"no-store",credentials:"same-origin"});
+ return fetch(url,{method:"GET",cache:"no-store",credentials:"same-origin"}).then(async r=>{
   const body=await r.text();
-  return {path,status:r.status,ok:r.ok,type:r.type,redirected:r.redirected,url:r.url,elapsedMs:Math.round(performance.now()-started),requestId:r.headers.get("x-vl-request-id"),instanceId:r.headers.get("x-vl-instance-id"),contentType:r.headers.get("content-type"),body:body.slice(0,1200)};
- }catch(e){return {path,error:{name:e.name,message:e.message},elapsedMs:Math.round(performance.now()-started),online:navigator.onLine};}
+  return {label,path,status:r.status,ok:r.ok,type:r.type,redirected:r.redirected,url:r.url,elapsedMs:Math.round(performance.now()-started),diagnosticHeader:r.headers.get("x-vl-diagnostic-page-id"),requestId:r.headers.get("x-vl-request-id"),bodyPreview:body.slice(0,240)};
+ }).catch(e=>({label,path,error:{name:e.name,message:e.message},elapsedMs:Math.round(performance.now()-started),online:navigator.onLine}));
+}
+function xhrTest(path,label){
+ const id="diag_xhr_"+Date.now()+"_"+Math.random().toString(16).slice(2);
+ const url=path+(path.includes("?")?"&":"?")+"vl_diag="+encodeURIComponent(id);
+ const started=performance.now();
+ return new Promise(resolve=>{
+  const x=new XMLHttpRequest();
+  x.open("GET",url,true);x.timeout=10000;
+  x.onload=()=>resolve({label,path,status:x.status,readyState:x.readyState,responseType:x.responseType,contentType:x.getResponseHeader("content-type"),requestId:x.getResponseHeader("x-vl-request-id"),elapsedMs:Math.round(performance.now()-started),bodyPreview:String(x.responseText||"").slice(0,240)});
+  x.onerror=()=>resolve({label,path,event:"error",status:x.status,readyState:x.readyState,elapsedMs:Math.round(performance.now()-started)});
+  x.ontimeout=()=>resolve({label,path,event:"timeout",status:x.status,readyState:x.readyState,elapsedMs:Math.round(performance.now()-started)});
+  x.onabort=()=>resolve({label,path,event:"abort",status:x.status,readyState:x.readyState,elapsedMs:Math.round(performance.now()-started)});
+  try{x.send();}catch(e){resolve({label,path,error:{name:e.name,message:e.message},elapsedMs:Math.round(performance.now()-started)});}
+ });
 }
 btn.addEventListener("click",async()=>{
  btn.disabled=true;out.textContent="Выполняется…";
- const env={href:location.href,origin:location.origin,userAgent:navigator.userAgent,online:navigator.onLine,secureContext:isSecureContext,startedAt:new Date().toISOString()};
+ const env={href:location.href,origin:location.origin,userAgent:navigator.userAgent,online:navigator.onLine,secureContext:isSecureContext,startedAt:stamp()};
  const results=[];
- for(const path of ["/health","/health-probe","/health-probe-headers"]) results.push(await probe(path));
+ results.push(await fetchTest("/health","fetch → /health"));
+ results.push(await xhrTest("/health","XHR → /health"));
+ results.push(await fetchTest("/__diag-fetch","fetch → эта же страница"));
  out.textContent=JSON.stringify({environment:env,results},null,2);
  btn.disabled=false;
 });
-</script></html>`);
+</script></html>\`);
+  res.on("finish", () => console.log(JSON.stringify({
+    event: "fetch_diagnostic_page_response",
+    diagnosticId,
+    status: res.statusCode,
+    elapsedMs: Date.now() - started,
+    completedAt: new Date().toISOString()
+  })));
 });
 
 app.listen(port, "0.0.0.0", () => {
