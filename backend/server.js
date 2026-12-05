@@ -446,7 +446,7 @@ app.get("/__diag-fetch", (req, res) => {
 <title>VoiceLink — fetch / XHR diagnostic</title>
 <style>
 body{font:16px system-ui,sans-serif;max-width:760px;margin:24px auto;padding:0 16px;background:#111;color:#eee}
-.test-banner{display:block;padding:14px 16px;margin:0 0 18px;border-radius:10px;background:#ff4fd8;color:#190018;font-weight:900;letter-spacing:.04em}
+.test-banner{display:block;padding:14px 16px;margin:0 0 18px;border-radius:10px;background:#65f0ff;color:#00242a;font-weight:900;letter-spacing:.04em}
 button{font:inherit;padding:12px 18px;margin:12px 8px 12px 0;border:0;border-radius:8px;font-weight:700}
 #run{background:#ff4fd8;color:#190018}
 #copy{background:#7cf0c8;color:#06251b}
@@ -454,10 +454,10 @@ button{font:inherit;padding:12px 18px;margin:12px 8px 12px 0;border:0;border-rad
 #copyStatus{display:inline-block;font-size:14px;color:#b8f7d9}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#222;padding:12px;border-radius:8px}
 </style>
-<div class="test-banner">НОВЫЙ ТЕСТ F5 · PATH ALIAS · BUILD 2026-12-05</div>
+<div class="test-banner">F5.1 · PATH ALIAS + AUTO COPY · BUILD 2026-12-05</div>
 <h2>Firefox: сравнение /health и его alias</h2>
 <p>Оба адреса возвращают одинаковую структуру JSON и диагностические заголовки. Отличается только путь URL. Проверяем fetch и XMLHttpRequest.</p>
-<button id="run">Запустить сравнение F5</button><button id="copy" disabled>Скопировать результат</button><span id="copyStatus" role="status">Сначала запусти тест.</span><pre id="out">Ожидание запуска…</pre>
+<button id="run">Запустить сравнение F5.1</button><button id="copy" disabled>Скопировать результат</button><span id="copyStatus" role="status">Сначала запусти тест.</span><pre id="out">Ожидание запуска…</pre>
 <script>
 const out=document.querySelector("#out"),btn=document.querySelector("#run"),copyBtn=document.querySelector("#copy"),copyStatus=document.querySelector("#copyStatus");
 const stamp=()=>new Date().toISOString();
