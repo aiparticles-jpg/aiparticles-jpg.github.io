@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VoiceLink — тест ширины Firefox</title>
+<link rel="stylesheet" href="./css/style.css?v=127">
+<style>
+body{overflow:hidden!important}
+#width-lab{position:fixed;z-index:10000;left:8px;right:8px;top:8px;max-height:34vh;overflow:auto;padding:10px;border:1px solid #789;border-radius:10px;background:#101827;color:#edf4ff;font:12px/1.4 system-ui,sans-serif}
+#width-lab button{margin:3px;padding:7px 9px;border:1px solid #789;border-radius:7px;background:#26364d;color:#fff;font-size:11px}
+#width-lab pre{max-height:110px;overflow:auto;white-space:pre-wrap;font:10px/1.4 monospace}
+#contact-screen{top:0!important;height:100dvh!important}
+#contact-screen-header-placeholder,#contact-diagnostics-placeholder{display:none!important}
+#lab-offscreen{display:none;position:absolute;top:-100%;left:-9999px;right:-9999px;width:auto;height:1px;overflow:visible;white-space:nowrap;background:#f00}
+html.lab-chat-clip .chat-events{overflow-x:hidden!important}
+html.lab-min-width .contact-screen-content,html.lab-min-width .contact-call-content,html.lab-min-width .chat-events{min-width:0!important}
+html.lab-root-clip{overflow-x:clip!important}
+</style>
+</head>
+<body class="contact-screen-open">
+<section id="contact-screen" class="contact-screen" aria-label="Тестовый чат">
+<header id="contact-screen-header" class="contact-screen-header">
+<button class="contact-screen-back" type="button">‹</button><span class="contact-screen-avatar">V</span><h2 class="contact-screen-name">Тест ширины</h2>
+</header>
+<div class="contact-screen-content">
+<div class="contact-call-content">
+<div id="chat-events" class="chat-events" role="log">
+<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text" id="select-me">Это тестовое сообщение. Выдели мышью или пальцем часть этого текста, затем подожди несколько секунд. Проверяем, меняется ли ширина только из-за CSS-компоновки чата VoiceLink без JavaScript приложения.</div><div class="chat-message-meta"><time class="chat-message-time">11:42</time></div></div></div>
+<div class="chat-event chat-event-message chat-event-incoming"><div class="chat-message-bubble"><div class="chat-message-text">Второе сообщение для проверки соседнего элемента и переноса строк. Повторяющийся текст позволяет проверить обычную ширину пузырька и flex-строки.</div><div class="chat-message-meta"><time class="chat-message-time">11:43</time></div></div></div>
+<div class="chat-event chat-event-message chat-event-outgoing"><div class="chat-message-bubble"><div class="chat-message-text">https://example.invalid/a/very/long/path/that/should/wrap/inside/the/message/bubble/without/forcing/the/page/to/become/wider</div><div class="chat-message-meta"><time class="chat-message-time">11:44</time></div></div></div>
+</div>
+</div>
+</div>
+<form class="chat-composer"><textarea aria-label="Сообщение" placeholder="Тестовая строка"></textarea><button class="chat-send-button" type="button">➤</button></form>
+</section>
+<div id="lab-offscreen">OFFSCREEN WIDE ELEMENT</div>
+<aside id="width-lab">
+<strong>VoiceLink — изолированный тест ширины (без app.js)</strong>
+<div>1. Выдели текст сообщения ниже панели и подожди 3 секунды. 2. Тапни вне текста, чтобы снять выделение.</div>
+<div>
+<button data-toggle="lab-chat-clip">overflow-x:hidden у чата</button>
+<button data-toggle="lab-min-width">min-width:0 у цепочки чата</button>
+<button data-toggle="lab-root-clip">overflow-x:clip у html</button>
+<button id="offscreen-toggle">Тест элемента из Bugzilla</button>
+<button id="clear-log">Очистить журнал</button>
+</div>
+<pre id="metrics">Ожидание выделения текста…</pre>
+</aside>
+<script>
+(()=>{
+ const root=document.documentElement,log=document.getElementById("metrics"),off=document.getElementById("lab-offscreen");
+ const lines=[];let sampleTimer=0;
+ const names=["#contact-screen",".contact-screen-content",".contact-call-content","#chat-events",".chat-event",".chat-message-bubble",".chat-message-text","#lab-offscreen"];
+ function snapshot(reason){
+  const vv=visualViewport;
+  const data={event:reason,innerWidth,docClient:root.clientWidth,docScroll:root.scrollWidth,bodyClient:document.body.clientWidth,bodyScroll:document.body.scrollWidth,visualViewport:vv?Math.round(vv.width*10)/10:null,selection:!!getSelection()?.toString()};
+  data.elements=names.map(sel=>{const e=document.querySelector(sel);if(!e||getComputedStyle(e).display==="none")return null;const r=e.getBoundingClientRect(),s=getComputedStyle(e);return {el:sel,left:+r.left.toFixed(1),right:+r.right.toFixed(1),width:+r.width.toFixed(1),client:e.clientWidth,scroll:e.scrollWidth,cssWidth:s.width,minWidth:s.minWidth,position:s.position,overflowX:s.overflowX,transform:s.transform}}).filter(Boolean);
+  lines.push(JSON.stringify(data));while(lines.length>16)lines.shift();log.textContent=lines.join("\n\n");
+ }
+ function sample(reason){snapshot(reason);clearInterval(sampleTimer);let n=0;sampleTimer=setInterval(()=>{snapshot(reason+" +"+(++n)*250+"ms");if(n>=12)clearInterval(sampleTimer)},250)}
+ document.addEventListener("selectionchange",()=>sample("selectionchange"));
+ document.addEventListener("pointerdown",e=>{if(!e.target.closest("#width-lab"))setTimeout(()=>snapshot("pointerdown/outside"),50)},true);
+ document.querySelectorAll("[data-toggle]").forEach(b=>b.addEventListener("click",()=>{const c=b.dataset.toggle;root.classList.toggle(c);snapshot("toggle "+c)}));
+ document.getElementById("offscreen-toggle").addEventListener("click",()=>{off.style.display=off.style.display==="block"?"none":"block";snapshot("toggle Bugzilla offscreen element")});
+ document.getElementById("clear-log").addEventListener("click",()=>{lines.length=0;log.textContent="Журнал очищен"});
+ addEventListener("resize",()=>snapshot("window resize"));
+ snapshot("initial");
+})();
+</script>
+</body>
+</html>
