@@ -121,3 +121,31 @@ Commit: `75ffce62d9974fb0ab82219127aada2c6e816b40`.
 - Kept automatic and manual result copying.
 - New amber banner: `F6 · TRAILING SLASH · AUTO COPY`.
 - No production health handler or VoiceLink call/message behavior changed.
+
+
+## Test F6: trailing-slash path variant
+Run: 2026-12-05 14:42:43.465 UTC  
+Browser: Firefox 161 / Android 15.  
+Page: `/ __diag-fetch?test=F6-trailing-slash-20261205` (remove the space after the slash in this descriptive path); full URL: `https://signal-backend-9tai.onrender.com/__diag-fetch?test=F6-trailing-slash-20261205&utm_source=chatgpt.com`.  
+Deploy commit: `75ffce62d9974fb0ab82219127aada2c6e816b40`.
+
+Browser results:
+- `fetch` and XHR to `/__diag-health-alias`: HTTP 200 (112 ms / 104 ms).
+- `fetch` to `/health/`: NetworkError after 9 ms.
+- XHR to `/health/`: error/status 0 after 8 ms.
+- `fetch` to `/health`: NetworkError after 8 ms.
+- XHR to `/health`: error/status 0 after 9 ms.
+- Control fetch to `/__diag-fetch`: HTTP 200 (126 ms).
+- Firefox diagnostic IDs:
+  - Alias fetch: `diag_fetch_1796481763465_887523a9a950c`
+  - Alias XHR: `diag_xhr_1796481763578_4215c6ef2b4b08`
+  - Control page: `diag_fetch_1796481763716_1ec0e3e0adf818`
+
+Render log correlation, queried for 14:42:35–14:45:00 UTC:
+- Both alias requests have matching Firefox 161 ingress, handler, ingress-response, and alias-response records; both returned HTTP 200.
+- The control diagnostic page request has Firefox UA and HTTP 200.
+- No matching Firefox ingress records were found for either `/health/` or `/health` in the run window. The `/health` ingress records present in that interval are Render periodic health checks with User-Agent `Render/1.0`, returning HTTP 200; they are not the user's Firefox requests.
+- Therefore both slash and non-slash health paths fail before Express ingress in this run, while the alias succeeds. This weakens the hypothesis of a problem limited to the exact literal path `/health`; the behavior appears to affect both `/health` and `/health/` paths. It still does not identify whether the rejecting layer is Firefox, the network path, or Render infrastructure.
+- A macOS Chrome 137 request to the alias was also visible in logs and succeeded, but it was not a controlled comparison of the health paths and should not be treated as one.
+
+Next diagnostic direction: test an independently named path that is not under the `/health` prefix but preserves the exact same response behavior, and consider a controlled Firefox-vs-Chrome comparison against both paths. Do not change production health or VoiceLink behavior based on this evidence alone.
