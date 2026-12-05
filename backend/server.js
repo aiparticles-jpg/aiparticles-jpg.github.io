@@ -26,7 +26,8 @@ app.use((req, res, next) => {
   const path = req.path;
   const isDiagnostic = path.startsWith("/__diag-") ||
     /^\/(?:api\/)?health(?:\/|$|-|z)/i.test(path) ||
-    path === "/status";
+    path === "/status" ||
+    Boolean(req.query.vl_diag);
   if (!isDiagnostic) return next();
 
   const started = Date.now();
