@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>VoiceLink — тест ширины Firefox — версия 2026.12.05.5</title>
+<title>VoiceLink — тест ширины Firefox — версия 2026.12.05.6</title>
 <link rel="stylesheet" href="./css/style.css?v=127">
 <style>
 body{overflow:hidden!important}
@@ -24,6 +24,12 @@ body{overflow:hidden!important}
 #width-lab pre{max-height:115px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:9px/1.35 ui-monospace,monospace;margin:5px 0 0}
 #show-lab{display:none;position:fixed;z-index:10001;left:8px;top:8px;padding:8px 10px;border:1px solid #71839b;border-radius:8px;background:#26364d;color:#fff;font:600 12px system-ui,sans-serif}
 #contact-screen{top:0!important;height:100dvh!important}
+/* Проверяем min-content sizing неявной grid-колонки contact-screen. */
+html.lab-grid-track-fix #contact-screen{grid-template-columns:minmax(0,1fr)!important}
+html.lab-min-width-fix #contact-screen>.contact-screen-content,
+html.lab-min-width-fix #contact-screen .contact-call-content,
+html.lab-min-width-fix #contact-screen #chat-events,
+html.lab-min-width-fix #contact-screen>.chat-composer{min-width:0!important}
 #contact-screen-header-placeholder,#contact-diagnostics-placeholder{display:none!important}
 #lab-offscreen{display:none;position:absolute;top:-100%;left:-9999px;right:-9999px;width:auto;height:1px;overflow:visible;white-space:nowrap;background:#f00}
 html.lab-chat-clip .chat-events{overflow-x:hidden!important}
@@ -59,11 +65,13 @@ html.lab-root-clip{overflow-x:clip!important}
 </section>
 
 <aside id="width-lab">
-<div class="version">ВЕРСИЯ 2026.12.05.5 · ВИДИМАЯ ДИАГНОСТИКА ЭЛЕМЕНТОВ</div><strong>Тест ширины Firefox · без app.js</strong>
+<div class="version">ВЕРСИЯ 2026.12.05.6 · ВИДИМАЯ ДИАГНОСТИКА ЭЛЕМЕНТОВ</div><strong>Тест ширины Firefox · без app.js</strong>
 <div class="instructions"><strong>Проверка</strong> По очереди выдели целиком четыре строки: обычный текст «привет», «привет» в бабле, обычный текст «тест», «тест» в бабле. Между попытками снимай выделение. Журнал должен показывать selectionchange и pointerup, координаты выделения, ширину документа и переполнение.</div>
 <div class="control-row">
 <button type="button" id="hide-lab">Скрыть панель</button>
 <button type="button" id="clear-log">Очистить журнал</button>
+<button type="button" id="grid-track-fix" aria-pressed="false">Тест: grid minmax(0,1fr)</button>
+<button type="button" id="min-width-fix" aria-pressed="false">Тест: min-width:0</button>
 </div>
 <button type="button" id="copy-log">Скопировать журнал</button>
 <div id="copy-status" aria-live="polite"></div>
@@ -84,7 +92,7 @@ html.lab-root-clip{overflow-x:clip!important}
   const offenders=[...document.querySelectorAll('body *')].map(el=>{const r=el.getBoundingClientRect(),cs=getComputedStyle(el);return {el, right:round(r.right),left:round(r.left),w:round(r.width),pos:cs.position,sw:el.scrollWidth};}).filter(x=>x.right>client+2&&x.w>0).sort((a,b)=>b.right-a.right).slice(0,7).map(x=>({tag:x.el.tagName,id:x.el.id,cls:typeof x.el.className==='string'?x.el.className.slice(0,90):'',left:x.left,right:x.right,width:x.w,position:x.pos,scrollWidth:x.sw}));
   const visible=document.getElementById('detected-elements');
   visible.innerHTML=offenders.length?offenders.map((x,i)=>'<div class="detected-item">#'+(i+1)+' '+x.tag+(x.id?'#'+x.id:'')+' '+x.cls+'<br>right='+x.right+'px · left='+x.left+'px · width='+x.width+'px · position='+x.position+' · scrollWidth='+x.scrollWidth+'px</div>').join(''):'<div class="detected-empty">Ни один элемент не выступает за правую границу ('+client+'px). documentWidth='+width+'px.</div>';
-  const item={time:new Date().toISOString(),event:eventName,text:selected.slice(0,60),selectionRect:rect,screenWidth:innerWidth,documentWidth:width,documentClientWidth:client,visualViewport:vv?{width:round(vv.width),height:round(vv.height),scale:round(vv.scale),offsetLeft:round(vv.offsetLeft),pageLeft:round(vv.pageLeft)}:null,scrollX:round(window.scrollX),rightmostElements:offenders,overflow:width-innerWidth,widthChange:width-lastWidth};
+  const root=document.getElementById("contact-screen"),rootRect=root.getBoundingClientRect(),rootCss=getComputedStyle(root),content=document.querySelector(".contact-screen-content"),contentCss=getComputedStyle(content);\n  const item={time:new Date().toISOString(),event:eventName,text:selected.slice(0,60),selectionRect:rect,screenWidth:innerWidth,rootRect:{left:round(rootRect.left),right:round(rootRect.right),width:round(rootRect.width),gridColumns:rootCss.gridTemplateColumns},contentMinWidth:contentCss.minWidth,documentWidth:width,documentClientWidth:client,visualViewport:vv?{width:round(vv.width),height:round(vv.height),scale:round(vv.scale),offsetLeft:round(vv.offsetLeft),pageLeft:round(vv.pageLeft)}:null,scrollX:round(window.scrollX),rightmostElements:offenders,overflow:width-innerWidth,widthChange:width-lastWidth};
   lastWidth=width;lines.push(JSON.stringify(item));if(lines.length>40)lines.shift();log.textContent=lines.join('\n');
  }
  function sample(name){snap(name);clearInterval(timer);let n=0;timer=setInterval(()=>{snap(name+' +'+(++n)*400+'ms');if(n===5)clearInterval(timer);},400);}
@@ -92,7 +100,7 @@ html.lab-root-clip{overflow-x:clip!important}
  document.addEventListener('pointerup',e=>{if(!e.target.closest('#width-lab'))sample('pointerup');},true);
  document.addEventListener('touchend',e=>{if(!e.target.closest('#width-lab'))sample('touchend');},{capture:true,passive:true});
  addEventListener('resize',()=>snap('resize'));
- document.getElementById('clear-log').addEventListener('click',()=>{lines.length=0;log.textContent='Журнал очищен. Выдели одну из четырёх строк.';});
+ document.getElementById('clear-log').addEventListener('click',()=>{lines.length=0;log.textContent='Журнал очищен. Выдели одну из четырёх строк.';});\n const gridBtn=document.getElementById('grid-track-fix'),minBtn=document.getElementById('min-width-fix');\n gridBtn.addEventListener('click',()=>{const on=document.documentElement.classList.toggle('lab-grid-track-fix');gridBtn.setAttribute('aria-pressed',String(on));gridBtn.textContent=on?'Отключить grid minmax':'Тест: grid minmax(0,1fr)';snap('toggle grid-track-fix '+on);});\n minBtn.addEventListener('click',()=>{const on=document.documentElement.classList.toggle('lab-min-width-fix');minBtn.setAttribute('aria-pressed',String(on));minBtn.textContent=on?'Отключить min-width:0':'Тест: min-width:0';snap('toggle min-width-fix '+on);});
  document.getElementById('copy-log').addEventListener('click',async()=>{
   const status=document.getElementById('copy-status'),payload=lines.join('\n')||'Журнал пуст';
   try{await navigator.clipboard.writeText(payload);status.textContent='Журнал скопирован.';}
