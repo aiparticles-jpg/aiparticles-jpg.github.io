@@ -18,7 +18,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1220;padding:12px;
 </head>
 <body>
 <h1>VoiceLink — SharedWorker + Supabase SDK probe</h1>
-<p class="muted">Изолированная проверка. Рабочее приложение, его Auth-сессия, контакты, Supabase Inbox и Service Worker не затрагиваются.</p>
+<p class="muted">Изолированная проверка. Рабочее приложение, его Auth-сессия, контакты, Supabase Inbox и Service Worker не изменяются. Для проверки identity существующая сессия копируется только в память Worker; все сетевые запросы заблокированы.</p>
 <div class="card">
   <div>Браузер: <strong id="browser">определение…</strong></div>
   <div>SharedWorker module: <strong id="support">проверка…</strong></div>
@@ -38,6 +38,12 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1220;padding:12px;
   <p>Создаёт клиент с фиктивным URL, тестовым ключом и отдельным storageKey. Вызывает только auth.getSession(); sign-in, refresh и сетевые запросы не выполняются.</p>
   <button id="client" disabled>Проверить создание клиента</button>
   <div id="clientResult" class="muted">Не запускался</div>
+</div>
+<div class="card">
+  <h2>3. Повторное использование существующей Auth identity</h2>
+  <p>Читает только ключ <code>voicelink-supabase-auth-v1</code> из localStorage этой же страницы. Передаёт значение в SharedWorker в памяти, создаёт Supabase client с тем же storageKey и вызывает getSession(). Сетевые запросы заблокированы; sign-in не вызывается; production localStorage не записывается и не удаляется.</p>
+  <button id="existingAuth" disabled>Проверить существующую Auth-сессию</button>
+  <div id="existingAuthResult" class="muted">Не запускался</div>
 </div>
 <div class="card">
   <button id="ping" disabled>Ping Worker</button>
@@ -61,10 +67,16 @@ if(supported){
   port.onmessage=event=>{
    const data=event.data||{};
    if(data.instanceId){$("instance").textContent=data.instanceId}
-   if(data.type==="READY"){setStatus("Подключено к module SharedWorker",true);["storage","client","ping"].forEach(id=>$(id).disabled=false);log("READY ports="+data.connectedPorts+" SDK="+data.sdkVersion)}
+   if(data.type==="READY"){setStatus("Подключено к module SharedWorker",true);["storage","client","existingAuth","ping"].forEach(id=>$(id).disabled=false);log("READY ports="+data.connectedPorts+" SDK="+data.sdkVersion)}
    else if(data.type==="PONG")log("PONG instance="+data.instanceId);
    else if(data.type==="STORAGE_RESULT"){$("storageResult").textContent="round-trip="+data.ok+"; удаление="+data.removed;$("storageResult").className=data.ok&&data.removed?"ok":"bad";log("STORAGE_RESULT "+JSON.stringify(data))}
    else if(data.type==="CLIENT_RESULT"){$("clientResult").textContent="client init="+data.ok+"; session present="+data.sessionPresent+"; error="+(data.error||"нет");$("clientResult").className=data.ok?"ok":"bad";log("CLIENT_RESULT "+JSON.stringify(data))}
+   else if(data.type==="EXISTING_AUTH_RESULT"){
+    const same=data.ok&&data.userId&&data.originalUserId&&data.userId.toLowerCase()===data.originalUserId.toLowerCase();
+    $("existingAuthResult").textContent="сессия="+data.sessionPresent+"; тот же UUID="+!!same+"; anonymous="+data.anonymous+"; storage reads="+data.storageReads+"; memory writes/deletes="+data.memoryOnlyWrites+"/"+data.memoryOnlyRemovals+"; blocked network="+data.blockedNetworkAttempts+"; error="+(data.error||"нет");
+    $("existingAuthResult").className=same&&data.anonymous?"ok":"bad";
+    log("EXISTING_AUTH_RESULT "+JSON.stringify({...data,userId:data.userId?"[UUID present]":null,originalUserId:data.originalUserId?"[UUID present]":null}));
+   }
    else if(data.type==="ERROR"){setStatus("Ошибка: "+data.message,false);log("ERROR "+JSON.stringify(data))}
   };
   port.start();
@@ -72,6 +84,17 @@ if(supported){
 }else setStatus("Браузер не поддерживает нужные API",false);
 $("storage").onclick=()=>port?.postMessage({type:"TEST_STORAGE",tabId});
 $("client").onclick=()=>port?.postMessage({type:"TEST_SUPABASE_CLIENT",tabId});
+$("existingAuth").onclick=()=>{
+ try{
+  const raw=localStorage.getItem("voicelink-supabase-auth-v1");
+  if(!raw){$("existingAuthResult").textContent="Ключ voicelink-supabase-auth-v1 не найден в localStorage этого origin."; $("existingAuthResult").className="bad"; return;}
+  const parsed=JSON.parse(raw);
+  if(!parsed?.user?.id||!parsed?.access_token||!parsed?.refresh_token){$("existingAuthResult").textContent="Ключ найден, но формат не похож на активную Supabase Auth-сессию."; $("existingAuthResult").className="bad"; return;}
+  $("existingAuthResult").textContent="Сессия прочитана; проверка в SharedWorker…";
+  port?.postMessage({type:"TEST_EXISTING_AUTH_SESSION",tabId,rawSession:raw});
+  log("EXISTING_AUTH_TEST_STARTED; raw session is not logged");
+ }catch(error){$("existingAuthResult").textContent="Ошибка чтения локальной сессии: "+error.message;$("existingAuthResult").className="bad";}
+};
 $("ping").onclick=()=>port?.postMessage({type:"PING",tabId});
 $("clear").onclick=()=>$("log").textContent="";
 window.addEventListener("pagehide",()=>{try{port?.close()}catch{}});
