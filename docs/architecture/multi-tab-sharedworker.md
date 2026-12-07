@@ -105,3 +105,53 @@ Complete a focused dependency map of `app.js` inbox processing and `supabase-cli
 - Do not duplicate Auth sessions or create one Supabase identity per tab.
 - Do not allow two tabs to process the same inbox record independently.
 - Do not rewrite WebRTC/call signaling as part of this work unless the dependency map shows a specific requirement.
+
+
+## Stage 1 dependency-map findings — 2026-12-07
+
+### Startup ownership
+
+`initializeApp()` currently performs all of the following in the page:
+1. obtains the Supabase Anonymous Auth identity;
+2. migrates the local contact book to that UUID;
+3. redeems pending invitations and flushes pending outboxes;
+4. refreshes contact UI;
+5. subscribes the user to push/signaling;
+6. starts the Supabase inbox Realtime subscription;
+7. initializes OneSignal and reports push state to the page.
+
+This startup is not yet separable as one worker entry point: several steps are explicitly UI- or page-bound.
+
+### Inbox processing boundaries
+
+The current inbox path is:
+- `subscribeSupabaseInbox()` receives private Realtime broadcast rows in `js/supabase-client.js`;
+- the page callback passes each row to `enqueueSupabaseInboxRecord()`;
+- `createSerialTaskQueue()` serializes tasks only inside that page's JavaScript realm;
+- `processSupabaseInboxRecord()` validates `recipient_seq`, resolves contacts/invitation secrets, decrypts AES-GCM envelopes, validates sender sequence, handles key recovery, updates contact/invitation state, routes protocol messages through `state.secure.handleSupabaseEnvelope()`, and advances durable cursors;
+- `recoverSupabaseInbox()` fetches durable rows after the saved cursor and feeds them into the same page-local queue.
+
+The global startup lock currently prevents a second page from running this whole path concurrently. Removing that lock before a single shared queue/owner exists would allow two independent queues to race on the same IndexedDB cursor and protocol side effects. The monotonic cursor write alone is not a substitute for cross-tab serialization: processing includes side effects that occur before the cursor is advanced.
+
+### UI coupling that must be removed from the worker core
+
+The inbox processor directly calls `refreshContactOptions()` when it creates a contact, accesses the page's mutable `state.secure`, and calls `state.secure.handleSupabaseEnvelope()` for call/control/text/receipt/rotation events. These operations need a split:
+- worker-safe domain processing and durable storage;
+- explicit events/commands delivered to the relevant page;
+- page-owned rendering, focus, navigation, and active-call UI.
+
+Some incoming events are not merely chat updates (for example hello/answer/cancel/reject and key rotation). Their routing and call lifecycle must be specified before deciding whether the worker owns only inbox transport/ordering or a larger protocol service.
+
+### Auth and SDK boundary
+
+The current Supabase client is created from `globalThis.supabase.createClient`, supplied by the Supabase JS browser CDN script in `index.html`. Auth persistence is configured with `persistSession: true` and storage key `voicelink-supabase-auth-v1`, which uses the browser's localStorage by default. SharedWorker does not have `window.localStorage` and does not automatically inherit the page's global Supabase SDK.
+
+Therefore the Stage 2 spike must explicitly test SDK loading and session continuity. Candidate approaches (not yet selected):
+- load the SDK in a module SharedWorker and provide a worker-compatible persistent Auth storage adapter backed by the existing IndexedDB;
+- keep the existing page Auth owner and securely hand the current session to the worker, with a tested refresh/owner-loss strategy.
+
+Do not create a second anonymous session, change the storage key, or persist/move refresh tokens until the existing session lifecycle and migration behavior are proven. Tokens must never be included in diagnostic output or BroadcastChannel messages.
+
+### Current implementation safety conclusion
+
+**Do not remove `voicelink-app-instance-v1` yet.** It currently prevents two page-local inbox processors and two page-local protocol state machines from racing. The Firefox primitive test proves SharedWorker and per-contact Web Locks are available, but production multi-tab enablement depends on first establishing one authoritative inbox queue and a safe Auth/session strategy.
