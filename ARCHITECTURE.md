@@ -492,3 +492,8 @@ The single “Поделиться приглашением” action also repre
 - Outgoing message status is local: `sending` while publication is pending, `sent` after ntfy accepts the text POST, and `delivered` after a valid recipient receipt. The UI shows two muted checks while sending, the first emphasized after send acceptance, and both emphasized after delivery confirmation.
 - Status updates are monotonic: a late send-accepted update must not downgrade a message already marked delivered. The outgoing record is saved before network publication so a fast receipt cannot arrive before the local message exists.
 - Delivery receipts are best-effort ntfy messages. If a receipt POST fails, the sender may continue to show sent rather than delivered; processing a replayed/duplicate text message can send the receipt again. This is not a read receipt: it confirms local receipt/storage, not that the recipient opened or read the conversation.
+
+
+## Multi-tab SharedWorker architecture — 2026-12-07
+
+The agreed multi-tab architecture, Firefox test evidence, current-code baseline, invariants, and staged implementation plan are recorded in [docs/architecture/multi-tab-sharedworker.md](docs/architecture/multi-tab-sharedworker.md). The production application remains unchanged until the isolated authentication, storage, and single-owner inbox spikes pass.
