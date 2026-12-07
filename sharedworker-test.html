@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#111827">
+<title>VoiceLink — SharedWorker test</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui,-apple-system,sans-serif;background:#101827;color:#e5e7eb}
+*{box-sizing:border-box}body{margin:0 auto;padding:24px 16px 48px;max-width:760px}
+h1{font-size:1.45rem;margin:0 0 8px}p{color:#aebbd0;line-height:1.5}
+.card{background:#192538;border:1px solid #34445c;border-radius:14px;padding:16px;margin:14px 0}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+button,input,select{font:inherit;border-radius:9px;border:1px solid #52647e;padding:10px;background:#101b2b;color:#eef4ff}
+button{cursor:pointer;background:#284b78}button:disabled{opacity:.45;cursor:not-allowed}
+small,.muted{color:#9eacc1}.status{font-weight:650}.ok{color:#71d6a0}.bad{color:#ff9a9a}.warn{color:#ffd27b}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1220;border-radius:9px;padding:12px;max-height:280px;overflow:auto;font-size:12px}
+label{display:block;margin:10px 0 6px}input{width:100%}.pill{display:inline-block;border-radius:99px;padding:3px 9px;background:#263b55;margin:3px}
+</style>
+</head>
+<body>
+<h1>VoiceLink — проверка SharedWorker</h1>
+<p>Изолированный тест. Он не подключается к Supabase, не читает контакты и не меняет данные VoiceLink. Откройте эту страницу во второй вкладке <b>того же браузера</b>.</p>
+<div class="card">
+ <div class="row"><span class="muted">Браузер:</span><span id="browser">определяется…</span></div>
+ <div class="row"><span class="muted">SharedWorker:</span><span id="support">проверка…</span></div>
+ <div class="row"><span class="muted">Web Locks:</span><span id="locks">проверка…</span></div>
+ <div class="row"><span class="muted">BroadcastChannel:</span><span id="bc">проверка…</span></div>
+ <div class="row"><span class="muted">Экземпляр Worker:</span><span id="workerId">ожидание…</span></div>
+ <div class="row"><span class="muted">Подключённые вкладки:</span><span id="clients">—</span></div>
+ <div class="row"><span class="muted">ID этой вкладки:</span><span id="tabId"></span></div>
+ <p id="connection" class="status warn">Подключение…</p>
+</div>
+<div class="card">
+ <h2>1. Обмен между вкладками</h2>
+ <label for="message">Сообщение для других вкладок</label>
+ <input id="message" maxlength="200" value="Привет из VoiceLink test">
+ <div class="row" style="margin-top:10px"><button id="send" disabled>Отправить через SharedWorker</button><button id="ping" disabled>Проверить соединение</button></div>
+ <p class="muted">Откройте страницу во второй вкладке. Отправленное сообщение должно появиться в журнале обеих вкладок, включая отправителя.</p>
+</div>
+<div class="card">
+ <h2>2. Блокировки отдельных чатов</h2>
+ <p>Удерживайте блокировку в этой вкладке, затем попробуйте открыть тот же контакт в другой вкладке. После этого выберите другой контакт и проверьте, что его блокировка доступна независимо.</p>
+ <label for="contact">Тестовый идентификатор контакта</label>
+ <select id="contact"><option value="contact-A">Контакт А</option><option value="contact-B">Контакт Б</option><option value="contact-C">Контакт В</option></select>
+ <div class="row" style="margin-top:10px"><button id="acquire">Захватить lock</button><button id="release" disabled>Освободить lock</button></div>
+ <p id="lockStatus" class="status muted">Блокировка не захвачена.</p>
+</div>
+<div class="card">
+ <h2>Журнал</h2>
+ <div class="row"><button id="clear">Очистить журнал</button><span class="muted">Время — локальное для вкладки</span></div>
+ <pre id="log" aria-live="polite">Ожидание…</pre>
+</div>
+<script>
+(()=>{
+ const $=id=>document.getElementById(id);
+ const tabId=(crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2));
+ $('tabId').textContent=tabId;
+ const ua=navigator.userAgent;
+ $('browser').textContent=ua.includes('Firefox')?'Firefox':ua.includes('Chrome')?'Chrome':ua.includes('Safari')?'Safari':'Другой браузер';
+ const yes=(v)=>'<span class="'+(v?'ok':'bad')+'">'+(v?'доступен':'недоступен')+'</span>';
+ $('support').innerHTML=yes(typeof SharedWorker!=='undefined'&&isSecureContext);
+ $('locks').innerHTML=yes(!!navigator.locks);
+ $('bc').innerHTML=yes(typeof BroadcastChannel!=='undefined');
+ function log(message){const line=new Date().toLocaleTimeString()+' '+message;$('log').textContent=(line+'\n'+$('log').textContent).slice(0,12000)}
+ let port=null,worker=null,workerInstanceId=null,heldRelease=null,heldName=null;
+ function setConnection(message,good){$('connection').textContent=message;$('connection').className='status '+(good?'ok':'bad')}
+ if(typeof SharedWorker!=='undefined'&&isSecureContext){
+  try{
+   worker=new SharedWorker('./js/sharedworker-probe.js?v=1',{name:'voicelink-sharedworker-probe',type:'classic'});
+   port=worker.port;
+   port.onmessage=e=>{
+    const d=e.data||{};
+    if(d.type==='READY'){workerInstanceId=d.instanceId;$('workerId').textContent=workerInstanceId;setConnection('Подключено к SharedWorker',true);$('send').disabled=false;$('ping').disabled=false;log('Подключено к Worker '+workerInstanceId)}
+    if(d.type==='COUNT'){$('clients').textContent=d.count;log('Активных вкладок: '+d.count)}
+    if(d.type==='MESSAGE')log('Сообщение от '+d.tabId+': '+d.text);
+    if(d.type==='PONG')log('PONG от Worker; instanceId='+d.instanceId);
+    if(d.type==='PEER')log('Worker увидел вкладку '+d.tabId);
+   };
+   port.onmessageerror=e=>log('Ошибка декодирования сообщения: '+e);
+   port.start();
+   port.postMessage({type:'HELLO',tabId});
+  }catch(e){setConnection('Ошибка запуска SharedWorker: '+e.message,false);log('Ошибка SharedWorker: '+e.stack)}
+ }else{setConnection('SharedWorker недоступен в этом контексте',false)}
+ $('send').onclick=()=>{const text=$('message').value.trim();if(text)port?.postMessage({type:'BROADCAST',tabId,text})};
+ $('ping').onclick=()=>port?.postMessage({type:'PING',tabId});
+ $('clear').onclick=()=>$('log').textContent='';
+ $('acquire').onclick=async()=>{
+  if(!navigator.locks){$('lockStatus').textContent='Web Locks API недоступен.';return}
+  if(heldRelease){log('Эта вкладка уже удерживает lock '+heldName);return}
+  const contact=$('contact').value,name='voicelink-test-chat:'+contact;
+  let announce;
+  const acquired=new Promise(resolve=>announce=resolve);
+  navigator.locks.request(name,{mode:'exclusive',ifAvailable:true},async lock=>{
+   if(!lock){announce(false);return}
+   heldName=name;heldRelease=()=>releaseResolve();
+   $('lockStatus').textContent='Lock захвачен: '+contact;
+   $('lockStatus').className='status ok';
+   $('acquire').disabled=true;$('release').disabled=false;
+   log('LOCK ACQUIRED '+name);
+   announce(true);
+   await new Promise(resolve=>releaseResolve=resolve);
+   log('LOCK RELEASED '+name);
+   heldRelease=null;heldName=null;releaseResolve=null;
+   $('lockStatus').textContent='Блокировка освобождена.';
+   $('lockStatus').className='status muted';
+   $('acquire').disabled=false;$('release').disabled=true;
+  }).catch(e=>{announce(false);log('Ошибка Web Locks: '+e.message)});
+  const ok=await acquired;
+  if(!ok){$('lockStatus').textContent='Не удалось: этот контакт уже заблокирован другой вкладкой.';$('lockStatus').className='status bad';log('LOCK BUSY '+name)}
+ };
+ let releaseResolve=null;
+ $('release').onclick=()=>{if(heldRelease&&releaseResolve){heldRelease();$('release').disabled=true}};
+ window.addEventListener('pagehide',()=>{if(releaseResolve)releaseResolve();try{port?.close()}catch{}});
+ log('Тест запущен. Откройте вторую вкладку с этим же URL.');
+})();
+</script>
+</body>
+</html>
