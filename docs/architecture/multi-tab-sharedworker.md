@@ -1,0 +1,107 @@
+# VoiceLink multi-tab architecture: SharedWorker coordinator
+
+**Decision record:** 2026-12-07  
+**Status:** architecture direction agreed; isolated browser primitives test passed in Firefox Android; production implementation not started.
+
+## Goal
+
+Allow VoiceLink to be open in multiple tabs of the same browser while preventing the same contact conversation from being open in more than one tab. Different contacts may be open in different tabs. Shared messaging infrastructure must not be independently duplicated by each UI tab.
+
+## Confirmed by the isolated Firefox test
+
+The page `/sharedworker-test.html` was opened in two Firefox tabs on the same browser/device.
+
+- Both tabs reported the same SharedWorker instance ID: `23059f71-618d-44e7-b24f-cc9888160444`.
+- Both tabs were visible to the worker (two connected tabs).
+- Messages sent from either tab were received in both tabs, including the sender.
+- A Web Lock held for `contact-A` in one tab caused the other tab's attempt for the same lock to report `LOCK BUSY`.
+- Locks for `contact-B` and `contact-C` could be acquired and released independently.
+
+This confirms the browser primitives work in this test on Firefox. It does **not** yet prove that Supabase Auth, Realtime, IndexedDB processing, E2EE, Push recovery, or VoiceLink's call/signaling lifecycle can safely be moved behind a SharedWorker.
+
+## Target responsibilities
+
+- **SharedWorker:** candidate owner of shared application services and, subject to the authentication/session spike, the single Supabase Realtime inbox subscription and serialized inbox processing. It coordinates connected tabs through per-tab MessagePorts.
+- **Web Locks:** one exclusive lock per stable contact identity (Supabase Auth UUID, not the editable contact name). A tab holds the lock while that conversation is open and releases it on close/navigation/unload. Different contacts remain independently available.
+- **BroadcastChannel:** optional auxiliary tab-to-tab notifications only. It is not the source of truth and must not become a second message-processing path.
+- **Service Worker / OneSignal:** retain the existing Push-notification and wake/recovery role. Do not turn the Service Worker into a permanently running message broker or replace the existing `OneSignalSDKWorker.js`.
+- **UI tabs:** render their own screens and send explicit commands to the shared service. UI-only operations (DOM updates, focus, navigation, rendering) remain in the owning tab.
+
+## Invariants that must not change
+
+1. Supabase Anonymous Auth UUID remains the canonical VoiceLink `user_id`.
+2. Existing contacts, invitation grants, E2EE key rotation and AES-GCM envelopes remain intact.
+3. Supabase `messages` inbox remains durable truth. Realtime is a wake-up/delivery signal; recovery reads durable rows.
+4. `recipient_seq` remains monotonic and must never be advanced past a row that has not been safely processed or quarantined.
+5. One inbox row must not cause duplicate side effects when several tabs are open, Realtime and recovery overlap, or a worker restarts.
+6. Existing outbox ordering, deduplication, retries, and per-recipient locks must remain correct.
+7. Push notification behavior and notification-click routing must continue to work.
+8. No secrets, raw invitation tokens, private keys, access tokens, or message plaintext may be written to diagnostic logs or broadcast indiscriminately to tabs.
+
+## Current-code findings (baseline before implementation)
+
+- `js/bootstrap.js` currently acquires one origin-wide Web Lock named `voicelink-app-instance-v1`. If held, a second tab is rejected before `app.js` loads. This is the global restriction to replace only after the new coordination path is proven.
+- `js/app.js` initializes Supabase Auth, local contact migration, pending invitation redemption, outbox flush, and `startSupabaseInbox()` during each application startup. Today each allowed app instance therefore owns its own startup and inbox path.
+- Inbox serialization currently uses `createSerialTaskQueue()` in the page's `app.js` module. This queue is local to one JavaScript realm; it does not serialize work across independent tabs.
+- `js/supabase-client.js` obtains the Supabase SDK from the page global `globalThis.supabase` and configures Auth persistence through browser `localStorage` using storage key `voicelink-supabase-auth-v1`. A SharedWorker has no `window` or `localStorage`; this is an explicit design blocker to resolve, not something to work around by creating a second anonymous identity.
+- `js/local-store.js` uses IndexedDB database `voicelink-local` (schema version 6), with contacts, conversation, outbox, quarantine, and metadata/cursor stores. IndexedDB is available to workers, but the existing module must be checked for worker-safe assumptions and concurrent transaction semantics.
+- `js/supabase-client.js` contains the Supabase Realtime subscription and durable inbox fetch/decrypt helpers. The page-level inbox processing in `app.js` also has UI-facing side effects, so it cannot simply be imported wholesale into a worker.
+- `OneSignalSDKWorker.js` is the existing push worker and must remain untouched by this migration.
+
+## Staged implementation plan
+
+### Stage 0 — record and baseline (current)
+
+- Record this architecture decision.
+- Keep the isolated SharedWorker test page and worker separate from the production application.
+- Do not change the production bootstrap, app, Supabase schema, or Service Worker yet.
+
+### Stage 1 — extract a worker-safe protocol/service core
+
+- Map inbox row validation, decrypt/key selection, sequence/cursor rules, quarantine, deduplication, outbox, and invitation operations.
+- Separate protocol/storage work from DOM, screen navigation, and UI rendering.
+- Identify every dependency on `window`, `document`, `localStorage`, timers, and page-only globals.
+- Define a narrow typed message protocol between tabs and the worker (connect/ready, request/response IDs, command, event, error, disconnect).
+- Define worker restart and port reconnect behavior; tabs must be able to reattach and request current service state.
+
+### Stage 2 — authentication and storage spike (isolated test only)
+
+- Prove how the existing anonymous Supabase session can be reused without creating a new UUID or exposing tokens in messages/logs.
+- Evaluate Supabase SDK loading in SharedWorker and a worker-compatible Auth storage adapter. Do not silently switch the Auth storage key or migrate session storage until persistence and recovery are proven.
+- Verify the worker can open the existing IndexedDB database and safely read/write the existing stores.
+- Test token refresh, page reload, worker restart, and two-tab startup.
+- No production app changes in this stage.
+
+### Stage 3 — single-owner inbox spike
+
+- In an isolated test, connect one SharedWorker to Supabase Realtime for the authenticated UUID.
+- Route Realtime notifications and durable recovery through one serial queue.
+- Test duplicate Realtime deliveries, overlapping recovery, worker termination/restart, offline/online transitions, and Push-triggered recovery.
+- Verify cursor progression and quarantine behavior against the existing protocol; no database schema changes unless a separately reviewed requirement proves one is necessary.
+
+### Stage 4 — per-chat locks and UI command routing
+
+- Replace the origin-wide startup lock with per-contact locks only after the shared service is reliable.
+- Lock names use normalized Supabase contact UUIDs, not local names.
+- A tab that cannot acquire a contact lock must not open that conversation; it may still show other screens and other contacts.
+- Release locks deterministically on navigation/close and recover safely after tab termination.
+- Route chat actions to the shared service; return UI events only to the owning tab.
+
+### Stage 5 — rollout and regression
+
+- Test Firefox Android first, then Chrome Android and desktop browsers.
+- Verify calls, incoming-call overlays, Push click handling, contacts, invitation redemption, text delivery receipts, E2EE rotation/recovery, offline recovery, and multi-tab scenarios.
+- Remove the global lock only in the final integrated change, with a tested fallback for browsers without SharedWorker.
+- Keep the production app on the current single-tab behavior until the rollout passes.
+
+## Immediate next task
+
+Complete a focused dependency map of `app.js` inbox processing and `supabase-client.js` Auth/Realtime initialization. Then design and implement a separate Stage 2 authentication/storage spike. Do not start moving production code before that spike passes.
+
+## Explicit non-goals
+
+- Do not move Push handling into SharedWorker.
+- Do not change the Supabase schema or inbox protocol merely to support multiple tabs.
+- Do not duplicate Auth sessions or create one Supabase identity per tab.
+- Do not allow two tabs to process the same inbox record independently.
+- Do not rewrite WebRTC/call signaling as part of this work unless the dependency map shows a specific requirement.
