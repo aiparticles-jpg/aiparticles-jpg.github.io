@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>VoiceLink — SharedWorker + Supabase SDK probe</title>
+<style>
+:root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#101827;color:#f1f5f9}
+body{max-width:760px;margin:0 auto;padding:20px}
+h1{font-size:1.35rem}
+.card{background:#1e293b;border:1px solid #475569;border-radius:12px;padding:14px;margin:14px 0}
+button{padding:10px 14px;margin:4px 6px 4px 0;border:0;border-radius:8px;background:#60a5fa;color:#102033;font-weight:700}
+button:disabled{opacity:.45}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1220;padding:12px;border-radius:8px;max-height:42vh;overflow:auto;font-size:12px}
+.ok{color:#86efac}.bad{color:#fca5a5}.muted{color:#cbd5e1}
+</style>
+</head>
+<body>
+<h1>VoiceLink — SharedWorker + Supabase SDK probe</h1>
+<p class="muted">Изолированная проверка. Рабочее приложение, его Auth-сессия, контакты, Supabase Inbox и Service Worker не затрагиваются.</p>
+<div class="card">
+  <div>Браузер: <strong id="browser">определение…</strong></div>
+  <div>SharedWorker module: <strong id="support">проверка…</strong></div>
+  <div>Worker instance: <strong id="instance">ожидание…</strong></div>
+  <div>Tab ID: <strong id="tab"></strong></div>
+  <div>SDK: <strong>Supabase JS 2.120.0 (зафиксированная версия только для теста)</strong></div>
+  <div id="status" class="muted">Подключение…</div>
+</div>
+<div class="card">
+  <h2>1. Worker IndexedDB storage</h2>
+  <p>Проверяет getItem/setItem/removeItem на отдельной тестовой базе. Используются только фиктивные данные.</p>
+  <button id="storage" disabled>Проверить storage adapter</button>
+  <div id="storageResult" class="muted">Не запускался</div>
+</div>
+<div class="card">
+  <h2>2. Supabase client в SharedWorker</h2>
+  <p>Создаёт клиент с фиктивным URL, тестовым ключом и отдельным storageKey. Вызывает только auth.getSession(); sign-in, refresh и сетевые запросы не выполняются.</p>
+  <button id="client" disabled>Проверить создание клиента</button>
+  <div id="clientResult" class="muted">Не запускался</div>
+</div>
+<div class="card">
+  <button id="ping" disabled>Ping Worker</button>
+  <button id="clear">Очистить журнал</button>
+  <pre id="log">Ожидание…</pre>
+</div>
+<script type="module">
+const $=id=>document.getElementById(id);
+const tabId=crypto.randomUUID();
+$("tab").textContent=tabId;
+$("browser").textContent=/Firefox/i.test(navigator.userAgent)?"Firefox":/Chrome/i.test(navigator.userAgent)?"Chrome":navigator.userAgent;
+const supported=typeof SharedWorker==="function"&&typeof indexedDB!=="undefined";
+$("support").textContent=supported?"доступен":"не поддерживается";
+let port=null;
+function log(message){$("log").textContent=(new Date().toLocaleTimeString()+" "+message+"\n"+$("log").textContent).slice(0,12000)}
+function setStatus(message,ok=null){$("status").textContent=message;$("status").className=ok===true?"ok":ok===false?"bad":"muted"}
+if(supported){
+ try{
+  const worker=new SharedWorker("./js/sharedworker-supabase-probe.js?v=1",{name:"voicelink-sharedworker-supabase-probe",type:"module"});
+  port=worker.port;
+  port.onmessage=event=>{
+   const data=event.data||{};
+   if(data.instanceId){$("instance").textContent=data.instanceId}
+   if(data.type==="READY"){setStatus("Подключено к module SharedWorker",true);["storage","client","ping"].forEach(id=>$(id).disabled=false);log("READY ports="+data.connectedPorts+" SDK="+data.sdkVersion)}
+   else if(data.type==="PONG")log("PONG instance="+data.instanceId);
+   else if(data.type==="STORAGE_RESULT"){$("storageResult").textContent="round-trip="+data.ok+"; удаление="+data.removed;$("storageResult").className=data.ok&&data.removed?"ok":"bad";log("STORAGE_RESULT "+JSON.stringify(data))}
+   else if(data.type==="CLIENT_RESULT"){$("clientResult").textContent="client init="+data.ok+"; session present="+data.sessionPresent+"; error="+(data.error||"нет");$("clientResult").className=data.ok?"ok":"bad";log("CLIENT_RESULT "+JSON.stringify(data))}
+   else if(data.type==="ERROR"){setStatus("Ошибка: "+data.message,false);log("ERROR "+JSON.stringify(data))}
+  };
+  port.start();
+ }catch(error){setStatus("Не удалось создать SharedWorker: "+error.message,false);log("CONSTRUCTOR ERROR "+error.stack)}
+}else setStatus("Браузер не поддерживает нужные API",false);
+$("storage").onclick=()=>port?.postMessage({type:"TEST_STORAGE",tabId});
+$("client").onclick=()=>port?.postMessage({type:"TEST_SUPABASE_CLIENT",tabId});
+$("ping").onclick=()=>port?.postMessage({type:"PING",tabId});
+$("clear").onclick=()=>$("log").textContent="";
+window.addEventListener("pagehide",()=>{try{port?.close()}catch{}});
+</script>
+</body>
+</html>
