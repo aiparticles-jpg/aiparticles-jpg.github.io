@@ -155,3 +155,29 @@ Do not create a second anonymous session, change the storage key, or persist/mov
 ### Current implementation safety conclusion
 
 **Do not remove `voicelink-app-instance-v1` yet.** It currently prevents two page-local inbox processors and two page-local protocol state machines from racing. The Firefox primitive test proves SharedWorker and per-contact Web Locks are available, but production multi-tab enablement depends on first establishing one authoritative inbox queue and a safe Auth/session strategy.
+
+
+## Stage 2 preparation — current platform documentation reviewed
+
+- Supabase JS documentation explicitly supports a custom Auth `storage` adapter for environments without `localStorage`. This makes an IndexedDB-backed worker storage adapter technically plausible, but does not itself solve safe migration of the already-existing page session.
+- MDN documents module workers, including module imports from the worker entry point. A module SharedWorker is therefore a candidate for loading a modular Supabase SDK, subject to the CDN/module compatibility test in the target browsers.
+- The current production page loads `@supabase/supabase-js@2` as a browser-global script without an exact minor/patch pin. The worker spike must not silently introduce a different SDK version. SDK version alignment and a deliberate pinning strategy are prerequisites to production adoption.
+- The Supabase changelog was reviewed for current Auth/Realtime/JS breaking changes. No item found in the current results changes the custom-storage or module-worker approach directly; this is not a substitute for pinning and testing the exact SDK version selected.
+
+References:
+- Supabase JS Auth storage behavior: https://supabase.com/docs/reference/javascript/auth
+- Supabase JS client initialization options: https://supabase.com/docs/reference/javascript/initializing
+- Supabase JS/Auth storage adapter types: https://github.com/supabase/auth-js/blob/master/src/lib/types.ts
+- Supabase changelog / breaking changes: https://supabase.com/changelog?types=breaking-change
+- MDN modules in workers: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Modules/Modules_on_the_web
+- MDN SharedWorker constructor: https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker/SharedWorker
+
+## Stage 1 status
+
+**Dependency map completed at first-pass level.** The next coding task is an isolated Stage 2 probe that verifies:
+1. module SharedWorker can load the selected, explicitly pinned Supabase JS SDK in Firefox Android;
+2. a worker-safe IndexedDB storage adapter correctly implements `getItem`, `setItem`, and `removeItem` using a test-only storage namespace;
+3. page and worker can exchange non-secret status/diagnostic messages and recover after a worker restart;
+4. the probe does not call `signInAnonymously()`, does not overwrite `voicelink-supabase-auth-v1`, and does not create or alter a real VoiceLink identity.
+
+Only after these checks should we design the controlled handoff/reuse of the existing Auth session. A test-only storage namespace is mandatory for the first probe.
