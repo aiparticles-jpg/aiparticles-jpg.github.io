@@ -181,3 +181,23 @@ References:
 4. the probe does not call `signInAnonymously()`, does not overwrite `voicelink-supabase-auth-v1`, and does not create or alter a real VoiceLink identity.
 
 Only after these checks should we design the controlled handoff/reuse of the existing Auth session. A test-only storage namespace is mandatory for the first probe.
+
+
+## Stage 2 — existing Auth identity probe design (2026-12-07)
+
+The initial SDK/storage smoke test passed in Firefox Android: module SharedWorker loaded Supabase JS 2.120.0, the isolated IndexedDB adapter completed a get/set/remove round-trip, and the SDK client initialized without error. That test used a dummy URL/key and an empty test namespace, so it did not test the real VoiceLink identity.
+
+The next isolated probe now reads the existing `voicelink-supabase-auth-v1` value in the page (same origin as VoiceLink) and sends it only to the connected SharedWorker for an in-memory test:
+
+- Worker creates a Supabase client using the production project URL, publishable key, and exact existing storage key.
+- The session payload is held only in a worker-memory storage adapter. It is not copied to IndexedDB or written back to production localStorage.
+- A custom fetch rejects every network request before it leaves the worker. This prevents refresh-token rotation or any other Auth/network side effect during this identity check.
+- The probe calls `auth.getSession()` only. It never calls `signInAnonymously()`, `setSession()`, `refreshSession()`, or `signOut()`.
+- The page and worker report only whether the returned UUID matches the original UUID, whether the user is anonymous, storage operation counts, and blocked network attempt count. Access tokens and refresh tokens are never logged or displayed.
+- Any SDK writes/removals are confined to the temporary in-memory adapter and disappear when the test finishes.
+
+This proves whether the pinned SDK can parse and recover the same existing Auth identity inside SharedWorker without changing the real session. It does **not** yet prove durable worker-owned session persistence, safe token refresh, or recovery after worker restart. Those require a separate reviewed design because the current production session is still owned by page localStorage.
+
+### Running the isolated identity check
+
+Open `/sharedworker-supabase-probe.html` on the same browser/origin where VoiceLink has an existing Auth session, then press **Проверить существующую Auth-сессию**. A missing storage key means the probe page cannot see an existing VoiceLink session on that origin; do not create a new anonymous user just to make this test pass.
