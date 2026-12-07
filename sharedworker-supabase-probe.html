@@ -62,7 +62,7 @@ function log(message){$("log").textContent=(new Date().toLocaleTimeString()+" "+
 function setStatus(message,ok=null){$("status").textContent=message;$("status").className=ok===true?"ok":ok===false?"bad":"muted"}
 if(supported){
  try{
-  const worker=new SharedWorker("./js/sharedworker-supabase-probe.js?v=1",{name:"voicelink-sharedworker-supabase-probe",type:"module"});
+  const worker=new SharedWorker("./js/sharedworker-supabase-probe.js?v=2",{name:"voicelink-sharedworker-supabase-probe",type:"module"});
   port=worker.port;
   port.onmessage=event=>{
    const data=event.data||{};
