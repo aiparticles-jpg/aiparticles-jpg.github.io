@@ -604,7 +604,7 @@ async handle(event){
   const p=m?.payload;if(m?.v!==1||!p||p.from!==this.peer||p.to!==this.me)return;
   if(!await this.verifySupabasePayload("cancel",p))throw Error("Аутентификация отмены вызова или разрешение недействительны.");
   const decision=decideIncomingCancel({
-   payload:p,now:Date.now(),acceptedSids:this.acceptedSids,incomingIdentity:this.incomingIdentity,
+   payload:p,now:Date.now(),acceptedSids:this.acceptedSids,cancelledSids:this.cancelledSids,incomingIdentity:this.incomingIdentity,
    incomingSid:this.incomingSid,hello:this.hello,ready:this.ready
   });
   if(decision.action==="ignore")return;
