@@ -1,6 +1,5 @@
 import {
   isAcceptedInboxProcessingResult,
-  shouldAdvanceInboxSenderSequence,
   shouldCommitInboxRecipientCursor
 } from "./supabase-inbox-ack-domain.mjs";
 
@@ -29,6 +28,7 @@ export async function awaitInboxProcessorAckAndCommit({
 
   let senderSequenceAdvanced = false;
   const shouldCommitSenderSequence = result === true &&
+    sequenceInspection?.status !== "duplicate" &&
     (sequenceInspection?.status === "next" || typeof commitSenderSequence === "function");
   if (shouldCommitSenderSequence) {
     const status = typeof commitSenderSequence === "function"
