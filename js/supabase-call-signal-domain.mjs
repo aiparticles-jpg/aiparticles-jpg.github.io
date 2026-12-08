@@ -50,8 +50,9 @@ export function decideActiveIncomingHello({
 
 
 // Decide whether an authenticated reject belongs to the current outgoing attempt.
-export function decideActiveReject({ request, payload, now }) {
-  if (!request || payload?.sid !== request.sid || !Number.isFinite(Number(payload?.expiresAt)) || now > Number(payload.expiresAt)) {
+export function decideActiveReject({ request, payload, now, helloDirection, ready = false, hasOutgoingRequest = false }) {
+  const outgoingAttempt = hasOutgoingRequest || helloDirection === "outgoing";
+  if (ready || !outgoingAttempt || !request || payload?.sid !== request.sid || !Number.isFinite(Number(payload?.expiresAt)) || now > Number(payload.expiresAt)) {
     return { action: "ignore" };
   }
   return { action: "accept_reject" };
