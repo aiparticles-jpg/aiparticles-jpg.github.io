@@ -1,6 +1,6 @@
 import { WebRtcAudio } from "./webrtc.js?v=41";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
-import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=17";
+import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=18";
 import { getCurrentSignalingIdentity } from "./local-identity.js?v=3";
 import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, touchContactActivity, findContactBySupabaseUserId, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, getSupabaseInboxCursor, setSupabaseInboxCursor, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity } from "./local-store.js?v=34";
 import { INVITATION_FORMAT_VERSION, verifyContactPackage } from "./contact-exchange.js?v=18";
@@ -932,6 +932,7 @@ function setSecurePeer(peer=""){
 function createSecureSignaling(me,peer=""){
  return new SupabaseSecureSignaling({
   me,peer,
+  verifySenderGrant:verifySupabaseInboxGrantInWorker,
   onSignal:handleSignal,
   onStatus:m=>{
    els.statusText.textContent=m;debug(m);
@@ -1610,6 +1611,7 @@ let sharedInboxPort=null;
 let sharedInboxAuthSubscription=null;
 let sharedInboxDecryptRequestCounter=0;
 const sharedInboxDecryptRequests=new Map();
+const sharedInboxGrantRequests=new Map();
 const enqueueSupabaseInboxTask=createSerialTaskQueue();
 let supabaseRecoveryScheduled=false;
 let supabaseRecoveryRunning=false;
@@ -1772,6 +1774,20 @@ async function retrySupabaseInboxQuarantine(){
    }
   }
  }
+}
+
+async function verifySupabaseInboxGrantInWorker(payload){
+ if(!sharedInboxTransportActive||!sharedInboxPort)return null;
+ const requestId="grant-"+(++sharedInboxDecryptRequestCounter);
+ return new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>{
+   sharedInboxGrantRequests.delete(requestId);
+   reject(new Error("SharedWorker не ответил на проверку grant."));
+  },15000);
+  sharedInboxGrantRequests.set(requestId,{resolve,reject,timeout});
+  try{sharedInboxPort.postMessage({type:"VALIDATE_INBOX_GRANT",requestId,payload,localUserId:state.supabaseUserId})}
+  catch(error){clearTimeout(timeout);sharedInboxGrantRequests.delete(requestId);reject(error)}
+ });
 }
 
 async function decryptSupabaseInboxRecordInWorker(record){
@@ -1946,14 +1962,21 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=5",{
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=6",{
     name:"voicelink-inbox-runtime-v1",type:"module"
    });
    sharedInboxPort=sharedInboxWorker.port;
    sharedInboxTransportActive=true;
    sharedInboxPort.onmessage=async event=>{
     const message=event.data||{};
-    if(message.type==="DECRYPT_INBOX_RESULT"){
+    if(message.type==="INBOX_GRANT_RESULT"){
+     const pending=sharedInboxGrantRequests.get(message.requestId);
+     if(pending){
+      clearTimeout(pending.timeout);sharedInboxGrantRequests.delete(message.requestId);
+      if(message.ok)pending.resolve(message.result);
+      else pending.reject(new Error(message.error?.message||"SharedWorker grant validation failed."));
+     }
+    }else if(message.type==="DECRYPT_INBOX_RESULT"){
      const pending=sharedInboxDecryptRequests.get(message.requestId);
      if(pending){
       clearTimeout(pending.timeout);sharedInboxDecryptRequests.delete(message.requestId);
@@ -1977,6 +2000,8 @@ async function startSupabaseInbox(){
      sharedInboxPort?.postMessage({type:"PROCESS_RESULT",requestId:message.requestId,result});
     }else if(message.type==="RECOVERY_DONE"){
      debug("[SharedWorker Inbox] durable recovery завершён; обработано="+message.processed+"; cursor="+String(message.cursor||"0")+".");
+    }else if(message.type==="WORKER_DEBUG"){
+     debug(String(message.message||""));
     }else if(message.type==="WORKER_ERROR"){
      debug("[SharedWorker Inbox] "+String(message.message||"ошибка worker"));
      setServiceStatus(els.supabaseStatus,"Ошибка Inbox");
@@ -1997,6 +2022,9 @@ async function startSupabaseInbox(){
     flushPendingSupabaseOutboxes("возврат сети");
    });
    window.addEventListener("pagehide",()=>{
+    for(const [requestId,pending] of sharedInboxGrantRequests){
+     clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxGrantRequests.delete(requestId);
+    }
     for(const [requestId,pending] of sharedInboxDecryptRequests){
      clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxDecryptRequests.delete(requestId);
     }
