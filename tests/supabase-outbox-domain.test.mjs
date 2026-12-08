@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sendSupabaseOutboxMessage, flushSupabaseOutboxQueue } from "../js/supabase-outbox-domain.mjs";
+import { sendSupabaseOutboxMessage, flushSupabaseOutboxQueue, sendSupabaseHistoricalKeyRecovery } from "../js/supabase-outbox-domain.mjs";
 
 const sender = "11111111-1111-4111-8111-111111111111";
 const peer = "22222222-2222-4222-8222-222222222222";
@@ -116,4 +116,66 @@ test("flushes an existing pending outbox without creating another sequence", asy
   assert.deepEqual(store.calls.submit, ["cipher-1"]);
   assert.equal(store.calls.enqueue, 1);
   assert.equal(store.records.length, 0);
+});
+
+
+test("historical key recovery is sent once and its marker is persisted", async () => {
+  const store = setup({ previous_secret: "P".repeat(43), rotation_id: "33333333-3333-4333-8333-333333333333",
+    rotation_public_key: "public-key" });
+  const sent = [];
+  const sendMessage = async message => { sent.push(message); return { sequence: "17" }; };
+  const args = {
+    peerId: peer, localUserId: sender,
+    getContact: store.dependencies.getContact,
+    updateContact: store.dependencies.updateContact,
+    fingerprintSecret: async () => "fedcba9876543210",
+    sendMessage,
+    cryptoImpl: { randomUUID: () => "44444444-4444-4444-8444-444444444444" },
+    now: 1_800_000_000_000
+  };
+  const first = await sendSupabaseHistoricalKeyRecovery(args);
+  const second = await sendSupabaseHistoricalKeyRecovery(args);
+  assert.equal(first.sent, true);
+  assert.equal(second.sent, false);
+  assert.equal(second.reason, "ALREADY_SENT");
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].type, "key_recovery");
+  assert.equal(sent[0].body.shared_secret, "P".repeat(43));
+  assert.equal(sent[0].body.grant_id, grantId);
+  assert.equal(sent[0].body.rotation_request.rotation_id, "33333333-3333-4333-8333-333333333333");
+  assert.equal(store.current.previous_secret_recovery_sent_fingerprint, "fedcba9876543210");
+});
+
+test("concurrent historical key recovery requests produce only one send", async () => {
+  const store = setup({ previous_secret: "P".repeat(43) });
+  let sends = 0;
+  const args = {
+    peerId: peer, localUserId: sender,
+    getContact: store.dependencies.getContact,
+    updateContact: store.dependencies.updateContact,
+    fingerprintSecret: async () => "fedcba9876543210",
+    sendMessage: async () => { sends++; await new Promise(resolve => setTimeout(resolve, 5)); return { sequence: "18" }; },
+    cryptoImpl: { randomUUID: () => "55555555-5555-4555-8555-555555555555" },
+    now
+  };
+  const results = await Promise.all([
+    sendSupabaseHistoricalKeyRecovery(args),
+    sendSupabaseHistoricalKeyRecovery(args)
+  ]);
+  assert.equal(results.filter(item => item.sent).length, 1);
+  assert.equal(sends, 1);
+});
+
+test("failed historical key recovery does not persist the sent marker", async () => {
+  const store = setup({ previous_secret: "P".repeat(43) });
+  await assert.rejects(sendSupabaseHistoricalKeyRecovery({
+    peerId: peer, localUserId: sender,
+    getContact: store.dependencies.getContact,
+    updateContact: store.dependencies.updateContact,
+    fingerprintSecret: async () => "fedcba9876543210",
+    sendMessage: async () => { throw new Error("offline"); },
+    cryptoImpl: { randomUUID: () => "66666666-6666-4666-8666-666666666666" },
+    now
+  }), /offline/);
+  assert.equal(store.current.previous_secret_recovery_sent_fingerprint, undefined);
 });
