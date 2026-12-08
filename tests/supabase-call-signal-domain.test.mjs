@@ -62,11 +62,14 @@ import { decideActiveReject, decideIncomingCancel } from "../js/supabase-call-si
 test("accepts reject only for the current outgoing request and before its expiry", () => {
   const request = { sid: "outgoing-1" };
   const payload = { sid: "outgoing-1", expiresAt: 120000 };
-  assert.deepEqual(decideActiveReject({ request, payload, now: 120000 }), { action: "accept_reject" });
-  assert.deepEqual(decideActiveReject({ request, payload, now: 120001 }), { action: "ignore" });
-  assert.deepEqual(decideActiveReject({ request, payload: { ...payload, sid: "other" }, now: 100000 }), { action: "ignore" });
-  assert.deepEqual(decideActiveReject({ request: null, payload, now: 100000 }), { action: "ignore" });
-  assert.deepEqual(decideActiveReject({ request, payload: { ...payload, expiresAt: "bad" }, now: 100000 }), { action: "ignore" });
+  assert.deepEqual(decideActiveReject({ request, payload, now: 120000, helloDirection: "outgoing" }), { action: "accept_reject" });
+  assert.deepEqual(decideActiveReject({ request, payload, now: 120000, hasOutgoingRequest: true }), { action: "accept_reject" });
+  assert.deepEqual(decideActiveReject({ request, payload, now: 120000, helloDirection: "incoming" }), { action: "ignore" });
+  assert.deepEqual(decideActiveReject({ request, payload, now: 120000, helloDirection: "outgoing", ready: true }), { action: "ignore" });
+  assert.deepEqual(decideActiveReject({ request, payload, now: 120001, helloDirection: "outgoing" }), { action: "ignore" });
+  assert.deepEqual(decideActiveReject({ request, payload: { ...payload, sid: "other" }, now: 100000, helloDirection: "outgoing" }), { action: "ignore" });
+  assert.deepEqual(decideActiveReject({ request: null, payload, now: 100000, helloDirection: "outgoing" }), { action: "ignore" });
+  assert.deepEqual(decideActiveReject({ request, payload: { ...payload, expiresAt: "bad" }, now: 100000, helloDirection: "outgoing" }), { action: "ignore" });
 });
 
 test("holds authenticated cancel until incoming identity is known", () => {
