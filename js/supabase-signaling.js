@@ -4,7 +4,7 @@ import { sendSupabaseMessage, flushSupabaseOutbox } from "./supabase-client.js?v
 import { createPendingKeyPromotion, createHistoricalSecretRecovery } from "./supabase-key-rotation.mjs?v=2";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { createSupabaseProtocolEvent } from "./supabase-envelope-routing.mjs?v=1";
-import { decideActiveIncomingHello, decideActiveReject, decideIncomingCancel, decideIncomingAnswer, decideInactiveIncomingHello, decideOutgoingHelloAttempt, decideOutgoingHelloRetry, getOutgoingHelloRetryDelay, decideAnswerSend, decideAnswerRetry, decideOutgoingReject, decideOutgoingCancel } from "./supabase-call-signal-domain.mjs?v=7";
+import { decideActiveIncomingHello, decideActiveReject, decideIncomingCancel, decideIncomingAnswer, decideInactiveIncomingHello, decideOutgoingHelloAttempt, decideOutgoingHelloRetry, getOutgoingHelloRetryDelay, decideAnswerSend, decideAnswerRetry, decideOutgoingReject, decideOutgoingCancel } from "./supabase-call-signal-domain.mjs?v=8";
 import { processSupabaseChatInboxEvent } from "./supabase-inbox-chat-domain.mjs?v=1";
 import { resolveSupabaseInboxSenderGrant } from "./supabase-inbox-grant-domain.mjs?v=1";
 import { persistThenNotify } from "./supabase-conversation-events.mjs?v=1";
