@@ -1615,6 +1615,7 @@ let sharedInboxDecryptRequestCounter=0;
 const sharedInboxDecryptRequests=new Map();
 const sharedInboxGrantRequests=new Map();
 const sharedInboxRotationRequests=new Map();
+const sharedInboxSequenceRequests=new Map();
 const enqueueSupabaseInboxTask=createSerialTaskQueue();
 let supabaseRecoveryScheduled=false;
 let supabaseRecoveryRunning=false;
@@ -1813,6 +1814,25 @@ async function processSupabaseInboxRotationInWorker(operation,type,payload){
  });
 }
 
+async function processSupabaseInboxSequenceInWorker(operation,peerId,sequence){
+ if(!sharedInboxTransportActive||!sharedInboxPort){
+  if(operation==="state")return await getSupabaseSequenceState(peerId);
+  if(operation==="advance")return await advanceSupabaseIncomingSequence(peerId,sequence);
+  if(operation==="mark_out_of_order")return await markSupabaseIncomingSequenceHandledOutOfOrder(peerId,sequence);
+  throw new Error("Unknown sender sequence operation.");
+ }
+ const requestId="sequence-"+(++sharedInboxDecryptRequestCounter);
+ return new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>{
+   sharedInboxSequenceRequests.delete(requestId);
+   reject(new Error("SharedWorker не ответил на операцию sender sequence."));
+  },15000);
+  sharedInboxSequenceRequests.set(requestId,{resolve,reject,timeout});
+  try{sharedInboxPort.postMessage({type:"PROCESS_SENDER_SEQUENCE",requestId,operation,peerId,sequence})}
+  catch(error){clearTimeout(timeout);sharedInboxSequenceRequests.delete(requestId);reject(error)}
+ });
+}
+
 async function decryptSupabaseInboxRecordInWorker(record){
  if(!sharedInboxPort||!sharedInboxTransportActive)return decryptSupabaseInboxWithLocalKeys(record,{getContact,listIssuedInvitations,decrypt:decryptSupabaseInboxRecord,fingerprint:(secret,row)=>fingerprintSupabaseSharedSecret({sharedSecret:secret,senderId:row.sender_id,recipientId:row.recipient_id})});
  const requestId="decrypt-"+(++sharedInboxDecryptRequestCounter);
@@ -1863,7 +1883,7 @@ async function processSupabaseInboxRecord(record,source,options={}){
   debug("Supabase v1: первое зашифрованное сообщение приняло приглашение и создало контакт «"+contact.name+"».");
  }else{debug("[Supabase inbox] Нет подходящего контакта/приглашения: sender="+record.sender_id.slice(0,8)+"; recipient_seq="+recipientSeq+"; invitation_attempts="+String(resolution.invitationAttempts||0)+"; auth_failures="+String(resolution.invitationAuthFailures||0)+"; запись отправлена в карантин.");return await quarantineSupabaseInboxRecord(record,"unknown_contact_or_invitation",null)}
  const sequence=BigInt(message.seq);
- const current=await getSupabaseSequenceState(record.sender_id);
+ const current=await processSupabaseInboxSequenceInWorker("state",record.sender_id);
  const last=BigInt(current.incoming);
  if(message.type==="key_recovery"){
   const payload={...message.body,from:record.sender_id,to:record.recipient_id};
@@ -1873,23 +1893,23 @@ async function processSupabaseInboxRecord(record,source,options={}){
   if(!accepted)return await quarantineSupabaseInboxRecord(record,"invalid_key_recovery",contact);
   let sequenceResult="duplicate";
   if(sequence>last){
-   if(sequence===last+1n)sequenceResult=await advanceSupabaseIncomingSequence(record.sender_id,message.seq);
+   if(sequence===last+1n)sequenceResult=await processSupabaseInboxSequenceInWorker("advance",record.sender_id,message.seq);
    else{
-    sequenceResult=await markSupabaseIncomingSequenceHandledOutOfOrder(record.sender_id,message.seq);
-    if(sequenceResult==="next")sequenceResult=await advanceSupabaseIncomingSequence(record.sender_id,message.seq);
+    sequenceResult=await processSupabaseInboxSequenceInWorker("mark_out_of_order",record.sender_id,message.seq);
+    if(sequenceResult==="next")sequenceResult=await processSupabaseInboxSequenceInWorker("advance",record.sender_id,message.seq);
    }
   }
   if(!["advanced","deferred","duplicate"].includes(sequenceResult)){
    debug("[Supabase inbox] HISTORICAL KEY RECOVERY sequence rejected: reason="+sequenceResult+"; sender_seq="+message.seq+".");
    return await quarantineSupabaseInboxRecord(record,"key_recovery_sequence_rejected",contact);
   }
-  if(!sharedInboxTransportActive||!sharedInboxPort)await setSupabaseInboxCursor(state.supabaseUserId,recipientSeq);
+  if(!sharedInboxTransportActive||!sharedInboxPort)if(!sharedInboxTransportActive||!sharedInboxPort)await setSupabaseInboxCursor(state.supabaseUserId,recipientSeq);
   debug("[Supabase inbox] HISTORICAL KEY RECOVERY обработан вне очереди: recipient_seq="+recipientSeq+"; sender_seq="+message.seq+"; sequence_state="+sequenceResult+"; active_key_unchanged=true.");
   scheduleSupabaseInboxRecovery();
   return true;
  }
  if(sequence<=last){
-  await setSupabaseInboxCursor(state.supabaseUserId,recipientSeq);
+  if(!sharedInboxTransportActive||!sharedInboxPort)await setSupabaseInboxCursor(state.supabaseUserId,recipientSeq);
   return true;
  }
 
@@ -1926,9 +1946,9 @@ async function processSupabaseInboxRecord(record,source,options={}){
   return await quarantineSupabaseInboxRecord(record,"unknown_message_type",contact);
  }
 
- const advanced=await advanceSupabaseIncomingSequence(record.sender_id,message.seq);
+ const advanced=await processSupabaseInboxSequenceInWorker("advance",record.sender_id,message.seq);
  if(advanced==="gap")return false;
- await setSupabaseInboxCursor(state.supabaseUserId,recipientSeq);
+ if(!sharedInboxTransportActive||!sharedInboxPort)await setSupabaseInboxCursor(state.supabaseUserId,recipientSeq);
  if(!options.replay)scheduleSupabaseInboxRecovery();
  return true;
 }
@@ -1992,7 +2012,14 @@ async function startSupabaseInbox(){
    sharedInboxTransportActive=true;
    sharedInboxPort.onmessage=async event=>{
     const message=event.data||{};
-    if(message.type==="INBOX_ROTATION_RESULT"){
+    if(message.type==="INBOX_SEQUENCE_RESULT"){
+     const pending=sharedInboxSequenceRequests.get(message.requestId);
+     if(pending){
+      clearTimeout(pending.timeout);sharedInboxSequenceRequests.delete(message.requestId);
+      if(message.ok)pending.resolve(message.result);
+      else pending.reject(new Error(message.error?.message||"SharedWorker sender sequence failed."));
+     }
+    }else if(message.type==="INBOX_ROTATION_RESULT"){
      const pending=sharedInboxRotationRequests.get(message.requestId);
      if(pending){
       clearTimeout(pending.timeout);sharedInboxRotationRequests.delete(message.requestId);
@@ -2052,6 +2079,9 @@ async function startSupabaseInbox(){
     flushPendingSupabaseOutboxes("возврат сети");
    });
    window.addEventListener("pagehide",()=>{
+    for(const [requestId,pending] of sharedInboxSequenceRequests){
+     clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxSequenceRequests.delete(requestId);
+    }
     for(const [requestId,pending] of sharedInboxRotationRequests){
      clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxRotationRequests.delete(requestId);
     }
