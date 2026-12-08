@@ -36,7 +36,7 @@ try {
   await page.goto(new URL("tests/sharedworker-inbox-harness.html", baseURL).href, { waitUntil: "load" });
   await page.waitForFunction(() => window.__harnessReady === true);
   inboxFixture = await page.evaluate(() => window.__inboxFixture);
-  await page.evaluate(() => window.__harness.connectTab());
+  await page.evaluate(() => { window.__harness.connectTab(); });
   await page.waitForFunction(() => window.__harness.getTabState()[0]?.connected === true);
   await page.waitForFunction(() => window.__harness.events.some(event => event.type === "PROCESS_INBOX_RECORD" && event.tab === 0), { timeout: 30000 });
 
@@ -45,7 +45,7 @@ try {
   assert.equal(beforeFailoverAck.senderSequence, "0", "Sender sequence advanced before page ACK");
   assert.equal(beforeFailoverAck.deliveryStatus, "delivered", "Worker did not persist the authenticated delivery receipt");
 
-  await page.evaluate(() => window.__harness.connectTab());
+  await page.evaluate(() => { window.__harness.connectTab(); });
   await page.waitForFunction(() => window.__harness.getTabState()[1]?.connected === true);
   await page.evaluate(() => window.__harness.close(0));
   await page.waitForFunction(
