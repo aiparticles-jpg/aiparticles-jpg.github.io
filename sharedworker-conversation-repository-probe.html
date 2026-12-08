@@ -35,7 +35,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1220;padding:12px;
 <li>Обе вкладки независимо прочитают событие из IndexedDB; затем каждая проверит его через новый экземпляр SharedWorker.</li>
 <li>Worker удалит временную запись и проверит, что её больше нет.</li>
 </ol>
-<button id="run" disabled>Запустить проверку (нужны 2 вкладки)</button>
+<button id="run" type="button">Запустить проверку (нужны 2 вкладки)</button>
 <div id="summary" class="muted">Worker ещё не подключён</div>
 </div>
 <div class="card"><h2>Результаты</h2><pre id="log">Ожидание…</pre></div>
@@ -58,7 +58,6 @@ function connect(name="./js/sharedworker-conversation-repository-probe.js?v=1",w
   if(data.type==="READY"){
    connectedTabs=data.connectedTabs||1;$("tabs").textContent=String(connectedTabs);
    status("SharedWorker подключён. Открой вторую вкладку этой же страницы.","ok");
-   $("run").disabled=connectedTabs<2;
    log("READY instance="+data.instanceId+" tabs="+connectedTabs+" workerName="+workerName);
   }else if(data.type==="RUN_STARTED"){
    activeRun=data.runId;status("Worker сохраняет временное событие…");log("RUN_STARTED "+data.runId);
@@ -77,7 +76,7 @@ function connect(name="./js/sharedworker-conversation-repository-probe.js?v=1",w
   }else if(data.type==="PAGE_VERIFY_RESULT_ACK"){
    log("PAGE_VERIFY_RESULT_ACK "+(data.ok?"OK":"FAILED")+" tab="+tabId);
   }else if(data.type==="TAB_COUNT"){
-   connectedTabs=data.connectedTabs||0;$("tabs").textContent=String(connectedTabs);$("run").disabled=connectedTabs<2;
+   connectedTabs=data.connectedTabs||0;$("tabs").textContent=String(connectedTabs);
   }else if(data.type==="RUN_DONE"){
    activeRun=null;
    const ok=data.ok===true;
@@ -108,7 +107,7 @@ function connectFresh(workerName,initialData){
 }
 if(supported){
  const first=connect();
- $("run").onclick=()=>{if(connectedTabs>=2&&port){port.postMessage({type:"RUN_REPOSITORY_PROBE",tabId});log("RUN_REPOSITORY_PROBE requested");}};
+ $("run").onclick=()=>{if(!port){status("SharedWorker ещё не подключён.","bad");return;}port.postMessage({type:"RUN_REPOSITORY_PROBE",tabId});log("RUN_REPOSITORY_PROBE requested; visible tab count="+connectedTabs);};
 }else status("Этот браузер не поддерживает SharedWorker или IndexedDB.","bad");
 </script>
 </body>
