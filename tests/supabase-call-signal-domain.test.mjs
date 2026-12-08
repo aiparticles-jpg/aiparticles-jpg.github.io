@@ -143,3 +143,25 @@ test("outgoing hello retry cadence remains 5 seconds then 10 seconds", () => {
   assert.equal(getOutgoingHelloRetryDelay(2), 10000);
   assert.equal(getOutgoingHelloRetryDelay(3), 5000);
 });
+
+import { decideAnswerSend, decideAnswerRetry } from "../js/supabase-call-signal-domain.mjs";
+
+test("answer send gate preserves initial and hello-triggered resend behavior", () => {
+  assert.deepEqual(decideAnswerSend({ closed: false, rateLimited: false, hasAnswer: true }), { action: "send" });
+  assert.deepEqual(decideAnswerSend({ closed: true, rateLimited: false, hasAnswer: true }), { action: "ignore" });
+  assert.deepEqual(decideAnswerSend({ closed: false, rateLimited: true, hasAnswer: true }), { action: "ignore" });
+  assert.deepEqual(decideAnswerSend({ closed: false, rateLimited: false, hasAnswer: false }), { action: "ignore" });
+  // Deliberate resends are not capped by the automatic retry counter.
+  assert.deepEqual(decideAnswerSend({ closed: false, rateLimited: false, hasAnswer: true, attempts: 99 }), { action: "send" });
+});
+
+test("automatic answer retries stop at three attempts", () => {
+  const base = { closed: false, rateLimited: false, hasAnswer: true, attempts: 0 };
+  assert.deepEqual(decideAnswerRetry(base), { action: "schedule" });
+  assert.deepEqual(decideAnswerRetry({ ...base, attempts: 2 }), { action: "schedule" });
+  assert.deepEqual(decideAnswerRetry({ ...base, attempts: 3 }), { action: "ignore" });
+  assert.deepEqual(decideAnswerRetry({ ...base, attempts: "invalid" }), { action: "ignore" });
+  assert.deepEqual(decideAnswerRetry({ ...base, closed: true }), { action: "ignore" });
+  assert.deepEqual(decideAnswerRetry({ ...base, rateLimited: true }), { action: "ignore" });
+  assert.deepEqual(decideAnswerRetry({ ...base, hasAnswer: false }), { action: "ignore" });
+});
