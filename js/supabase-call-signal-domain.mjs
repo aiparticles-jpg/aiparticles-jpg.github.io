@@ -117,3 +117,21 @@ export function decideOutgoingHelloRetry({ closed, ready, rateLimited, helloDire
 export function getOutgoingHelloRetryDelay(attempts) {
   return Number(attempts) === 2 ? 10000 : 5000;
 }
+
+// Sending an answer (including a deliberate resend after a repeated hello) is
+// gated only by session availability. It intentionally has no attempt limit.
+export function decideAnswerSend({ closed, rateLimited, hasAnswer }) {
+  return !closed && !rateLimited && !!hasAnswer
+    ? { action: "send" }
+    : { action: "ignore" };
+}
+
+// Automatic transport retries have a three-attempt cap; manual hello-triggered
+// resends continue to use decideAnswerSend and are not governed by this gate.
+export function decideAnswerRetry({ closed, rateLimited, hasAnswer, attempts, maxAttempts = 3 }) {
+  const count = Number(attempts);
+  if (closed || rateLimited || !hasAnswer || !Number.isFinite(count) || count >= maxAttempts) {
+    return { action: "ignore" };
+  }
+  return { action: "schedule" };
+}
