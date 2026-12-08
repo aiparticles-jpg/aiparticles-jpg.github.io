@@ -219,7 +219,8 @@ onconnect = event => {
   const port = event.ports[0];
   port.start();
   send(port, "READY", { sdkVersion: "2.120.0" });
-  port.addEventListener?.("close", () => unregisterPort(port));\n  port.onmessage = async event => {
+  port.addEventListener?.("close", () => unregisterPort(port));
+  port.onmessage = async event => {
     const message = event.data || {};
     try {
       if (message.type === "CONNECT") await connect(port, message.rawSession);\n      else if (message.type === "PING") touchPort(port);\n      else if (message.type === "DISCONNECT") unregisterPort(port);
