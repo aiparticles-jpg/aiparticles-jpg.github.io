@@ -93,7 +93,7 @@ await seed();
 const tabs = [];
 const events = [];
 function connectTab() {
-  const worker = new SharedWorker("../js/sharedworker-inbox-runtime.js?v=50", {
+  const worker = new SharedWorker("../js/sharedworker-inbox-runtime.js?v=51", {
     name: "voicelink-inbox-runtime-v1", type: "module"
   });
   const port = worker.port;
