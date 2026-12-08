@@ -406,6 +406,21 @@ async function processContiguous(record, source) {
     scheduleRecoveryRetry();
     return false;
   }
+  // Signaling sequence state is committed here, but only after the page has
+  // acknowledged its WebRTC/state-machine handling. The recipient cursor is
+  // committed below, preserving retry safety if the page does not respond.
+  if (result === true && sequenceInspection?.status === "next") {
+    const advanced = await advanceSupabaseIncomingSequence(
+      String(record.sender_id || "").toLowerCase(),
+      String(resolution.message.seq)
+    );
+    if (advanced !== "advanced" && advanced !== "duplicate") {
+      stats.blocked++;
+      broadcast("WORKER_ERROR", { message: "Не удалось подтвердить sender sequence после обработки signaling; Inbox cursor остановлен." });
+      scheduleRecoveryRetry();
+      return false;
+    }
+  }
   // The page persists protocol effects/quarantine first; this worker queue is
   // the only writer that commits the recipient cursor for SharedWorker transport.
   await commitCursor(seqText);
