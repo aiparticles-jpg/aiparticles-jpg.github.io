@@ -413,3 +413,22 @@ CI result for commit `d151a453675609ac590872abcc7931739a4782c8`: **VoiceLink bro
 The remaining high-risk coupling is now explicit: `processSupabaseInboxRecord()` still owns persistence and calls the page-local `state.secure.handleSupabaseEnvelope()`. That method in `js/supabase-signaling.js` routes text and delivery receipts through durable conversation inspection, but routes call-control and WebRTC data through the page's active call state machine; it can also promote a pending key after an authenticated envelope. The next extraction must split these domain effects from page callbacks without duplicating or changing the existing protocol validation, invitation-grant checks, key-rotation transitions, conversation event IDs, or receipt behavior.
 
 Do not yet create a production SharedWorker entry point or remove the global lock. First extract and test the signaling envelope routing boundary (text/delivered persistence versus call-control/media callbacks), then build a test-only worker harness against the same extracted modules.
+
+
+## Second production-code extraction — protocol envelope routing (2026-12-08)
+
+The next behavior-preserving boundary is now extracted:
+
+- `js/supabase-envelope-routing.mjs` validates the decrypted Inbox envelope/contact relationship and builds the same v1 event object previously assembled inline by `SupabaseSecureSignaling.handleSupabaseEnvelope()`.
+- The helper classifies `text` and `delivered` as chat events; all other currently accepted envelope types retain the existing signaling path. This is a routing classification only: it does not authenticate, decrypt, persist, advance sequences/cursors, or perform WebRTC work.
+- `js/supabase-signaling.js` now calls this helper, then retains the existing calls to `inspectIncoming()` for chat/receipt events and `handle()` for signaling events. Pending-key promotion and the existing error/seen-set behavior remain in the class.
+- `tests/supabase-envelope-routing.test.mjs` covers event construction, case-insensitive sender/contact matching, chat-versus-signaling routing, malformed input rejection, and non-mutation of the decrypted body.
+- The syntax workflow checks the new module and runs its tests.
+
+Verification:
+- The envelope-routing test workflow passed on commit `0a1b2bc3064088ff75a1f9f095d3e30a11d0f4d6`.
+- The integrated signaling syntax/test workflow passed on commit `fd46302b6a0b6638abf5316584017b87d10fdb92`.
+- The complete workflow including the updated CI definition passed on commit `47ee62749d58d685b9cc3839d52d80b4076ede0f`.
+- GitHub Pages deployment for `47ee62749d58d685b9cc3839d52d80b4076ede0f` completed successfully (Actions run 865).
+
+This is still not a SharedWorker migration. The current page-owned Inbox processor and its single-tab startup lock remain in force. The next meaningful extraction is to separate authenticated chat/receipt domain effects from page UI callbacks, then isolate call-control signaling from WebRTC/media ownership. Do not transfer the Auth lifecycle, Inbox cursor, or production Realtime subscription until those effects have explicit worker-safe interfaces and regression coverage.
