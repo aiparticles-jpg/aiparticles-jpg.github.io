@@ -2,7 +2,7 @@ import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { decryptSupabaseInboxEnvelope } from "./supabase-inbox-crypto.mjs?v=1";
 import { getContact, updateContact, listContacts, listIssuedInvitations, getIssuedInvitation, consumeIssuedInvitation, saveContact, resolveActiveInvitationGrantForUser, getSupabaseSequenceState, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, addConversationEvent, listConversationEvents, updateConversationMessageDeliveryStatus } from "./local-store.js?v=34";
 import { resolveSupabaseInboxSenderGrant } from "./supabase-inbox-grant-domain.mjs?v=1";
-import { processSupabaseInboxKeyRotation, promoteSupabaseInboxPendingKey } from "./supabase-inbox-rotation-domain.mjs?v=1";
+import { processSupabaseInboxKeyRotation, promoteSupabaseInboxPendingKey, initiateSupabaseInboxKeyRotation } from "./supabase-inbox-rotation-domain.mjs?v=2";
 import { decryptSupabaseInboxWithLocalKeys } from "./supabase-inbox-worker-domain.mjs?v=1";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { acceptSupabaseInboxContact } from "./supabase-inbox-contact-domain.mjs?v=1";
@@ -600,6 +600,21 @@ function handlePortMessage(port, message) {
       send(port, "INBOX_SEQUENCE_RESULT", { requestId: data.requestId, ok: true, result });
     }).catch(error => {
       send(port, "INBOX_SEQUENCE_RESULT", {
+        requestId: data.requestId, ok: false,
+        error: { message: String(error?.message || error).slice(0, 240) }
+      });
+    });
+  } else if (data.type === "INITIATE_INBOX_KEY_ROTATION") {
+    initiateSupabaseInboxKeyRotation({
+      peerId: String(data.peerId || "").toLowerCase(),
+      localUserId: String(data.localUserId || "").toLowerCase(),
+      getContact,
+      updateContact,
+      onDebug: message => broadcast("WORKER_DEBUG", { message })
+    }).then(result => {
+      send(port, "INBOX_ROTATION_RESULT", { requestId: data.requestId, ok: true, result });
+    }).catch(error => {
+      send(port, "INBOX_ROTATION_RESULT", {
         requestId: data.requestId, ok: false,
         error: { message: String(error?.message || error).slice(0, 240) }
       });
