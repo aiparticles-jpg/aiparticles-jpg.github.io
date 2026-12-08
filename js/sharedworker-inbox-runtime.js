@@ -131,7 +131,7 @@ function requestPageProcessing(record, source, resolution = null, sequenceInspec
       pendingProcessors.delete(requestId);
       reject(new Error("Вкладка не подтвердила обработку Inbox за 30 секунд."));
     }, 30000);
-    pendingProcessors.set(requestId, { resolve, reject, timeout });
+    pendingProcessors.set(requestId, { resolve, reject, timeout, port: processorPort });
     send(processorPort, "PROCESS_INBOX_RECORD", { requestId, record, source, resolution, sequenceInspection, signalingVerified, replay });
   });
 }
@@ -1122,7 +1122,9 @@ function handlePortMessage(port, message) {
     });
   } else if (data.type === "PROCESS_RESULT") {
     const pending = pendingProcessors.get(data.requestId);
-    if (pending) {
+    // Only the exact port that received this request may acknowledge it.
+    // Other tabs and stale processor ports cannot advance the durable cursor.
+    if (pending && pending.port === port && port === processorPort) {
       clearTimeout(pending.timeout);
       pendingProcessors.delete(data.requestId);
       pending.resolve(data.result);
