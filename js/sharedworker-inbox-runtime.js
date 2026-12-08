@@ -467,8 +467,11 @@ async function processContiguous(record, source, options = {}) {
   let signalingVerified = false;
   let signalingCallDecisionPersisted = false;
   let verifiedSignalingPayload = null;
-  if ((result === null || result === true) && resolution?.contactFound && resolution?.message &&
-      ["text", "delivered", "contact_accept", "key_recovery"].includes(resolution.message.type)) {
+  let sequenceInspection = null;
+  const sequenceMessageType = resolution?.message?.type;
+  const inspectSequenceForMessage = sequenceMessageType === "contact_accept" ||
+    (resolution?.contactFound && ["text", "delivered", "key_recovery"].includes(sequenceMessageType));
+  if ((result === null || result === true) && resolution?.message && inspectSequenceForMessage) {
     const state = await getSupabaseSequenceState(String(record.sender_id || "").toLowerCase());
     sequenceInspection = inspectSupabaseSenderSequence(state, resolution.message.seq);
     if (sequenceInspection.status === "duplicate") {
@@ -492,7 +495,6 @@ async function processContiguous(record, source, options = {}) {
       verifiedSignalingPayload = verification.payload || null;
     }
   }
-  let sequenceInspection = null;
   if (result === null && resolution?.contactFound && resolution?.message &&
       ["hello", "answer", "cancel", "reject", "rotation_response", "data"].includes(resolution.message.type)) {
     const state = await getSupabaseSequenceState(String(record.sender_id || "").toLowerCase());
