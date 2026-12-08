@@ -135,3 +135,20 @@ export function decideAnswerRetry({ closed, rateLimited, hasAnswer, attempts, ma
   }
   return { action: "schedule" };
 }
+
+
+// Local rejection of an incoming call is allowed only while its identity is known.
+export function decideOutgoingReject({ closed, sid, peer }) {
+  if (closed || typeof sid !== "string" || !sid || typeof peer !== "string" || !peer) {
+    return { action: "ignore" };
+  }
+  return { action: "send", sid };
+}
+
+// Local cancellation is limited to an existing request and a valid signaling role.
+export function decideOutgoingCancel({ closed, request, role }) {
+  if (closed || !request || typeof request.sid !== "string" || !request.sid || !["A", "B"].includes(role)) {
+    return { action: "ignore" };
+  }
+  return { action: "send", sid: request.sid };
+}
