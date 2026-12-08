@@ -4,6 +4,7 @@ import { sendSupabaseMessage, flushSupabaseOutbox } from "./supabase-client.js?v
 import { createPendingKeyPromotion, createHistoricalSecretRecovery } from "./supabase-key-rotation.mjs?v=2";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { createSupabaseProtocolEvent } from "./supabase-envelope-routing.mjs?v=1";
+import { persistThenNotify } from "./supabase-conversation-events.mjs?v=1";
 const bytes=b=>b instanceof Uint8Array?b:new Uint8Array(b);
 const isRetryableTransportError=error=>!!error&&(error.retryable===true||["NetworkError","AbortError","TimeoutError"].includes(error.name)||(error.name==="TypeError"&&/fetch|network|load failed/i.test(error.message||""))||[408,429].includes(Number(error.status))||Number(error.status)>=500);
 const b64u=b=>{let s="";for(const x of bytes(b))s+=String.fromCharCode(x);return btoa(s).replaceAll("+","-").replaceAll("/","_").replace(/=+$/g,"")};
@@ -438,9 +439,12 @@ async handle(event){
   const id=type==="text"?payload.message_id:String(payload.sid||"")+":"+type+":"+direction;
   try{
    const event={id,contact_user_id:contactUserId,type,direction,text:type==="text"?payload.text:"",created_at:new Date(Number(createdAt)||Date.now()).toISOString(),...(type==="text"&&direction==="outgoing"?{delivery_status:deliveryStatus}:{})};
-   await this.onConversationEvent(event);
-   try{await this.onConversationEventStored(event);}
-   catch(error){this.onDebug("[chat-ui] событие сохранено, но UI-уведомление не выполнено: "+(error.message||String(error)));}
+   await persistThenNotify(
+    this.onConversationEvent,
+    this.onConversationEventStored,
+    event,
+    error=>this.onDebug("[chat-ui] событие сохранено, но UI-уведомление не выполнено: "+(error.message||String(error)))
+   );
    return true;
   }catch(error){this.onError(error);return false;}
  }
@@ -473,10 +477,14 @@ async handle(event){
   catch(error){this.onDebug("[message] ошибка проверки подтверждения доставки: "+(error.message||String(error)));throw error;}
   if(!valid)throw Error("Подтверждение доставки не прошло проверку payload или разрешения контакта; recipient cursor не продвинут.");
   const deliveryEvent={contact_user_id:p.from,message_id:p.message_id,delivered_at:new Date(Number(p.created_at)||Date.now()).toISOString()};
-  try{await this.onConversationDelivery(deliveryEvent);}
-  catch(error){this.onDebug("[message] не удалось обновить статус доставки: "+(error.message||String(error)));throw error;}
-  try{await this.onConversationDeliveryUpdated(deliveryEvent);}
-  catch(error){this.onDebug("[chat-ui] статус доставки сохранён, но UI-уведомление не выполнено: "+(error.message||String(error)));}
+  try{
+   await persistThenNotify(
+    this.onConversationDelivery,
+    this.onConversationDeliveryUpdated,
+    deliveryEvent,
+    error=>this.onDebug("[chat-ui] статус доставки сохранён, но UI-уведомление не выполнено: "+(error.message||String(error)))
+   );
+  }catch(error){this.onDebug("[message] не удалось обновить статус доставки: "+(error.message||String(error)));throw error;}
   if(n?.id)this.rememberSeen(n.id);
  }
  async sendText(to,text){
@@ -493,9 +501,12 @@ async handle(event){
   await this.publish(to,await this.authenticated("text",payload));
   const sentEvent={contact_user_id:to,message_id:payload.message_id};
   try{
-   await this.onConversationSent(sentEvent);
-   try{await this.onConversationSentUpdated(sentEvent);}
-   catch(error){this.onDebug("[chat-ui] статус отправки сохранён, но UI-уведомление не выполнено: "+(error.message||String(error)));}
+   await persistThenNotify(
+    this.onConversationSent,
+    this.onConversationSentUpdated,
+    sentEvent,
+    error=>this.onDebug("[chat-ui] статус отправки сохранён, но UI-уведомление не выполнено: "+(error.message||String(error)))
+   );
   }catch(error){this.onError(error);this.onDebug("[message] сообщение отправлено, но локальный статус не удалось обновить: "+(error.message||String(error)));}
   return payload;
  }
