@@ -249,15 +249,18 @@ test("remote ICE candidates arriving before SDP are applied after remote descrip
   const original = globalThis.RTCPeerConnection;
   const added = [];
   class FakePeerConnection {
-    constructor() { this.signalingState = "stable"; }
+    constructor() { this.signalingState = "stable"; this.transceivers = []; }
     addTransceiver(kind) {
-      return {
+      const transceiver = {
         mid: null,
         direction: "sendrecv",
         receiver: { track: { kind } },
         sender: { replaceTrack: async () => {} }
       };
+      this.transceivers.push(transceiver);
+      return transceiver;
     }
+    getTransceivers() { return this.transceivers; }
     async setRemoteDescription(description) { this.remoteDescription = description; }
     async addIceCandidate(candidate) { added.push(candidate); }
     close() { this.signalingState = "closed"; }
@@ -285,15 +288,19 @@ test("completed local ICE gathering sends SDP, candidates and end marker togethe
     constructor() {
       this.signalingState = "stable";
       this.iceGatheringState = "new";
+      this.transceivers = [];
     }
     addTransceiver(kind) {
-      return {
+      const transceiver = {
         mid: null,
         direction: "sendrecv",
         receiver: { track: { kind } },
         sender: { replaceTrack: async () => {} }
       };
+      this.transceivers.push(transceiver);
+      return transceiver;
     }
+    getTransceivers() { return this.transceivers; }
     async createOffer() { return { type: "offer", sdp: "v=0\\r\\na=sendrecv\\r\\n" }; }
     async setLocalDescription(description) {
       this.localDescription = description;
