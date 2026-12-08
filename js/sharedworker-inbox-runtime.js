@@ -542,7 +542,7 @@ function handlePortMessage(port, message) {
       const contact = await getContact(String(record?.sender_id || "").toLowerCase());
       const routed = createSupabaseProtocolEvent(record, message, contact, localUserId);
       if (!routed || routed.route !== "signaling" ||
-          !["hello", "answer", "reject", "cancel", "data"].includes(message?.type)) {
+          !["hello", "answer", "reject", "cancel", "data", "rotation_response"].includes(message?.type)) {
         throw new Error("Invalid incoming signaling Inbox event.");
       }
       const payload = JSON.parse(routed.event.message).payload;
