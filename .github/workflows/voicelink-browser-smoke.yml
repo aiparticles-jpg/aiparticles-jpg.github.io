@@ -1,0 +1,49 @@
+name: VoiceLink Chromium startup smoke test
+
+on:
+  push:
+    paths:
+      - "index.html"
+      - "css/**"
+      - "js/**"
+      - "tests/browser-startup-smoke.mjs"
+      - ".github/workflows/voicelink-browser-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: voicelink-browser-smoke
+  cancel-in-progress: false
+
+jobs:
+  chromium-startup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Serve VoiceLink
+        run: |
+          python3 -m http.server 4173 --bind 127.0.0.1 > /tmp/voicelink-http.log 2>&1 &
+          echo $! > /tmp/voicelink-http.pid
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4173/ > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/voicelink-http.log
+          exit 1
+      - name: Launch app and verify browser startup
+        run: node tests/browser-startup-smoke.mjs
