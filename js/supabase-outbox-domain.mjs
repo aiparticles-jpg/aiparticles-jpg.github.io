@@ -2,6 +2,54 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 const SECRET_RE = /^[A-Za-z0-9_-]{43}$/;
 const peerLocks = new Map();
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Normalize an outgoing protocol message and attach grant/rotation metadata in the Worker. */
+export async function prepareSupabaseOutboundMessage({
+  contact, type, body, now = Date.now(), initiateKeyRotation
+} = {}) {
+  if (!contact || typeof type !== "string" || !body || typeof body !== "object" ||
+      Array.isArray(body) || !Number.isFinite(Number(now))) {
+    throw new TypeError("A contact, message type, body and timestamp are required.");
+  }
+  const prepared = { ...body };
+  delete prepared.from;
+  delete prepared.to;
+  const grantId = prepared.grant_id || prepared.invitation_id ||
+    contact.grant_id || contact.invitation_id;
+  delete prepared.invitation_id;
+  if (typeof grantId === "string" && grantId) prepared.grant_id = grantId;
+
+  let current = contact;
+  if (type !== "rotation_response" && !current.rotation_id &&
+      !current.pending_secret && !current.previous_secret &&
+      Number(now) - (Number(current.shared_secret_created_at) || Number(now)) >= DAY_MS) {
+    if (typeof initiateKeyRotation !== "function") {
+      throw new TypeError("Key rotation initiation is required for an expired shared key.");
+    }
+    const initiated = await initiateKeyRotation();
+    if (!initiated || initiated.ok !== true) {
+      throw new Error("Не удалось инициировать ротацию ключа: " +
+        String(initiated?.code || "rotation_initiation_failed") + ".");
+    }
+    if (initiated.rotation) {
+      current = {
+        ...current,
+        rotation_id: initiated.rotation.rotation_id,
+        rotation_public_key: initiated.rotation.public_key
+      };
+    }
+  }
+  if (type !== "rotation_response" && !prepared.rotation_request &&
+      current.rotation_id && current.rotation_public_key) {
+    prepared.rotation_request = {
+      rotation_id: current.rotation_id,
+      public_key: current.rotation_public_key
+    };
+  }
+  return prepared;
+}
+
 function dedupeKey(type, body) {
   const id = body?.message_id ||
     (type === "rotation_response" ? body?.rotation_id : null) ||
