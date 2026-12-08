@@ -186,3 +186,28 @@ test("outgoing rotation rejects invalid identities without reading or mutating c
   assert.deepEqual(result, { ok: false, code: "INVALID_ROTATION_INITIATION" });
   assert.equal(store.calls.length, 0);
 });
+
+test("SharedWorker response publisher sends rotation response and keeps ciphertext out of page result", async () => {
+  const rotationId = "44444444-4444-4444-8444-444444444444";
+  const store = setup({ pending_secret: nextSecret, pending_rotation_id: rotationId,
+    rotation_response_id: rotationId, rotation_response_ciphertext: "saved-ciphertext" });
+  const published = [];
+  const result = await processSupabaseInboxKeyRotation({
+    type: "text",
+    payload: { from: peer, to: me, grant_id: grantId,
+      message_id: "33333333-3333-4333-8333-333333333333", created_at: now, text: "hello",
+      rotation_request: { rotation_id: rotationId, public_key: "ignored-on-replay" } },
+    localUserId: me, ...store, resolveGrant: validGrant, cryptoImpl: webcrypto, now,
+    publishRotationResponse: async ({ peerId, response }) => {
+      published.push({ peerId, response });
+      return { sequence: "19" };
+    }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.rotationResponseSent, true);
+  assert.equal(Object.hasOwn(result, "rotationResponse"), false);
+  assert.equal(published.length, 1);
+  assert.equal(published[0].peerId, peer);
+  assert.equal(published[0].response.rotation_id, rotationId);
+  assert.equal(published[0].response.encrypted_key, "saved-ciphertext");
+});
