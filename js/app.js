@@ -1688,7 +1688,7 @@ const supabaseQuarantineValidationRetryAttempted=new Set();
 let supabaseQuarantineStorageSnapshotSignature=null;
 
 async function retrySupabaseInboxQuarantine(){
- if(sharedInboxTransportActive&&sharedInboxPort)return;
+ if(sharedInboxTransportActive)return;
  if(!state.supabaseUserId)return;
  let initial;
  try{
