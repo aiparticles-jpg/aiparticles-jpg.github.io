@@ -14,6 +14,7 @@ import { decryptSupabaseInboxWithLocalKeys } from "./supabase-inbox-worker-domai
 import { validateSupabaseInboxRecord, inspectSupabaseInboxSequence } from "./supabase-inbox-domain.mjs?v=1";
 import { createConversationRepositoryClient } from "./conversation-repository-client.mjs?v=1";
 import { acceptSupabaseInboxContact } from "./supabase-inbox-contact-domain.mjs?v=1";
+import { shouldPageAdvanceSupabaseSenderSequence } from "./supabase-inbox-sequence-domain.mjs?v=1";
 
 const conversationRepository=createConversationRepositoryClient();
 const $=id=>document.getElementById(id);
@@ -2125,9 +2126,11 @@ async function processSupabaseInboxRecord(record,source,options={}){
   return await quarantineSupabaseInboxRecord(record,"unknown_message_type",contact);
  }
 
- const workerOwnsSenderSequence=sharedInboxTransportActive&&sharedInboxPort&&
-  !!options.workerResolution;
- if(!workerOwnsSenderSequence){
+ const pageOwnsSenderSequence=shouldPageAdvanceSupabaseSenderSequence({
+  sharedWorkerActive:sharedInboxTransportActive&&!!sharedInboxPort,
+  workerResolution:options.workerResolution
+ });
+ if(pageOwnsSenderSequence){
   const advanced=await processSupabaseInboxSequenceInWorker("advance",record.sender_id,message.seq);
   if(advanced==="gap")return false;
  }
