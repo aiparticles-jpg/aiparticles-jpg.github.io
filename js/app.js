@@ -935,6 +935,7 @@ function createSecureSignaling(me,peer=""){
   me,peer,
   verifySenderGrant:verifySupabaseInboxGrantInWorker,
   processIncomingKeyRotationInWorker:(type,payload)=>processSupabaseInboxRotationInWorker("verify",type,payload),
+  initiateKeyRotationInWorker:peerId=>initiateSupabaseInboxKeyRotationInWorker(peerId),
   promotePendingKeyAfterAuthenticatedInWorker:(type,payload)=>processSupabaseInboxRotationInWorker("promote",type,payload),
   onSignal:handleSignal,
   onStatus:m=>{
@@ -1912,6 +1913,26 @@ async function processSupabaseInboxRotationInWorker(operation,type,payload){
  });
 }
 
+async function initiateSupabaseInboxKeyRotationInWorker(peerId){
+ if(!sharedInboxTransportActive||!sharedInboxPort)return null;
+ const requestId="rotation-init-"+(++sharedInboxDecryptRequestCounter);
+ return new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>{
+   sharedInboxRotationRequests.delete(requestId);
+   reject(new Error("SharedWorker не ответил на инициацию ротации ключа."));
+  },20000);
+  sharedInboxRotationRequests.set(requestId,{resolve,reject,timeout});
+  try{
+   sharedInboxPort.postMessage({
+    type:"INITIATE_INBOX_KEY_ROTATION",requestId,
+    peerId,localUserId:state.supabaseUserId
+   });
+  }catch(error){
+   clearTimeout(timeout);sharedInboxRotationRequests.delete(requestId);reject(error);
+  }
+ });
+}
+
 async function processSupabaseInboxSequenceInWorker(operation,peerId,sequence){
  if(!sharedInboxTransportActive||!sharedInboxPort){
   if(operation==="state")return await getSupabaseSequenceState(peerId);
@@ -2126,7 +2147,7 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=12",{
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=13",{
     name:"voicelink-inbox-runtime-v1",type:"module"
    });
    sharedInboxPort=sharedInboxWorker.port;
