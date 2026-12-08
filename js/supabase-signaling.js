@@ -27,12 +27,13 @@ async function rotationKeyState(contact,localId,peerId){
 }
 
 export class SupabaseSecureSignaling {
- constructor({me,peer,verifySenderGrant,processIncomingKeyRotationInWorker,initiateKeyRotationInWorker,promotePendingKeyAfterAuthenticatedInWorker,onSignal,onStatus,onReady,onError,onDebug,onIncoming,onPeerMessage,onCancelIncoming,onDialing,onRejectOutgoing,onConversationEvent,onConversationEventStored,onConversationDelivery,onConversationDeliveryUpdated,onConversationSent,onConversationSentUpdated}) {
+ constructor({me,peer,verifySenderGrant,processIncomingKeyRotationInWorker,initiateKeyRotationInWorker,promotePendingKeyAfterAuthenticatedInWorker,publishMessageInWorker,onSignal,onStatus,onReady,onError,onDebug,onIncoming,onPeerMessage,onCancelIncoming,onDialing,onRejectOutgoing,onConversationEvent,onConversationEventStored,onConversationDelivery,onConversationDeliveryUpdated,onConversationSent,onConversationSentUpdated}) {
   this.me=me;this.peer=peer;this.peerName="";this.peerGrantId=null;this.role=peer?(me<peer?"A":"B"):null;
   
   this.verifySenderGrant=typeof verifySenderGrant==="function"?verifySenderGrant:null;
   this.processIncomingKeyRotationInWorker=typeof processIncomingKeyRotationInWorker==="function"?processIncomingKeyRotationInWorker:null;
   this.initiateKeyRotationInWorker=typeof initiateKeyRotationInWorker==="function"?initiateKeyRotationInWorker:null;
+  this.publishMessageInWorker=typeof publishMessageInWorker==="function"?publishMessageInWorker:null;
   this.promotePendingKeyAfterAuthenticatedInWorker=typeof promotePendingKeyAfterAuthenticatedInWorker==="function"?promotePendingKeyAfterAuthenticatedInWorker:null;
   this.onSignal=onSignal;this.onStatus=onStatus||(()=>{});this.onReady=onReady||(()=>{});this.onError=onError||(()=>{});this.onDebug=onDebug||(()=>{});this.onIncoming=onIncoming||(()=>{});this.onPeerMessage=onPeerMessage||(()=>{});this.onCancelIncoming=onCancelIncoming||(()=>{});this.onDialing=onDialing||(()=>{});this.onRejectOutgoing=onRejectOutgoing||(()=>{});this.onConversationEvent=onConversationEvent||(()=>{});this.onConversationEventStored=onConversationEventStored||(()=>{});this.onConversationDelivery=onConversationDelivery||(()=>{});this.onConversationDeliveryUpdated=onConversationDeliveryUpdated||(()=>{});this.onConversationSent=onConversationSent||(()=>{});this.onConversationSentUpdated=onConversationSentUpdated||(()=>{});
   this.active=false;this.sessionGeneration=0;this.identity=null;this.hello=null;this.helloEnvelope=null;this.readyNotified=false;this.answer=null;this.answerEnvelope=null;this.lastAnswerAt=0;this.session=null;this.ready=false;this.seen=new Set();this.preAnswerMessageCount=0;this.publishQueue=Promise.resolve();this.closed=false;this.helloAttempts=0;this.helloRetryTimer=null;this.answerAttempts=0;this.answerRetryTimer=null;this.incomingSid=null;this.incomingEventId=null;this.incomingIdentity=null;this.incomingHello=null;this.outgoingRequest=null;this.helloDirection=null;this.answeringIncoming=false;this.cancelledSids=new Set();this.pendingCancels=new Map();this.acceptedSids=new Set();this.rateLimited=false;
@@ -272,7 +273,7 @@ async handle(event){
   const payload={from:this.me,to,recovery_id:recoveryId,shared_secret:contact.previous_secret,fingerprint,created_at:Date.now()};
   const envelope=await this.authenticated("key_recovery",payload);
   const body={...envelope};delete body.type;
-  const result=await sendSupabaseMessage({contact,type:"key_recovery",body});
+  const result=await this.publish(to,envelope);
   await updateContact(to,{previous_secret_recovery_sent_fingerprint:fingerprint,previous_secret_recovery_sent_at:Date.now()});
   for(const item of result.outgoingDiagnostics||[]){
    this.onDebug("[e2ee] OUTGOING KEY INVENTORY: peer="+to.slice(0,8)+"; type=key_recovery; seq="+String(item.sequence)+"; used_key_slot="+String(item.keySlot||"unknown")+"; used_key_fingerprint="+String(item.keyFingerprint||"unknown")+"; keys="+JSON.stringify(item.keyInventory||[])+"; reused_envelope="+!!item.reusedEnvelope+"; encrypted_with_current_key=true.");
@@ -297,21 +298,26 @@ async handle(event){
   const body={...message};delete body.type;delete body.from;delete body.to;
   let result;
   try{
-   result=await sendSupabaseMessage({contact,type:message.type,body});
+   result=this.publishMessageInWorker?await this.publishMessageInWorker(to,message):null;
+   if(!result)result=await sendSupabaseMessage({contact,type:message.type,body});
   }catch(error){
    if(!isRetryableTransportError(error))throw error;
-   // The first attempt already persisted this exact encrypted envelope in IndexedDB.
-   // Retry the existing outbox rows; do not enqueue the signal a second time.
+   // Retry the same durable outbox reservation; its dedupe key prevents a second sequence.
    let recovered=false,lastError=error;
    for(const delay of [500,1500,3000]){
     await new Promise(resolve=>setTimeout(resolve,delay));
     try{
-     const flushed=await flushSupabaseOutbox({contact});
-     if((flushed.encrypted||[]).some(item=>String(item.sequence)===String(error.queuedSequence))){recovered=true;result={sequence:error.queuedSequence,outgoingDiagnostics:[],envelopeVersion:1,recoveredFromOutbox:true};break;}
+     if(this.publishMessageInWorker){
+      const retried=await this.publishMessageInWorker(to,message);
+      if(retried&&String(retried.sequence)===String(error.queuedSequence)){recovered=true;result={...retried,recoveredFromOutbox:true};break;}
+     }else{
+      const flushed=await flushSupabaseOutbox({contact});
+      if((flushed.encrypted||[]).some(item=>String(item.sequence)===String(error.queuedSequence))){recovered=true;result={sequence:error.queuedSequence,outgoingDiagnostics:[],envelopeVersion:1,recoveredFromOutbox:true};break;}
+     }
     }catch(retryError){lastError=retryError;if(!isRetryableTransportError(retryError))break;}
    }
    if(!recovered)throw lastError;
-   this.onDebug("[Supabase outbox] ICE/сигнальное сообщение восстановлено повторной отправкой сохранённого шифротекста; новая запись не создавалась.");
+   this.onDebug("[Supabase outbox] сообщение восстановлено повторной отправкой сохранённого шифротекста; новая запись не создавалась.");
   }
   for(const item of result.outgoingDiagnostics||[]){
    this.onDebug("[e2ee] OUTGOING KEY INVENTORY: peer="+to.slice(0,8)+"; type="+message.type+"; seq="+String(item.sequence)+"; used_key_slot="+String(item.keySlot||"unknown")+"; used_key_fingerprint="+String(item.keyFingerprint||"unknown")+"; keys="+JSON.stringify(item.keyInventory||[])+"; reused_envelope="+!!item.reusedEnvelope+".");
