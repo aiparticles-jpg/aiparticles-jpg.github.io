@@ -39,11 +39,11 @@ $("support").textContent=ok?"доступен":"не поддерживаетс�
 let port=null;
 function log(x){$("log").textContent=(new Date().toLocaleTimeString()+" "+x+"\n"+$("log").textContent).slice(0,16000)}
 function status(s,good=null){$("status").textContent=s;$("status").className=good===true?"ok":good===false?"bad":"muted"}
-function showSnapshot(s){if(!s)return;$("summary").textContent="Вкладок="+s.connectedTabs+"; client="+s.oneClient+"; Realtime channel="+s.oneRealtimeChannel+"; durable cursor="+s.durableCursor+"; наблюдаемый cursor="+s.observedCursor+"; accepted="+s.stats.accepted+"; duplicates="+s.stats.duplicates+"; gaps="+s.stats.gaps+"; realtime="+s.stats.realtimeEvents+"; recovery rows="+s.stats.recoveryRows}
+function showSnapshot(s){if(!s)return;$("summary").textContent="Активных вкладок="+s.connectedTabs+"; client="+s.oneClient+"; Realtime channel="+s.oneRealtimeChannel+"; Realtime status="+(s.realtimeStatus||"unknown")+"; durable cursor="+s.durableCursor+"; наблюдаемый cursor="+s.observedCursor+"; accepted="+s.stats.accepted+"; duplicates="+s.stats.duplicates+"; gaps="+s.stats.gaps+"; realtime="+s.stats.realtimeEvents+"; recovery rows="+s.stats.recoveryRows}
 if(ok){
  try{
   const w=new SharedWorker("./js/sharedworker-inbox-probe.js?v=1",{name:"voicelink-sharedworker-inbox-probe",type:"module"});
-  port=w.port;port.start();
+  port=w.port;port.start();\n  const heartbeat=setInterval(()=>{try{port?.postMessage({type:"PING",tabId})}catch{}},15000);
   port.onmessage=e=>{
    const d=e.data||{};if(d.instanceId)$("instance").textContent=d.instanceId;
    if(d.type==="READY"){status("Worker подключён; SDK "+d.sdkVersion,true);$("connect").disabled=false}
@@ -71,5 +71,5 @@ $("recover").onclick=()=>{port?.postMessage({type:"RECOVER"});log("RECOVERY requ
 $("statusBtn").onclick=()=>port?.postMessage({type:"STATUS"});
 $("dup").onclick=()=>{const seq=$("seq").value.trim();port?.postMessage({type:"DUPLICATE_TEST",seq});log("DUPLICATE_TEST requested for seq="+seq)};
 $("clear").onclick=()=>$("log").textContent="";
-window.addEventListener("pagehide",()=>{try{port?.close()}catch{}});
+window.addEventListener("pagehide",()=>{try{port?.postMessage({type:"DISCONNECT",tabId});clearInterval(heartbeat);port?.close()}catch{}});
 </script></body></html>
