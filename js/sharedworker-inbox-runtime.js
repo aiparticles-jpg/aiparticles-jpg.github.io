@@ -752,7 +752,10 @@ async function connect(port, id, token) {
         if (!record) return;
         stats.realtime++;
         enqueue(() => processRealtimeRecord(record))
-          .catch(error => broadcast("WORKER_ERROR", { message: "Realtime queue: " + String(error?.message || error).slice(0, 300) }));
+          .catch(error => {
+            broadcast("WORKER_ERROR", { message: "Realtime queue: " + String(error?.message || error).slice(0, 300) });
+            scheduleRecoveryRetry();
+          });
       })
       .subscribe(status => {
         realtimeStatus = status;
@@ -769,6 +772,23 @@ async function connect(port, id, token) {
       });
   }
   send(port, "CONNECTED", { cursor: await readCursor(), snapshot: snapshot() });
+}
+function detachPort(port, reason = "MessagePort отключён.") {
+  const wasProcessor = processorPort === port;
+  ports.delete(port);
+  if (wasProcessor) {
+    processorPort = ports.values().next().value || null;
+    for (const [id, pending] of pendingProcessors) {
+      clearTimeout(pending.timeout);
+      pendingProcessors.delete(id);
+      pending.reject(new Error("Вкладка-обработчик Inbox отключилась до подтверждения обработки."));
+    }
+    broadcast("WORKER_DEBUG", {
+      message: "[SharedWorker Inbox] обработчик отключён (" + reason + "); новый обработчик=" +
+        (processorPort ? "выбран" : "ожидается подключение") + ". Durable cursor не продвинут незавершённым подтверждением."
+    });
+    if (processorPort) scheduleRecoveryRetry();
+  }
 }
 function handlePortMessage(port, message) {
   const data = message || {};
@@ -1087,13 +1107,7 @@ function handlePortMessage(port, message) {
   } else if (data.type === "STATUS") {
     send(port, "STATUS", { snapshot: snapshot() });
   } else if (data.type === "DISCONNECT") {
-    ports.delete(port);
-    if (processorPort === port) processorPort = ports.values().next().value || null;
-    for (const [id, pending] of pendingProcessors) {
-      clearTimeout(pending.timeout);
-      pending.reject(new Error("Вкладка-обработчик Inbox отключилась."));
-      pendingProcessors.delete(id);
-    }
+    detachPort(port, "получен DISCONNECT");
   } else if (data.type === "AUTH_UNAVAILABLE") {
     accessToken = null;
   }
@@ -1104,5 +1118,9 @@ onconnect = event => {
   if (!processorPort) processorPort = port;
   port.start();
   port.onmessage = event => handlePortMessage(port, event.data);
+  // A tab may disappear without running pagehide. The MessagePort close event
+  // is the explicit signal that its processing endpoint is no longer usable.
+  port.addEventListener("close", () => detachPort(port, "MessagePort close event"));
+  port.addEventListener("messageerror", () => detachPort(port, "MessagePort messageerror"));
   send(port, "READY", { sdkVersion: "2.120.0" });
 };
