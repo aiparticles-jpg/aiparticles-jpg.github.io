@@ -320,3 +320,61 @@ Every request that expects a result carries a unique request ID and receives one
 - Do not treat an in-memory seen set as durable deduplication.
 - Do not let Realtime and recovery use separate queues.
 - Do not remove voicelink-app-instance-v1 until the integrated worker path is proven in Firefox Android and Chrome Android.
+
+
+## Cross-tab UI synchronization and incoming-call arbitration — 2026-12-08
+
+This section records the agreed UI behavior for multiple tabs. It changes event routing, not the durable Inbox protocol or message-processing ownership.
+
+### Message and contact-activity updates: fan out to every tab
+
+A message is **received and processed once** by the SharedWorker, but the resulting contact-activity update is delivered to **every attached VoiceLink tab**.
+
+This is required because every tab has the main contact screen. When any contact has the latest activity, that contact's card must move to the top in every tab and display the same latest-activity time. The contact list must not depend on which conversation happens to be open in a particular tab.
+
+The flow is:
+
+1. Realtime and durable recovery feed the one worker-owned FIFO queue.
+2. SharedWorker validates/decrypts/processes the Inbox row once and commits its durable effects, including conversation state, unread/delivery state, and the contact's last-activity metadata as applicable.
+3. After durable processing, the worker emits a sanitized, idempotent contact-activity/state-change event to **all currently attached tabs**, not only the tab that has that contact's conversation open.
+4. Each tab updates its own in-memory UI projection: reorder the contact card, update the displayed activity time, and refresh any relevant unread/delivery indicators.
+5. If a tab is disconnected or a worker restarts, that tab reattaches and requests the current contact-list state from the durable local store; it must not rely on having received every transient event.
+
+The event should carry only the fields needed to refresh the list, for example: stable contact UUID, last-activity timestamp, activity category, unread/delivery summary, and a monotonic event/Inbox sequence identifier for idempotency. Do not broadcast Auth tokens, key material, invitation secrets, or plaintext message bodies merely to update the contact list. If the existing UI needs a message preview, define its delivery separately and expose only the minimum required data to tabs that are authorized to display that conversation.
+
+The worker remains the sole owner of Inbox ordering, deduplication, decryption, durable writes, and cursor progression. Tabs do **not** independently subscribe to or process the same Inbox rows. UI event fan-out is intentionally many-recipient; durable message processing is single-owner.
+
+### Incoming calls: whichever tab is active may present and accept
+
+An incoming call is not bound in advance to the tab that currently displays the caller's conversation. The SharedWorker keeps the pending incoming-call state and notifies all attached tabs that a call is waiting.
+
+- Each tab reports focus/visibility changes to the worker.
+- The worker identifies the currently active, visible VoiceLink tab as the preferred tab for the full incoming-call UI. The UI must also be recoverable from shared pending-call state if browser focus reporting is delayed or unavailable.
+- If the user switches tabs before answering, the newly active tab presents the pending call and can accept it.
+- **Activation does not auto-answer.** The user explicitly presses Accept.
+- Accept is an atomic claim operation in the worker. Only one tab can win the claim and create/own the WebRTC and media session. Other tabs update to show that the call has been accepted elsewhere.
+- Reject is a call-level action and clears the pending call for all tabs. Hiding/dismissing the banner is local to that tab and must not reject the call.
+- If the claiming tab disappears before WebRTC setup completes, release/recover the claim only under a tested signaling retry policy. Once connected, do not automatically transfer the live microphone/audio/WebRTC session merely because another tab becomes active. Other tabs mirror call status; the tab that accepted remains the media owner until the call ends or an explicit, separately designed transfer occurs.
+- Expiry, remote cancellation, or a global reject clears the pending-call state and is fanned out to all tabs.
+
+The Service Worker/OneSignal push and notification-click path remains in place. SharedWorker coordinates already-open tabs; it does not replace Push or assume it can directly focus a particular browser tab. Focus/visibility arbitration and fallback behavior must be tested separately in Firefox Android and Chrome Android.
+
+### Contract additions
+
+Add the following to the tab/worker protocol when implementing this behavior:
+
+- Commands: SET_TAB_ACTIVITY, CLAIM_INCOMING_CALL, REJECT_INCOMING_CALL, DISMISS_INCOMING_CALL.
+- Events broadcast to all attached tabs: CONTACT_ACTIVITY_UPDATED, CONTACT_LIST_STATE, INCOMING_CALL_PENDING, INCOMING_CALL_CLEARED, CALL_STATE_CHANGED.
+- CONTACT_ACTIVITY_UPDATED is emitted only after the corresponding durable Inbox effects have committed. It is safe to replay; tabs apply it idempotently and can always rebuild from CONTACT_LIST_STATE after reconnect.
+- CLAIM_INCOMING_CALL must be serialized/atomic in the SharedWorker so two tabs cannot both acquire media ownership.
+- SET_TAB_ACTIVITY is coordination metadata only; stale/disconnected tab registrations must expire when their MessagePort closes or the worker restarts.
+
+### Acceptance criteria for multi-tab UI
+
+1. Send or receive a message while two or more tabs are open. Every tab's main contact list shows the same contact at the top with the same latest-activity time and consistent unread/delivery indicators.
+2. Verify the Inbox row is decrypted and durably processed once, even though the UI event is delivered to every tab.
+3. Close a tab while another remains open; the remaining tab continues receiving updates and can reconstruct current state after reconnect.
+4. Receive a call while multiple tabs are open. The active tab presents it; switching active tabs before answering moves the presentation to the newly active tab.
+5. Confirm that no tab auto-answers and only the tab that wins the explicit Accept claim owns WebRTC/microphone/audio.
+6. Verify Reject clears the pending call globally, while local dismissal does not.
+7. Run the focus/visibility and Push-click scenarios on Firefox Android and Chrome Android independently.
