@@ -193,7 +193,9 @@ async function processRealtimeRecord(record) {
     return true;
   }
   if (seq > cursor + 1n) await recoverRows((seq - 1n).toString());
-  return processContiguous(record, "Realtime");
+  const processed = await processContiguous(record, "Realtime");
+  if (!processed) scheduleRecoveryRetry();
+  return processed;
 }
 async function connect(port, id, token) {
   const normalizedId = String(id || "").toLowerCase();
@@ -233,7 +235,8 @@ async function connect(port, id, token) {
         broadcast("REALTIME_STATUS", { status, snapshot: snapshot() });
         if (status === "SUBSCRIBED") {
           enqueue(() => recoverRows()).catch(error =>
-            broadcast("WORKER_ERROR", { message: "Initial recovery: " + String(error?.message || error).slice(0, 300) }));
+            broadcast("WORKER_ERROR", { message: "Initial recovery: " + String(error?.message || error).slice(0, 300) });
+            scheduleRecoveryRetry();
         }
       });
   }
@@ -247,7 +250,7 @@ function handlePortMessage(port, message) {
   } else if (data.type === "SESSION_UPDATE") {
     if (typeof data.accessToken === "string" && userId) {
       accessToken = data.accessToken;
-      client?.realtime.setAuth(accessToken).catch(error =>
+      Promise.resolve(client?.realtime.setAuth(accessToken)).catch(error =>
         broadcast("WORKER_ERROR", { message: "Realtime auth update: " + String(error?.message || error).slice(0, 250) }));
     }
   } else if (data.type === "PROCESS_RESULT") {
