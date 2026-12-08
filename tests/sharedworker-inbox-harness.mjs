@@ -115,6 +115,11 @@ window.__harness = {
   connectTab,
   events,
   readState,
+  processChat(tabIndex, requestId, record, message, keySlot) {
+    tabs[tabIndex].port.postMessage({
+      type: "PROCESS_CHAT_INBOX_EVENT", requestId, record, message, keySlot
+    });
+  },
   ack(tabIndex, requestId, result = true) {
     tabs[tabIndex].port.postMessage({ type: "PROCESS_RESULT", requestId, result });
   },
