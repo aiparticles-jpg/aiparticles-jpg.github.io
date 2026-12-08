@@ -1,6 +1,6 @@
 import { WebRtcAudio } from "./webrtc.js?v=41";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
-import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=21";
+import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=22";
 import { getCurrentSignalingIdentity } from "./local-identity.js?v=3";
 import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, touchContactActivity, findContactBySupabaseUserId, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, getSupabaseInboxCursor, setSupabaseInboxCursor, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity } from "./local-store.js?v=34";
 import { INVITATION_FORMAT_VERSION, verifyContactPackage } from "./contact-exchange.js?v=18";
