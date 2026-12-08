@@ -5,7 +5,7 @@ export function createClient() {
     channel() {
       return {
         on() { return this; },
-        subscribe(callback) { queueMicrotask(() => callback("SUBSCRIBED")); return this; }
+        subscribe() { return this; }
       };
     },
     rpc: async () => ({ data: null, error: null })
