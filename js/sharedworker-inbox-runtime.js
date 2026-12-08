@@ -1,4 +1,5 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm";
+import { decryptSupabaseInboxEnvelope } from "./supabase-inbox-crypto.mjs?v=1";
 
 const INSTANCE_ID = crypto.randomUUID();
 const SUPABASE_URL = "https://lcmccpecmtnqknthtijl.supabase.co";
@@ -234,9 +235,10 @@ async function connect(port, id, token) {
         realtimeStatus = status;
         broadcast("REALTIME_STATUS", { status, snapshot: snapshot() });
         if (status === "SUBSCRIBED") {
-          enqueue(() => recoverRows()).catch(error =>
-            broadcast("WORKER_ERROR", { message: "Initial recovery: " + String(error?.message || error).slice(0, 300) }));
+          enqueue(() => recoverRows()).catch(error => {
+            broadcast("WORKER_ERROR", { message: "Initial recovery: " + String(error?.message || error).slice(0, 300) });
             scheduleRecoveryRetry();
+          });
         }
       });
   }
@@ -253,6 +255,16 @@ function handlePortMessage(port, message) {
       Promise.resolve(client?.realtime.setAuth(accessToken)).catch(error =>
         broadcast("WORKER_ERROR", { message: "Realtime auth update: " + String(error?.message || error).slice(0, 250) }));
     }
+  } else if (data.type === "DECRYPT_INBOX_RECORD") {
+    decryptSupabaseInboxEnvelope(data.record, data.sharedSecret).then(message => {
+      // Plaintext is returned only to the requesting MessagePort; never broadcast.
+      send(port, "DECRYPT_INBOX_RESULT", { requestId: data.requestId, ok: true, message });
+    }).catch(error => {
+      send(port, "DECRYPT_INBOX_RESULT", {
+        requestId: data.requestId, ok: false,
+        error: { name: String(error?.name || "Error"), message: String(error?.message || error).slice(0, 240) }
+      });
+    });
   } else if (data.type === "PROCESS_RESULT") {
     const pending = pendingProcessors.get(data.requestId);
     if (pending) {

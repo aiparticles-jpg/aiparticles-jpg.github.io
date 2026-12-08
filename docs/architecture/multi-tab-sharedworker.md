@@ -498,3 +498,17 @@ The first production integration is now implemented behind the existing single-t
 - The origin-wide `voicelink-app-instance-v1` lock is intentionally retained. This change establishes one shared transport/queue without yet moving call ownership or enabling multiple application tabs.
 
 This is a transport-ownership migration, not the final multi-tab rollout. The next integrated change must move protocol processing and call-event routing behind explicit per-tab ownership before removing the global startup lock. Firefox Android verification is required before enabling that rollout.
+
+
+## Stage 4a — AES-GCM decryption moved into SharedWorker (2026-12-08)
+
+The production Inbox path now delegates AES-GCM envelope decryption to the existing SharedWorker runtime:
+
+- The page retains contact/invitation lookup, key-slot precedence, sender-sequence checks, quarantine policy, and protocol side effects.
+- For each candidate key, the page sends the encrypted row and that one candidate secret over its private MessagePort. The SharedWorker calls the worker-safe `supabase-inbox-crypto.mjs` boundary and returns the decrypted protocol object only to that requesting port.
+- Plaintext is never broadcast to all connected ports and is not written to worker diagnostics. The requesting page continues the existing authenticated protocol validation and durable commit path.
+- Browsers without SharedWorker retain the existing page-side decrypt fallback.
+- Added a standalone test for successful AES-GCM decryption, wrong-key rejection, malformed routing rejection, and malformed key rejection. The syntax workflow runs this test.
+- Fixed the SharedWorker initial recovery retry so it is scheduled only when recovery actually fails.
+
+This is a narrow first extraction: protocol state machines and UI-facing call events remain page-owned. Do not remove the origin-wide startup lock yet. Next, move contact-key lookup/decrypt selection and non-call durable protocol effects into the worker, then route call-related events only to the tab that owns the relevant contact conversation. Remove the global startup lock only after that routing and per-contact ownership are verified on Firefox Android.

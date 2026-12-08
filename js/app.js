@@ -10,6 +10,7 @@ import { sendPushEventToContact } from "./push-api.js?v=7";
 import { getSupabaseIdentity, getSupabaseClient, createSupabaseInvitation, submitSupabaseInvitationAcceptance, submitSupabaseDiagnosticSnapshot, subscribeSupabaseInbox, fetchSupabaseInbox, decryptSupabaseInboxRecord, flushSupabaseOutbox } from "./supabase-client.js?v=17";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { createSerialTaskQueue } from "./supabase-inbox-queue.mjs?v=1";
+import { decryptSupabaseInboxEnvelope } from "./supabase-inbox-crypto.mjs?v=1";
 import { validateSupabaseInboxRecord, inspectSupabaseInboxSequence, getSupabaseInboxKeyCandidates } from "./supabase-inbox-domain.mjs?v=1";
 
 const $=id=>document.getElementById(id);
@@ -1611,6 +1612,8 @@ let sharedInboxTransportActive=false;
 let sharedInboxWorker=null;
 let sharedInboxPort=null;
 let sharedInboxAuthSubscription=null;
+let sharedInboxDecryptRequestCounter=0;
+const sharedInboxDecryptRequests=new Map();
 const enqueueSupabaseInboxTask=createSerialTaskQueue();
 let supabaseRecoveryScheduled=false;
 let supabaseRecoveryRunning=false;
@@ -1775,6 +1778,20 @@ async function retrySupabaseInboxQuarantine(){
  }
 }
 
+async function decryptSupabaseInboxRecordInWorker(record,sharedSecret){
+ if(!sharedInboxPort||!sharedInboxTransportActive)return decryptSupabaseInboxRecord(record,sharedSecret);
+ const requestId="decrypt-"+(++sharedInboxDecryptRequestCounter);
+ return new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>{
+   sharedInboxDecryptRequests.delete(requestId);
+   reject(new Error("SharedWorker не ответил на запрос AES-GCM расшифровки."));
+  },30000);
+  sharedInboxDecryptRequests.set(requestId,{resolve,reject,timeout});
+  try{sharedInboxPort.postMessage({type:"DECRYPT_INBOX_RECORD",requestId,record,sharedSecret})}
+  catch(error){clearTimeout(timeout);sharedInboxDecryptRequests.delete(requestId);reject(error)}
+ });
+}
+
 async function processSupabaseInboxRecord(record,source,options={}){
 
  debug("[Supabase inbox] НАЧАЛО обработки: source="+source+"; recipient_seq="+String(record?.recipient_seq??"нет")+"; sender="+String(record?.sender_id||"нет").slice(0,8)+"; created_at="+String(record?.created_at||"нет")+".");
@@ -1803,7 +1820,7 @@ async function processSupabaseInboxRecord(record,source,options={}){
    if(!issued||issued.revoked||typeof issued.secret!=="string")continue;
    try{
     invitationDecryptAttempts++;
-    const candidate=await decryptSupabaseInboxRecord(record,issued.secret);
+    const candidate=await decryptSupabaseInboxRecordInWorker(record,issued.secret);
     const body=candidate?.body;
     if(candidate.type!=="contact_accept"||candidate.seq!=="1"||
        !body||typeof body!=="object"||body.invitation_id!==issued.id||
@@ -1890,7 +1907,7 @@ async function processSupabaseInboxRecord(record,source,options={}){
    try{
     keyFingerprint=await fingerprintSupabaseSharedSecret({sharedSecret:secret,senderId:record.sender_id,recipientId:record.recipient_id});
     debug("[Supabase inbox] Отпечаток ключа: contact=«"+contact.name+"»; recipient_seq="+recipientSeq+"; key_slot="+slot+"; key_fingerprint="+keyFingerprint+"; envelope_v="+String(record.payload?.v??"unknown")+".");
-    message=await decryptSupabaseInboxRecord(record,secret);
+    message=await decryptSupabaseInboxRecordInWorker(record,secret);
     matchedKeySlot=slot;
     debug("[Supabase inbox] КЛЮЧ ПОДОШЁЛ: contact=«"+contact.name+"»; recipient_seq="+recipientSeq+
      "; key_slot="+slot+"; type="+message.type+"; seq="+message.seq+".");
@@ -2035,14 +2052,21 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=2",{
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=3",{
     name:"voicelink-inbox-runtime-v1",type:"module"
    });
    sharedInboxPort=sharedInboxWorker.port;
    sharedInboxTransportActive=true;
    sharedInboxPort.onmessage=async event=>{
     const message=event.data||{};
-    if(message.type==="READY"){
+    if(message.type==="DECRYPT_INBOX_RESULT"){
+     const pending=sharedInboxDecryptRequests.get(message.requestId);
+     if(pending){
+      clearTimeout(pending.timeout);sharedInboxDecryptRequests.delete(message.requestId);
+      if(message.ok)pending.resolve(message.message);
+      else pending.reject(Object.assign(new Error(message.error?.message||"SharedWorker AES-GCM decrypt failed."),{name:message.error?.name||"Error"}));
+     }
+    }else if(message.type==="READY"){
      sharedInboxPort.postMessage({type:"CONNECT",userId:state.supabaseUserId,accessToken:data.session.access_token});
     }else if(message.type==="CONNECTED"){
      debug("[SharedWorker Inbox] общий транспорт подключён; instance="+message.instanceId+"; cursor="+String(message.cursor||"0")+".");
@@ -2079,6 +2103,9 @@ async function startSupabaseInbox(){
     flushPendingSupabaseOutboxes("возврат сети");
    });
    window.addEventListener("pagehide",()=>{
+    for(const [requestId,pending] of sharedInboxDecryptRequests){
+     clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxDecryptRequests.delete(requestId);
+    }
     try{sharedInboxPort?.postMessage({type:"DISCONNECT"});sharedInboxPort?.close()}catch{}
     try{sharedInboxAuthSubscription?.unsubscribe()}catch{}
    },{once:true});
