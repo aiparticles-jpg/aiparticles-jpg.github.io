@@ -3,7 +3,7 @@ import { decryptSupabaseInboxEnvelope } from "./supabase-inbox-crypto.mjs?v=1";
 import { getContact, updateContact, listContacts, listIssuedInvitations, getIssuedInvitation, consumeIssuedInvitation, saveContact, resolveActiveInvitationGrantForUser, getSupabaseSequenceState, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, addConversationEvent, listConversationEvents, updateConversationMessageDeliveryStatus, enqueueSupabaseOutboxMessage, listSupabaseOutboxMessages, saveSupabaseOutboxEnvelope, deleteSupabaseOutboxMessage } from "./local-store.js?v=34";
 import { resolveSupabaseInboxSenderGrant } from "./supabase-inbox-grant-domain.mjs?v=1";
 import { processSupabaseInboxKeyRotation, promoteSupabaseInboxPendingKey, initiateSupabaseInboxKeyRotation } from "./supabase-inbox-rotation-domain.mjs?v=2";
-import { sendSupabaseOutboxMessage } from "./supabase-outbox-domain.mjs?v=1";
+import { sendSupabaseOutboxMessage, flushSupabaseOutboxQueue } from "./supabase-outbox-domain.mjs?v=1";
 import { encryptSupabaseMessage, fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { decryptSupabaseInboxWithLocalKeys } from "./supabase-inbox-worker-domain.mjs?v=1";
 import { acceptSupabaseInboxContact } from "./supabase-inbox-contact-domain.mjs?v=1";
@@ -603,6 +603,32 @@ function handlePortMessage(port, message) {
       send(port, "INBOX_SEQUENCE_RESULT", {
         requestId: data.requestId, ok: false,
         error: { message: String(error?.message || error).slice(0, 240) }
+      });
+    });
+  } else if (data.type === "FLUSH_OUTBOX_FOR_PEER") {
+    const peerId = String(data.peerId || "").toLowerCase();
+    Promise.resolve().then(async () => {
+      if (!client || !userId || userId !== String(data.localUserId || "").toLowerCase()) {
+        throw new Error("SharedWorker Supabase session is not ready for outbox recovery.");
+      }
+      const contact = await getContact(peerId);
+      return flushSupabaseOutboxQueue({
+        contact, senderId: userId,
+        listMessages: listSupabaseOutboxMessages,
+        saveEnvelope: saveSupabaseOutboxEnvelope,
+        deleteMessage: deleteSupabaseOutboxMessage,
+        encryptMessage: encryptSupabaseMessage,
+        fingerprintSecret: fingerprintSupabaseSharedSecret,
+        submitMessage: ({ payload, recipientId }) => client.rpc("submit_message", {
+          p_payload: payload, p_recipient_id: recipientId, p_invitation_id: null
+        })
+      });
+    }).then(result => {
+      send(port, "OUTBOUND_MESSAGE_RESULT", { requestId: data.requestId, ok: true, result });
+    }).catch(error => {
+      send(port, "OUTBOUND_MESSAGE_RESULT", {
+        requestId: data.requestId, ok: false,
+        error: { name: String(error?.name || "Error"), message: String(error?.message || error).slice(0, 240) }
       });
     });
   } else if (data.type === "PUBLISH_OUTBOUND_MESSAGE") {
