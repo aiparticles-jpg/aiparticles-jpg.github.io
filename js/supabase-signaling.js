@@ -5,6 +5,7 @@ import { createPendingKeyPromotion, createHistoricalSecretRecovery } from "./sup
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { createSupabaseProtocolEvent } from "./supabase-envelope-routing.mjs?v=1";
 import { processSupabaseChatInboxEvent } from "./supabase-inbox-chat-domain.mjs?v=1";
+import { resolveSupabaseInboxSenderGrant } from "./supabase-inbox-grant-domain.mjs?v=1";
 import { persistThenNotify } from "./supabase-conversation-events.mjs?v=1";
 import { validateSupabaseProtocolPayload } from "./supabase-inbox-protocol-domain.mjs?v=1";
 const bytes=b=>b instanceof Uint8Array?b:new Uint8Array(b);
@@ -634,27 +635,13 @@ async handle(event){
  }
 
  async hasCallGrant(payload){
-  const peer=String(payload.from||"нет").slice(0,10);
-  let contact;
-  try{contact=await getPeerSignalingIdentity(payload.from)}
-  catch(error){return {ok:false,code:"IDENTITY_NOT_FOUND",detail:error.message||String(error),peer};}
-  // The contact's saved grant belongs to the reverse direction: it is the
-  // invitation issued by the peer and imported on this device. For an
-  // incoming message, validate the grant this device issued to that peer.
-  const receivedId=payload.grant_id??payload.invitation_id; // invitation_id is legacy wire compatibility.
-  if(typeof receivedId!=="string"||!receivedId){
-   return {ok:false,code:"GRANT_ID_MISSING",peer};
-  }
-  let resolved;
-  try{resolved=await resolveActiveInvitationGrantForUser(payload.from,receivedId)}
-  catch(error){return {ok:false,code:"INVITATION_CHECK_FAILED",detail:error.message||String(error),peer};}
-  if(!resolved.ok)return {ok:false,code:resolved.code,grant_id:receivedId.slice(0,12),peer};
-  if(resolved.source==="local_lookup"){
-   this.onDebug("[Supabase v1] grant_id восстановлен по локальному приглашению: peer="+peer+
-    "; claimed_grant_id="+receivedId.slice(0,12)+"; resolved_grant_id="+resolved.grant_id.slice(0,12)+
-    "; source=locally_issued_and_activated_invitation.");
-  }
-  return {ok:true,code:resolved.code,grant_id:resolved.grant_id.slice(0,12),peer};
+  return resolveSupabaseInboxSenderGrant({
+   payload,
+   localUserId:this.me,
+   getPeerIdentity:getPeerSignalingIdentity,
+   resolveGrant:resolveActiveInvitationGrantForUser,
+   onDebug:this.onDebug
+  });
  }
  activateSession(sid){this.session=sid;this.ready=true;this.clearHelloRetry();}
  async sendSignal(payload){
