@@ -13,6 +13,7 @@ import { createSupabaseProtocolEvent } from "./supabase-envelope-routing.mjs?v=1
 import { persistIncomingSupabaseCallCancellation } from "./supabase-call-signal-worker-domain.mjs?v=1";
 import { isAuthorizedInboxProcessorAck } from "./supabase-inbox-ack-domain.mjs?v=1";
 import { awaitInboxProcessorAckAndCommit } from "./supabase-inbox-processing-coordinator.mjs?v=1";
+import { createInboxRecoveryRetryScheduler, runInboxRecoveryPass } from "./supabase-inbox-recovery-retry.mjs?v=1";
 
 const INSTANCE_ID = crypto.randomUUID();
 const SUPABASE_URL = "https://lcmccpecmtnqknthtijl.supabase.co";
@@ -35,7 +36,6 @@ let queueTail = Promise.resolve();
 let connectTail = Promise.resolve();
 let recoveryRequested = false;
 let recoveryRunning = false;
-let recoveryRetryTimer = null;
 const stats = { realtime: 0, recovery: 0, processed: 0, duplicates: 0, blocked: 0 };
 
 function send(port, type, payload = {}) {
@@ -133,13 +133,16 @@ async function commitCursor(recipientSeq) {
     });
   } finally { db.close(); }
 }
+const recoveryRetryScheduler = createInboxRecoveryRetryScheduler({
+  enqueue,
+  recover: () => recoverRows(),
+  onError: error => broadcast("WORKER_ERROR", {
+    message: "Повтор Inbox recovery: " + String(error?.message || error).slice(0, 300)
+  }),
+  delayMs: 5000
+});
 function scheduleRecoveryRetry() {
-  if (recoveryRetryTimer !== null) return;
-  recoveryRetryTimer = setTimeout(() => {
-    recoveryRetryTimer = null;
-    enqueue(() => recoverRows()).catch(error =>
-      broadcast("WORKER_ERROR", { message: "Повтор Inbox recovery: " + String(error?.message || error).slice(0, 300) }));
-  }, 5000);
+  recoveryRetryScheduler.schedule();
 }
 function requestPageProcessing(record, source, resolution = null, sequenceInspection = null, signalingVerified = false, replay = false, callDecisionPersisted = false) {
   if (!processorPort || !ports.has(processorPort)) {
@@ -588,41 +591,41 @@ async function recoverRows(targetSequence = null) {
   }
   recoveryRunning = true;
   let processed = 0;
-  try {
-    do {
-      recoveryRequested = false;
-      while (true) {
-        let cursor = await readCursor();
-        if (targetSequence !== null && BigInt(cursor) >= BigInt(targetSequence)) break;
-        const rows = await fetchRows(cursor, 500);
-        if (!rows.length) break;
-        let advanced = false;
-        for (const row of rows) {
-          cursor = await readCursor();
-          const seq = BigInt(String(row.recipient_seq));
-          if (seq <= BigInt(cursor)) continue;
-          if (seq !== BigInt(cursor) + 1n) break;
-          const ok = await processContiguous(row, "durable recovery");
-          if (!ok) break;
-          processed++;
-          stats.recovery++;
-          advanced = true;
-          if (targetSequence !== null && seq >= BigInt(targetSequence)) break;
+  return runInboxRecoveryPass({
+    run: async () => {
+      do {
+        recoveryRequested = false;
+        while (true) {
+          let cursor = await readCursor();
+          if (targetSequence !== null && BigInt(cursor) >= BigInt(targetSequence)) break;
+          const rows = await fetchRows(cursor, 500);
+          if (!rows.length) break;
+          let advanced = false;
+          for (const row of rows) {
+            cursor = await readCursor();
+            const seq = BigInt(String(row.recipient_seq));
+            if (seq <= BigInt(cursor)) continue;
+            if (seq !== BigInt(cursor) + 1n) break;
+            const ok = await processContiguous(row, "durable recovery");
+            if (!ok) break;
+            processed++;
+            stats.recovery++;
+            advanced = true;
+            if (targetSequence !== null && seq >= BigInt(targetSequence)) break;
+          }
+          const after = await readCursor();
+          if (targetSequence !== null && BigInt(after) >= BigInt(targetSequence)) break;
+          if (!advanced || rows.length < 500) break;
         }
-        const after = await readCursor();
-        if (targetSequence !== null && BigInt(after) >= BigInt(targetSequence)) break;
-        if (!advanced || rows.length < 500) break;
-      }
-    } while (recoveryRequested);
-  } catch (error) {
-    // A page may disappear while acknowledging a recovered row. Keep the
-    // durable cursor unchanged and retry recovery after the current run exits.
-    scheduleRecoveryRetry();
-    throw error;
-  } finally {
-    recoveryRunning = false;
-    broadcast("RECOVERY_DONE", { processed, cursor: await readCursor().catch(() => "unknown"), snapshot: snapshot() });
-  }
+      } while (recoveryRequested);
+  
+    },
+    scheduleRetry: scheduleRecoveryRetry,
+    onFinally: async () => {
+      recoveryRunning = false;
+      broadcast("RECOVERY_DONE", { processed, cursor: await readCursor().catch(() => "unknown"), snapshot: snapshot() });
+    }
+  });
 }
 async function processRealtimeRecord(record) {
   const seqText = String(record?.recipient_seq ?? "");
