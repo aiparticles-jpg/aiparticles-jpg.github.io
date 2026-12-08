@@ -67,3 +67,38 @@ Project status: `ACTIVE_HEALTHY`, PostgreSQL `17.12`.
 - Supabase migration listing returned empty. The live schema is present, so migration history is not currently represented by that listing; do not assume the live schema is reproducible from tracked migrations without a separate schema-diff/export review.
 
 All queries in this audit were read-only. No database policies, grants, functions, or indexes were changed.
+
+## ACK-gated Inbox and real app two-tab failover — 2026-12-09
+
+### Bugs found and corrected
+
+The end-to-end test exposed several issues that the earlier unit tests did not catch:
+
+1. **Worker-side success was incorrectly treated as page ACK.** The coordinator skipped `requestPageProcessing()` when the Worker returned `true`. It now waits for the active page processor for every accepted non-quarantine event, whether domain work ran in the Worker or in the page.
+2. **Chat sender sequence advanced before page ACK.** The chat handler previously advanced it immediately after local persistence. Sequence inspection is now pure; the coordinator commits sender sequence only after page ACK.
+3. **The page could advance the same sender sequence independently.** The page now defers to the SharedWorker whenever it receives a Worker-authenticated resolution. A tested helper preserves the legacy page-owned path when no Worker resolution exists.
+4. **Historical key recovery also mutated sequence state before ACK.** Its next/gap/out-of-order sequence decision is now committed by the coordinator after page ACK, preserving deferred out-of-order handling.
+5. **The page's second chat handoff could repeat Worker-side effects.** The Worker now deduplicates an already persisted chat event in its in-memory seen-event set.
+6. **A sequence inspection was referenced before initialization.** The integration test caught the temporal-dead-zone error; declaration and inspection ordering were corrected. Initial `contact_accept` sequence inspection is also handled even when the contact did not exist before acceptance.
+
+### Latest successful CI
+
+- [Chromium startup + Worker handshake + real app two-tab failover](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/48176843315) — **passed**.
+  - The actual VoiceLink app starts in Chromium without uncaught page errors.
+  - The app creates the real SharedWorker and completes `CONNECTED` and `STATUS` round trips.
+  - A separate Worker integration scenario uses real IndexedDB and an AES-GCM encrypted delivery receipt. Sender sequence and recipient cursor both remain `0` while the first page has not ACKed; after that processor disconnects, the replacement processor ACKs and both become `1`. The page's second chat handoff is deduplicated; Worker reports exactly one completed record.
+  - A second scenario runs the **actual app page handler** in two tabs. Tab A delays its ACK using the bounded test-only URL hook; tab B joins as a non-processor; tab A closes and sends its normal `pagehide/DISCONNECT`; tab B becomes processor, handles the real page handoff and ACKs. The durable sender sequence and recipient cursor commit only after tab B's ACK.
+  - The only accepted Worker error in the app failover scenario is the expected interrupted-processor message indicating that tab A disconnected before ACK.
+- [Syntax, regression and domain tests](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/48176843264) — **passed**: 23 suites, **158 tests passed, 0 failed**. Includes the new page-vs-Worker sender-sequence ownership regression test.
+- [GitHub Pages build and deployment](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/48176843288) — **passed**.
+
+### Test isolation and remaining boundaries
+
+- No production anonymous Auth users or production Inbox rows are created by these tests. Auth signup is mocked; the Worker uses a test-only Supabase client and deterministic PostgREST fixture backed by the test page's IndexedDB.
+- The test exercises the actual SharedWorker runtime and actual VoiceLink page-side Inbox handler, but it does **not** exercise the live Supabase Auth service, production Postgres/PostgREST, or live Supabase Realtime delivery.
+- The two-tab test covers the app's normal `pagehide/DISCONNECT` close path. A hard browser/process crash without `pagehide` is not covered by this test.
+- WebRTC calls, push delivery, and Android Firefox/Chrome device behavior remain separate runtime checks.
+
+### Current conclusion
+
+The SharedWorker durable-recovery → decrypt/validate → Worker domain persistence → page handoff → page ACK → sender-sequence commit → recipient-cursor commit path is now covered end-to-end in Chromium, including the actual app's two-tab failover path. The automated code and browser checks are green. This is strong evidence that the tested protocol path works; it is not a claim that live Supabase services, mobile browsers, WebRTC, or push delivery have been validated by CI.
