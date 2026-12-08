@@ -4,7 +4,7 @@ import { sendSupabaseMessage, flushSupabaseOutbox } from "./supabase-client.js?v
 import { createPendingKeyPromotion, createHistoricalSecretRecovery } from "./supabase-key-rotation.mjs?v=2";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { createSupabaseProtocolEvent } from "./supabase-envelope-routing.mjs?v=1";
-import { decideActiveIncomingHello, decideActiveReject, decideIncomingCancel, decideIncomingAnswer, decideInactiveIncomingHello, decideOutgoingHelloAttempt, decideOutgoingHelloRetry, getOutgoingHelloRetryDelay, decideAnswerSend, decideAnswerRetry } from "./supabase-call-signal-domain.mjs?v=6";
+import { decideActiveIncomingHello, decideActiveReject, decideIncomingCancel, decideIncomingAnswer, decideInactiveIncomingHello, decideOutgoingHelloAttempt, decideOutgoingHelloRetry, getOutgoingHelloRetryDelay, decideAnswerSend, decideAnswerRetry, decideOutgoingReject, decideOutgoingCancel } from "./supabase-call-signal-domain.mjs?v=7";
 import { processSupabaseChatInboxEvent } from "./supabase-inbox-chat-domain.mjs?v=1";
 import { resolveSupabaseInboxSenderGrant } from "./supabase-inbox-grant-domain.mjs?v=1";
 import { persistThenNotify } from "./supabase-conversation-events.mjs?v=1";
@@ -625,7 +625,9 @@ async handle(event){
   this.incomingSid=null;this.incomingEventId=null;this.incomingIdentity=null;this.outgoingRequest=null;this.pendingCancels.clear();this.acceptedSids.clear();this.helloAttempts=0;this.answerAttempts=0;
  }
  async rejectIncoming(){
-  const sid=this.incomingSid;if(this.closed||!sid||!this.peer)return false;
+  const decision=decideOutgoingReject({closed:this.closed,sid:this.incomingSid,peer:this.peer});
+  if(decision.action!=="send")return false;
+  const sid=decision.sid;
   const payload={sid,from:this.me,to:this.peer,...(this.peerGrantId?{invitation_id:this.peerGrantId}:{}),expiresAt:Date.now()+15000};
   await this.publish(this.peer,await this.authenticated("reject",payload));
   await this.recordConversationEvent("reject",payload,"outgoing",Date.now());
@@ -634,8 +636,9 @@ async handle(event){
  }
  async cancelCall(){
   const request=this.outgoingRequest||this.hello;
-  if(this.closed||!request||!["A","B"].includes(this.role))return false;
-  const payload={sid:request.sid,from:this.me,to:this.peer,...(this.peerGrantId?{invitation_id:this.peerGrantId}:{}),expiresAt:Date.now()+15000};
+  const decision=decideOutgoingCancel({closed:this.closed,request,role:this.role});
+  if(decision.action!=="send")return false;
+  const payload={sid:decision.sid,from:this.me,to:this.peer,...(this.peerGrantId?{invitation_id:this.peerGrantId}:{}),expiresAt:Date.now()+15000};
   await this.publish(this.peer,await this.authenticated("cancel",payload));
   this.outgoingRequest=null;this.onDebug("[Supabase v1] аутентифицированная отмена вызова отправлена.");return true;
  }
