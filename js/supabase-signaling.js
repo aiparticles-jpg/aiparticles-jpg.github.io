@@ -34,7 +34,7 @@ export class SupabaseSecureSignaling {
   this.processIncomingKeyRotationInWorker=typeof processIncomingKeyRotationInWorker==="function"?processIncomingKeyRotationInWorker:null;
   this.promotePendingKeyAfterAuthenticatedInWorker=typeof promotePendingKeyAfterAuthenticatedInWorker==="function"?promotePendingKeyAfterAuthenticatedInWorker:null;
   this.onSignal=onSignal;this.onStatus=onStatus||(()=>{});this.onReady=onReady||(()=>{});this.onError=onError||(()=>{});this.onDebug=onDebug||(()=>{});this.onIncoming=onIncoming||(()=>{});this.onPeerMessage=onPeerMessage||(()=>{});this.onCancelIncoming=onCancelIncoming||(()=>{});this.onDialing=onDialing||(()=>{});this.onRejectOutgoing=onRejectOutgoing||(()=>{});this.onConversationEvent=onConversationEvent||(()=>{});this.onConversationEventStored=onConversationEventStored||(()=>{});this.onConversationDelivery=onConversationDelivery||(()=>{});this.onConversationDeliveryUpdated=onConversationDeliveryUpdated||(()=>{});this.onConversationSent=onConversationSent||(()=>{});this.onConversationSentUpdated=onConversationSentUpdated||(()=>{});
-  this.active=false;this.identity=null;this.hello=null;this.helloEnvelope=null;this.readyNotified=false;this.answer=null;this.answerEnvelope=null;this.lastAnswerAt=0;this.session=null;this.ready=false;this.seen=new Set();this.preAnswerMessageCount=0;this.publishQueue=Promise.resolve();this.closed=false;this.helloAttempts=0;this.helloRetryTimer=null;this.answerAttempts=0;this.answerRetryTimer=null;this.incomingSid=null;this.incomingEventId=null;this.incomingIdentity=null;this.incomingHello=null;this.outgoingRequest=null;this.helloDirection=null;this.answeringIncoming=false;this.cancelledSids=new Set();this.pendingCancels=new Map();this.acceptedSids=new Set();this.rateLimited=false;
+  this.active=false;this.sessionGeneration=0;this.identity=null;this.hello=null;this.helloEnvelope=null;this.readyNotified=false;this.answer=null;this.answerEnvelope=null;this.lastAnswerAt=0;this.session=null;this.ready=false;this.seen=new Set();this.preAnswerMessageCount=0;this.publishQueue=Promise.resolve();this.closed=false;this.helloAttempts=0;this.helloRetryTimer=null;this.answerAttempts=0;this.answerRetryTimer=null;this.incomingSid=null;this.incomingEventId=null;this.incomingIdentity=null;this.incomingHello=null;this.outgoingRequest=null;this.helloDirection=null;this.answeringIncoming=false;this.cancelledSids=new Set();this.pendingCancels=new Map();this.acceptedSids=new Set();this.rateLimited=false;
  }
  static validUserId(s){return isUserId(s)}
  validDecryptedPayload(type,p){
@@ -128,6 +128,7 @@ async handle(event){
   }
   const n=typeof event?.data==="string"?JSON.parse(event.data):event;
   if(!n?.message||!n?.id||this.seen.has(n.id))return;
+  let eventGeneration=this.sessionGeneration;
   this.rememberSeen(n.id);
   let m;try{m=JSON.parse(n.message)}catch{return;}
   if(m.type==="data")this.onDebug("[signaling] Supabase v1 data envelope: v="+m.v+"; from="+String(m.payload?.from||"нет").slice(0,10)+"; expectedFrom="+this.peer.slice(0,10)+"; to="+String(m.payload?.to||"нет").slice(0,10)+"; expectedTo="+this.me.slice(0,10)+"; supabaseMessageId="+String(n.id).slice(0,12));
@@ -145,6 +146,7 @@ async handle(event){
    this.onDebug("[signaling] получено data: sid="+sidShort(p.sid)+"; ready="+this.ready+"; session="+sidShort(this.session)+"; signal="+(p.signal?.type||"нет")+"; supabaseMessageId="+String(n.id).slice(0,12));
   }
   const verified=await this.verifySupabasePayload(m.type,p);
+  if(eventGeneration!==this.sessionGeneration){this.onDebug("[signaling] событие отброшено: сессия завершилась во время проверки payload.");return;}
   if(!verified){
    if(m.type==="data")this.onDebug("[signaling] data отклонено: AES-GCM/аутентификация или проверка отправителя не пройдена.");
    return;
@@ -184,7 +186,7 @@ async handle(event){
    });
    if(decision.resetExpiredOutgoing){
     this.onDebug("[signaling] новая входящая попытка заменяет просроченную исходящую; sid="+String(this.hello.sid).slice(0,8)+".");
-    this.resetSession();
+    this.resetSession();eventGeneration=this.sessionGeneration;
    }
    if(decision.action==="resend_answer"){
     this.onDebug("[signaling] answer resend after repeated hello");
@@ -197,9 +199,11 @@ async handle(event){
     this.onDebug("[signaling] crossed call: уступаем hello участника с меньшим ID");
    }
    const expires=decision.expiresAt;
-   await this.recordConversationEvent("hello",p,"incoming",Number(n.time)*1000||Date.now());this.onPeerMessage(this.peer);
+   await this.recordConversationEvent("hello",p,"incoming",Number(n.time)*1000||Date.now());
+   if(eventGeneration!==this.sessionGeneration)return;
+   this.onPeerMessage(this.peer);
    const pending=this.pendingCancels.get(p.sid);
-   if(pending){this.pendingCancels.delete(p.sid);this.incomingSid=p.sid;this.incomingIdentity=true;await this.processCancel(pending);if(this.cancelledSids.has(p.sid))return;}
+   if(pending){this.pendingCancels.delete(p.sid);this.incomingSid=p.sid;this.incomingIdentity=true;await this.processCancel(pending);if(eventGeneration!==this.sessionGeneration||this.cancelledSids.has(p.sid))return;}
    this.hello=p;this.helloDirection="incoming";this.incomingSid=p.sid;this.incomingIdentity=true;
    const answer={sid:p.sid,from:this.me,to:this.peer,...(this.peerGrantId?{invitation_id:this.peerGrantId}:{})};
    this.answer=answer;this.answerEnvelope=null;this.activateSession(p.sid);this.onDebug("[signaling] answer prepared; sending initial response");
@@ -215,7 +219,9 @@ async handle(event){
    }
    const answerCreatedAt=decision.createdAt;
    this.onDebug("[signaling] answer создан до истечения вызова; принимаем независимо от задержки доставки; sid="+String(p.sid).slice(0,8)+"; deliveryDelayMs="+Math.max(0,Date.now()-answerCreatedAt)+".");
-   await this.recordConversationEvent("answer",p,"incoming",Number(n.time)*1000||Date.now());this.onPeerMessage(this.peer);
+   await this.recordConversationEvent("answer",p,"incoming",Number(n.time)*1000||Date.now());
+   if(eventGeneration!==this.sessionGeneration)return;
+   this.onPeerMessage(this.peer);
    this.activateSession(p.sid);if(!this.readyNotified){this.readyNotified=true;this.onReady();}return;
   }
  }
@@ -622,6 +628,7 @@ async handle(event){
  }
  rememberSeen(id){if(!id)return;this.seen.add(id);if(this.seen.size>600)this.seen.delete(this.seen.values().next().value);}
  resetSession(){
+  this.sessionGeneration++;
   this.active=false;this.answeringIncoming=false;this.clearHelloRetry();this.clearAnswerRetry();
   this.hello=null;this.helloEnvelope=null;this.helloDirection=null;this.readyNotified=false;this.answer=null;this.answerEnvelope=null;this.lastAnswerAt=0;this.session=null;this.ready=false;this.incomingHello=null;
   this.incomingSid=null;this.incomingEventId=null;this.incomingIdentity=null;this.outgoingRequest=null;this.pendingCancels.clear();this.helloAttempts=0;this.answerAttempts=0;
@@ -709,5 +716,5 @@ async handle(event){
   if(!this.ready)throw Error("Защищённый канал ещё не установлен.");
   await this.publish(this.peer,await this.authenticated("data",{sid:this.session,from:this.me,to:this.peer,signal:{type:"signal",payload}}));
  }
- close(){this.closed=true;this.active=false;this.clearHelloRetry();this.clearAnswerRetry();this.onDebug("[Supabase] локальная сигнальная сессия закрыта.");}
+ close(){this.sessionGeneration++;this.closed=true;this.active=false;this.clearHelloRetry();this.clearAnswerRetry();this.onDebug("[Supabase] локальная сигнальная сессия закрыта.");}
 }
