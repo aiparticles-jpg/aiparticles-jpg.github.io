@@ -88,6 +88,8 @@ test("cancels a known incoming attempt and only notifies its pre-answer UI", () 
 test("ignores cancel for accepted, expired, or malformed attempts", () => {
   const base = { payload: { sid: "incoming-1", expiresAt: 120000 }, now: 100000, acceptedSids: new Set(), incomingIdentity: true, incomingSid: "incoming-1", hello: null, ready: false };
   assert.deepEqual(decideIncomingCancel({ ...base, acceptedSids: new Set(["incoming-1"]) }), { action: "ignore" });
+  assert.deepEqual(decideIncomingCancel({ ...base, cancelledSids: new Set(["incoming-1"]) }), { action: "ignore" });
+  assert.deepEqual(decideIncomingCancel({ ...base, cancelledSids: new Set(["incoming-1"]), incomingIdentity: false }), { action: "ignore" });
   assert.deepEqual(decideIncomingCancel({ ...base, now: 120001 }), { action: "ignore" });
   assert.deepEqual(decideIncomingCancel({ ...base, payload: { sid: "incoming-1", expiresAt: "bad" } }), { action: "ignore" });
   assert.deepEqual(decideIncomingCancel({ ...base, payload: { expiresAt: 120000 } }), { action: "ignore" });
