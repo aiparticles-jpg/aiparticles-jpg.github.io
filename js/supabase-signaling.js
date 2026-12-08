@@ -3,6 +3,7 @@ import { resolveActiveInvitationGrantForUser, getContact, updateContact } from "
 import { sendSupabaseMessage, flushSupabaseOutbox } from "./supabase-client.js?v=16";
 import { createPendingKeyPromotion, createHistoricalSecretRecovery } from "./supabase-key-rotation.mjs?v=2";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
+import { createSupabaseProtocolEvent } from "./supabase-envelope-routing.mjs?v=1";
 const bytes=b=>b instanceof Uint8Array?b:new Uint8Array(b);
 const isRetryableTransportError=error=>!!error&&(error.retryable===true||["NetworkError","AbortError","TimeoutError"].includes(error.name)||(error.name==="TypeError"&&/fetch|network|load failed/i.test(error.message||""))||[408,429].includes(Number(error.status))||Number(error.status)>=500);
 const b64u=b=>{let s="";for(const x of bytes(b))s+=String.fromCharCode(x);return btoa(s).replaceAll("+","-").replaceAll("/","_").replace(/=+$/g,"")};
@@ -55,25 +56,15 @@ export class SupabaseSecureSignaling {
   }
 
   async handleSupabaseEnvelope(record,message,contact,keySlot=null){
-   if(!record||typeof record.sender_id!=="string"||!contact||
-      contact.user_id?.toLowerCase()!==record.sender_id.toLowerCase()||
-      !message||message.seq==null||typeof message.type!=="string"||
-      !message.body||typeof message.body!=="object"||Array.isArray(message.body)||
-      Object.hasOwn(message.body,"from")||Object.hasOwn(message.body,"to")||
-      typeof record.created_at!=="string"){
-    throw Error("Некорректное сообщение протокола Supabase v1.");
-   }
-   const eventId="supabase:"+record.sender_id+":"+message.seq;
-   const payload={...message.body,from:contact.user_id,to:this.me};
-   const event={
-    id:eventId,
-    time:Date.parse(record.created_at)/1000,
-    message:JSON.stringify({v:1,type:message.type,payload})
-   };
+   const routed=createSupabaseProtocolEvent(record,message,contact,this.me);
+   if(!routed)throw Error("Некорректное сообщение протокола Supabase v1.");
+   const {event,route}=routed;
+   const eventId=event.id;
+   const payload=JSON.parse(event.message).payload;
    try{
     // Chat and receipts are independent of whichever peer currently owns the
     // single active WebRTC session. Process them through the common v1 validator.
-    if(message.type==="text"||message.type==="delivered")await this.inspectIncoming(event);
+    if(route==="chat")await this.inspectIncoming(event);
     else await this.handle(event);
     if(keySlot==="pending_secret")await this.promotePendingKeyAfterAuthenticated(contact.user_id,payload,message.type);
    }catch(error){this.seen.delete(eventId);throw error;}
