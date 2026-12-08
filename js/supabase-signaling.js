@@ -289,10 +289,6 @@ async handle(event){
    throw Error("Контакт ещё не подключён к Supabase. Дождитесь подтверждения приглашения.");
   }
   if(!message||typeof message.type!=="string")throw Error("Некорректное сообщение Supabase.");
-  if(message.type!=="key_recovery"&&contact.previous_secret&&canContinue()){
-   try{await this.sendHistoricalKeyRecovery(to,contact);}
-   catch(error){this.onDebug("[e2ee] HISTORICAL KEY RECOVERY SEND FAILED: peer="+to.slice(0,8)+"; "+(error.message||String(error))+".");}
-  }
   if(!canContinue())return {cancelled:true};
   const body={...message};delete body.type;delete body.from;delete body.to;
   let result,workerTransport=false;
@@ -302,7 +298,13 @@ async handle(event){
     result=await this.publishMessageInWorker(to,message);
     if(!result)workerTransport=false;
    }
-   if(!result)result=await sendSupabaseMessage({contact,type:message.type,body});
+   if(!workerTransport){
+    if(message.type!=="key_recovery"&&contact.previous_secret&&canContinue()){
+     try{await this.sendHistoricalKeyRecovery(to,contact);}
+     catch(error){this.onDebug("[e2ee] HISTORICAL KEY RECOVERY SEND FAILED: peer="+to.slice(0,8)+"; "+(error.message||String(error))+".");}
+    }
+    result=await sendSupabaseMessage({contact,type:message.type,body});
+   }
   }catch(error){
    if(!isRetryableTransportError(error))throw error;
    // Retry the same durable outbox reservation; its dedupe key prevents a second sequence.
