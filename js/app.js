@@ -944,14 +944,26 @@ function createSecureSignaling(me,peer=""){
     throw Error("Локальная проверка истории не подтвердила сохранение события "+String(event.id).slice(0,12)+".");
    }
    if(event.type==="text")debug("[chat-store] сообщение подтверждено повторным чтением IndexedDB; contact="+event.contact_user_id.slice(0,10)+"; direction="+event.direction+"; textLength="+event.text.length+".");
+  },
+  onConversationEventStored:async event=>{
    if(els.peer.value===event.contact_user_id){
     await renderConversation(event.contact_user_id);
     const rendered=els.chatEvents?.querySelectorAll(".chat-message-bubble").length||0;
     debug("[chat-ui] история перерисована; contact="+event.contact_user_id.slice(0,10)+"; textBubbles="+rendered+".");
    }
   },
-  onConversationDelivery:async event=>{await markConversationMessageDelivered(event.contact_user_id,event.message_id,event.delivered_at);if(els.peer.value===event.contact_user_id)renderConversation(event.contact_user_id).catch(error=>debug("Не удалось обновить статус доставки: "+(error.message||String(error))))},
-  onConversationSent:async event=>{await updateConversationMessageDeliveryStatus(event.contact_user_id,event.message_id,"sent");if(els.peer.value===event.contact_user_id)renderConversation(event.contact_user_id).catch(error=>debug("Не удалось обновить статус отправки: "+(error.message||String(error))))},
+  onConversationDelivery:async event=>{
+   await markConversationMessageDelivered(event.contact_user_id,event.message_id,event.delivered_at);
+  },
+  onConversationDeliveryUpdated:async event=>{
+   if(els.peer.value===event.contact_user_id)await renderConversation(event.contact_user_id);
+  },
+  onConversationSent:async event=>{
+   await updateConversationMessageDeliveryStatus(event.contact_user_id,event.message_id,"sent");
+  },
+  onConversationSentUpdated:async event=>{
+   if(els.peer.value===event.contact_user_id)await renderConversation(event.contact_user_id);
+  },
   onCancelIncoming:info=>{
    if(state.incomingCall){
     clearIncomingAttemptTimer(info.sid);
