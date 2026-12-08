@@ -6,6 +6,7 @@ const sender = "11111111-1111-4111-8111-111111111111";
 const peer = "22222222-2222-4222-8222-222222222222";
 const now = 1_800_000_000_000;
 const secret = "A".repeat(43);
+const grantId = "C".repeat(43);
 const contact = {
   user_id: peer, invitation_id: secret, name: "peer",
   supabase_contact_accepted_at: "2026-01-01T00:00:00Z"
