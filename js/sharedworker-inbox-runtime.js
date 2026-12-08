@@ -1,12 +1,14 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm";
 import { decryptSupabaseInboxEnvelope } from "./supabase-inbox-crypto.mjs?v=1";
-import { getContact, updateContact, listContacts, listIssuedInvitations, getIssuedInvitation, consumeIssuedInvitation, saveContact, resolveActiveInvitationGrantForUser, getSupabaseSequenceState, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine } from "./local-store.js?v=34";
+import { getContact, updateContact, listContacts, listIssuedInvitations, getIssuedInvitation, consumeIssuedInvitation, saveContact, resolveActiveInvitationGrantForUser, getSupabaseSequenceState, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, addConversationEvent, listConversationEvents, updateConversationMessageDeliveryStatus } from "./local-store.js?v=34";
 import { resolveSupabaseInboxSenderGrant } from "./supabase-inbox-grant-domain.mjs?v=1";
 import { processSupabaseInboxKeyRotation, promoteSupabaseInboxPendingKey } from "./supabase-inbox-rotation-domain.mjs?v=1";
 import { decryptSupabaseInboxWithLocalKeys } from "./supabase-inbox-worker-domain.mjs?v=1";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { acceptSupabaseInboxContact } from "./supabase-inbox-contact-domain.mjs?v=1";
 import { processSupabaseHistoricalKeyRecovery } from "./supabase-inbox-history-domain.mjs?v=1";
+import { processSupabaseChatInboxEvent } from "./supabase-inbox-chat-domain.mjs?v=1";
+import { createSupabaseProtocolEvent } from "./supabase-envelope-routing.mjs?v=1";
 
 const INSTANCE_ID = crypto.randomUUID();
 const SUPABASE_URL = "https://lcmccpecmtnqknthtijl.supabase.co";
@@ -16,6 +18,8 @@ const DB_VERSION = 6;
 const AUTH_KEY = "voicelink-supabase-auth-v1";
 const ports = new Set();
 const pendingProcessors = new Map();
+const pendingPageActions = new Map();
+const seenChatEvents = new Set();
 let processorPort = null;
 let client = null;
 let channel = null;
@@ -128,6 +132,85 @@ function requestPageProcessing(record, source) {
     pendingProcessors.set(requestId, { resolve, reject, timeout });
     send(processorPort, "PROCESS_INBOX_RECORD", { requestId, record, source });
   });
+}
+async function requestPageDeliveryReceipt(receipt) {
+  if (!processorPort || !ports.has(processorPort)) throw new Error("Нет вкладки для отправки delivery receipt.");
+  const requestId = "chat-receipt-" + (++requestCounter);
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      pendingPageActions.delete(requestId);
+      reject(new Error("Вкладка не ответила на отправку delivery receipt."));
+    }, 20000);
+    pendingPageActions.set(requestId, { resolve, reject, timeout });
+    send(processorPort, "CHAT_RECEIPT_REQUEST", { requestId, receipt });
+  });
+}
+async function processChatInboxEvent(record, message, keySlot) {
+  const contact = await getContact(String(record?.sender_id || "").toLowerCase());
+  if (!contact) throw new Error("Chat Inbox contact disappeared before Worker processing.");
+  const routed = createSupabaseProtocolEvent(record, message, contact, userId);
+  if (!routed || routed.route !== "chat") throw new Error("Worker could not route the decrypted chat Inbox event.");
+  const result = await processSupabaseChatInboxEvent({
+    event: routed.event,
+    localUserId: userId,
+    verifyPayload: async (type, payload) => {
+      const grant = await resolveSupabaseInboxSenderGrant({
+        payload,
+        localUserId: userId,
+        getPeerIdentity: async peerId => {
+          const peer = await getContact(String(peerId || "").toLowerCase());
+          if (!peer || typeof peer.invitation_id !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(peer.invitation_id)) {
+            throw new Error("Chat sender has no locally stored active shared key.");
+          }
+          return { user_id: peer.user_id };
+        },
+        resolveGrant: resolveActiveInvitationGrantForUser,
+        onDebug: message => broadcast("WORKER_DEBUG", { message })
+      });
+      return grant?.ok === true;
+    },
+    saveIncomingText: async payload => {
+      const event = {
+        id: payload.message_id,
+        contact_user_id: payload.from,
+        type: "text",
+        direction: "incoming",
+        text: payload.text,
+        created_at: new Date(Number(payload.created_at)).toISOString()
+      };
+      await addConversationEvent(event);
+      const stored = (await listConversationEvents(payload.from)).find(item => item.id === payload.message_id);
+      if (!stored || stored.text !== payload.text || stored.direction !== "incoming") {
+        throw new Error("Worker could not verify persisted incoming chat message.");
+      }
+      broadcast("CHAT_CONVERSATION_UPDATED", { contactUserId: payload.from, kind: "message" });
+      return true;
+    },
+    sendDeliveryReceipt: requestPageDeliveryReceipt,
+    saveDeliveryReceipt: async deliveryEvent => {
+      await updateConversationMessageDeliveryStatus(
+        deliveryEvent.contact_user_id,
+        deliveryEvent.message_id,
+        "delivered",
+        deliveryEvent.delivered_at
+      );
+      broadcast("CHAT_CONVERSATION_UPDATED", { contactUserId: deliveryEvent.contact_user_id, kind: "delivery" });
+    },
+    rememberSeen: id => {
+      seenChatEvents.add(id);
+      if (seenChatEvents.size > 600) seenChatEvents.delete(seenChatEvents.values().next().value);
+    }
+  });
+  if (keySlot === "pending_secret") {
+    const payload = JSON.parse(routed.event.message).payload;
+    const promoted = await promoteSupabaseInboxPendingKey({
+      localUserId: userId, payload, type: message.type,
+      getContact, updateContact, resolveGrant: resolveActiveInvitationGrantForUser,
+      onDebug: message => broadcast("WORKER_DEBUG", { message })
+    });
+    if (!promoted?.ok) throw new Error("SharedWorker could not promote pending_secret after authenticated chat event: " + String(promoted?.code || "unknown"));
+  }
+  return result;
 }
 async function processContiguous(record, source) {
   const seqText = String(record?.recipient_seq ?? "");
@@ -444,6 +527,15 @@ function handlePortMessage(port, message) {
         error: { message: String(error?.message || error).slice(0, 240) }
       });
     });
+  } else if (data.type === "PROCESS_CHAT_INBOX_EVENT") {
+    processChatInboxEvent(data.record, data.message, data.keySlot).then(result => {
+      send(port, "INBOX_CHAT_RESULT", { requestId: data.requestId, ok: true, result });
+    }).catch(error => {
+      send(port, "INBOX_CHAT_RESULT", {
+        requestId: data.requestId, ok: false,
+        error: { message: String(error?.message || error).slice(0, 240) }
+      });
+    });
   } else if (data.type === "PROCESS_HISTORICAL_KEY_RECOVERY") {
     const payload = data.payload;
     const peerId = String(data.peerId || "").toLowerCase();
@@ -558,6 +650,14 @@ function handlePortMessage(port, message) {
     }).catch(error => {
       send(port, "DECRYPT_INBOX_RESULT", {requestId:data.requestId,ok:false,error:{name:String(error?.name||"Error"),message:String(error?.message||error).slice(0,240)}});
     });
+  } else if (data.type === "CHAT_RECEIPT_RESULT") {
+    const pending = pendingPageActions.get(data.requestId);
+    if (pending) {
+      clearTimeout(pending.timeout);
+      pendingPageActions.delete(data.requestId);
+      if (data.ok) pending.resolve(true);
+      else pending.reject(new Error(data.error || "Delivery receipt send failed."));
+    }
   } else if (data.type === "PROCESS_RESULT") {
     const pending = pendingProcessors.get(data.requestId);
     if (pending) {
@@ -578,6 +678,11 @@ function handlePortMessage(port, message) {
       pending.reject(new Error("Вкладка-обработчик Inbox отключилась."));
       pendingProcessors.delete(id);
     }
+    for (const [id, pending] of pendingPageActions) {
+      clearTimeout(pending.timeout);
+      pending.reject(new Error("Вкладка-обработчик Inbox отключилась."));
+      pendingPageActions.delete(id);
+    }
   } else if (data.type === "AUTH_UNAVAILABLE") {
     accessToken = null;
   }
@@ -585,6 +690,7 @@ function handlePortMessage(port, message) {
 onconnect = event => {
   const port = event.ports[0];
   ports.add(port);
+  if (!processorPort) processorPort = port;
   port.start();
   port.onmessage = event => handlePortMessage(port, event.data);
   send(port, "READY", { sdkVersion: "2.120.0" });
