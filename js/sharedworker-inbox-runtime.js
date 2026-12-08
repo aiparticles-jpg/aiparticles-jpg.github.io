@@ -11,7 +11,8 @@ import { processSupabaseHistoricalKeyRecovery } from "./supabase-inbox-history-d
 import { processSupabaseChatInboxEvent } from "./supabase-inbox-chat-domain.mjs?v=1";
 import { createSupabaseProtocolEvent } from "./supabase-envelope-routing.mjs?v=1";
 import { persistIncomingSupabaseCallCancellation } from "./supabase-call-signal-worker-domain.mjs?v=1";
-import { isAuthorizedInboxProcessorAck, isAcceptedInboxProcessingResult, shouldAdvanceInboxSenderSequence, shouldCommitInboxRecipientCursor } from "./supabase-inbox-ack-domain.mjs?v=1";
+import { isAuthorizedInboxProcessorAck } from "./supabase-inbox-ack-domain.mjs?v=1";
+import { awaitInboxProcessorAckAndCommit } from "./supabase-inbox-processing-coordinator.mjs?v=1";
 
 const INSTANCE_ID = crypto.randomUUID();
 const SUPABASE_URL = "https://lcmccpecmtnqknthtijl.supabase.co";
@@ -530,38 +531,27 @@ async function processContiguous(record, source, options = {}) {
       savePendingCallDecision: savePendingSupabaseCallCancel
     });
   }
-  if (result === null) result = await requestPageProcessing(record, source, resolution, sequenceInspection, signalingVerified, quarantineReplay, signalingCallDecisionPersisted);
-  if (!isAcceptedInboxProcessingResult(result)) {
+  const completion = await awaitInboxProcessorAckAndCommit({
+    requestPageProcessing: () => requestPageProcessing(record, source, resolution, sequenceInspection, signalingVerified, quarantineReplay, signalingCallDecisionPersisted),
+    result,
+    sequenceInspection,
+    quarantineReplay,
+    senderId: String(record.sender_id || "").toLowerCase(),
+    senderSequence: String(resolution?.message?.seq || ""),
+    recipientSequence: seqText,
+    advanceSenderSequence: advanceSupabaseIncomingSequence,
+    commitRecipientCursor: commitCursor,
+    readRecipientCursor: readCursor
+  });
+  if (!completion.ok) {
     stats.blocked++;
+    if (completion.reason === "sender-sequence-not-advanced") {
+      broadcast("WORKER_ERROR", { message: "Не удалось подтвердить sender sequence после обработки signaling; Inbox cursor остановлен." });
+    } else if (completion.reason === "recipient-cursor-not-committed") {
+      broadcast("WORKER_ERROR", { message: "Обработчик подтвердил запись, но durable cursor не был продвинут; очередь остановлена." });
+    }
     scheduleRecoveryRetry();
     return false;
-  }
-  // Signaling sequence state is committed here, but only after the page has
-  // acknowledged its WebRTC/state-machine handling. The recipient cursor is
-  // committed below, preserving retry safety if the page does not respond.
-  if (shouldAdvanceInboxSenderSequence(result, sequenceInspection)) {
-    const advanced = await advanceSupabaseIncomingSequence(
-      String(record.sender_id || "").toLowerCase(),
-      String(resolution.message.seq)
-    );
-    if (advanced !== "advanced" && advanced !== "duplicate") {
-      stats.blocked++;
-      broadcast("WORKER_ERROR", { message: "Не удалось подтвердить sender sequence после обработки signaling; Inbox cursor остановлен." });
-      scheduleRecoveryRetry();
-      return false;
-    }
-  }
-  // The page persists protocol effects/quarantine first; this worker queue is
-  // the only writer that commits the recipient cursor for SharedWorker transport.
-  if (shouldCommitInboxRecipientCursor(result, quarantineReplay)) {
-    await commitCursor(seqText);
-    const committed = BigInt(await readCursor());
-    if (committed < seq) {
-      stats.blocked++;
-      broadcast("WORKER_ERROR", { message: "Обработчик подтвердил запись, но durable cursor не был продвинут; очередь остановлена." });
-      scheduleRecoveryRetry();
-      return false;
-    }
   }
   stats.processed++;
   return true;
