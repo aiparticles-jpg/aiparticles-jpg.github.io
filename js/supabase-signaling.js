@@ -638,10 +638,13 @@ async handle(event){
  async rejectIncoming(){
   const decision=decideOutgoingReject({closed:this.closed,sid:this.incomingSid,peer:this.peer});
   if(decision.action!=="send")return false;
-  const sid=decision.sid;
+  const generation=this.sessionGeneration,sid=decision.sid;
   const payload={sid,from:this.me,to:this.peer,...(this.peerGrantId?{invitation_id:this.peerGrantId}:{}),expiresAt:Date.now()+15000};
-  await this.publish(this.peer,await this.authenticated("reject",payload));
+  const envelope=await this.authenticated("reject",payload);
+  if(generation!==this.sessionGeneration||this.closed||this.incomingSid!==sid)return false;
+  await this.publish(this.peer,envelope);
   await this.recordConversationEvent("reject",payload,"outgoing",Date.now());
+  if(generation!==this.sessionGeneration||this.closed||this.incomingSid!==sid)return false;
   this.acceptedSids.add(sid);this.incomingSid=null;this.incomingEventId=null;this.incomingIdentity=null;
   this.onDebug("[Supabase v1] аутентифицированный отказ от входящего вызова отправлен.");return true;
  }
@@ -649,9 +652,14 @@ async handle(event){
   const request=this.outgoingRequest||this.hello;
   const decision=decideOutgoingCancel({closed:this.closed,request,role:this.role});
   if(decision.action!=="send")return false;
-  const payload={sid:decision.sid,from:this.me,to:this.peer,...(this.peerGrantId?{invitation_id:this.peerGrantId}:{}),expiresAt:Date.now()+15000};
-  await this.publish(this.peer,await this.authenticated("cancel",payload));
-  this.outgoingRequest=null;this.onDebug("[Supabase v1] аутентифицированная отмена вызова отправлена.");return true;
+  const generation=this.sessionGeneration,sid=decision.sid;
+  const payload={sid,from:this.me,to:this.peer,...(this.peerGrantId?{invitation_id:this.peerGrantId}:{}),expiresAt:Date.now()+15000};
+  const envelope=await this.authenticated("cancel",payload);
+  if(generation!==this.sessionGeneration||this.closed||(this.outgoingRequest||this.hello)?.sid!==sid)return false;
+  await this.publish(this.peer,envelope);
+  if(generation!==this.sessionGeneration||this.closed)return false;
+  if(this.outgoingRequest?.sid===sid)this.outgoingRequest=null;
+  this.onDebug("[Supabase v1] аутентифицированная отмена вызова отправлена.");return true;
  }
  async sendHello(){
   const attempt=decideOutgoingHelloAttempt({
