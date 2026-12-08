@@ -712,6 +712,7 @@ async handle(event){
   if(!isCurrent())return;
   if(!this.answerEnvelope)this.answerEnvelope=envelope;
   await this.publish(this.peer,envelope);
+  if(!isCurrent())return;
   await this.recordConversationEvent("answer",this.answer,"outgoing",Date.now());
   if(!isCurrent())return;
   this.lastAnswerAt=Date.now();this.clearAnswerRetry();
