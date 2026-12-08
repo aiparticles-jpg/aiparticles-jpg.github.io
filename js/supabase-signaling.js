@@ -176,6 +176,7 @@ async handle(event){
    const decision=decideActiveReject({request:this.outgoingRequest||this.hello,payload:p,now:Date.now(),helloDirection:this.helloDirection,hasOutgoingRequest:!!this.outgoingRequest,ready:this.ready});
    if(decision.action!=="accept_reject")return;
    await this.recordConversationEvent("reject",p,"incoming",Number(n.time)*1000||Date.now());
+   if(eventGeneration!==this.sessionGeneration)return;
    this.onPeerMessage(this.peer);this.outgoingRequest=null;this.clearHelloRetry();this.onRejectOutgoing({peer:this.peerName||"контакт",sid:p.sid});return;
   }
   if(m.type==="hello"){
