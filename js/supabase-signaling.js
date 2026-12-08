@@ -659,12 +659,18 @@ async handle(event){
   });
   if(attempt.action!=="send")return;
   if(!this.hello){this.hello={sid:crypto.randomUUID(),from:this.me,to:this.peer,...(this.peerGrantId?{invitation_id:this.peerGrantId}:{}),expiresAt:Date.now()+45000};this.helloEnvelope=null;this.helloDirection="outgoing";}
+  const generation=this.sessionGeneration,sid=this.hello.sid;
+  const isCurrent=()=>generation===this.sessionGeneration&&!this.closed&&this.hello?.sid===sid&&this.helloDirection==="outgoing"&&!this.ready;
   this.helloAttempts=attempt.attempt;this.onDebug("[Supabase v1] hello attempt "+this.helloAttempts+"/3");
-  if(!this.helloEnvelope)this.helloEnvelope=await this.authenticated("hello",this.hello);
-  await this.publish(this.peer,this.helloEnvelope);
+  const envelope=this.helloEnvelope||await this.authenticated("hello",this.hello);
+  if(!isCurrent())return;
+  if(!this.helloEnvelope)this.helloEnvelope=envelope;
+  await this.publish(this.peer,envelope);
+  if(!isCurrent())return;
   await this.recordConversationEvent("hello",this.hello,"outgoing",Date.now());
+  if(!isCurrent())return;
   this.onStatus("Запрос отправлен. Ожидаем "+(this.peerName||"контакт")+"…");
-  if(!this.ready)this.onDialing({peer:this.peerName||"контакт",expiresAt:this.hello.expiresAt,callId:this.hello.sid});
+  this.onDialing({peer:this.peerName||"контакт",expiresAt:this.hello.expiresAt,callId:this.hello.sid});
  }
  scheduleHelloRetry(delay){
   this.clearHelloRetry();
@@ -728,8 +734,11 @@ async handle(event){
  }
  activateSession(sid){this.session=sid;this.ready=true;this.clearHelloRetry();}
  async sendSignal(payload){
-  if(!this.ready)throw Error("Защищённый канал ещё не установлен.");
-  await this.publish(this.peer,await this.authenticated("data",{sid:this.session,from:this.me,to:this.peer,signal:{type:"signal",payload}}));
+  if(!this.ready||!this.session)throw Error("Защищённый канал ещё не установлен.");
+  const generation=this.sessionGeneration,sid=this.session;
+  const envelope=await this.authenticated("data",{sid,from:this.me,to:this.peer,signal:{type:"signal",payload}});
+  if(generation!==this.sessionGeneration||this.closed||!this.ready||this.session!==sid)return;
+  await this.publish(this.peer,envelope);
  }
  close(){this.sessionGeneration++;this.closed=true;this.active=false;this.clearHelloRetry();this.clearAnswerRetry();this.onDebug("[Supabase] локальная сигнальная сессия закрыта.");}
 }
