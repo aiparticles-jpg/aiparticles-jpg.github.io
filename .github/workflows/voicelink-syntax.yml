@@ -22,10 +22,12 @@ on:
       - "js/supabase-inbox-grant-domain.mjs"
       - "js/supabase-inbox-rotation-domain.mjs"
       - "js/supabase-inbox-contact-domain.mjs"
+      - "js/supabase-inbox-history-domain.mjs"
       - "js/sharedworker-inbox-runtime.js"
       - "js/app.js"
       - "tests/supabase-inbox-rotation-domain.test.mjs"
       - "tests/supabase-inbox-contact-domain.test.mjs"
+      - "tests/supabase-inbox-history-domain.test.mjs"
       - "tests/supabase-inbox-grant-domain.test.mjs"
       - "tests/supabase-inbox-chat-domain.test.mjs"
       - "js/supabase-envelope-routing.mjs"
@@ -95,6 +97,7 @@ jobs:
           node --test tests/supabase-inbox-grant-domain.test.mjs
           node --test tests/supabase-inbox-rotation-domain.test.mjs
           node --test tests/supabase-inbox-contact-domain.test.mjs
+          node --test tests/supabase-inbox-history-domain.test.mjs
           node --test tests/supabase-envelope-routing.test.mjs
           node --test tests/supabase-conversation-events.test.mjs
           node --test tests/supabase-conversation-repository.test.mjs
