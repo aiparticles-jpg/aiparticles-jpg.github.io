@@ -40,6 +40,19 @@ test("Worker-side success still waits for page ACK before either cursor advances
   assert.deepEqual(f.writes,[]);
   assert.equal(f.cursor,"40");
 });
+test("out-of-order historical sequence is recorded only after page ACK", async () => {
+  const f=fixture();
+  const order=[];
+  const result=await f.run({
+    result:true,
+    sequenceInspection:{status:"gap"},
+    requestPageProcessing:async()=>{order.push("ack");return true;},
+    commitSenderSequence:async()=>{order.push("sender-sequence");return "deferred";}
+  });
+  assert.equal(result.ok,true);
+  assert.deepEqual(order,["ack","sender-sequence"]);
+  assert.deepEqual(f.writes,[["cursor","41"]]);
+});
 test("processor timeout or disconnect rejection leaves both cursors unchanged", async () => {
   for (const error of [new Error("processor disconnected"),new Error("ACK timeout")]) {
     const f=fixture();
