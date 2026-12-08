@@ -11,6 +11,7 @@ import { processSupabaseHistoricalKeyRecovery } from "./supabase-inbox-history-d
 import { processSupabaseChatInboxEvent } from "./supabase-inbox-chat-domain.mjs?v=1";
 import { createSupabaseProtocolEvent } from "./supabase-envelope-routing.mjs?v=1";
 import { persistIncomingSupabaseCallCancellation } from "./supabase-call-signal-worker-domain.mjs?v=1";
+import { isAuthorizedInboxProcessorAck, isAcceptedInboxProcessingResult, shouldAdvanceInboxSenderSequence, shouldCommitInboxRecipientCursor } from "./supabase-inbox-ack-domain.mjs?v=1";
 
 const INSTANCE_ID = crypto.randomUUID();
 const SUPABASE_URL = "https://lcmccpecmtnqknthtijl.supabase.co";
@@ -530,7 +531,7 @@ async function processContiguous(record, source, options = {}) {
     });
   }
   if (result === null) result = await requestPageProcessing(record, source, resolution, sequenceInspection, signalingVerified, quarantineReplay, signalingCallDecisionPersisted);
-  if (result !== true && result !== "QUARANTINED") {
+  if (!isAcceptedInboxProcessingResult(result)) {
     stats.blocked++;
     scheduleRecoveryRetry();
     return false;
@@ -538,7 +539,7 @@ async function processContiguous(record, source, options = {}) {
   // Signaling sequence state is committed here, but only after the page has
   // acknowledged its WebRTC/state-machine handling. The recipient cursor is
   // committed below, preserving retry safety if the page does not respond.
-  if (result === true && sequenceInspection?.status === "next") {
+  if (shouldAdvanceInboxSenderSequence(result, sequenceInspection)) {
     const advanced = await advanceSupabaseIncomingSequence(
       String(record.sender_id || "").toLowerCase(),
       String(resolution.message.seq)
@@ -552,7 +553,7 @@ async function processContiguous(record, source, options = {}) {
   }
   // The page persists protocol effects/quarantine first; this worker queue is
   // the only writer that commits the recipient cursor for SharedWorker transport.
-  if (!quarantineReplay) {
+  if (shouldCommitInboxRecipientCursor(result, quarantineReplay)) {
     await commitCursor(seqText);
     const committed = BigInt(await readCursor());
     if (committed < seq) {
@@ -1159,7 +1160,7 @@ function handlePortMessage(port, message) {
     const pending = pendingProcessors.get(data.requestId);
     // Only the exact port that received this request may acknowledge it.
     // Other tabs and stale processor ports cannot advance the durable cursor.
-    if (pending && pending.port === port && port === processorPort) {
+    if (pending && isAuthorizedInboxProcessorAck({ pendingPort: pending.port, messagePort: port, processorPort })) {
       clearTimeout(pending.timeout);
       pendingProcessors.delete(data.requestId);
       pending.resolve(data.result);
