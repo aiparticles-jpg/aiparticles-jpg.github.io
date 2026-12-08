@@ -21,6 +21,7 @@ const ports = new Set();
 const pendingProcessors = new Map();
 const seenChatEvents = new Set();
 let processorPort = null;
+const connectedPorts = new Set();
 let client = null;
 let channel = null;
 let userId = null;
@@ -730,7 +731,6 @@ async function connect(port, id, token) {
   if (client && normalizedId !== userId) {
     throw new Error("Один SharedWorker не может переключаться между разными Auth identity.");
   }
-  processorPort ||= port;
   userId = normalizedId;
   accessToken = token;
   if (!client) {
@@ -745,6 +745,9 @@ async function connect(port, id, token) {
     });
   }
   await client.realtime.setAuth(accessToken);
+  // Only pages that completed CONNECT are eligible to own Inbox processing.
+  connectedPorts.add(port);
+  processorPort ||= port;
   if (!channel) {
     channel = client.channel("inbox:" + userId, { config: { private: true } })
       .on("broadcast", { event: "INSERT" }, event => {
@@ -776,8 +779,9 @@ async function connect(port, id, token) {
 function detachPort(port, reason = "MessagePort отключён.") {
   const wasProcessor = processorPort === port;
   ports.delete(port);
+  connectedPorts.delete(port);
   if (wasProcessor) {
-    processorPort = ports.values().next().value || null;
+    processorPort = connectedPorts.values().next().value || null;
     for (const [id, pending] of pendingProcessors) {
       clearTimeout(pending.timeout);
       pendingProcessors.delete(id);
@@ -1115,7 +1119,6 @@ function handlePortMessage(port, message) {
 onconnect = event => {
   const port = event.ports[0];
   ports.add(port);
-  if (!processorPort) processorPort = port;
   port.start();
   port.onmessage = event => handlePortMessage(port, event.data);
   // A tab may disappear without running pagehide. The MessagePort close event
