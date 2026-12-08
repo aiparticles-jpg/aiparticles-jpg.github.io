@@ -119,7 +119,7 @@ function scheduleRecoveryRetry() {
       broadcast("WORKER_ERROR", { message: "Повтор Inbox recovery: " + String(error?.message || error).slice(0, 300) }));
   }, 5000);
 }
-function requestPageProcessing(record, source, resolution = null, sequenceInspection = null, signalingVerified = false) {
+function requestPageProcessing(record, source, resolution = null, sequenceInspection = null, signalingVerified = false, replay = false) {
   if (!processorPort || !ports.has(processorPort)) {
     return Promise.reject(new Error("Нет подключённой вкладки-обработчика Inbox."));
   }
@@ -130,7 +130,7 @@ function requestPageProcessing(record, source, resolution = null, sequenceInspec
       reject(new Error("Вкладка не подтвердила обработку Inbox за 30 секунд."));
     }, 30000);
     pendingProcessors.set(requestId, { resolve, reject, timeout });
-    send(processorPort, "PROCESS_INBOX_RECORD", { requestId, record, source, resolution, sequenceInspection, signalingVerified });
+    send(processorPort, "PROCESS_INBOX_RECORD", { requestId, record, source, resolution, sequenceInspection, signalingVerified, replay });
   });
 }
 async function processChatInboxEvent(record, message, keySlot) {
@@ -433,7 +433,7 @@ async function processSignalingShapeRecord(record, resolution) {
   return null;
 }
 
-async function processContiguous(record, source) {
+async function processContiguous(record, source, options = {}) {
   const seqText = String(record?.recipient_seq ?? "");
   if (!/^[1-9][0-9]*$/.test(seqText) ||
       String(record?.recipient_id || "").toLowerCase() !== userId) {
@@ -443,11 +443,18 @@ async function processContiguous(record, source) {
   }
   const cursor = BigInt(await readCursor());
   const seq = BigInt(seqText);
-  if (seq <= cursor) {
-    stats.duplicates++;
-    return true;
+  const quarantineReplay = options.quarantineReplay === true;
+  if (quarantineReplay) {
+    // Quarantine entries are replayed after the durable cursor was already
+    // advanced when the original record was quarantined. Never move it again.
+    if (seq > cursor) return false;
+  } else {
+    if (seq <= cursor) {
+      stats.duplicates++;
+      return true;
+    }
+    if (seq !== cursor + 1n) return false;
   }
-  if (seq !== cursor + 1n) return false;
 
   const resolution = await decryptSupabaseInboxWithLocalKeys(record, {
     getContact, listIssuedInvitations, decrypt: decryptSupabaseInboxEnvelope,
@@ -491,7 +498,7 @@ async function processContiguous(record, source) {
     broadcast("WORKER_DEBUG", { message: "[Supabase inbox] Signaling помещён в карантин из-за пропуска sender_seq: expected=" + String(sequenceInspection.expected) + "; received=" + String(resolution.message.seq) + "; recipient_seq=" + seqText + "." });
     result = "QUARANTINED";
   }
-  if (result === null) result = await requestPageProcessing(record, source, resolution, sequenceInspection, signalingVerified);
+  if (result === null) result = await requestPageProcessing(record, source, resolution, sequenceInspection, signalingVerified, quarantineReplay);
   if (result !== true && result !== "QUARANTINED") {
     stats.blocked++;
     scheduleRecoveryRetry();
@@ -514,13 +521,15 @@ async function processContiguous(record, source) {
   }
   // The page persists protocol effects/quarantine first; this worker queue is
   // the only writer that commits the recipient cursor for SharedWorker transport.
-  await commitCursor(seqText);
-  const committed = BigInt(await readCursor());
-  if (committed < seq) {
-    stats.blocked++;
-    broadcast("WORKER_ERROR", { message: "Обработчик подтвердил запись, но durable cursor не был продвинут; очередь остановлена." });
-    scheduleRecoveryRetry();
-    return false;
+  if (!quarantineReplay) {
+    await commitCursor(seqText);
+    const committed = BigInt(await readCursor());
+    if (committed < seq) {
+      stats.blocked++;
+      broadcast("WORKER_ERROR", { message: "Обработчик подтвердил запись, но durable cursor не был продвинут; очередь остановлена." });
+      scheduleRecoveryRetry();
+      return false;
+    }
   }
   stats.processed++;
   return true;
@@ -692,7 +701,7 @@ async function retryInboxQuarantine() {
         if (!eligible) continue;
         if (validationRetry) quarantineValidationRetryAttempted.add(retryKey);
         eligibleCount++;
-        const result = await requestPageProcessing(item.record, "повтор карантина");
+        const result = await processContiguous(item.record, "повтор карантина", { quarantineReplay: true });
         if (result === true) {
           await deleteSupabaseInboxQuarantine(userId, item.recipient_seq);
           progressed = true;
