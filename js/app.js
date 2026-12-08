@@ -933,6 +933,8 @@ function createSecureSignaling(me,peer=""){
  return new SupabaseSecureSignaling({
   me,peer,
   verifySenderGrant:verifySupabaseInboxGrantInWorker,
+  processIncomingKeyRotationInWorker:(type,payload)=>processSupabaseInboxRotationInWorker("verify",type,payload),
+  promotePendingKeyAfterAuthenticatedInWorker:(type,payload)=>processSupabaseInboxRotationInWorker("promote",type,payload),
   onSignal:handleSignal,
   onStatus:m=>{
    els.statusText.textContent=m;debug(m);
@@ -1612,6 +1614,7 @@ let sharedInboxAuthSubscription=null;
 let sharedInboxDecryptRequestCounter=0;
 const sharedInboxDecryptRequests=new Map();
 const sharedInboxGrantRequests=new Map();
+const sharedInboxRotationRequests=new Map();
 const enqueueSupabaseInboxTask=createSerialTaskQueue();
 let supabaseRecoveryScheduled=false;
 let supabaseRecoveryRunning=false;
@@ -1787,6 +1790,26 @@ async function verifySupabaseInboxGrantInWorker(payload){
   sharedInboxGrantRequests.set(requestId,{resolve,reject,timeout});
   try{sharedInboxPort.postMessage({type:"VALIDATE_INBOX_GRANT",requestId,payload,localUserId:state.supabaseUserId})}
   catch(error){clearTimeout(timeout);sharedInboxGrantRequests.delete(requestId);reject(error)}
+ });
+}
+
+async function processSupabaseInboxRotationInWorker(operation,type,payload){
+ if(!sharedInboxTransportActive||!sharedInboxPort)return null;
+ const requestId="rotation-"+(++sharedInboxDecryptRequestCounter);
+ return new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>{
+   sharedInboxRotationRequests.delete(requestId);
+   reject(new Error("SharedWorker не ответил на обработку ротации ключа."));
+  },20000);
+  sharedInboxRotationRequests.set(requestId,{resolve,reject,timeout});
+  try{
+   sharedInboxPort.postMessage({
+    type:operation==="promote"?"PROMOTE_INBOX_PENDING_KEY":"PROCESS_INBOX_KEY_ROTATION",
+    requestId,localUserId:state.supabaseUserId,messageType:type,payload
+   });
+  }catch(error){
+   clearTimeout(timeout);sharedInboxRotationRequests.delete(requestId);reject(error);
+  }
  });
 }
 
@@ -1969,7 +1992,14 @@ async function startSupabaseInbox(){
    sharedInboxTransportActive=true;
    sharedInboxPort.onmessage=async event=>{
     const message=event.data||{};
-    if(message.type==="INBOX_GRANT_RESULT"){
+    if(message.type==="INBOX_ROTATION_RESULT"){
+     const pending=sharedInboxRotationRequests.get(message.requestId);
+     if(pending){
+      clearTimeout(pending.timeout);sharedInboxRotationRequests.delete(message.requestId);
+      if(message.ok)pending.resolve(message.result);
+      else pending.reject(new Error(message.error?.message||"SharedWorker key rotation failed."));
+     }
+    }else if(message.type==="INBOX_GRANT_RESULT"){
      const pending=sharedInboxGrantRequests.get(message.requestId);
      if(pending){
       clearTimeout(pending.timeout);sharedInboxGrantRequests.delete(message.requestId);
@@ -2022,6 +2052,9 @@ async function startSupabaseInbox(){
     flushPendingSupabaseOutboxes("возврат сети");
    });
    window.addEventListener("pagehide",()=>{
+    for(const [requestId,pending] of sharedInboxRotationRequests){
+     clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxRotationRequests.delete(requestId);
+    }
     for(const [requestId,pending] of sharedInboxGrantRequests){
      clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxGrantRequests.delete(requestId);
     }
