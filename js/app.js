@@ -1969,6 +1969,11 @@ async function publishSupabaseMessageInWorker(peerId,message){
 async function processSupabaseInboxSequenceInWorker(operation,peerId,sequence){
  if(!sharedInboxTransportActive||!sharedInboxPort){
   if(operation==="state")return await getSupabaseSequenceState(peerId);
+  if(operation==="inspect"){
+   const current=await getSupabaseSequenceState(peerId);
+   const incoming=BigInt(current.incoming),target=BigInt(String(sequence||""));
+   return {...current,status:target<=incoming?"duplicate":target===incoming+1n?"next":"gap",expected:(incoming+1n).toString()};
+  }
   if(operation==="advance")return await advanceSupabaseIncomingSequence(peerId,sequence);
   if(operation==="mark_out_of_order")return await markSupabaseIncomingSequenceHandledOutOfOrder(peerId,sequence);
   throw new Error("Unknown sender sequence operation.");
@@ -2040,7 +2045,7 @@ async function processSupabaseInboxRecord(record,source,options={}){
   debug("Supabase v1: SharedWorker принял первое зашифрованное сообщение и создал контакт «"+contact.name+"».");
  }else{debug("[Supabase inbox] Нет подходящего контакта/приглашения: sender="+record.sender_id.slice(0,8)+"; recipient_seq="+recipientSeq+"; invitation_attempts="+String(resolution.invitationAttempts||0)+"; auth_failures="+String(resolution.invitationAuthFailures||0)+"; запись отправлена в карантин.");return await quarantineSupabaseInboxRecord(record,"unknown_contact_or_invitation",null)}
  const sequence=BigInt(message.seq);
- const current=await processSupabaseInboxSequenceInWorker("state",record.sender_id);
+ const current=await processSupabaseInboxSequenceInWorker("inspect",record.sender_id,message.seq);
  const last=BigInt(current.incoming);
  if(message.type==="key_recovery"){
   const payload={...message.body,from:record.sender_id,to:record.recipient_id};
@@ -2070,12 +2075,12 @@ async function processSupabaseInboxRecord(record,source,options={}){
   scheduleSupabaseInboxRecovery();
   return true;
  }
- if(sequence<=last){
+ if(current.status==="duplicate"){
   if(!sharedInboxTransportActive||!sharedInboxPort)await setSupabaseInboxCursor(state.supabaseUserId,recipientSeq);
   return true;
  }
 
- if(sequence>last+1n){
+ if(current.status==="gap"){
   debug("Supabase inbox: пропуск seq отправителя «"+contact.name+
    "» (ожидается "+(last+1n)+", получено "+message.seq+"); запись помещена в карантин до восстановления предыдущего сообщения.");
   return await quarantineSupabaseInboxRecord(record,"sender_sequence_gap",contact);
@@ -2188,7 +2193,7 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=21",{
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=22",{
     name:"voicelink-inbox-runtime-v1",type:"module"
    });
    sharedInboxPort=sharedInboxWorker.port;
