@@ -2193,7 +2193,7 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=23",{
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=24",{
     name:"voicelink-inbox-runtime-v1",type:"module"
    });
    sharedInboxPort=sharedInboxWorker.port;
@@ -2283,19 +2283,6 @@ async function startSupabaseInbox(){
      else if(message.status==="CHANNEL_ERROR")setServiceStatus(els.supabaseStatus,"Ошибка подписки");
      else if(message.status==="TIMED_OUT")setServiceStatus(els.supabaseStatus,"Тайм-аут");
      else if(message.status==="CLOSED")setServiceStatus(els.supabaseStatus,"Отключено");
-    }else if(message.type==="CHAT_RECEIPT_REQUEST"){
-      try{
-       const receipt=message.receipt;
-       if(!receipt||receipt.from!==state.supabaseUserId)throw new Error("Некорректный delivery receipt от SharedWorker.");
-       if(!state.secure||state.secure.closed||state.secure.me!==state.supabaseUserId){
-        state.secure=createSecureSignaling(state.supabaseUserId,receipt.to);
-       }
-       await state.secure.publish(receipt.to,await state.secure.authenticated("delivered",receipt));
-       sharedInboxPort?.postMessage({type:"CHAT_RECEIPT_RESULT",requestId:message.requestId,ok:true});
-       debug("[message] SharedWorker запросил отправку подтверждения доставки.");
-      }catch(error){
-       sharedInboxPort?.postMessage({type:"CHAT_RECEIPT_RESULT",requestId:message.requestId,ok:false,error:String(error?.message||error).slice(0,240)});
-      }
      }else if(message.type==="CHAT_CONVERSATION_UPDATED"){
       if(els.peer.value===message.contactUserId)await renderConversation(message.contactUserId);
       debug("[chat-ui] SharedWorker обновил локальную историю: "+String(message.kind||"event")+"; contact="+String(message.contactUserId||"").slice(0,10)+".");
