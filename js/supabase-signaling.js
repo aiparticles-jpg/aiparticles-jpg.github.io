@@ -686,13 +686,18 @@ async handle(event){
    closed:this.closed,ready:this.ready,rateLimited:this.rateLimited,helloDirection:this.helloDirection,attempts:this.helloAttempts
   });
   if(decision.action!=="schedule")return;
+  const generation=this.sessionGeneration,sid=this.hello?.sid;
   this.helloRetryTimer=setTimeout(async()=>{
    this.helloRetryTimer=null;
+   if(generation!==this.sessionGeneration||this.closed||this.hello?.sid!==sid||this.helloDirection!=="outgoing")return;
    const current=decideOutgoingHelloRetry({
     closed:this.closed,ready:this.ready,rateLimited:this.rateLimited,helloDirection:this.helloDirection,attempts:this.helloAttempts
    });
    if(current.action!=="schedule")return;
-   try{await this.sendHello()}catch(error){this.onError(error);if(error.retryable)this.scheduleHelloRetry(getOutgoingHelloRetryDelay(this.helloAttempts));}
+   try{await this.sendHello()}catch(error){
+    if(generation!==this.sessionGeneration||this.hello?.sid!==sid||this.helloDirection!=="outgoing")return;
+    this.onError(error);if(error.retryable)this.scheduleHelloRetry(getOutgoingHelloRetryDelay(this.helloAttempts));
+   }
   },delay);
  }
  clearHelloRetry(){if(this.helloRetryTimer!==null){clearTimeout(this.helloRetryTimer);this.helloRetryTimer=null;}}
