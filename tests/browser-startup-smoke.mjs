@@ -47,6 +47,26 @@ try {
   });
   await page.route("https://lcmccpecmtnqknthtijl.supabase.co/realtime/**", route => route.abort());
 
+  await page.addInitScript(() => {
+    const NativeSharedWorker = window.SharedWorker;
+    if (typeof NativeSharedWorker !== "function") return;
+    window.__voiceLinkSharedWorkerCreated = false;
+    window.__voiceLinkSharedWorkerConnected = false;
+    function TrackedSharedWorker(...args) {
+      const worker = new NativeSharedWorker(...args);
+      window.__voiceLinkSharedWorkerCreated = true;
+      worker.port.addEventListener("message", event => {
+        if (event.data?.type === "CONNECTED") {
+          window.__voiceLinkSharedWorkerConnected = true;
+        }
+      });
+      return worker;
+    }
+    TrackedSharedWorker.prototype = NativeSharedWorker.prototype;
+    Object.setPrototypeOf(TrackedSharedWorker, NativeSharedWorker);
+    window.SharedWorker = TrackedSharedWorker;
+  });
+
   await page.goto(baseURL, { waitUntil: "domcontentloaded", timeout: 30000 });
   await page.waitForFunction(
     () => document.documentElement.dataset.voicelinkBooted === "true",
@@ -57,6 +77,12 @@ try {
   assert.equal(startupFailure, false, "VoiceLink displayed its startup-failure screen");
   assert.equal(await page.title(), "Voice Link — голосовой звонок");
   assert.equal(await page.locator("#contacts-list").count(), 1);
+  await page.waitForFunction(
+    () => window.__voiceLinkSharedWorkerConnected === true,
+    { timeout: 30000 }
+  );
+  assert.equal(await page.evaluate(() => window.__voiceLinkSharedWorkerCreated), true,
+    "The app did not construct its SharedWorker");
   assert.deepEqual(pageErrors, [], "Browser reported uncaught JavaScript errors");
 
   // Give delayed startup tasks and rejected module promises a chance to surface.
