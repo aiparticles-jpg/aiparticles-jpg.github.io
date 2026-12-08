@@ -223,7 +223,9 @@ onconnect = event => {
   port.onmessage = async event => {
     const message = event.data || {};
     try {
-      if (message.type === "CONNECT") await connect(port, message.rawSession);\n      else if (message.type === "PING") touchPort(port);\n      else if (message.type === "DISCONNECT") unregisterPort(port);
+      if (message.type === "CONNECT") await connect(port, message.rawSession);
+      else if (message.type === "PING") touchPort(port);
+      else if (message.type === "DISCONNECT") unregisterPort(port);
       else if (message.type === "RECOVER") {
         recoveryRequested = true;
         await runRecovery();
