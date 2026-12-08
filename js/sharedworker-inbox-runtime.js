@@ -447,6 +447,7 @@ function handlePortMessage(port, message) {
     acceptSupabaseInboxContact({
       record: data.record,
       message: data.message,
+      expectedInvitationId: data.expectedInvitationId,
       localUserId: String(data.localUserId || "").toLowerCase(),
       getIssuedInvitation,
       consumeIssuedInvitation,
