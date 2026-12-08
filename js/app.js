@@ -2,7 +2,7 @@ import { WebRtcAudio } from "./webrtc.js?v=41";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
 import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=17";
 import { getCurrentSignalingIdentity } from "./local-identity.js?v=3";
-import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, addConversationEvent, listConversationEvents, markConversationMessageDelivered, updateConversationMessageDeliveryStatus, touchContactActivity, findContactBySupabaseUserId, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, getSupabaseInboxCursor, setSupabaseInboxCursor, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity } from "./local-store.js?v=34";
+import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, touchContactActivity, findContactBySupabaseUserId, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, getSupabaseInboxCursor, setSupabaseInboxCursor, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity } from "./local-store.js?v=34";
 import { INVITATION_FORMAT_VERSION, verifyContactPackage } from "./contact-exchange.js?v=18";
 import { isSupabaseContactActive } from "./supabase-contact-migration.mjs?v=1";
 import { initializeOneSignal, enableOneSignalPush, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics } from "./onesignal.js?v=8";
@@ -12,13 +12,9 @@ import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { createSerialTaskQueue } from "./supabase-inbox-queue.mjs?v=1";
 import { decryptSupabaseInboxWithLocalKeys } from "./supabase-inbox-worker-domain.mjs?v=1";
 import { validateSupabaseInboxRecord, inspectSupabaseInboxSequence, getSupabaseInboxKeyCandidates } from "./supabase-inbox-domain.mjs?v=1";
-import { createSupabaseConversationRepository } from "./supabase-conversation-repository.mjs?v=1";
+import { createConversationRepositoryClient } from "./conversation-repository-client.mjs?v=1";
 
-const conversationRepository=createSupabaseConversationRepository({
- addEvent:addConversationEvent,
- listEvents:listConversationEvents,
- updateDeliveryStatus:updateConversationMessageDeliveryStatus
-});
+const conversationRepository=createConversationRepositoryClient();
 const $=id=>document.getElementById(id);
 const els={
  contactList:$("contacts-list"),appNotice:$("app-notice"),supabaseStatus:$("supabase-status"),renderStatus:$("render-status"),serviceWorkerStatus:$("service-worker-status"),webPushStatus:$("web-push-status"),profileDockButton:$("profile-dock-button"),profileDockLabel:$("profile-dock-label"),profileScreen:$("profile-screen"),profileScreenBack:$("profile-screen-back"),invitationScreen:$("invitation-screen"),invitationScreenBack:$("invitation-screen-back"),invitationScreenStatus:$("invitation-screen-status"),diagnosticDockButton:$("diagnostic-dock-button"),contactDiagnosticButton:$("contact-diagnostic-button"),contactDiagnosticsFooter:$("contact-diagnostics-footer"),debugMode:$("debug-mode"),diagnosticScreen:$("diagnostic-screen"),diagnosticScreenBack:$("diagnostic-screen-back"),diagnosticUploadStatus:$("diagnostic-upload-status"),supabaseLocalPeer:$("supabase-local-peer"),inspectSupabaseLocalStorage:$("inspect-supabase-local-storage"),supabaseLocalStorageStatus:$("supabase-local-storage-status"),supabaseLocalStorageOutput:$("supabase-local-storage-output"),addContactFab:$("add-contact-fab"),addContactScreen:$("add-contact-screen"),addContactScreenBack:$("add-contact-screen-back"),firstContactWelcome:$("first-contact-welcome"),contactListItems:$("contacts-list-items"),contactSearch:$("contact-search"),contactSearchClear:$("contact-search-clear"),contactListEmpty:$("contacts-list-empty"),contactsCount:$("contacts-count"),contactScreen:$("contact-screen"),contactScreenBack:$("contact-screen-back"),contactScreenHeader:$("contact-screen-header"),contactScreenHeaderPlaceholder:$("contact-screen-header-placeholder"),callScreen:$("call-screen"),callScreenAvatar:$("call-screen-avatar"),callScreenName:$("call-screen-name"),callScreenStatus:$("call-screen-status"),contactDiagnosticsPlaceholder:$("contact-diagnostics-placeholder"),contactScreenAvatar:$("contact-screen-avatar"),contactScreenName:$("contact-screen-name"),contactScreenCall:$("contact-screen-call"),callError:$("call-error-message"),answerIncoming:$("answer-incoming"),contactScreenMenu:$("contact-screen-menu"),openContactEdit:$("open-contact-edit"),openContactDelete:$("open-contact-delete"),contactEditScreen:$("contact-edit-screen"),contactEditScreenBack:$("contact-edit-screen-back"),contactDeleteScreen:$("contact-delete-screen"),contactDeleteScreenBack:$("contact-delete-screen-back"),contactDeleteName:$("contact-delete-name"),confirmDeleteContact:$("confirm-delete-contact"),cancelDeleteContact:$("cancel-delete-contact"),brandAbout:$("brand-about"),headerMenu:$("header-menu"),openAboutScreen:$("open-about-screen"),openSettingsScreen:$("open-settings-screen"),aboutScreen:$("about-screen"),aboutScreenBack:$("about-screen-back"),settingsScreen:$("settings-screen"),settingsScreenBack:$("settings-screen-back"),peer:$("peer-contact"),connect:$("connect"),dismissIncoming:$("dismiss-incoming"),rejectIncoming:$("reject-incoming"),contactEditTools:$("contact-edit-tools"),editContactName:$("edit-contact-name"),saveContactName:$("save-contact-name"),indicator:$("connection-indicator"),
@@ -2553,7 +2549,7 @@ async function inspectSupabaseLocalStorage(){
   const [contact,sequence,cursor,outbox,quarantine,conversation]=await Promise.all([
    getContact(peer),getSupabaseSequenceState(peer),getSupabaseInboxCursor(state.supabaseUserId),
    listSupabaseOutboxMessages(peer),listSupabaseInboxQuarantine(state.supabaseUserId),
-   listConversationEvents(peer)
+   conversationRepository.listEvents(peer)
   ]);
   const peerQuarantine=quarantine.filter(item=>item.sender_id===peer);
   const keySlots=[
@@ -2806,7 +2802,7 @@ function conversationEventLabel(event){
 }
 async function renderConversation(contactUserId){
  if(!els.chatEvents||!SupabaseSecureSignaling.validUserId(contactUserId))return;
- const events=await listConversationEvents(contactUserId);
+ const events=await conversationRepository.listEvents(contactUserId);
  if(els.peer.value!==contactUserId)return;
  els.chatEvents.replaceChildren();
  if(!events.length){
