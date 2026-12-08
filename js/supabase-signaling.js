@@ -27,11 +27,12 @@ async function rotationKeyState(contact,localId,peerId){
 }
 
 export class SupabaseSecureSignaling {
- constructor({me,peer,verifySenderGrant,processIncomingKeyRotationInWorker,promotePendingKeyAfterAuthenticatedInWorker,onSignal,onStatus,onReady,onError,onDebug,onIncoming,onPeerMessage,onCancelIncoming,onDialing,onRejectOutgoing,onConversationEvent,onConversationEventStored,onConversationDelivery,onConversationDeliveryUpdated,onConversationSent,onConversationSentUpdated}) {
+ constructor({me,peer,verifySenderGrant,processIncomingKeyRotationInWorker,initiateKeyRotationInWorker,promotePendingKeyAfterAuthenticatedInWorker,onSignal,onStatus,onReady,onError,onDebug,onIncoming,onPeerMessage,onCancelIncoming,onDialing,onRejectOutgoing,onConversationEvent,onConversationEventStored,onConversationDelivery,onConversationDeliveryUpdated,onConversationSent,onConversationSentUpdated}) {
   this.me=me;this.peer=peer;this.peerName="";this.peerGrantId=null;this.role=peer?(me<peer?"A":"B"):null;
   
   this.verifySenderGrant=typeof verifySenderGrant==="function"?verifySenderGrant:null;
   this.processIncomingKeyRotationInWorker=typeof processIncomingKeyRotationInWorker==="function"?processIncomingKeyRotationInWorker:null;
+  this.initiateKeyRotationInWorker=typeof initiateKeyRotationInWorker==="function"?initiateKeyRotationInWorker:null;
   this.promotePendingKeyAfterAuthenticatedInWorker=typeof promotePendingKeyAfterAuthenticatedInWorker==="function"?promotePendingKeyAfterAuthenticatedInWorker:null;
   this.onSignal=onSignal;this.onStatus=onStatus||(()=>{});this.onReady=onReady||(()=>{});this.onError=onError||(()=>{});this.onDebug=onDebug||(()=>{});this.onIncoming=onIncoming||(()=>{});this.onPeerMessage=onPeerMessage||(()=>{});this.onCancelIncoming=onCancelIncoming||(()=>{});this.onDialing=onDialing||(()=>{});this.onRejectOutgoing=onRejectOutgoing||(()=>{});this.onConversationEvent=onConversationEvent||(()=>{});this.onConversationEventStored=onConversationEventStored||(()=>{});this.onConversationDelivery=onConversationDelivery||(()=>{});this.onConversationDeliveryUpdated=onConversationDeliveryUpdated||(()=>{});this.onConversationSent=onConversationSent||(()=>{});this.onConversationSentUpdated=onConversationSentUpdated||(()=>{});
   this.active=false;this.sessionGeneration=0;this.identity=null;this.hello=null;this.helloEnvelope=null;this.readyNotified=false;this.answer=null;this.answerEnvelope=null;this.lastAnswerAt=0;this.session=null;this.ready=false;this.seen=new Set();this.preAnswerMessageCount=0;this.publishQueue=Promise.resolve();this.closed=false;this.helloAttempts=0;this.helloRetryTimer=null;this.answerAttempts=0;this.answerRetryTimer=null;this.incomingSid=null;this.incomingEventId=null;this.incomingIdentity=null;this.incomingHello=null;this.outgoingRequest=null;this.helloDirection=null;this.answeringIncoming=false;this.cancelledSids=new Set();this.pendingCancels=new Map();this.acceptedSids=new Set();this.rateLimited=false;
@@ -245,7 +246,13 @@ async handle(event){
   if(!contact?.invitation_id)throw Error("Не найден общий ключ контакта. Попросите собеседника повторно обменяться приглашениями.");
   let current=contact;
   if(type!=="rotation_response"&&!current.rotation_id&&!current.pending_secret&&!current.previous_secret&&Date.now()-(Number(current.shared_secret_created_at)||Date.now())>=24*60*60*1000){
-   current=await this.beginKeyRotation(peer,current)||current;
+   if(this.initiateKeyRotationInWorker){
+    const initiated=await this.initiateKeyRotationInWorker(peer);
+    if(initiated){
+     if(!initiated.ok)throw Error("SharedWorker не смог инициировать ротацию ключа: "+String(initiated.code||"unknown")+".");
+     current={...current,rotation_id:initiated.rotation?.rotation_id||null,rotation_public_key:initiated.rotation?.public_key||null};
+    }else current=await this.beginKeyRotation(peer,current)||current;
+   }else current=await this.beginKeyRotation(peer,current)||current;
   }
   const body={...payload};
   delete body.from;delete body.to;
