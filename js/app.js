@@ -2134,8 +2134,12 @@ async function processSupabaseInboxRecord(record,source,options={}){
   return await quarantineSupabaseInboxRecord(record,"unknown_message_type",contact);
  }
 
- const advanced=await processSupabaseInboxSequenceInWorker("advance",record.sender_id,message.seq);
- if(advanced==="gap")return false;
+ const workerOwnsSignalSequence=sharedInboxTransportActive&&sharedInboxPort&&
+  options.workerSequenceInspection&&["hello","answer","cancel","reject","rotation_response","data"].includes(message.type);
+ if(!workerOwnsSignalSequence){
+  const advanced=await processSupabaseInboxSequenceInWorker("advance",record.sender_id,message.seq);
+  if(advanced==="gap")return false;
+ }
  if(!sharedInboxTransportActive||!sharedInboxPort)await setSupabaseInboxCursor(state.supabaseUserId,recipientSeq);
  if(!options.replay)scheduleSupabaseInboxRecovery();
  return true;
@@ -2193,7 +2197,7 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=28",{
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=29",{
     name:"voicelink-inbox-runtime-v1",type:"module"
    });
    sharedInboxPort=sharedInboxWorker.port;
