@@ -13,3 +13,8 @@ export function inspectSupabaseSenderSequence(state, sequenceValue) {
     expected: (incoming + 1n).toString()
   };
 }
+
+/** The page must not advance sender sequence when the SharedWorker supplied the authenticated resolution. */
+export function shouldPageAdvanceSupabaseSenderSequence({ sharedWorkerActive = false, workerResolution = null } = {}) {
+  return !(sharedWorkerActive && !!workerResolution);
+}
