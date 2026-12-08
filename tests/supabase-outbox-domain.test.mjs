@@ -4,11 +4,24 @@ import { sendSupabaseOutboxMessage, flushSupabaseOutboxQueue, sendSupabaseHistor
 
 const sender = "11111111-1111-4111-8111-111111111111";
 const peer = "22222222-2222-4222-8222-222222222222";
+const now = 1_800_000_000_000;
 const secret = "A".repeat(43);
 const contact = {
   user_id: peer, invitation_id: secret, name: "peer",
   supabase_contact_accepted_at: "2026-01-01T00:00:00Z"
 };
+function setupContact(extra = {}) {
+  let current = { ...contact, grant_id: "C".repeat(43), ...extra };
+  return {
+    getContact: async id => id === peer ? current : null,
+    updateContact: async (id, patch) => {
+      if (id !== peer) return null;
+      current = { ...current, ...patch };
+      return current;
+    },
+    get current() { return current; }
+  };
+}
 function setup({ failFirst = false } = {}) {
   const records = [];
   const calls = { enqueue: 0, encrypt: 0, submit: [], deleted: [] };
@@ -120,14 +133,14 @@ test("flushes an existing pending outbox without creating another sequence", asy
 
 
 test("historical key recovery is sent once and its marker is persisted", async () => {
-  const store = setup({ previous_secret: "P".repeat(43), rotation_id: "33333333-3333-4333-8333-333333333333",
+  const store = setupContact({ previous_secret: "P".repeat(43), rotation_id: "33333333-3333-4333-8333-333333333333",
     rotation_public_key: "public-key" });
   const sent = [];
   const sendMessage = async message => { sent.push(message); return { sequence: "17" }; };
   const args = {
     peerId: peer, localUserId: sender,
-    getContact: store.dependencies.getContact,
-    updateContact: store.dependencies.updateContact,
+    getContact: store.getContact,
+    updateContact: store.updateContact,
     fingerprintSecret: async () => "fedcba9876543210",
     sendMessage,
     cryptoImpl: { randomUUID: () => "44444444-4444-4444-8444-444444444444" },
@@ -147,12 +160,12 @@ test("historical key recovery is sent once and its marker is persisted", async (
 });
 
 test("concurrent historical key recovery requests produce only one send", async () => {
-  const store = setup({ previous_secret: "P".repeat(43) });
+  const store = setupContact({ previous_secret: "P".repeat(43) });
   let sends = 0;
   const args = {
     peerId: peer, localUserId: sender,
-    getContact: store.dependencies.getContact,
-    updateContact: store.dependencies.updateContact,
+    getContact: store.getContact,
+    updateContact: store.updateContact,
     fingerprintSecret: async () => "fedcba9876543210",
     sendMessage: async () => { sends++; await new Promise(resolve => setTimeout(resolve, 5)); return { sequence: "18" }; },
     cryptoImpl: { randomUUID: () => "55555555-5555-4555-8555-555555555555" },
@@ -167,11 +180,11 @@ test("concurrent historical key recovery requests produce only one send", async 
 });
 
 test("failed historical key recovery does not persist the sent marker", async () => {
-  const store = setup({ previous_secret: "P".repeat(43) });
+  const store = setupContact({ previous_secret: "P".repeat(43) });
   await assert.rejects(sendSupabaseHistoricalKeyRecovery({
     peerId: peer, localUserId: sender,
-    getContact: store.dependencies.getContact,
-    updateContact: store.dependencies.updateContact,
+    getContact: store.getContact,
+    updateContact: store.updateContact,
     fingerprintSecret: async () => "fedcba9876543210",
     sendMessage: async () => { throw new Error("offline"); },
     cryptoImpl: { randomUUID: () => "66666666-6666-4666-8666-666666666666" },
