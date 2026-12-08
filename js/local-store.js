@@ -949,11 +949,11 @@ export async function deleteSupabaseInboxQuarantine(userId, recipientSeqValue) {
 }
 
 const PENDING_CALL_CANCEL_PREFIX = "supabase_pending_call_cancel:";
-export async function savePendingSupabaseCallCancel({ userId, peerId, sid, expiresAt, receivedAt }) {
+export async function savePendingSupabaseCallCancel({ userId, peerId, sid, expiresAt, receivedAt, kind = "cancel" }) {
   const recipient = validateSupabasePeerId(userId);
   const peer = validateSupabasePeerId(peerId);
   if (recipient === peer || typeof sid !== "string" || !sid || sid.length > 128 ||
-      !Number.isFinite(Number(expiresAt)) || !Number.isFinite(Number(receivedAt))) {
+      !Number.isFinite(Number(expiresAt)) || !Number.isFinite(Number(receivedAt)) || !["cancel", "reject"].includes(kind)) {
     throw new TypeError("A valid authenticated pending call cancellation is required.");
   }
   const key = PENDING_CALL_CANCEL_PREFIX + recipient + ":" + peer + ":" + sid;
@@ -972,7 +972,7 @@ export async function savePendingSupabaseCallCancel({ userId, peerId, sid, expir
   while (retained.length >= 50) store.delete(retained.shift().key);
   store.put({
     key, value: { user_id: recipient, peer_id: peer, sid,
-      expires_at: Number(expiresAt), received_at: Number(receivedAt),
+      expires_at: Number(expiresAt), received_at: Number(receivedAt), kind,
       valid_until: Number(receivedAt) + 10 * 60 * 1000 },
     updated_at: now
   });
@@ -995,7 +995,7 @@ export async function getPendingSupabaseCallCancel(userId, peerId, sid) {
   if (!value || Number(value.valid_until) <= Date.now() ||
       value.user_id !== recipient || value.peer_id !== peer || value.sid !== sid ||
       !Number.isFinite(Number(value.expires_at)) || !Number.isFinite(Number(value.received_at))) return null;
-  return { sid, expiresAt: Number(value.expires_at), receivedAt: Number(value.received_at) };
+  return { sid, expiresAt: Number(value.expires_at), receivedAt: Number(value.received_at), kind: value.kind === "reject" ? "reject" : "cancel" };
 }
 
 export async function deletePendingSupabaseCallCancel(userId, peerId, sid) {
