@@ -82,7 +82,7 @@ test("incoming rotation response decrypts key and atomically switches current ke
   assert.equal(store.current.previous_secret, secret);
   assert.equal(store.current.previous_secret_at, now);
   assert.equal(store.current.invitation_id, Buffer.from(raw).toString("base64url"));
-  assert.equal(store.current.rotation_private_key, undefined);
+  assert.equal(store.current.rotation_private_key, null);
 });
 
 test("pending key promotion requires an active grant and preserves old key", async () => {
