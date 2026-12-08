@@ -108,3 +108,38 @@ test("a pending remote SDP operation cannot create an answer after close", async
     globalThis.RTCPeerConnection = original;
   }
 });
+
+test("late camera capture is stopped instead of being attached after close", async () => {
+  const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  const originalDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
+  const media = deferred();
+  const track = { stopped: false, stop() { this.stopped = true; } };
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: { mediaDevices: { getUserMedia: () => media.promise } }
+  });
+  Object.defineProperty(globalThis, "document", {
+    configurable: true,
+    value: { visibilityState: "visible" }
+  });
+  const audio = makeAudio();
+  audio.videoSender = { replaceTrack: async () => {} };
+  audio.pc = { close() {} };
+  try {
+    const pending = audio.setVideoEnabled(true);
+    await audio.close({ stopTracks: true });
+    media.resolve({
+      getTracks: () => [track],
+      getVideoTracks: () => [track]
+    });
+    assert.equal(await pending, false);
+    assert.equal(track.stopped, true);
+    assert.equal(audio.videoStream, null);
+    assert.equal(audio.videoEnabled, false);
+  } finally {
+    if (originalNavigator) Object.defineProperty(globalThis, "navigator", originalNavigator);
+    else delete globalThis.navigator;
+    if (originalDocument) Object.defineProperty(globalThis, "document", originalDocument);
+    else delete globalThis.document;
+  }
+});
