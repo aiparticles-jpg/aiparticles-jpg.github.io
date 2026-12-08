@@ -6,7 +6,6 @@ import { processSupabaseInboxKeyRotation, promoteSupabaseInboxPendingKey, initia
 import { sendSupabaseOutboxMessage } from "./supabase-outbox-domain.mjs?v=1";
 import { encryptSupabaseMessage, fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { decryptSupabaseInboxWithLocalKeys } from "./supabase-inbox-worker-domain.mjs?v=1";
-import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { acceptSupabaseInboxContact } from "./supabase-inbox-contact-domain.mjs?v=1";
 import { processSupabaseHistoricalKeyRecovery } from "./supabase-inbox-history-domain.mjs?v=1";
 import { processSupabaseChatInboxEvent } from "./supabase-inbox-chat-domain.mjs?v=1";
