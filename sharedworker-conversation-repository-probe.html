@@ -48,7 +48,7 @@ $("support").textContent=supported?"доступен":"не поддержива
 let port=null, connectedTabs=0, activeRun=null;
 function log(message){$("log").textContent=new Date().toLocaleTimeString()+" "+message+"\n"+$("log").textContent}
 function status(message,kind="muted"){$("status").textContent=message;$("status").className=kind}
-function connect(name="./js/sharedworker-conversation-repository-probe.js?v=1",workerName="voicelink-conversation-repository-probe-v1"){
+function connect(name="./js/sharedworker-conversation-repository-probe.js?v=2",workerName="voicelink-conversation-repository-probe-v1"){
  const worker=new SharedWorker(name,{name:workerName,type:"module"});
  const p=worker.port;p.start();
  p.onmessage=async event=>{
@@ -89,7 +89,7 @@ function connect(name="./js/sharedworker-conversation-repository-probe.js?v=1",w
  return {port:p};
 }
 function connectFresh(workerName,initialData){
- const fresh=new SharedWorker("./js/sharedworker-conversation-repository-probe.js?v=1",{name:workerName,type:"module"});
+ const fresh=new SharedWorker("./js/sharedworker-conversation-repository-probe.js?v=2",{name:workerName,type:"module"});
  const p=fresh.port;p.start();
  p.onmessage=event=>{
   const data=event.data||{};
