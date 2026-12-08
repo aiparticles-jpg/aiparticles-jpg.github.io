@@ -1,0 +1,69 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { setTimeout as delay } from "node:timers/promises";
+
+const baseURL = process.env.VOICELINK_BASE_URL || "http://127.0.0.1:4173/";
+const userId = "11111111-1111-4111-8111-111111111111";
+const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
+const now = Math.floor(Date.now() / 1000);
+const accessToken = [
+  encode({ alg: "HS256", typ: "JWT" }),
+  encode({ aud: "authenticated", role: "authenticated", sub: userId, iat: now, exp: now + 3600 })
+].join(".") + ".ci-mock-signature";
+
+const browser = await chromium.launch({ headless: true });
+try {
+  const context = await browser.newContext({
+    permissions: [],
+    serviceWorkers: "block"
+  });
+  const page = await context.newPage();
+  const pageErrors = [];
+  page.on("pageerror", error => pageErrors.push(error.stack || error.message));
+
+  // Keep CI deterministic and avoid creating disposable anonymous users in production.
+  await page.route("https://lcmccpecmtnqknthtijl.supabase.co/auth/v1/signup**", async route => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        access_token: accessToken,
+        token_type: "bearer",
+        expires_in: 3600,
+        expires_at: now + 3600,
+        refresh_token: "ci-mock-refresh-token",
+        user: {
+          id: userId,
+          aud: "authenticated",
+          role: "authenticated",
+          email: "",
+          is_anonymous: true,
+          app_metadata: { provider: "anonymous", providers: ["anonymous"] },
+          user_metadata: {},
+          created_at: new Date().toISOString()
+        }
+      })
+    });
+  });
+  await page.route("https://lcmccpecmtnqknthtijl.supabase.co/realtime/**", route => route.abort());
+
+  await page.goto(baseURL, { waitUntil: "domcontentloaded", timeout: 30000 });
+  await page.waitForFunction(
+    () => document.documentElement.dataset.voicelinkBooted === "true",
+    { timeout: 45000 }
+  );
+
+  const startupFailure = await page.locator("#vl-startup-failure").isVisible();
+  assert.equal(startupFailure, false, "VoiceLink displayed its startup-failure screen");
+  assert.equal(await page.title(), "Voice Link — голосовой звонок");
+  assert.equal(await page.locator("#contacts-list").count(), 1);
+  assert.deepEqual(pageErrors, [], "Browser reported uncaught JavaScript errors");
+
+  // Give delayed startup tasks and rejected module promises a chance to surface.
+  await delay(1500);
+  assert.deepEqual(pageErrors, [], "Browser reported a delayed uncaught JavaScript error");
+  console.log("PASS: VoiceLink booted in Chromium; no startup-failure screen or uncaught page errors.");
+  await context.close();
+} finally {
+  await browser.close();
+}
