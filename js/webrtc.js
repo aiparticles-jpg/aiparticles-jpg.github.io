@@ -926,12 +926,15 @@ export class WebRtcAudio {
   }
 
   ensureControlChannel(pc) {
+    const generation=this.lifecycleGeneration;
+    const isCurrent=()=>generation===this.lifecycleGeneration&&this.pc===pc;
     if (this.initiator) {
       if (!this.controlChannel) {
         this.bindControlChannel(pc.createDataChannel("voice-control", { ordered: true }));
       }
     } else {
       pc.ondatachannel = event => {
+        if(!isCurrent()){event.channel.close();return;}
         if (event.channel.label === "voice-control") this.bindControlChannel(event.channel);
         else event.channel.close();
       };
@@ -939,15 +942,19 @@ export class WebRtcAudio {
   }
 
   bindControlChannel(channel) {
+    const generation=this.lifecycleGeneration;
     this.controlChannel = channel;
+    const isCurrent=()=>generation===this.lifecycleGeneration&&this.controlChannel===channel;
     channel.onopen = () => {
+      if(!isCurrent())return;
       this.onState("control-open");
       if (this.callAccepted) this.sendControl({ type: "ACCEPTED" });
     };
-    channel.onmessage = event => this.handleControlMessage(event.data);
-    channel.onerror = () => this.onState("control-error");
+    channel.onmessage = event => {if(isCurrent())this.handleControlMessage(event.data);};
+    channel.onerror = () => {if(isCurrent())this.onState("control-error");};
     channel.onclose = () => {
-      if (this.controlChannel === channel) this.controlChannel = null;
+      if (!isCurrent()) return;
+      this.controlChannel = null;
       this.onState("control-closed");
     };
   }
