@@ -6,3 +6,44 @@ export function resolveCrossedCallArbitration(localUserId, peerUserId) {
   }
   return localUserId < peerUserId ? "keep_outgoing" : "yield_to_incoming";
 }
+
+// Decide the active-session hello branch without touching signaling or UI state.
+export function decideActiveIncomingHello({
+  hello, helloDirection, ready, answer, lastAnswerAt, now, localUserId, peerUserId,
+  cancelledSids, payload, messageTime
+}) {
+  let resetExpiredOutgoing = false;
+  let hasHello = !!hello;
+  let direction = helloDirection;
+  let isReady = !!ready;
+
+  if (hasHello && direction === "outgoing" && now >= Number(hello.expiresAt)) {
+    resetExpiredOutgoing = true;
+    hasHello = false;
+    direction = null;
+    isReady = false;
+  }
+
+  if (hasHello && direction === "incoming") {
+    return {
+      action: payload?.sid === hello.sid && !!answer && now - lastAnswerAt >= 10000 ? "resend_answer" : "ignore",
+      resetExpiredOutgoing
+    };
+  }
+  if (isReady) return { action: "ignore", resetExpiredOutgoing };
+
+  let yieldOutgoing = false;
+  if (hasHello && direction === "outgoing") {
+    if (localUserId < peerUserId) return { action: "ignore", resetExpiredOutgoing };
+    yieldOutgoing = true;
+  }
+
+  if (!payload?.sid || cancelledSids?.has(payload.sid)) {
+    return { action: "ignore", resetExpiredOutgoing, yieldOutgoing };
+  }
+  const expiresAt = Number(payload.expiresAt || ((Number(messageTime) || 0) * 1000 + 45000));
+  if (!Number.isFinite(expiresAt) || now > expiresAt) {
+    return { action: "ignore", resetExpiredOutgoing, yieldOutgoing };
+  }
+  return { action: "accept_incoming", expiresAt, resetExpiredOutgoing, yieldOutgoing };
+}
