@@ -313,27 +313,8 @@ async function processHistoricalKeyRecoveryRecord(record, source, resolution) {
     await persistInboxQuarantine(record, "invalid_key_recovery_sequence");
     return "QUARANTINED";
   }
-  const state = await getSupabaseSequenceState(peerId);
-  const incoming = BigInt(state.incoming);
-  const target = BigInt(senderSequence);
-  let sequenceResult = "duplicate";
-  if (target > incoming) {
-    if (target === incoming + 1n) {
-      sequenceResult = await advanceSupabaseIncomingSequence(peerId, senderSequence);
-    } else {
-      sequenceResult = await markSupabaseIncomingSequenceHandledOutOfOrder(peerId, senderSequence);
-      if (sequenceResult === "next") {
-        sequenceResult = await advanceSupabaseIncomingSequence(peerId, senderSequence);
-      }
-    }
-  }
-  if (!["advanced", "deferred", "duplicate"].includes(sequenceResult)) {
-    await persistInboxQuarantine(record, "key_recovery_sequence_rejected");
-    return "QUARANTINED";
-  }
-  broadcast("WORKER_DEBUG", { message: "[Supabase inbox] HISTORICAL KEY RECOVERY обработан в SharedWorker: recipient_seq=" +
-    String(record.recipient_seq) + "; sender_seq=" + senderSequence + "; sequence_state=" + sequenceResult +
-    "; active_key_unchanged=true; source=" + String(source || "Inbox") + "." });
+  broadcast("WORKER_DEBUG", { message: "[Supabase inbox] HISTORICAL KEY RECOVERY проверен в SharedWorker; sender_seq=" +
+    senderSequence + "; sequence commit ожидает ACK страницы; active_key_unchanged=true; source=" + String(source || "Inbox") + "." });
   return true;
 }
 
@@ -484,7 +465,7 @@ async function processContiguous(record, source, options = {}) {
   let signalingCallDecisionPersisted = false;
   let verifiedSignalingPayload = null;
   if ((result === null || result === true) && resolution?.contactFound && resolution?.message &&
-      ["text", "delivered", "contact_accept"].includes(resolution.message.type)) {
+      ["text", "delivered", "contact_accept", "key_recovery"].includes(resolution.message.type)) {
     const state = await getSupabaseSequenceState(String(record.sender_id || "").toLowerCase());
     sequenceInspection = inspectSupabaseSenderSequence(state, resolution.message.seq);
     if (sequenceInspection.status === "duplicate") {
@@ -516,6 +497,19 @@ async function processContiguous(record, source, options = {}) {
     const target = BigInt(String(resolution.message.seq));
     sequenceInspection = inspectSupabaseSenderSequence(state, resolution.message.seq);
   }
+  let commitSenderSequence = null;
+  if (result === true && resolution?.message?.type === "key_recovery" && sequenceInspection) {
+    commitSenderSequence = async ({ senderId, senderSequence: sequence }) => {
+      if (sequenceInspection.status === "next") {
+        return advanceSupabaseIncomingSequence(senderId, sequence);
+      }
+      if (sequenceInspection.status === "gap") {
+        const marked = await markSupabaseIncomingSequenceHandledOutOfOrder(senderId, sequence);
+        return marked === "next" ? advanceSupabaseIncomingSequence(senderId, sequence) : marked;
+      }
+      return "duplicate";
+    };
+  }
   if (result === null && sequenceInspection?.status === "duplicate") {
     broadcast("WORKER_DEBUG", { message: "[Supabase inbox] Дубликат signaling пропущен в SharedWorker: sender_seq=" + String(resolution.message.seq) + "; recipient_seq=" + seqText + "." });
     result = true;
@@ -541,6 +535,7 @@ async function processContiguous(record, source, options = {}) {
     senderSequence: String(resolution?.message?.seq || ""),
     recipientSequence: seqText,
     advanceSenderSequence: advanceSupabaseIncomingSequence,
+    commitSenderSequence,
     commitRecipientCursor: commitCursor,
     readRecipientCursor: readCursor
   });
