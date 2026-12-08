@@ -12,6 +12,7 @@ import { processSupabaseChatInboxEvent } from "./supabase-inbox-chat-domain.mjs?
 import { createSupabaseProtocolEvent } from "./supabase-envelope-routing.mjs?v=1";
 import { persistIncomingSupabaseCallCancellation } from "./supabase-call-signal-worker-domain.mjs?v=1";
 import { isAuthorizedInboxProcessorAck } from "./supabase-inbox-ack-domain.mjs?v=1";
+import { inspectSupabaseSenderSequence } from "./supabase-inbox-sequence-domain.mjs?v=1";
 import { awaitInboxProcessorAckAndCommit } from "./supabase-inbox-processing-coordinator.mjs?v=1";
 import { createInboxRecoveryRetryScheduler, runInboxRecoveryPass } from "./supabase-inbox-recovery-retry.mjs?v=1";
 
@@ -275,10 +276,6 @@ async function processChatInboxRecord(record, source, resolution) {
   }
   const result = await processChatInboxEvent(record, message, resolution.matchedKeySlot || null);
   if (!result?.saved) throw new Error("SharedWorker did not durably process the chat Inbox event.");
-  const advanced = await advanceSupabaseIncomingSequence(peerId, senderSequence);
-  if (!["advanced", "duplicate"].includes(advanced)) {
-    throw new Error("SharedWorker could not advance sender sequence after chat persistence: " + String(advanced));
-  }
   broadcast("WORKER_DEBUG", { message: "[Supabase inbox] Chat-событие полностью обработано в SharedWorker: type=" + message.type + "; recipient_seq=" + String(record.recipient_seq) + "; sender_seq=" + senderSequence + "; source=" + String(source || "Inbox") + "." });
   return true;
 }
@@ -368,14 +365,6 @@ async function processContactAcceptRecord(record, source, resolution) {
     return "QUARANTINED";
   }
 
-  const sequenceState = await getSupabaseSequenceState(peerId);
-  const incoming = BigInt(sequenceState.incoming);
-  if (incoming < 1n) {
-    const advanced = await advanceSupabaseIncomingSequence(peerId, "1");
-    if (!["advanced", "duplicate"].includes(advanced)) {
-      throw new Error("SharedWorker could not advance initial contact_accept sender sequence: " + String(advanced));
-    }
-  }
 
   const acceptedAt = contact.supabase_contact_accepted_at || new Date().toISOString();
   await updateContact(peerId, {
@@ -495,6 +484,19 @@ async function processContiguous(record, source, options = {}) {
   let signalingCallDecisionPersisted = false;
   let verifiedSignalingPayload = null;
   if (result === null && resolution?.contactFound && resolution?.message &&
+      ["text", "delivered", "contact_accept"].includes(resolution.message.type)) {
+    const state = await getSupabaseSequenceState(String(record.sender_id || "").toLowerCase());
+    sequenceInspection = inspectSupabaseSenderSequence(state, resolution.message.seq);
+    if (sequenceInspection.status === "duplicate") {
+      broadcast("WORKER_DEBUG", { message: "[Supabase inbox] Дубликат события пропущен в SharedWorker: type=" + resolution.message.type + "; sender_seq=" + String(resolution.message.seq) + "; recipient_seq=" + seqText + "." });
+      result = true;
+    } else if (sequenceInspection.status === "gap") {
+      await persistInboxQuarantine(record, "sender_sequence_gap");
+      broadcast("WORKER_DEBUG", { message: "[Supabase inbox] Событие помещено в карантин из-за пропуска sender_seq: type=" + resolution.message.type + "; expected=" + String(sequenceInspection.expected) + "; received=" + String(resolution.message.seq) + "; recipient_seq=" + seqText + "." });
+      result = "QUARANTINED";
+    }
+  }
+  if (result === null && resolution?.contactFound && resolution?.message &&
       ["hello", "answer", "cancel", "reject", "rotation_response", "data"].includes(resolution.message.type)) {
     const verification = await processSignalingInboxRecord(record, resolution.message, resolution.matchedKeySlot || null);
     if (!verification?.accepted) {
@@ -512,11 +514,7 @@ async function processContiguous(record, source, options = {}) {
     const state = await getSupabaseSequenceState(String(record.sender_id || "").toLowerCase());
     const incoming = BigInt(state.incoming);
     const target = BigInt(String(resolution.message.seq));
-    sequenceInspection = {
-      ...state,
-      status: target <= incoming ? "duplicate" : target === incoming + 1n ? "next" : "gap",
-      expected: (incoming + 1n).toString()
-    };
+    sequenceInspection = inspectSupabaseSenderSequence(state, resolution.message.seq);
   }
   if (result === null && sequenceInspection?.status === "duplicate") {
     broadcast("WORKER_DEBUG", { message: "[Supabase inbox] Дубликат signaling пропущен в SharedWorker: sender_seq=" + String(resolution.message.seq) + "; recipient_seq=" + seqText + "." });
