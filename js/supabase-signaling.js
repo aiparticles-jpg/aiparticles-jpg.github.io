@@ -22,10 +22,10 @@ async function rotationKeyState(contact,localId,peerId){
 }
 
 export class SupabaseSecureSignaling {
- constructor({me,peer,onSignal,onStatus,onReady,onError,onDebug,onIncoming,onPeerMessage,onCancelIncoming,onDialing,onRejectOutgoing,onConversationEvent,onConversationDelivery,onConversationSent}) {
+ constructor({me,peer,onSignal,onStatus,onReady,onError,onDebug,onIncoming,onPeerMessage,onCancelIncoming,onDialing,onRejectOutgoing,onConversationEvent,onConversationEventStored,onConversationDelivery,onConversationDeliveryUpdated,onConversationSent,onConversationSentUpdated}) {
   this.me=me;this.peer=peer;this.peerName="";this.peerGrantId=null;this.role=peer?(me<peer?"A":"B"):null;
   
-  this.onSignal=onSignal;this.onStatus=onStatus||(()=>{});this.onReady=onReady||(()=>{});this.onError=onError||(()=>{});this.onDebug=onDebug||(()=>{});this.onIncoming=onIncoming||(()=>{});this.onPeerMessage=onPeerMessage||(()=>{});this.onCancelIncoming=onCancelIncoming||(()=>{});this.onDialing=onDialing||(()=>{});this.onRejectOutgoing=onRejectOutgoing||(()=>{});this.onConversationEvent=onConversationEvent||(()=>{});this.onConversationDelivery=onConversationDelivery||(()=>{});this.onConversationSent=onConversationSent||(()=>{});
+  this.onSignal=onSignal;this.onStatus=onStatus||(()=>{});this.onReady=onReady||(()=>{});this.onError=onError||(()=>{});this.onDebug=onDebug||(()=>{});this.onIncoming=onIncoming||(()=>{});this.onPeerMessage=onPeerMessage||(()=>{});this.onCancelIncoming=onCancelIncoming||(()=>{});this.onDialing=onDialing||(()=>{});this.onRejectOutgoing=onRejectOutgoing||(()=>{});this.onConversationEvent=onConversationEvent||(()=>{});this.onConversationEventStored=onConversationEventStored||(()=>{});this.onConversationDelivery=onConversationDelivery||(()=>{});this.onConversationDeliveryUpdated=onConversationDeliveryUpdated||(()=>{});this.onConversationSent=onConversationSent||(()=>{});this.onConversationSentUpdated=onConversationSentUpdated||(()=>{});
   this.active=false;this.identity=null;this.hello=null;this.helloEnvelope=null;this.readyNotified=false;this.answer=null;this.answerEnvelope=null;this.lastAnswerAt=0;this.session=null;this.ready=false;this.seen=new Set();this.preAnswerMessageCount=0;this.publishQueue=Promise.resolve();this.closed=false;this.helloAttempts=0;this.helloRetryTimer=null;this.answerAttempts=0;this.answerRetryTimer=null;this.incomingSid=null;this.incomingEventId=null;this.incomingIdentity=null;this.incomingHello=null;this.outgoingRequest=null;this.helloDirection=null;this.answeringIncoming=false;this.cancelledSids=new Set();this.pendingCancels=new Map();this.acceptedSids=new Set();this.rateLimited=false;
  }
  static validUserId(s){return isUserId(s)}
@@ -437,7 +437,10 @@ async handle(event){
   if(!isUserId(contactUserId))return false;
   const id=type==="text"?payload.message_id:String(payload.sid||"")+":"+type+":"+direction;
   try{
-   await this.onConversationEvent({id,contact_user_id:contactUserId,type,direction,text:type==="text"?payload.text:"",created_at:new Date(Number(createdAt)||Date.now()).toISOString(),...(type==="text"&&direction==="outgoing"?{delivery_status:deliveryStatus}:{})});
+   const event={id,contact_user_id:contactUserId,type,direction,text:type==="text"?payload.text:"",created_at:new Date(Number(createdAt)||Date.now()).toISOString(),...(type==="text"&&direction==="outgoing"?{delivery_status:deliveryStatus}:{})};
+   await this.onConversationEvent(event);
+   try{await this.onConversationEventStored(event);}
+   catch(error){this.onDebug("[chat-ui] событие сохранено, но UI-уведомление не выполнено: "+(error.message||String(error)));}
    return true;
   }catch(error){this.onError(error);return false;}
  }
@@ -469,8 +472,11 @@ async handle(event){
   try{valid=await this.verifySupabasePayload("delivered",p)}
   catch(error){this.onDebug("[message] ошибка проверки подтверждения доставки: "+(error.message||String(error)));throw error;}
   if(!valid)throw Error("Подтверждение доставки не прошло проверку payload или разрешения контакта; recipient cursor не продвинут.");
-  try{await this.onConversationDelivery({contact_user_id:p.from,message_id:p.message_id,delivered_at:new Date(Number(p.created_at)||Date.now()).toISOString()});}
+  const deliveryEvent={contact_user_id:p.from,message_id:p.message_id,delivered_at:new Date(Number(p.created_at)||Date.now()).toISOString()};
+  try{await this.onConversationDelivery(deliveryEvent);}
   catch(error){this.onDebug("[message] не удалось обновить статус доставки: "+(error.message||String(error)));throw error;}
+  try{await this.onConversationDeliveryUpdated(deliveryEvent);}
+  catch(error){this.onDebug("[chat-ui] статус доставки сохранён, но UI-уведомление не выполнено: "+(error.message||String(error)));}
   if(n?.id)this.rememberSeen(n.id);
  }
  async sendText(to,text){
@@ -485,8 +491,12 @@ async handle(event){
   const saved=await this.recordConversationEvent("text",payload,"outgoing",createdAt,"sending");
   if(!saved)throw Error("Не удалось сохранить сообщение на устройстве.");
   await this.publish(to,await this.authenticated("text",payload));
-  try{await this.onConversationSent({contact_user_id:to,message_id:payload.message_id});}
-  catch(error){this.onError(error);this.onDebug("[message] сообщение отправлено, но локальный статус не удалось обновить: "+(error.message||String(error)));}
+  const sentEvent={contact_user_id:to,message_id:payload.message_id};
+  try{
+   await this.onConversationSent(sentEvent);
+   try{await this.onConversationSentUpdated(sentEvent);}
+   catch(error){this.onDebug("[chat-ui] статус отправки сохранён, но UI-уведомление не выполнено: "+(error.message||String(error)));}
+  }catch(error){this.onError(error);this.onDebug("[message] сообщение отправлено, но локальный статус не удалось обновить: "+(error.message||String(error)));}
   return payload;
  }
  async inspectIncoming(n){
