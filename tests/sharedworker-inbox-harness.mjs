@@ -125,6 +125,7 @@ window.__harness = {
     tabs[tabIndex].port.postMessage({ type: "PROCESS_RESULT", requestId, result });
   },
   recover(tabIndex) { tabs[tabIndex].port.postMessage({ type: "RECOVER" }); },
+  status(tabIndex) { tabs[tabIndex].port.postMessage({ type: "STATUS" }); },
   close(tabIndex) { tabs[tabIndex].port.close(); },
   getTabState() { return tabs.map(tab => ({ connected: tab.connected })); }
 };
