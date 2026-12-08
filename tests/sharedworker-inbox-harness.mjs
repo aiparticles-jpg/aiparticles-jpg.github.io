@@ -126,7 +126,7 @@ window.__harness = {
   },
   recover(tabIndex) { tabs[tabIndex].port.postMessage({ type: "RECOVER" }); },
   status(tabIndex) { tabs[tabIndex].port.postMessage({ type: "STATUS" }); },
-  close(tabIndex) { tabs[tabIndex].port.close(); },
+  close(tabIndex) { tabs[tabIndex].port.postMessage({ type: "DISCONNECT" }); tabs[tabIndex].port.close(); },
   getTabState() { return tabs.map(tab => ({ connected: tab.connected })); }
 };
 window.__harnessReady = true;
