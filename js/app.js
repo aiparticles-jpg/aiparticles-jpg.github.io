@@ -2045,7 +2045,7 @@ async function processSupabaseInboxRecord(record,source,options={}){
   debug("Supabase v1: SharedWorker принял первое зашифрованное сообщение и создал контакт «"+contact.name+"».");
  }else{debug("[Supabase inbox] Нет подходящего контакта/приглашения: sender="+record.sender_id.slice(0,8)+"; recipient_seq="+recipientSeq+"; invitation_attempts="+String(resolution.invitationAttempts||0)+"; auth_failures="+String(resolution.invitationAuthFailures||0)+"; запись отправлена в карантин.");return await quarantineSupabaseInboxRecord(record,"unknown_contact_or_invitation",null)}
  const sequence=BigInt(message.seq);
- const current=await processSupabaseInboxSequenceInWorker("inspect",record.sender_id,message.seq);
+ const current=options.workerSequenceInspection||await processSupabaseInboxSequenceInWorker("inspect",record.sender_id,message.seq);
  const last=BigInt(current.incoming);
  if(message.type==="key_recovery"){
   const payload={...message.body,from:record.sender_id,to:record.recipient_id};
@@ -2193,7 +2193,7 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=27",{
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=28",{
     name:"voicelink-inbox-runtime-v1",type:"module"
    });
    sharedInboxPort=sharedInboxWorker.port;
@@ -2291,7 +2291,7 @@ async function startSupabaseInbox(){
       debug("[contacts-ui] SharedWorker обновил список контактов после "+String(message.reason||"Inbox event")+".");
      }else if(message.type==="PROCESS_INBOX_RECORD"){
      let result=false;
-     try{result=await enqueueSupabaseInboxRecord(message.record,"SharedWorker "+String(message.source||"Inbox"),{workerResolution:message.resolution||null})}
+     try{result=await enqueueSupabaseInboxRecord(message.record,"SharedWorker "+String(message.source||"Inbox"),{workerResolution:message.resolution||null,workerSequenceInspection:message.sequenceInspection||null})}
      catch(error){debug("[SharedWorker Inbox] обработка записи завершилась ошибкой: "+(error.message||String(error)))}
      sharedInboxPort?.postMessage({type:"PROCESS_RESULT",requestId:message.requestId,result});
     }else if(message.type==="RECOVERY_DONE"){
