@@ -1,5 +1,5 @@
 import { getCurrentSignalingIdentity, getPeerSignalingIdentity, isUserId } from "./local-identity.js?v=3";
-import { resolveActiveInvitationGrantForUser, getContact, updateContact, savePendingSupabaseCallCancel, getPendingSupabaseCallCancel } from "./local-store.js?v=31";
+import { resolveActiveInvitationGrantForUser, getContact, updateContact, savePendingSupabaseCallCancel, getPendingSupabaseCallCancel } from "./local-store.js?v=32";
 import { sendSupabaseMessage, flushSupabaseOutbox } from "./supabase-client.js?v=16";
 import { createPendingKeyPromotion, createHistoricalSecretRecovery } from "./supabase-key-rotation.mjs?v=2";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
@@ -183,6 +183,12 @@ async handle(event,{payloadVerified=false}={}){
    this.onPeerMessage(this.peer);this.outgoingRequest=null;this.clearHelloRetry();this.onRejectOutgoing({peer:this.peerName||"контакт",sid:p.sid});return;
   }
   if(m.type==="hello"){
+   const priorDecision=await getPendingSupabaseCallCancel(this.me,this.peer,p.sid);
+   if(priorDecision&&(priorDecision.kind==="reject"||(priorDecision.kind==="cancel"&&Date.now()<=priorDecision.expiresAt))){
+    this.cancelledSids.add(p.sid);
+    this.onDebug("[signaling] повторный hello проигнорирован: для sid уже сохранён отказ/отмена.");
+    return;
+   }
    const decision=decideActiveIncomingHello({
     hello:this.hello,helloDirection:this.helloDirection,ready:this.ready,answer:this.answer,
     lastAnswerAt:this.lastAnswerAt,now:Date.now(),localUserId:this.me,peerUserId:this.peer,
@@ -635,6 +641,12 @@ async handle(event,{payloadVerified=false}={}){
   if(generation!==this.sessionGeneration||this.closed)return false;
   if(this.active||this.ready||(this.incomingSid&&this.incomingSid!==p.sid)||this.outgoingRequest||this.hello)return true;
   if(!verified)return true;
+  const priorDecision=await getPendingSupabaseCallCancel(this.me,this.peer,p.sid);
+  if(priorDecision&&priorDecision.kind==="reject"){
+   this.cancelledSids.add(p.sid);
+   this.onDebug("[incoming] повторный hello проигнорирован: ранее отклонённый вызов.");
+   return true;
+  }
   const incomingDecision=decideInactiveIncomingHello({
    payload:p,now:Date.now(),acceptedSids:this.acceptedSids,cancelledSids:this.cancelledSids,incomingSid:this.incomingSid
   });
@@ -697,6 +709,7 @@ async handle(event,{payloadVerified=false}={}){
   const envelope=await this.authenticated("reject",payload);
   if(generation!==this.sessionGeneration||this.closed||this.incomingSid!==sid)return false;
   await this.publish(this.peer,envelope);
+  await savePendingSupabaseCallCancel({userId:this.me,peerId:this.peer,sid,expiresAt:payload.expiresAt,receivedAt:Date.now(),kind:"reject"});
   await this.recordConversationEvent("reject",payload,"outgoing",Date.now());
   if(generation!==this.sessionGeneration||this.closed||this.incomingSid!==sid)return false;
   this.acceptedSids.add(sid);this.incomingSid=null;this.incomingEventId=null;this.incomingIdentity=null;
