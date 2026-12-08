@@ -1,5 +1,3 @@
-import { validateSupabaseProtocolPayload } from "./supabase-inbox-protocol-domain.mjs";
-
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 /**
@@ -16,9 +14,6 @@ export async function acceptSupabaseInboxContact({
       record.recipient_id.toLowerCase() !== String(localUserId || "").toLowerCase() ||
       !UUID_RE.test(record.sender_id) ||
       !message || message.type !== "contact_accept" || message.seq !== "1" ||
-      !validateSupabaseProtocolPayload("contact_accept", {
-        ...(message.body || {}), from: record.sender_id, to: record.recipient_id
-      }) ||
       typeof getIssuedInvitation !== "function" ||
       typeof consumeIssuedInvitation !== "function" ||
       typeof getContact !== "function" || typeof listContacts !== "function" ||
