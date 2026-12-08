@@ -380,3 +380,38 @@ test("a rejected queued remote ICE candidate remains queued and retries before n
     globalThis.RTCPeerConnection = original;
   }
 });
+
+test("concurrent media acquisition requests share one microphone stream", async () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  const media = deferred();
+  let requests = 0;
+  const track = {
+    kind: "audio", enabled: false, readyState: "live", stopped: false,
+    stop() { this.stopped = true; }
+  };
+  const stream = {
+    getTracks: () => [track],
+    getAudioTracks: () => [track]
+  };
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: { mediaDevices: { getUserMedia: () => { requests++; return media.promise; } } }
+  });
+  const audio = makeAudio();
+  try {
+    const first = audio.ensureMedia();
+    const second = audio.ensureMedia();
+    assert.equal(requests, 1);
+    media.resolve(stream);
+    const [firstStream, secondStream] = await Promise.all([first, second]);
+    assert.equal(firstStream, stream);
+    assert.equal(secondStream, stream);
+    assert.equal(audio.localStream, stream);
+    assert.equal(requests, 1);
+    await audio.close({ stopTracks: true });
+    assert.equal(track.stopped, true);
+  } finally {
+    if (original) Object.defineProperty(globalThis, "navigator", original);
+    else delete globalThis.navigator;
+  }
+});
