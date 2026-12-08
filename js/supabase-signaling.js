@@ -4,6 +4,7 @@ import { sendSupabaseMessage, flushSupabaseOutbox } from "./supabase-client.js?v
 import { createPendingKeyPromotion, createHistoricalSecretRecovery } from "./supabase-key-rotation.mjs?v=2";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { createSupabaseProtocolEvent } from "./supabase-envelope-routing.mjs?v=1";
+import { resolveCrossedCallArbitration } from "./supabase-call-signal-domain.mjs?v=1";
 import { processSupabaseChatInboxEvent } from "./supabase-inbox-chat-domain.mjs?v=1";
 import { resolveSupabaseInboxSenderGrant } from "./supabase-inbox-grant-domain.mjs?v=1";
 import { persistThenNotify } from "./supabase-conversation-events.mjs?v=1";
@@ -187,7 +188,8 @@ async handle(event){
    }
    if(this.ready)return;
    if(this.hello&&this.helloDirection==="outgoing"){
-    if(this.me<this.peer)return;
+    const arbitration=resolveCrossedCallArbitration(this.me,this.peer);
+    if(arbitration==="keep_outgoing")return;
     this.cancelledSids.add(this.hello.sid);this.clearHelloRetry();this.hello=null;this.helloEnvelope=null;this.helloDirection=null;this.outgoingRequest=null;
     this.onDebug("[signaling] crossed call: уступаем hello участника с меньшим ID");
    }
