@@ -94,3 +94,26 @@ export function decideInactiveIncomingHello({ payload, now, acceptedSids, cancel
   }
   return { action: "accept_incoming", expiresAt };
 }
+
+// Pure gate for an outgoing hello attempt. Timing and publishing stay page-owned.
+export function decideOutgoingHelloAttempt({ closed, ready, rateLimited, helloDirection, attempts, maxAttempts = 3 }) {
+  const count = Number(attempts);
+  if (closed || ready || rateLimited || helloDirection === "incoming" || !Number.isFinite(count) || count >= maxAttempts) {
+    return { action: "ignore" };
+  }
+  return { action: "send", attempt: count + 1 };
+}
+
+// Retry scheduling is permitted only for the current outgoing attempt.
+export function decideOutgoingHelloRetry({ closed, ready, rateLimited, helloDirection, attempts, maxAttempts = 3 }) {
+  const count = Number(attempts);
+  if (closed || ready || rateLimited || helloDirection !== "outgoing" || !Number.isFinite(count) || count >= maxAttempts) {
+    return { action: "ignore" };
+  }
+  return { action: "schedule" };
+}
+
+// Preserve the existing retry cadence: after attempt 1 wait 5s; after attempt 2 wait 10s.
+export function getOutgoingHelloRetryDelay(attempts) {
+  return Number(attempts) === 2 ? 10000 : 5000;
+}
