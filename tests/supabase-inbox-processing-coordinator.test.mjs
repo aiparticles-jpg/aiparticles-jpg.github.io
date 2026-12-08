@@ -85,6 +85,7 @@ test("quarantine replay never rewrites recipient cursor", async () => {
 });
 test("cursor write is verified before processing is reported complete", async () => {
   const f=fixture();
-  const result=await f.run({result:true,commitRecipientCursor:async()=>f.writes.push(["cursor-write-failed"])});
+  const result=await f.run({result:true,requestPageProcessing:async()=>true,
+    commitRecipientCursor:async()=>f.writes.push(["cursor-write-failed"])});
   assert.equal(result.reason,"recipient-cursor-not-committed");
 });
