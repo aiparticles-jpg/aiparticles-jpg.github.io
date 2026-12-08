@@ -2286,6 +2286,9 @@ async function startSupabaseInbox(){
      }else if(message.type==="CHAT_CONVERSATION_UPDATED"){
       if(els.peer.value===message.contactUserId)await renderConversation(message.contactUserId);
       debug("[chat-ui] SharedWorker обновил локальную историю: "+String(message.kind||"event")+"; contact="+String(message.contactUserId||"").slice(0,10)+".");
+     }else if(message.type==="CONTACTS_UPDATED"){
+      await refreshContactOptions();
+      debug("[contacts-ui] SharedWorker обновил список контактов после "+String(message.reason||"Inbox event")+".");
      }else if(message.type==="PROCESS_INBOX_RECORD"){
      let result=false;
      try{result=await enqueueSupabaseInboxRecord(message.record,"SharedWorker "+String(message.source||"Inbox"))}
