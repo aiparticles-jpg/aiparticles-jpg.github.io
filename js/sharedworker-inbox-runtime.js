@@ -1,7 +1,8 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm";
 import { decryptSupabaseInboxEnvelope } from "./supabase-inbox-crypto.mjs?v=1";
-import { getContact, listIssuedInvitations, resolveActiveInvitationGrantForUser } from "./local-store.js?v=34";
+import { getContact, updateContact, listIssuedInvitations, resolveActiveInvitationGrantForUser } from "./local-store.js?v=34";
 import { resolveSupabaseInboxSenderGrant } from "./supabase-inbox-grant-domain.mjs?v=1";
+import { processSupabaseInboxKeyRotation, promoteSupabaseInboxPendingKey } from "./supabase-inbox-rotation-domain.mjs?v=1";
 import { decryptSupabaseInboxWithLocalKeys } from "./supabase-inbox-worker-domain.mjs?v=1";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 
@@ -315,6 +316,41 @@ function handlePortMessage(port, message) {
       send(port, "INBOX_GRANT_RESULT", { requestId: data.requestId, ok: true, result });
     }).catch(error => {
       send(port, "INBOX_GRANT_RESULT", {
+        requestId: data.requestId, ok: false,
+        error: { message: String(error?.message || error).slice(0, 240) }
+      });
+    });
+  } else if (data.type === "PROCESS_INBOX_KEY_ROTATION") {
+    const dependencies = {
+      localUserId: String(data.localUserId || "").toLowerCase(),
+      payload: data.payload,
+      type: data.messageType,
+      getContact,
+      updateContact,
+      resolveGrant: resolveActiveInvitationGrantForUser,
+      onDebug: message => broadcast("WORKER_DEBUG", { message })
+    };
+    processSupabaseInboxKeyRotation(dependencies).then(result => {
+      send(port, "INBOX_ROTATION_RESULT", { requestId: data.requestId, ok: true, result });
+    }).catch(error => {
+      send(port, "INBOX_ROTATION_RESULT", {
+        requestId: data.requestId, ok: false,
+        error: { message: String(error?.message || error).slice(0, 240) }
+      });
+    });
+  } else if (data.type === "PROMOTE_INBOX_PENDING_KEY") {
+    promoteSupabaseInboxPendingKey({
+      localUserId: String(data.localUserId || "").toLowerCase(),
+      payload: data.payload,
+      type: data.messageType,
+      getContact,
+      updateContact,
+      resolveGrant: resolveActiveInvitationGrantForUser,
+      onDebug: message => broadcast("WORKER_DEBUG", { message })
+    }).then(result => {
+      send(port, "INBOX_ROTATION_RESULT", { requestId: data.requestId, ok: true, result });
+    }).catch(error => {
+      send(port, "INBOX_ROTATION_RESULT", {
         requestId: data.requestId, ok: false,
         error: { message: String(error?.message || error).slice(0, 240) }
       });
