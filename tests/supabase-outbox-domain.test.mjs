@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sendSupabaseOutboxMessage, flushSupabaseOutboxQueue, sendSupabaseHistoricalKeyRecovery } from "../js/supabase-outbox-domain.mjs";
+import { sendSupabaseOutboxMessage, flushSupabaseOutboxQueue, sendSupabaseHistoricalKeyRecovery, prepareSupabaseOutboundMessage } from "../js/supabase-outbox-domain.mjs";
 
 const sender = "11111111-1111-4111-8111-111111111111";
 const peer = "22222222-2222-4222-8222-222222222222";
@@ -192,4 +192,68 @@ test("failed historical key recovery does not persist the sent marker", async ()
     now
   }), /offline/);
   assert.equal(store.current.previous_secret_recovery_sent_fingerprint, undefined);
+});
+
+
+test("outbound preparation normalizes grants and strips invitation identifiers", async () => {
+  const prepared = await prepareSupabaseOutboundMessage({
+    contact, type: "hello",
+    body: { from: sender, to: peer, invitation_id: grantId, sid: "outbound-1" }, now
+  });
+  assert.equal(prepared.from, undefined);
+  assert.equal(prepared.to, undefined);
+  assert.equal(prepared.invitation_id, undefined);
+  assert.equal(prepared.grant_id, grantId);
+  assert.equal(prepared.sid, "outbound-1");
+});
+
+test("outbound preparation initiates overdue rotation and attaches its public request", async () => {
+  let initiated = 0;
+  const prepared = await prepareSupabaseOutboundMessage({
+    contact: { ...contact, shared_secret_created_at: now - 24 * 60 * 60 * 1000 },
+    type: "data", body: { signal: { type: "offer" } }, now,
+    initiateKeyRotation: async () => {
+      initiated++;
+      return { ok: true, rotation: {
+        rotation_id: "77777777-7777-4777-8777-777777777777", public_key: "public-key"
+      } };
+    }
+  });
+  assert.equal(initiated, 1);
+  assert.deepEqual(prepared.rotation_request, {
+    rotation_id: "77777777-7777-4777-8777-777777777777", public_key: "public-key"
+  });
+});
+
+test("outbound preparation skips rotation for responses and contacts with pending or previous keys", async () => {
+  let initiated = 0;
+  const initiateKeyRotation = async () => { initiated++; return { ok: true, rotation: null }; };
+  const old = { ...contact, shared_secret_created_at: now - 3 * 24 * 60 * 60 * 1000 };
+  for (const [type, value] of [
+    ["rotation_response", old],
+    ["text", { ...old, pending_secret: "P".repeat(43) }],
+    ["text", { ...old, previous_secret: "P".repeat(43) }]
+  ]) {
+    const result = await prepareSupabaseOutboundMessage({
+      contact: value, type, body: {}, now, initiateKeyRotation
+    });
+    assert.equal(result.rotation_request, undefined);
+  }
+  assert.equal(initiated, 0);
+});
+
+test("outbound preparation preserves an existing request and surfaces initiation failures", async () => {
+  let initiated = 0;
+  const prepared = await prepareSupabaseOutboundMessage({
+    contact: { ...contact, shared_secret_created_at: now - 3 * 24 * 60 * 60 * 1000 },
+    type: "text", body: { rotation_request: { rotation_id: "existing", public_key: "existing-key" } },
+    now, initiateKeyRotation: async () => { initiated++; return { ok: true, rotation: null }; }
+  });
+  assert.equal(initiated, 1);
+  assert.equal(prepared.rotation_request.rotation_id, "existing");
+  await assert.rejects(prepareSupabaseOutboundMessage({
+    contact: { ...contact, shared_secret_created_at: now - 3 * 24 * 60 * 60 * 1000 },
+    type: "text", body: {}, now,
+    initiateKeyRotation: async () => ({ ok: false, code: "CONTACT_UPDATE_FAILED" })
+  }), /CONTACT_UPDATE_FAILED/);
 });
