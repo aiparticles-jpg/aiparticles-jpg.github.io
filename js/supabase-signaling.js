@@ -272,7 +272,6 @@ async handle(event){
   const recoveryId=crypto.randomUUID();
   const payload={from:this.me,to,recovery_id:recoveryId,shared_secret:contact.previous_secret,fingerprint,created_at:Date.now()};
   const envelope=await this.authenticated("key_recovery",payload);
-  const body={...envelope};delete body.type;
   const result=await this.publish(to,envelope);
   await updateContact(to,{previous_secret_recovery_sent_fingerprint:fingerprint,previous_secret_recovery_sent_at:Date.now()});
   for(const item of result.outgoingDiagnostics||[]){
@@ -296,9 +295,13 @@ async handle(event){
   }
   if(!canContinue())return {cancelled:true};
   const body={...message};delete body.type;delete body.from;delete body.to;
-  let result;
+  let result,workerTransport=false;
   try{
-   result=this.publishMessageInWorker?await this.publishMessageInWorker(to,message):null;
+   if(this.publishMessageInWorker){
+    workerTransport=true;
+    result=await this.publishMessageInWorker(to,message);
+    if(!result)workerTransport=false;
+   }
    if(!result)result=await sendSupabaseMessage({contact,type:message.type,body});
   }catch(error){
    if(!isRetryableTransportError(error))throw error;
@@ -307,7 +310,7 @@ async handle(event){
    for(const delay of [500,1500,3000]){
     await new Promise(resolve=>setTimeout(resolve,delay));
     try{
-     if(this.publishMessageInWorker){
+     if(workerTransport){
       const retried=await this.publishMessageInWorker(to,message);
       if(retried&&String(retried.sequence)===String(error.queuedSequence)){recovered=true;result={...retried,recoveredFromOutbox:true};break;}
      }else{
