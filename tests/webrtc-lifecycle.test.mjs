@@ -244,3 +244,84 @@ test("late data-channel open callbacks cannot revive a closed call", async () =>
     globalThis.RTCPeerConnection = original;
   }
 });
+
+test("remote ICE candidates arriving before SDP are applied after remote description", async () => {
+  const original = globalThis.RTCPeerConnection;
+  const added = [];
+  class FakePeerConnection {
+    constructor() { this.signalingState = "stable"; }
+    addTransceiver(kind) {
+      return {
+        mid: null,
+        direction: "sendrecv",
+        receiver: { track: { kind } },
+        sender: { replaceTrack: async () => {} }
+      };
+    }
+    async setRemoteDescription(description) { this.remoteDescription = description; }
+    async addIceCandidate(candidate) { added.push(candidate); }
+    close() { this.signalingState = "closed"; }
+  }
+  globalThis.RTCPeerConnection = FakePeerConnection;
+  const audio = makeAudio();
+  const candidate = { candidate: "candidate:1 1 UDP 1 192.0.2.1 5000 typ host", sdpMid: "0", sdpMLineIndex: 0 };
+  try {
+    await audio.handleSignal({ candidates: [candidate], endOfCandidates: true });
+    assert.equal(audio.pendingCandidates.length, 2);
+    assert.equal(added.length, 0);
+    await audio.handleSignal({ description: { type: "answer", sdp: "v=0" } });
+    assert.deepEqual(added, [candidate, null]);
+    assert.equal(audio.remoteDescriptionSet, true);
+    await audio.close({ stopTracks: true });
+  } finally {
+    globalThis.RTCPeerConnection = original;
+  }
+});
+
+test("completed local ICE gathering sends SDP, candidates and end marker together", async () => {
+  const original = globalThis.RTCPeerConnection;
+  const sent = [];
+  class FakePeerConnection {
+    constructor() {
+      this.signalingState = "stable";
+      this.iceGatheringState = "new";
+    }
+    addTransceiver(kind) {
+      return {
+        mid: null,
+        direction: "sendrecv",
+        receiver: { track: { kind } },
+        sender: { replaceTrack: async () => {} }
+      };
+    }
+    async createOffer() { return { type: "offer", sdp: "v=0\\r\\na=sendrecv\\r\\n" }; }
+    async setLocalDescription(description) {
+      this.localDescription = description;
+      this.iceGatheringState = "gathering";
+      this.onicegatheringstatechange?.();
+      this.onicecandidate?.({
+        candidate: {
+          type: "host", protocol: "udp", address: "192.0.2.2", port: 5001,
+          toJSON: () => ({ candidate: "candidate:2 1 UDP 1 192.0.2.2 5001 typ host", sdpMid: "0", sdpMLineIndex: 0 })
+        }
+      });
+      this.iceGatheringState = "complete";
+      this.onicecandidate?.({ candidate: null });
+      this.onicegatheringstatechange?.();
+    }
+    close() { this.signalingState = "closed"; }
+  }
+  globalThis.RTCPeerConnection = FakePeerConnection;
+  const audio = makeAudio({ sendSignal: async payload => { sent.push(payload); } });
+  try {
+    await audio.createOffer();
+    await new Promise(resolve => setTimeout(resolve, 250));
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].description.type, "offer");
+    assert.equal(sent[0].candidates.length, 1);
+    assert.equal(sent[0].endOfCandidates, true);
+    await audio.close({ stopTracks: true });
+  } finally {
+    globalThis.RTCPeerConnection = original;
+  }
+});
