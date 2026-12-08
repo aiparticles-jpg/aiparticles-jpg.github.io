@@ -797,8 +797,11 @@ function detachPort(port, reason = "MessagePort отключён.") {
 function handlePortMessage(port, message) {
   const data = message || {};
   if (data.type === "CONNECT") {
-    connect(port, data.userId, data.accessToken).catch(error =>
-      send(port, "WORKER_ERROR", { message: String(error?.message || error).slice(0, 400) }));
+    connect(port, data.userId, data.accessToken).catch(error => {
+      // A failed handshake must never leave this port eligible as processor.
+      detachPort(port, "CONNECT завершился ошибкой");
+      send(port, "WORKER_ERROR", { message: String(error?.message || error).slice(0, 400) });
+    });
   } else if (data.type === "SESSION_UPDATE") {
     if (typeof data.accessToken === "string" && userId) {
       accessToken = data.accessToken;
