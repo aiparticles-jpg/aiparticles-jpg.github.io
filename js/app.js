@@ -1117,18 +1117,41 @@ async function onSecureReady(){
  if(state.role==="initiator")await startWebRtcOffer();
 }
 async function handleSignal(payload){
- if(state.hangingUp||!state.secure?.ready)return;
+ const secure=state.secure,session=secure?.session;
+ if(state.hangingUp||!secure?.ready||!session)return;
  const type=payload?.description?.type||(payload?.candidates?"candidate-batch":payload?.candidate?"candidate":"unknown");
- debug("SIGNAL receive: type="+type+"; peer="+(state.secure?.peer||els.peer.value)+".");
+ debug("SIGNAL receive: type="+type+"; peer="+(secure.peer||els.peer.value)+".");
  await ensureWebRtc();
+ if(state.hangingUp||state.secure!==secure||!secure.ready||secure.session!==session)return;
+ const webrtc=state.webrtc;
+ if(!webrtc)return;
  debug("SIGNAL dispatch to WebRTC: type="+type+".");
- await state.webrtc.handleSignal(payload);
+ try{
+  await webrtc.handleSignal(payload);
+ }catch(error){
+  if(state.hangingUp||state.secure!==secure||secure.session!==session||state.webrtc!==webrtc)return;
+  throw error;
+ }
+ if(state.hangingUp||state.secure!==secure||secure.session!==session||state.webrtc!==webrtc)return;
  debug("SIGNAL handled: type="+type+".");
 }
 async function startWebRtcOffer(){
- if(state.hangingUp||!state.secure?.ready||state.callStarted)return;state.callStarted=true;
- try{await ensureWebRtc();await state.webrtc.createOffer();debug("WebRTC offer отправлен пакетами ICE по временным отсечкам 200/500/2000 мс.");}
- catch(e){state.callStarted=false;showError("Не удалось запустить WebRTC: "+e.message);setStatus("Не удалось начать звонок","Проверьте разрешение микрофона и повторите попытку.","error")}
+ const secure=state.secure,session=secure?.session;
+ if(state.hangingUp||!secure?.ready||!session||state.callStarted)return;
+ state.callStarted=true;
+ let webrtc=null;
+ try{
+  await ensureWebRtc();
+  if(state.hangingUp||state.secure!==secure||!secure.ready||secure.session!==session)return;
+  webrtc=state.webrtc;
+  if(!webrtc)return;
+  await webrtc.createOffer();
+  if(state.hangingUp||state.secure!==secure||secure.session!==session||state.webrtc!==webrtc)return;
+  debug("WebRTC offer отправлен пакетами ICE по временным отсечкам 200/500/2000 мс.");
+ }catch(e){
+  if(state.hangingUp||state.secure!==secure||secure.session!==session||(webrtc&&state.webrtc!==webrtc))return;
+  state.callStarted=false;showError("Не удалось запустить WebRTC: "+e.message);setStatus("Не удалось начать звонок","Проверьте разрешение микрофона и повторите попытку.","error");
+ }
 }
 
 async function connect(){
