@@ -102,3 +102,19 @@ The end-to-end test exposed several issues that the earlier unit tests did not c
 ### Current conclusion
 
 The SharedWorker durable-recovery → decrypt/validate → Worker domain persistence → page handoff → page ACK → sender-sequence commit → recipient-cursor commit path is now covered end-to-end in Chromium, including the actual app's two-tab failover path. The automated code and browser checks are green. This is strong evidence that the tested protocol path works; it is not a claim that live Supabase services, mobile browsers, WebRTC, or push delivery have been validated by CI.
+
+## Live Supabase runtime observation — 2026-12-09
+
+Read-only production checks against project `lcmccpecmtnqknthtijl`:
+
+- Project status is `ACTIVE_HEALTHY`; PostgreSQL is `17.12`.
+- The live schema contains the expected durable Inbox tables and RLS is enabled on the inspected application tables.
+- Direct grants remain constrained for `public.messages`: authenticated SELECT only. The invitation, links, and recipient counter tables have no direct authenticated/anon table grants. `submit_message` and `create_invitation` are executable by `authenticated` and `postgres`; no anon/PUBLIC EXECUTE grant was found.
+- A read-only simulation of the current Realtime topic policy with a valid anonymous Auth claim (`role=authenticated`, matching `sub`) and matching `inbox:<sub>` topic evaluates to true. The `realtime.messages` table also has the expected SELECT privilege for authenticated.
+- Production diagnostics captured on 2026-12-08 show both tested device identities reaching `Realtime status=SUBSCRIBED`. The actual SharedWorker processed a text event and a delivery receipt; durable recovery reported cursor 178/97 before the events, then the corresponding cursors advanced to 179/98. PostgREST Inbox reads and `submit_message` RPC calls returned HTTP 200.
+- Separately, Realtime logs contain 919 `Unauthorized` read attempts for one inbox topic between 2026-12-08 07:48Z and 22:32Z, plus 24 `JwtSignatureError` events for a test-looking subject UUID. At 22:32:55Z Auth successfully refreshed the affected user's token (HTTP 200); Realtime continued to log authorization denials shortly afterward. The error log entries expose an expiry claim but do not include role/sub claims.
+- This is not yet a confirmed RLS predicate defect: the policy simulation passes, and diagnostics show successful Realtime subscriptions and actual event processing at an earlier time. The repeated denials may be a separate/stale connection or an auth-token propagation/re-authorization problem after refresh. Do not weaken the topic policy or grant broader access as a workaround.
+
+### Next verification
+
+Instrument/trace the Worker `SESSION_UPDATE` path and correlate each Realtime subscribe/reauthorization with the exact token generation (never log the token itself). Then verify whether the failing connection is the current SharedWorker or a stale/parallel client. No production schema or policy changes were made during this audit.
