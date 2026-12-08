@@ -226,6 +226,44 @@ async function processChatInboxEvent(record, message, keySlot) {
   }
   return result;
 }
+async function processChatInboxRecord(record, source) {
+  const resolution = await decryptSupabaseInboxWithLocalKeys(record, {
+    getContact, listIssuedInvitations, decrypt: decryptSupabaseInboxEnvelope,
+    fingerprint: (secret, row) => fingerprintSupabaseSharedSecret({
+      sharedSecret: secret, senderId: row.sender_id, recipientId: row.recipient_id
+    })
+  });
+  if (!resolution?.contactFound || !resolution?.message ||
+      !["text", "delivered"].includes(resolution.message.type)) return null;
+  const message = resolution.message;
+  const peerId = String(record.sender_id || "").toLowerCase();
+  const senderSequence = String(message.seq || "");
+  if (!/^[1-9][0-9]*$/.test(senderSequence)) {
+    await persistInboxQuarantine(record, "invalid_chat_sequence");
+    return "QUARANTINED";
+  }
+  const sequenceState = await getSupabaseSequenceState(peerId);
+  const incoming = BigInt(sequenceState.incoming);
+  const target = BigInt(senderSequence);
+  if (target <= incoming) {
+    broadcast("WORKER_DEBUG", { message: "[Supabase inbox] Дубликат chat-события пропущен: sender_seq=" + senderSequence + "." });
+    return true;
+  }
+  if (target !== incoming + 1n) {
+    await persistInboxQuarantine(record, "sender_sequence_gap");
+    broadcast("WORKER_DEBUG", { message: "[Supabase inbox] Chat-событие помещено в карантин из-за пропуска sender_seq: expected=" + String(incoming + 1n) + "; received=" + senderSequence + "." });
+    return "QUARANTINED";
+  }
+  const result = await processChatInboxEvent(record, message, resolution.matchedKeySlot || null);
+  if (!result?.saved) throw new Error("SharedWorker did not durably process the chat Inbox event.");
+  const advanced = await advanceSupabaseIncomingSequence(peerId, senderSequence);
+  if (!["advanced", "duplicate"].includes(advanced)) {
+    throw new Error("SharedWorker could not advance sender sequence after chat persistence: " + String(advanced));
+  }
+  broadcast("WORKER_DEBUG", { message: "[Supabase inbox] Chat-событие полностью обработано в SharedWorker: type=" + message.type + "; recipient_seq=" + String(record.recipient_seq) + "; sender_seq=" + senderSequence + "; source=" + String(source || "Inbox") + "." });
+  return true;
+}
+
 async function processHistoricalKeyRecoveryRecord(record, source) {
   const resolution = await decryptSupabaseInboxWithLocalKeys(record, {
     getContact, listIssuedInvitations, decrypt: decryptSupabaseInboxEnvelope,
@@ -306,6 +344,7 @@ async function processContiguous(record, source) {
   if (seq !== cursor + 1n) return false;
 
   let result = await processHistoricalKeyRecoveryRecord(record, source);
+  if (result === null) result = await processChatInboxRecord(record, source);
   if (result === null) result = await requestPageProcessing(record, source);
   if (result !== true && result !== "QUARANTINED") {
     stats.blocked++;
