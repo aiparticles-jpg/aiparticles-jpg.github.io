@@ -118,8 +118,20 @@ try {
   }, { timeout: 15000 });
   const finalState = await page.evaluate(() => window.__harness.readState());
   assert.deepEqual(finalState, { cursor: "1", senderSequence: "1", deliveryStatus: "delivered" });
+  await page.evaluate(() => window.__harness.status(1));
+  await page.waitForFunction(() => window.__harness.events.some(event => event.type === "STATUS" && event.tab === 1));
+  const finalStatus = await page.evaluate(() =>
+    window.__harness.events.findLast(event => event.type === "STATUS" && event.tab === 1)
+  );
+  assert.equal(finalStatus.snapshot.stats.processed, 1, "Inbox record was not completed exactly once");
+  assert.equal(finalStatus.snapshot.stats.blocked, 0, "SharedWorker reported blocked Inbox processing");
+  assert.equal(
+    (await page.evaluate(() => window.__harness.events)).filter(event => event.type === "WORKER_ERROR").length,
+    0,
+    "SharedWorker emitted an error during the integration scenario"
+  );
   assert.deepEqual(pageErrors, []);
-  console.log("PASS: real SharedWorker decrypted and persisted Inbox delivery receipt; both cursors stayed at 0 until replacement tab ACK; failover committed sender sequence and recipient cursor exactly once.");
+  console.log("PASS: real SharedWorker decrypted and persisted Inbox delivery receipt; cursors stayed at 0 until replacement tab ACK; page handoff was deduplicated; failover committed exactly once.");
   await context.close();
 } finally {
   await browser.close();
