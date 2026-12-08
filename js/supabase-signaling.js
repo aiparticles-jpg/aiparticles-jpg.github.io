@@ -5,6 +5,7 @@ import { createPendingKeyPromotion, createHistoricalSecretRecovery } from "./sup
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { createSupabaseProtocolEvent } from "./supabase-envelope-routing.mjs?v=1";
 import { persistThenNotify } from "./supabase-conversation-events.mjs?v=1";
+import { validateSupabaseProtocolPayload } from "./supabase-inbox-protocol-domain.mjs?v=1";
 const bytes=b=>b instanceof Uint8Array?b:new Uint8Array(b);
 const isRetryableTransportError=error=>!!error&&(error.retryable===true||["NetworkError","AbortError","TimeoutError"].includes(error.name)||(error.name==="TypeError"&&/fetch|network|load failed/i.test(error.message||""))||[408,429].includes(Number(error.status))||Number(error.status)>=500);
 const b64u=b=>{let s="";for(const x of bytes(b))s+=String.fromCharCode(x);return btoa(s).replaceAll("+","-").replaceAll("/","_").replace(/=+$/g,"")};
@@ -31,18 +32,7 @@ export class SupabaseSecureSignaling {
  }
  static validUserId(s){return isUserId(s)}
  validDecryptedPayload(type,p){
-  const uuid=v=>typeof v==="string"&&/^[0-9a-f-]{36}$/i.test(v);
-  if(!p||p.from===undefined||p.to===undefined)return false;
-  if(p.rotation_request&&(!uuid(p.rotation_request.rotation_id)||typeof p.rotation_request.public_key!=="string"||p.rotation_request.public_key.length>1000))return false;
-  if(type==="text")return uuid(p.message_id)&&Number.isSafeInteger(Number(p.created_at))&&Number(p.created_at)>=0&&Number(p.created_at)<=Date.now()+300000&&typeof p.text==="string"&&p.text.trim().length>0&&p.text.length<=2000;
-  if(type==="delivered")return uuid(p.message_id)&&Number.isSafeInteger(Number(p.created_at))&&Number(p.created_at)>=0&&Number(p.created_at)<=Date.now()+300000;
-  if(type==="hello")return uuid(p.sid)&&Number.isFinite(Number(p.expiresAt));
-  if(type==="answer")return uuid(p.sid);
-  if(type==="cancel"||type==="reject")return uuid(p.sid)&&Number.isFinite(Number(p.expiresAt));
-  if(type==="rotation_response")return uuid(p.rotation_id)&&typeof p.encrypted_key==="string";
-  if(type==="key_recovery")return uuid(p.recovery_id)&&typeof p.shared_secret==="string"&&/^[A-Za-z0-9_-]{43}$/.test(p.shared_secret)&&typeof p.fingerprint==="string"&&/^[0-9a-f]{16}$/.test(p.fingerprint)&&Number.isSafeInteger(Number(p.created_at))&&Number(p.created_at)>=0&&Number(p.created_at)<=Date.now()+300000;
-  if(type==="data")return uuid(p.sid)&&p.signal&&typeof p.signal==="object"&&!Array.isArray(p.signal);
-  return false;
+  return validateSupabaseProtocolPayload(type,p);
  }
  async verifySupabasePayload(type,payload){
    const peer=payload?.from;
