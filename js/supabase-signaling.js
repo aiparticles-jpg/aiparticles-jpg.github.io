@@ -4,6 +4,7 @@ import { sendSupabaseMessage, flushSupabaseOutbox } from "./supabase-client.js?v
 import { createPendingKeyPromotion, createHistoricalSecretRecovery } from "./supabase-key-rotation.mjs?v=2";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { createSupabaseProtocolEvent } from "./supabase-envelope-routing.mjs?v=1";
+import { processSupabaseChatInboxEvent } from "./supabase-inbox-chat-domain.mjs?v=1";
 import { persistThenNotify } from "./supabase-conversation-events.mjs?v=1";
 import { validateSupabaseProtocolPayload } from "./supabase-inbox-protocol-domain.mjs?v=1";
 const bytes=b=>b instanceof Uint8Array?b:new Uint8Array(b);
@@ -55,8 +56,38 @@ export class SupabaseSecureSignaling {
    try{
     // Chat and receipts are independent of whichever peer currently owns the
     // single active WebRTC session. Process them through the common v1 validator.
-    if(route==="chat")await this.inspectIncoming(event);
-    else await this.handle(event);
+    if(route==="chat"){
+     await processSupabaseChatInboxEvent({
+      event,
+      localUserId:this.me,
+      verifyPayload:(type,chatPayload)=>this.verifySupabasePayload(type,chatPayload),
+      saveIncomingText:chatPayload=>this.recordConversationEvent("text",chatPayload,"incoming",Number(chatPayload.created_at)),
+      sendDeliveryReceipt:async receipt=>{
+       try{
+        await this.publish(receipt.to,await this.authenticated("delivered",receipt));
+        this.onDebug("[message] отправлено подтверждение доставки через Supabase v1.");
+       }catch(error){
+        this.onDebug("[message] не удалось отправить подтверждение доставки: "+(error.message||String(error)));
+        throw error;
+       }
+      },
+      saveDeliveryReceipt:async deliveryEvent=>{
+       try{
+        await persistThenNotify(
+         this.onConversationDelivery,
+         this.onConversationDeliveryUpdated,
+         deliveryEvent,
+         error=>this.onDebug("[chat-ui] статус доставки сохранён, но UI-уведомление не выполнено: "+(error.message||String(error)))
+        );
+       }catch(error){
+        this.onDebug("[message] не удалось обновить статус доставки: "+(error.message||String(error)));
+        throw error;
+       }
+      },
+      rememberSeen:id=>this.rememberSeen(id)
+     });
+     if(message.type==="text")this.onDebug("[Supabase v1] получено, сохранено и подтверждено аутентифицированное сообщение.");
+    }else await this.handle(event);
     if(keySlot==="pending_secret")await this.promotePendingKeyAfterAuthenticated(contact.user_id,payload,message.type);
    }catch(error){this.seen.delete(eventId);throw error;}
   }
