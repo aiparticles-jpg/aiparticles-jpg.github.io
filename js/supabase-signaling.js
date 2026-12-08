@@ -273,17 +273,20 @@ async handle(event){
   this.onDebug("[e2ee] HISTORICAL KEY RECOVERY SENT: peer="+to.slice(0,8)+"; fingerprint="+fingerprint+"; seq="+result.sequence+"; encrypted_with_current_key=true.");
   return true;
  }
- async publish(to,message){
+ async publish(to,message,{shouldContinue=null}={}){
+  const canContinue=()=>!shouldContinue||shouldContinue();
   const contact=await getContact(to);
+  if(!canContinue())return {cancelled:true};
   if(!contact)throw Error("Контакт не найден в локальном списке.");
   if(!contact.user_id||(!contact.supabase_invitation_redeemed_at&&!contact.supabase_contact_accepted_at)){
    throw Error("Контакт ещё не подключён к Supabase. Дождитесь подтверждения приглашения.");
   }
   if(!message||typeof message.type!=="string")throw Error("Некорректное сообщение Supabase.");
-  if(message.type!=="key_recovery"&&contact.previous_secret){
+  if(message.type!=="key_recovery"&&contact.previous_secret&&canContinue()){
    try{await this.sendHistoricalKeyRecovery(to,contact);}
    catch(error){this.onDebug("[e2ee] HISTORICAL KEY RECOVERY SEND FAILED: peer="+to.slice(0,8)+"; "+(error.message||String(error))+".");}
   }
+  if(!canContinue())return {cancelled:true};
   const body={...message};delete body.type;delete body.from;delete body.to;
   let result;
   try{
@@ -766,7 +769,7 @@ async handle(event){
   const generation=this.sessionGeneration,sid=this.session;
   const envelope=await this.authenticated("data",{sid,from:this.me,to:this.peer,signal:{type:"signal",payload}});
   if(generation!==this.sessionGeneration||this.closed||!this.ready||this.session!==sid)return;
-  await this.publish(this.peer,envelope);
+  await this.publish(this.peer,envelope,{shouldContinue:()=>generation===this.sessionGeneration&&!this.closed&&this.ready&&this.session===sid});
  }
  close(){this.sessionGeneration++;this.closed=true;this.active=false;this.clearHelloRetry();this.clearAnswerRetry();this.onDebug("[Supabase] локальная сигнальная сессия закрыта.");}
 }
