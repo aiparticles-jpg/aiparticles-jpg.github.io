@@ -1,4 +1,4 @@
-import { WebRtcAudio } from "./webrtc.js?v=46";
+import { WebRtcAudio } from "./webrtc.js?v=47";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
 import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=23";
 import { getCurrentSignalingIdentity } from "./local-identity.js?v=3";
