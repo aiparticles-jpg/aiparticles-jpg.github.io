@@ -37,7 +37,7 @@ async function authorize({ payload, localUserId, getContact, resolveGrant, onDeb
  */
 export async function processSupabaseInboxKeyRotation({
   type, payload, localUserId, getContact, updateContact, resolveGrant,
-  cryptoImpl = globalThis.crypto, now = Date.now(), onDebug = () => {}
+  cryptoImpl = globalThis.crypto, now = Date.now(), onDebug = () => {}, publishRotationResponse = null
 } = {}) {
   if (typeof localUserId !== "string" || typeof getContact !== "function" ||
       typeof updateContact !== "function" || typeof resolveGrant !== "function" ||
@@ -91,12 +91,15 @@ export async function processSupabaseInboxKeyRotation({
       }
       onDebug("[e2ee] SharedWorker создал и сохранил pending_secret для входящей ротации; peer=" + peer.slice(0, 8) + "; rotation_id=" + request.rotation_id + ".");
     }
-    return {
-      ok: true,
-      rotationResponse: {
-        from: localUserId, to: peer, rotation_id: request.rotation_id, encrypted_key: encryptedKey
-      }
+    const rotationResponse = {
+      from: localUserId, to: peer, rotation_id: request.rotation_id, encrypted_key: encryptedKey
     };
+    if (typeof publishRotationResponse === "function") {
+      await publishRotationResponse({ peerId: peer, response: rotationResponse });
+      onDebug("[e2ee] SharedWorker опубликовал ответ на входящую ротацию через собственную outbox-очередь; peer=" + peer.slice(0, 8) + ".");
+      return { ok: true, rotationResponseSent: true };
+    }
+    return { ok: true, rotationResponse };
   }
 
   if (type === "rotation_response") {
