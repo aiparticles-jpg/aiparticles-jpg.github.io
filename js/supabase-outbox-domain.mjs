@@ -1,0 +1,145 @@
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const SECRET_RE = /^[A-Za-z0-9_-]{43}$/;
+const peerLocks = new Map();
+
+function dedupeKey(type, body) {
+  const id = body?.message_id ||
+    (type === "rotation_response" ? body?.rotation_id : null) ||
+    (type === "key_recovery" ? body?.recovery_id : null) ||
+    (["hello", "answer", "cancel", "reject"].includes(type) ? body?.sid : null);
+  return typeof id === "string" && id ? type + ":" + id : null;
+}
+function transportError(error, sequence) {
+  const failure = new Error(error?.message || String(error));
+  failure.name = error?.name || "Error";
+  const status = Number(error?.status);
+  failure.retryable = error?.retryable === true ||
+    ["NetworkError", "AbortError", "TimeoutError"].includes(failure.name) ||
+    (failure.name === "TypeError" && /fetch|network|load failed/i.test(failure.message)) ||
+    [408, 429].includes(status) || status >= 500 || !Number.isFinite(status);
+  failure.queuedSequence = String(sequence);
+  return failure;
+}
+async function withPeerLock(peer, task) {
+  const previous = peerLocks.get(peer) || Promise.resolve();
+  let release;
+  const current = new Promise(resolve => { release = resolve; });
+  peerLocks.set(peer, current);
+  await previous.catch(() => {});
+  try { return await task(); }
+  finally {
+    release();
+    if (peerLocks.get(peer) === current) peerLocks.delete(peer);
+  }
+}
+
+/**
+ * Queue, encrypt and submit one outbound VoiceLink message from the SharedWorker.
+ * The outbox row and its exact ciphertext remain durable until submit_message confirms it.
+ */
+export async function sendSupabaseOutboxMessage({
+  contact, senderId, type, body,
+  enqueueMessage, listMessages, saveEnvelope, deleteMessage,
+  encryptMessage, fingerprintSecret, submitMessage
+} = {}) {
+  const sender = typeof senderId === "string" ? senderId.toLowerCase() : "";
+  const peer = typeof contact?.user_id === "string" ? contact.user_id.toLowerCase() : "";
+  if (!UUID_RE.test(sender) || !UUID_RE.test(peer) || sender === peer ||
+      typeof contact?.invitation_id !== "string" || !SECRET_RE.test(contact.invitation_id) ||
+      (!contact.supabase_invitation_redeemed_at && !contact.supabase_contact_accepted_at) ||
+      typeof type !== "string" || !/^[a-z][a-z0-9_]{0,63}$/.test(type) ||
+      !body || typeof body !== "object" || Array.isArray(body) ||
+      typeof enqueueMessage !== "function" || typeof listMessages !== "function" ||
+      typeof saveEnvelope !== "function" || typeof deleteMessage !== "function" ||
+      typeof encryptMessage !== "function" || typeof fingerprintSecret !== "function" ||
+      typeof submitMessage !== "function") {
+    throw new TypeError("A valid sender, linked contact, message and outbox dependencies are required.");
+  }
+
+  return withPeerLock(peer, async () => {
+    const queued = await enqueueMessage(peer, type, body, dedupeKey(type, body));
+    let encrypted = [];
+    const pending = await listMessages(peer);
+    for (let message of pending) {
+      if (!message.payload) {
+        if (!message.body || typeof message.body !== "object" || Array.isArray(message.body)) {
+          throw transportError(new Error("В исходящей очереди Supabase повреждено неподготовленное сообщение."), queued.sequence);
+        }
+        let keyFingerprint;
+        let payload;
+        try {
+          keyFingerprint = await fingerprintSecret({
+            sharedSecret: contact.invitation_id, senderId: sender, recipientId: peer
+          });
+          payload = await encryptMessage({
+            sharedSecret: contact.invitation_id,
+            senderId: sender,
+            recipientId: peer,
+            message: { type: message.type, seq: message.sequence, body: message.body }
+          });
+          message = await saveEnvelope(message.id, payload, {
+            keyFingerprint, keySlot: "invitation_id"
+          });
+        } catch (error) {
+          throw transportError(error, queued.sequence);
+        }
+        encrypted.push({
+          sequence: String(message.sequence), keyFingerprint,
+          keySlot: "invitation_id", reusedEnvelope: false
+        });
+      } else {
+        encrypted.push({
+          sequence: String(message.sequence),
+          keyFingerprint: typeof message.key_fingerprint === "string" ? message.key_fingerprint : null,
+          keySlot: typeof message.key_slot === "string" ? message.key_slot : "unknown_existing_envelope",
+          reusedEnvelope: true
+        });
+      }
+
+      let response;
+      try {
+        response = await submitMessage({
+          payload: message.payload, recipientId: peer
+        });
+      } catch (error) {
+        throw transportError(error, queued.sequence);
+      }
+      if (response?.error) throw transportError(response.error, queued.sequence);
+      if (typeof response?.data !== "string" || Number.isNaN(Date.parse(response.data))) {
+        throw transportError(new Error("Supabase не вернул корректное время для сообщения seq=" +
+          message.sequence + "; сообщение оставлено в очереди для безопасного повтора."), queued.sequence);
+      }
+      try { await deleteMessage(message.id); }
+      catch (error) { throw transportError(error, queued.sequence); }
+    }
+
+    const keyCandidates = [
+      ["pending_secret", contact.pending_secret],
+      ["invitation_id", contact.invitation_id],
+      ["previous_secret", contact.previous_secret],
+      ...(Array.isArray(contact.historical_secrets)
+        ? contact.historical_secrets.map((item, index) => ["historical_secret_" + index, item?.secret]) : [])
+    ].filter(([, secret]) => typeof secret === "string" && !!secret);
+    const keyInventory = [];
+    for (const [slot, secret] of keyCandidates) {
+      try {
+        keyInventory.push({
+          slot,
+          fingerprint: await fingerprintSecret({ sharedSecret: secret, senderId: sender, recipientId: peer })
+        });
+      } catch (error) {
+        keyInventory.push({ slot, fingerprint_error: String(error?.name || "unknown") });
+      }
+    }
+    const sent = encrypted.find(item => item.sequence === String(queued.sequence)) || null;
+    return {
+      sequence: queued.sequence,
+      queued: false,
+      keyFingerprint: sent?.keyFingerprint || null,
+      keySlot: sent?.keySlot || "unknown_existing_envelope",
+      keyInventory,
+      outgoingDiagnostics: encrypted.map(item => ({ ...item, keyInventory })),
+      envelopeVersion: sent ? 1 : null
+    };
+  });
+}
