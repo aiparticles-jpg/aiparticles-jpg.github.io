@@ -466,3 +466,21 @@ Verification:
 - GitHub Pages deployment for that commit completed successfully (Actions run 47997913116).
 
 Next: create a minimal SharedWorker harness that imports the actual `local-store.js` module and exercises read/write/readback against the existing `voicelink-local` database using the same browser identity. Keep it isolated and read-only except for a dedicated test contact/activity field, then verify worker restart and two-tab consistency before moving production ownership. Do not change contact activity semantics or begin fan-out until this harness passes.
+
+
+## Fifth stage — isolated SharedWorker import of the real local store (2026-12-08)
+
+Added an isolated browser probe:
+
+- `/sharedworker-local-store-probe.html`
+- `/js/sharedworker-local-store-probe.js`
+
+The Worker first checks `indexedDB.databases()` and requires the existing `voicelink-local` database at exactly schema version 6, including the expected stores. It fails closed if the database is absent, at another version, or if the browser cannot enumerate existing databases. It opens the database without requesting a version upgrade and aborts if an upgrade event is observed.
+
+After preflight, the Worker dynamically imports the actual `js/local-store.js` module and exercises `getContact()`, `touchContactActivity()`, `getContact()` read-after-write, `listContacts()`, and `deleteContact()`. The fixture uses a random UUID and a reserved marker, has no invitation key and therefore does not satisfy the app's active-contact filter, and is deleted in a `finally` block. The probe does not access Supabase Auth or read/write tokens, conversations, invitation secrets, outbox, Inbox, quarantine, or cursor. It does not alter the database schema.
+
+Two tabs should display the same SharedWorker instance ID. A run requested from either tab is broadcast to all connected tabs. Close both probe tabs before reopening the page to observe a fresh Worker instance; this tests a new Worker lifetime against the same durable database, not token-refresh or production ownership continuity.
+
+### User-run verification still required
+
+Open `https://aiparticles-jpg.github.io/sharedworker-local-store-probe.html` in two tabs on the same browser/profile. Confirm both show the same Worker instance ID, run the storage test once, and verify both tabs receive `PROBE_DONE` with all steps. Then close both probe tabs, reopen the page, and run once more. Report the browser and full result log. Do not use this probe as justification to remove the production origin-wide lock yet.
