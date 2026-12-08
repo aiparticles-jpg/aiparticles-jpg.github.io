@@ -449,3 +449,20 @@ Verification:
 - GitHub Pages deployment for the same commit was running when this note was recorded; verify its final status before treating the version as live.
 
 Next: move the durable conversation write/read-after-write verification behind a Worker-safe repository interface, and separately extract contact-activity metadata updates so every tab can rebuild the same contact ordering from durable state. Only after that should the SharedWorker own the Inbox processor. Preserve the current sender/recipient sequence, quarantine, key rotation, and receipt semantics.
+
+
+## Fourth production-code extraction — contact activity persistence and ordering (2026-12-08)
+
+The contact activity write and list ordering now have explicit reusable boundaries:
+
+- `js/local-store.js` exports `touchContactActivity(userId, activityAt)`. It validates the Supabase UUID and timestamp, performs a read/modify/write in one IndexedDB readwrite transaction, updates only `last_interaction_at` and `updated_at`, and returns the updated record. It does not require page DOM state.
+- `onSecureReady()` now calls `touchContactActivity()` rather than routing this one-field change through the general `updateContact()` API. The existing page still refreshes its contact UI afterward.
+- `js/supabase-contact-activity.mjs` exports `sortContactsByActivity()`; both page and a future Worker can use the same descending timestamp/name tie-break rule. The helper does not mutate its input.
+- The local-store module has no direct references to `window`, `document`, `localStorage`, `sessionStorage`, or `navigator` at module scope. Its IndexedDB dependencies (`indexedDB`, `IDBKeyRange`) are available in dedicated/shared worker contexts. This is a useful compatibility finding, not yet proof that the entire import graph and every store operation have been exercised inside the production SharedWorker.
+- Tests cover deterministic ordering, invalid dates, input immutability, and invalid arguments. The existing IndexedDB transaction semantics and schema version remain unchanged.
+
+Verification:
+- Browser-module syntax checks and all configured tests passed on commit `709f2ac174494015236d157a30812ee606a284e5` (Actions run 47997913144).
+- GitHub Pages deployment for that commit completed successfully (Actions run 47997913116).
+
+Next: create a minimal SharedWorker harness that imports the actual `local-store.js` module and exercises read/write/readback against the existing `voicelink-local` database using the same browser identity. Keep it isolated and read-only except for a dedicated test contact/activity field, then verify worker restart and two-tab consistency before moving production ownership. Do not change contact activity semantics or begin fan-out until this harness passes.
