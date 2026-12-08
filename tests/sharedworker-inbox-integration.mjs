@@ -6,6 +6,7 @@ const baseURL = process.env.VOICELINK_BASE_URL || "http://127.0.0.1:4173/";
 const browser = await chromium.launch({ headless: true });
 try {
   const context = await browser.newContext({ serviceWorkers: "block" });
+  let inboxFixture = null;
   await context.route("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm", route =>
     route.fulfill({
       status: 200, contentType: "application/javascript",
@@ -26,14 +27,15 @@ try {
       `
     })
   );
-  const page = await context.newPage();
-  await page.route("https://lcmccpecmtnqknthtijl.supabase.co/rest/v1/messages**", async route => {
-    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([await page.evaluate(() => window.__inboxFixture)]) });
+  await context.route("https://lcmccpecmtnqknthtijl.supabase.co/rest/v1/messages**", async route => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(inboxFixture ? [inboxFixture] : []) });
   });
+  const page = await context.newPage();
   const pageErrors = [];
   page.on("pageerror", error => pageErrors.push(error.stack || error.message));
   await page.goto(new URL("tests/sharedworker-inbox-harness.html", baseURL).href, { waitUntil: "load" });
   await page.waitForFunction(() => window.__harnessReady === true);
+  inboxFixture = await page.evaluate(() => window.__inboxFixture);
   await page.evaluate(() => window.__harness.connectTab());
   await page.waitForFunction(() => window.__harness.getTabState()[0]?.connected === true);
   await page.waitForFunction(() => window.__harness.events.some(event => event.type === "PROCESS_INBOX_RECORD" && event.tab === 0), { timeout: 30000 });
