@@ -59,8 +59,8 @@ export function decideActiveReject({ request, payload, now, helloDirection, read
 }
 
 // Decide cancel handling after the signaling layer has authenticated the payload.
-export function decideIncomingCancel({ payload, now, acceptedSids, incomingIdentity, incomingSid, hello, ready }) {
-  if (!payload?.sid || acceptedSids?.has(payload.sid) || !Number.isFinite(Number(payload.expiresAt)) || now > Number(payload.expiresAt)) {
+export function decideIncomingCancel({ payload, now, acceptedSids, cancelledSids, incomingIdentity, incomingSid, hello, ready }) {
+  if (!payload?.sid || acceptedSids?.has(payload.sid) || cancelledSids?.has(payload.sid) || !Number.isFinite(Number(payload.expiresAt)) || now > Number(payload.expiresAt)) {
     return { action: "ignore" };
   }
   if (!incomingIdentity) return { action: "hold_pending" };
