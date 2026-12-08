@@ -7,6 +7,8 @@ const AUTH_STORAGE_KEY = "voicelink-supabase-auth-v1";
 const DB_NAME = "voicelink-local";
 const DB_VERSION = 6;
 const ports = new Map();
+const PORT_STALE_MS = 45000;
+let realtimeStatus = "WAITING";
 const queue = createSerialQueue();
 const seen = new Set();
 let client = null;
@@ -32,10 +34,27 @@ function send(port, type, payload = {}) {
 function broadcast(type, payload = {}) {
   for (const port of ports.keys()) send(port, type, payload);
 }
+function registerPort(port, id) {
+  ports.set(port, { id, lastSeen: Date.now() });
+}
+function touchPort(port) {
+  const entry = ports.get(port);
+  if (entry) entry.lastSeen = Date.now();
+}
+function unregisterPort(port) {
+  ports.delete(port);
+}
+setInterval(() => {
+  const cutoff = Date.now() - PORT_STALE_MS;
+  for (const [port, entry] of ports) {
+    if (entry.lastSeen < cutoff) unregisterPort(port);
+  }
+}, 15000);
 function snapshot() {
   return {
     userId: userId ? "[UUID present]" : null,
     connectedTabs: ports.size,
+    realtimeStatus,
     oneClient: !!client,
     oneRealtimeChannel: !!channel,
     durableCursor: durableCursor.toString(),
@@ -150,7 +169,7 @@ async function connect(port, rawSession) {
   }
   if (client) {
     if (id !== userId) throw new Error("Вкладка использует другую Auth identity; общий Worker не переключает пользователя.");
-    ports.set(port, id);
+    registerPort(port, id);
     send(port, "CONNECTED", { sameIdentity: true, snapshot: snapshot() });
     return;
   }
@@ -180,7 +199,7 @@ async function connect(port, rawSession) {
   }
   durableCursor = BigInt(await readDurableCursor(userId));
   observedCursor = durableCursor;
-  ports.set(port, id);
+  registerPort(port, id);
   channel = client.channel("inbox:" + userId, { config: { private: true } })
     .on("broadcast", { event: "INSERT" }, message => {
       const record = message?.payload?.record || message?.record || null;
@@ -190,17 +209,20 @@ async function connect(port, rawSession) {
       }
       enqueueRecord(record, "realtime").catch(error => broadcast("PROBE_ERROR", { message: error.message }));
     })
-    .subscribe(status => broadcast("REALTIME_STATUS", { status, snapshot: snapshot() }));
+    .subscribe(status => {
+      realtimeStatus = status;
+      broadcast("REALTIME_STATUS", { status, snapshot: snapshot() });
+    });
   broadcast("CONNECTED", { sameIdentity: true, snapshot: snapshot() });
 }
 onconnect = event => {
   const port = event.ports[0];
   port.start();
   send(port, "READY", { sdkVersion: "2.120.0" });
-  port.onmessage = async event => {
+  port.addEventListener?.("close", () => unregisterPort(port));\n  port.onmessage = async event => {
     const message = event.data || {};
     try {
-      if (message.type === "CONNECT") await connect(port, message.rawSession);
+      if (message.type === "CONNECT") await connect(port, message.rawSession);\n      else if (message.type === "PING") touchPort(port);\n      else if (message.type === "DISCONNECT") unregisterPort(port);
       else if (message.type === "RECOVER") {
         recoveryRequested = true;
         await runRecovery();
