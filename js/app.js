@@ -9,6 +9,7 @@ import { sendPushEventToContact } from "./push-api.js?v=7";
 import { getSupabaseIdentity, createSupabaseInvitation, submitSupabaseInvitationAcceptance, submitSupabaseDiagnosticSnapshot, subscribeSupabaseInbox, fetchSupabaseInbox, decryptSupabaseInboxRecord, flushSupabaseOutbox } from "./supabase-client.js?v=17";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { createSerialTaskQueue } from "./supabase-inbox-queue.mjs?v=1";
+import { validateSupabaseInboxRecord, inspectSupabaseInboxSequence, getSupabaseInboxKeyCandidates } from "./supabase-inbox-domain.mjs?v=1";
 
 const $=id=>document.getElementById(id);
 const els={
@@ -1762,15 +1763,15 @@ async function retrySupabaseInboxQuarantine(){
 async function processSupabaseInboxRecord(record,source,options={}){
 
  debug("[Supabase inbox] НАЧАЛО обработки: source="+source+"; recipient_seq="+String(record?.recipient_seq??"нет")+"; sender="+String(record?.sender_id||"нет").slice(0,8)+"; created_at="+String(record?.created_at||"нет")+".");
- if(!record||record.recipient_id!==state.supabaseUserId||typeof record.sender_id!=="string"||
-    typeof record.created_at!=="string"||Number.isNaN(Date.parse(record.created_at)))return false;
- const recipientSeq=String(record.recipient_seq??"");
- if(!/^[1-9][0-9]*$/.test(recipientSeq))return false;
- const cursor=BigInt(await getSupabaseInboxCursor(state.supabaseUserId));
- const currentRecipientSeq=BigInt(recipientSeq);
- if(!options.replay&&currentRecipientSeq<=cursor)return true;
- if(!options.replay&&currentRecipientSeq!==cursor+1n){
-  debug("Supabase inbox: пропуск recipient_seq (ожидается "+(cursor+1n)+", получено "+recipientSeq+"); требуется восстановление.");
+ const validatedRecord=validateSupabaseInboxRecord(record,state.supabaseUserId);
+ if(!validatedRecord)return false;
+ const recipientSeq=validatedRecord.recipientSeq;
+ const cursor=await getSupabaseInboxCursor(state.supabaseUserId);
+ const ordering=inspectSupabaseInboxSequence(recipientSeq,cursor,!!options.replay);
+ if(ordering.status==="invalid")return false;
+ if(ordering.status==="already_processed")return true;
+ if(ordering.status==="gap"){
+  debug("Supabase inbox: пропуск recipient_seq (ожидается "+ordering.expected+", получено "+recipientSeq+"); требуется восстановление.");
   return false;
  }
  let contact=await getContact(record.sender_id);
@@ -1836,12 +1837,7 @@ async function processSupabaseInboxRecord(record,source,options={}){
  }
  let matchedKeySlot=null;
  if(!message){
-  const keyCandidates=[
-   ["pending_secret",contact.pending_secret],
-   ["invitation_id",contact.invitation_id],
-   ["previous_secret",contact.previous_secret],
-   ...(Array.isArray(contact.historical_secrets)?contact.historical_secrets.map((item,index)=>["historical_secret_"+index,item?.secret]):[])
-  ].filter(([,value])=>typeof value==="string"&&!!value);
+  const keyCandidates=getSupabaseInboxKeyCandidates(contact);
   const keyDiagnostics={
    pending_secret:typeof contact.pending_secret==="string"&&!!contact.pending_secret,
    invitation_id:typeof contact.invitation_id==="string"&&!!contact.invitation_id,
