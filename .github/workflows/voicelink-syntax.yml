@@ -21,9 +21,11 @@ on:
       - "js/supabase-inbox-chat-domain.mjs"
       - "js/supabase-inbox-grant-domain.mjs"
       - "js/supabase-inbox-rotation-domain.mjs"
+      - "js/supabase-inbox-contact-domain.mjs"
       - "js/sharedworker-inbox-runtime.js"
       - "js/app.js"
       - "tests/supabase-inbox-rotation-domain.test.mjs"
+      - "tests/supabase-inbox-contact-domain.test.mjs"
       - "tests/supabase-inbox-grant-domain.test.mjs"
       - "tests/supabase-inbox-chat-domain.test.mjs"
       - "js/supabase-envelope-routing.mjs"
@@ -70,7 +72,7 @@ jobs:
       - name: Check browser ES modules
         run: |
           set -eu
-          for file in js/app.js js/bootstrap.js js/contact-exchange.js js/local-identity.js js/local-store.js js/supabase-contact-migration.mjs js/supabase-client.js js/supabase-signaling.js js/supabase-protocol.mjs js/supabase-key-rotation.mjs js/supabase-grant-validation.mjs js/supabase-inbox-domain.mjs js/supabase-inbox-protocol-domain.mjs js/supabase-inbox-chat-domain.mjs js/supabase-inbox-grant-domain.mjs js/supabase-inbox-rotation-domain.mjs js/supabase-envelope-routing.mjs js/supabase-conversation-events.mjs js/supabase-conversation-repository.mjs js/supabase-contact-activity.mjs js/sharedworker-local-store-probe.js js/sharedworker-conversation-repository-probe.js js/sharedworker-inbox-runtime.js js/supabase-inbox-grant-domain.mjs js/supabase-inbox-crypto.mjs js/supabase-inbox-worker-domain.mjs; do
+          for file in js/app.js js/bootstrap.js js/contact-exchange.js js/local-identity.js js/local-store.js js/supabase-contact-migration.mjs js/supabase-client.js js/supabase-signaling.js js/supabase-protocol.mjs js/supabase-key-rotation.mjs js/supabase-grant-validation.mjs js/supabase-inbox-domain.mjs js/supabase-inbox-protocol-domain.mjs js/supabase-inbox-chat-domain.mjs js/supabase-inbox-grant-domain.mjs js/supabase-inbox-rotation-domain.mjs js/supabase-inbox-contact-domain.mjs js/supabase-envelope-routing.mjs js/supabase-conversation-events.mjs js/supabase-conversation-repository.mjs js/supabase-contact-activity.mjs js/sharedworker-local-store-probe.js js/sharedworker-conversation-repository-probe.js js/sharedworker-inbox-runtime.js js/supabase-inbox-grant-domain.mjs js/supabase-inbox-crypto.mjs js/supabase-inbox-worker-domain.mjs; do
             echo "Checking $file"
             node --input-type=module --check < "$file"
           done
@@ -92,6 +94,7 @@ jobs:
           node --test tests/supabase-inbox-chat-domain.test.mjs
           node --test tests/supabase-inbox-grant-domain.test.mjs
           node --test tests/supabase-inbox-rotation-domain.test.mjs
+          node --test tests/supabase-inbox-contact-domain.test.mjs
           node --test tests/supabase-envelope-routing.test.mjs
           node --test tests/supabase-conversation-events.test.mjs
           node --test tests/supabase-conversation-repository.test.mjs
