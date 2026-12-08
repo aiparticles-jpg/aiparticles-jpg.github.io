@@ -2,7 +2,7 @@ import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { decryptSupabaseInboxEnvelope } from "./supabase-inbox-crypto.mjs?v=1";
 import { getContact, updateContact, listContacts, listIssuedInvitations, getIssuedInvitation, consumeIssuedInvitation, saveContact, resolveActiveInvitationGrantForUser, getSupabaseSequenceState, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, addConversationEvent, listConversationEvents, updateConversationMessageDeliveryStatus, enqueueSupabaseOutboxMessage, listSupabaseOutboxMessages, saveSupabaseOutboxEnvelope, deleteSupabaseOutboxMessage } from "./local-store.js?v=34";
 import { resolveSupabaseInboxSenderGrant } from "./supabase-inbox-grant-domain.mjs?v=1";
-import { processSupabaseInboxKeyRotation, promoteSupabaseInboxPendingKey, initiateSupabaseInboxKeyRotation } from "./supabase-inbox-rotation-domain.mjs?v=2";
+import { processSupabaseInboxKeyRotation, promoteSupabaseInboxPendingKey, initiateSupabaseInboxKeyRotation } from "./supabase-inbox-rotation-domain.mjs?v=3";
 import { sendSupabaseOutboxMessage, flushSupabaseOutboxQueue, sendSupabaseHistoricalKeyRecovery } from "./supabase-outbox-domain.mjs?v=1";
 import { encryptSupabaseMessage, fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { decryptSupabaseInboxWithLocalKeys } from "./supabase-inbox-worker-domain.mjs?v=1";
@@ -702,7 +702,25 @@ function handlePortMessage(port, message) {
       getContact,
       updateContact,
       resolveGrant: resolveActiveInvitationGrantForUser,
-      onDebug: message => broadcast("WORKER_DEBUG", { message })
+      onDebug: message => broadcast("WORKER_DEBUG", { message }),
+      publishRotationResponse: async ({ peerId, response }) => {
+        if (!client || !userId || userId !== String(data.localUserId || "").toLowerCase()) {
+          throw new Error("SharedWorker Supabase session is not ready to publish rotation response.");
+        }
+        const contact = await getContact(peerId);
+        return sendSupabaseOutboxMessage({
+          contact, senderId: userId, type: "rotation_response", body: response,
+          enqueueMessage: enqueueSupabaseOutboxMessage,
+          listMessages: listSupabaseOutboxMessages,
+          saveEnvelope: saveSupabaseOutboxEnvelope,
+          deleteMessage: deleteSupabaseOutboxMessage,
+          encryptMessage: encryptSupabaseMessage,
+          fingerprintSecret: fingerprintSupabaseSharedSecret,
+          submitMessage: ({ payload, recipientId }) => client.rpc("submit_message", {
+            p_payload: payload, p_recipient_id: recipientId, p_invitation_id: null
+          })
+        });
+      }
     };
     processSupabaseInboxKeyRotation(dependencies).then(result => {
       send(port, "INBOX_ROTATION_RESULT", { requestId: data.requestId, ok: true, result });
