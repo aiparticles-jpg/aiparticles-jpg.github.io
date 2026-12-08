@@ -201,3 +201,38 @@ This proves whether the pinned SDK can parse and recover the same existing Auth 
 ### Running the isolated identity check
 
 Open `/sharedworker-supabase-probe.html` on the same browser/origin where VoiceLink has an existing Auth session, then press **Проверить существующую Auth-сессию**. A missing storage key means the probe page cannot see an existing VoiceLink session on that origin; do not create a new anonymous user just to make this test pass.
+
+
+## Stage 3 — isolated single-owner Inbox transport probe (2026-12-08)
+
+Added a separate read-only test page and module SharedWorker:
+
+- `/sharedworker-inbox-probe.html`
+- `/js/sharedworker-inbox-probe.js`
+
+The probe is intentionally not the production inbox processor. It validates the transport/ownership boundary before any attempt to move decryption or protocol handling:
+
+1. Two tabs pass their existing `voicelink-supabase-auth-v1` session to the same SharedWorker. The first tab initializes one Supabase JS 2.120.0 client with an in-memory Auth storage adapter; later tabs must present the same anonymous UUID and reuse that client.
+2. The worker creates one private `inbox:<uuid>` Realtime channel, not one channel per tab.
+3. The worker reads the current durable cursor from the existing `voicelink-local` IndexedDB `meta` store in a readonly transaction.
+4. Manual recovery reads `messages` rows after the observed cursor, ordered by `recipient_seq`, and sends them through one worker-owned FIFO queue. Realtime rows use that same queue.
+5. Repeated sequence numbers are counted as duplicates; sequence gaps are reported and do not advance the in-memory observed cursor.
+6. A synthetic duplicate test exercises the FIFO/deduplication path without changing the real cursor or database.
+
+Safety limits:
+
+- The worker's Auth session exists only in worker memory. Auto-refresh is disabled; the probe never signs in, refreshes, signs out, or writes to production localStorage.
+- The only IndexedDB operation is a readonly lookup of the existing cursor. The probe does not create/upgrade the production DB, write a cursor, quarantine rows, decrypt payloads, update contacts, or invoke protocol/call handlers.
+- Realtime payloads and message contents are not logged or forwarded to tabs; only sequence/status/count metadata is reported.
+- This probe does not prove safe token refresh, durable Auth ownership, worker-restart continuity, E2EE decryption, quarantine semantics, or exactly-once protocol side effects. A worker restart requires a live page to reconnect and provide its existing session again.
+
+### Stage 3 probe run instructions
+
+1. Open `/sharedworker-inbox-probe.html` in two tabs on the same browser/origin where VoiceLink is already signed in.
+2. Press **Подключить существующую Auth-сессию** in both tabs. Both should show the same Worker instance ID and the same shared service state. The second tab must not create a second client/channel.
+3. Confirm Realtime reaches `SUBSCRIBED` and compare the Worker status in both tabs.
+4. Press **Прочитать Inbox (recovery)** in either tab. The result is broadcast to both tabs. Repeating recovery should not increase accepted count for already observed rows; duplicate count may increase.
+5. Run the synthetic duplicate test using any positive sequence label. It should report first `ACCEPTED`, second `DUPLICATE`; this test does not touch the actual inbox cursor.
+6. Close both tabs, reopen one, reconnect and run recovery. This exercises worker recreation/re-attachment, not background recovery while no page is alive.
+
+Do not remove the production origin-wide lock based on this probe. After it passes, the next task is a separate worker-safe protocol-core design covering decryption, sender sequence validation, quarantine, durable cursor writes, and UI/call event routing. Those operations must be ported as one coherent transaction/side-effect boundary, not approximated by this transport-only test.
