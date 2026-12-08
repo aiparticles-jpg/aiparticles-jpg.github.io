@@ -153,3 +153,74 @@ export async function promoteSupabaseInboxPendingKey({
   onDebug("[e2ee] SharedWorker активировал pending_secret после успешной аутентификации; peer=" + payload.from.slice(0, 8) + ".");
   return { ok: true, promoted: true };
 }
+
+
+const rotationInitiationLocks = new Map();
+
+/** Generate and persist an outgoing rotation key inside the SharedWorker. */
+export async function initiateSupabaseInboxKeyRotation({
+  peerId, localUserId, getContact, updateContact,
+  cryptoImpl = globalThis.crypto, now = Date.now(), onDebug = () => {}
+} = {}) {
+  const peer = typeof peerId === "string" ? peerId.toLowerCase() : "";
+  const local = typeof localUserId === "string" ? localUserId.toLowerCase() : "";
+  if (!UUID_RE.test(peer) || !UUID_RE.test(local) || peer === local ||
+      typeof getContact !== "function" || typeof updateContact !== "function" ||
+      !cryptoImpl?.subtle || typeof cryptoImpl.randomUUID !== "function") {
+    return { ok: false, code: "INVALID_ROTATION_INITIATION" };
+  }
+  const pending = rotationInitiationLocks.get(peer);
+  if (pending) return pending;
+  const task = (async () => {
+    const contact = await getContact(peer);
+    if (!contact || String(contact.user_id || "").toLowerCase() !== peer ||
+        typeof contact.invitation_id !== "string" || !SECRET_RE.test(contact.invitation_id)) {
+      return { ok: false, code: "CONTACT_OR_SHARED_KEY_NOT_FOUND" };
+    }
+    if (contact.rotation_id && contact.rotation_private_key &&
+        typeof contact.rotation_public_key === "string" && contact.rotation_public_key) {
+      return { ok: true, rotation: {
+        rotation_id: contact.rotation_id, public_key: contact.rotation_public_key
+      }, reused: true };
+    }
+    if (contact.pending_secret || contact.previous_secret) {
+      return { ok: true, rotation: null,
+        reason: contact.pending_secret ? "PENDING_SECRET_EXISTS" : "PREVIOUS_SECRET_EXISTS" };
+    }
+    const pair = await cryptoImpl.subtle.generateKey(
+      { name: "RSA-OAEP", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+      true, ["encrypt", "decrypt"]
+    );
+    const publicBytes = new Uint8Array(await cryptoImpl.subtle.exportKey("spki", pair.publicKey));
+    const privateBytes = new Uint8Array(await cryptoImpl.subtle.exportKey("pkcs8", pair.privateKey));
+    let privateKey;
+    try {
+      privateKey = await cryptoImpl.subtle.importKey(
+        "pkcs8", privateBytes, { name: "RSA-OAEP", hash: "SHA-256" }, false, ["decrypt"]
+      );
+    } finally {
+      privateBytes.fill(0);
+    }
+    const rotation = {
+      rotation_id: cryptoImpl.randomUUID(),
+      public_key: encodeBase64Url(publicBytes)
+    };
+    publicBytes.fill(0);
+    const updated = await updateContact(peer, {
+      rotation_id: rotation.rotation_id,
+      rotation_public_key: rotation.public_key,
+      rotation_private_key: privateKey,
+      rotation_started_at: now
+    });
+    if (!updated) return { ok: false, code: "CONTACT_UPDATE_FAILED" };
+    onDebug("[e2ee] SharedWorker инициировал исходящую ротацию ключа; peer=" +
+      peer.slice(0, 8) + "; rotation_id=" + rotation.rotation_id + ".");
+    return { ok: true, rotation, reused: false };
+  })();
+  rotationInitiationLocks.set(peer, task);
+  try {
+    return await task;
+  } finally {
+    if (rotationInitiationLocks.get(peer) === task) rotationInitiationLocks.delete(peer);
+  }
+}
