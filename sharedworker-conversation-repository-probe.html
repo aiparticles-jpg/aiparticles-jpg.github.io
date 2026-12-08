@@ -70,6 +70,7 @@ function connect(name="./js/sharedworker-conversation-repository-probe.js?v=1",w
     const ok=!!found&&found.text==="__VL_SHAREDWORKER_REPOSITORY_PROBE__"&&found.direction==="outgoing"&&found.delivery_status==="delivered"&&!!found.delivered_at;
     log("PAGE_READBACK "+(ok?"OK":"FAILED")+" run="+data.runId);
     if(!ok)throw new Error("Событие не совпало или статус delivered не сохранился.");
+    port.postMessage({type:"PAGE_VERIFY_RESULT",runId:data.runId,ok:true});
     const freshName="voicelink-conversation-repository-probe-fresh-"+data.runId;
     connectFresh(freshName,data);
    }catch(error){port.postMessage({type:"PAGE_VERIFY_RESULT",runId:data.runId,ok:false,error:String(error?.message||error)});}

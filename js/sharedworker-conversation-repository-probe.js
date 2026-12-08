@@ -78,8 +78,10 @@ async function runProbe(){
   cleanupOk=true;
   return {ok:true,summary:{schemaVersion:schema.version,checkedStores:schema.stores,connectedTabs:expected.length,pageReadbacks:pageResults.size,freshWorkerReadbacks:freshResults.size,repository:"persistEvent + markSent + markDelivered",workerInstance:INSTANCE_ID}};
  }finally{
-  if(persisted)await removeFixture(eventId);
-  if(persisted&&!await verifyAbsent(contactUserId,eventId))cleanupOk=false;
+  if(persisted){
+   await removeFixture(eventId);
+   cleanupOk=await verifyAbsent(contactUserId,eventId);
+  }else cleanupOk=true;
   runs.delete(runId);
   if(!cleanupOk)throw new Error("Не удалось подтвердить удаление временной записи.");
  }
