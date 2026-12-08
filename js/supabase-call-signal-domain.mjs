@@ -153,3 +153,12 @@ export function decideOutgoingCancel({ closed, request, role }) {
   }
   return { action: "send", sid: request.sid };
 }
+
+
+// Gate authenticated WebRTC signaling data against the active secure session.
+export function decideIncomingSignalData({ ready, session, payload }) {
+  if (!ready) return { action: "ignore", reason: "secure-сессия ещё не ready" };
+  if (payload?.sid !== session) return { action: "ignore", reason: "sid не совпадает" };
+  if (payload?.signal?.type === "signal") return { action: "deliver_signal" };
+  return { action: "accept_non_signal" };
+}
