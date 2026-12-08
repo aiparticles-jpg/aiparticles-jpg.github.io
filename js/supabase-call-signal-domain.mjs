@@ -47,3 +47,24 @@ export function decideActiveIncomingHello({
   }
   return { action: "accept_incoming", expiresAt, resetExpiredOutgoing, yieldOutgoing };
 }
+
+
+// Decide whether an authenticated reject belongs to the current outgoing attempt.
+export function decideActiveReject({ request, payload, now }) {
+  if (!request || payload?.sid !== request.sid || !Number.isFinite(Number(payload?.expiresAt)) || now > Number(payload.expiresAt)) {
+    return { action: "ignore" };
+  }
+  return { action: "accept_reject" };
+}
+
+// Decide cancel handling after the signaling layer has authenticated the payload.
+export function decideIncomingCancel({ payload, now, acceptedSids, incomingIdentity, incomingSid, hello, ready }) {
+  if (!payload?.sid || acceptedSids?.has(payload.sid) || !Number.isFinite(Number(payload.expiresAt)) || now > Number(payload.expiresAt)) {
+    return { action: "ignore" };
+  }
+  if (!incomingIdentity) return { action: "hold_pending" };
+  return {
+    action: "cancel",
+    notifyIncoming: incomingSid === payload.sid && !hello && !ready
+  };
+}
