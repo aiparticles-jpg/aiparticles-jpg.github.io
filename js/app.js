@@ -1619,6 +1619,7 @@ const sharedInboxRotationRequests=new Map();
 const sharedInboxSequenceRequests=new Map();
 const sharedInboxQuarantineRequests=new Map();
 const sharedInboxContactAcceptRequests=new Map();
+const sharedInboxHistoryRecoveryRequests=new Map();
 const enqueueSupabaseInboxTask=createSerialTaskQueue();
 let supabaseRecoveryScheduled=false;
 let supabaseRecoveryRunning=false;
@@ -1799,6 +1800,20 @@ async function retrySupabaseInboxQuarantine(){
  }
 }
 
+async function processSupabaseHistoricalKeyRecoveryInWorker(peerId,payload){
+ if(!sharedInboxTransportActive||!sharedInboxPort)return null;
+ const requestId="history-recovery-"+(++sharedInboxDecryptRequestCounter);
+ return new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>{
+   sharedInboxHistoryRecoveryRequests.delete(requestId);
+   reject(new Error("SharedWorker не ответил на восстановление исторического ключа."));
+  },20000);
+  sharedInboxHistoryRecoveryRequests.set(requestId,{resolve,reject,timeout});
+  try{sharedInboxPort.postMessage({type:"PROCESS_HISTORICAL_KEY_RECOVERY",requestId,peerId,payload,localUserId:state.supabaseUserId})}
+  catch(error){clearTimeout(timeout);sharedInboxHistoryRecoveryRequests.delete(requestId);reject(error)}
+ });
+}
+
 async function acceptSupabaseInboxContactInWorker(record,message,expectedInvitationId){
  if(!sharedInboxTransportActive||!sharedInboxPort)return null;
  const requestId="contact-accept-"+(++sharedInboxDecryptRequestCounter);
@@ -1925,10 +1940,15 @@ async function processSupabaseInboxRecord(record,source,options={}){
  const last=BigInt(current.incoming);
  if(message.type==="key_recovery"){
   const payload={...message.body,from:record.sender_id,to:record.recipient_id};
-  const verifier=state.secure?.me===state.supabaseUserId
-   ?state.secure:createSecureSignaling(state.supabaseUserId,record.sender_id);
-  const accepted=await verifier.acceptHistoricalKeyRecovery(record.sender_id,payload);
-  if(!accepted)return await quarantineSupabaseInboxRecord(record,"invalid_key_recovery",contact);
+  let recoveryResult;
+  if(sharedInboxTransportActive&&sharedInboxPort){
+   recoveryResult=await processSupabaseHistoricalKeyRecoveryInWorker(record.sender_id,payload);
+  }else{
+   const verifier=state.secure?.me===state.supabaseUserId
+    ?state.secure:createSecureSignaling(state.supabaseUserId,record.sender_id);
+   recoveryResult={accepted:await verifier.acceptHistoricalKeyRecovery(record.sender_id,payload)};
+  }
+  if(!recoveryResult?.accepted)return await quarantineSupabaseInboxRecord(record,"invalid_key_recovery",contact);
   let sequenceResult="duplicate";
   if(sequence>last){
    if(sequence===last+1n)sequenceResult=await processSupabaseInboxSequenceInWorker("advance",record.sender_id,message.seq);
@@ -2057,7 +2077,14 @@ async function startSupabaseInbox(){
       if(message.ok)pending.resolve(message.result);
       else pending.reject(new Error(message.error?.message||"SharedWorker quarantine operation failed."));
      }
-    }else if(message.type==="INBOX_CONTACT_ACCEPT_RESULT"){
+    }else if(message.type==="INBOX_HISTORY_RECOVERY_RESULT"){
+      const pending=sharedInboxHistoryRecoveryRequests.get(message.requestId);
+      if(pending){
+       clearTimeout(pending.timeout);sharedInboxHistoryRecoveryRequests.delete(message.requestId);
+       if(message.ok)pending.resolve(message.result);
+       else pending.reject(new Error(message.error?.message||"SharedWorker historical key recovery failed."));
+      }
+     }else if(message.type==="INBOX_CONTACT_ACCEPT_RESULT"){
      const pending=sharedInboxContactAcceptRequests.get(message.requestId);
      if(pending){
       clearTimeout(pending.timeout);sharedInboxContactAcceptRequests.delete(message.requestId);
@@ -2134,7 +2161,10 @@ async function startSupabaseInbox(){
     for(const [requestId,pending] of sharedInboxQuarantineRequests){
      clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxQuarantineRequests.delete(requestId);
     }
-    for(const [requestId,pending] of sharedInboxContactAcceptRequests){
+    for(const [requestId,pending] of sharedInboxHistoryRecoveryRequests){
+      clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxHistoryRecoveryRequests.delete(requestId);
+     }
+     for(const [requestId,pending] of sharedInboxContactAcceptRequests){
      clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxContactAcceptRequests.delete(requestId);
     }
     for(const [requestId,pending] of sharedInboxSequenceRequests){
