@@ -143,3 +143,39 @@ test("late camera capture is stopped instead of being attached after close", asy
     else delete globalThis.document;
   }
 });
+
+test("queued PeerConnection state callbacks are ignored after close", async () => {
+  const original = globalThis.RTCPeerConnection;
+  let pc;
+  class FakePeerConnection {
+    constructor() {
+      pc = this;
+      this.signalingState = "stable";
+      this.connectionState = "new";
+    }
+    addTransceiver(kind) {
+      return {
+        mid: null,
+        direction: "sendrecv",
+        receiver: { track: { kind } },
+        sender: { replaceTrack: async () => {} }
+      };
+    }
+    createDataChannel() { return { close() {} }; }
+    close() { this.signalingState = "closed"; }
+  }
+  globalThis.RTCPeerConnection = FakePeerConnection;
+  const states = [];
+  const audio = makeAudio({ onState: value => states.push(value) });
+  try {
+    await audio.createPeerConnection();
+    const queuedCallback = pc.onconnectionstatechange;
+    await audio.close({ stopTracks: true });
+    pc.connectionState = "connected";
+    queuedCallback();
+    assert.equal(audio.statsTimer, null);
+    assert.equal(states.some(value => String(value).includes("connection-connected")), false);
+  } finally {
+    globalThis.RTCPeerConnection = original;
+  }
+});
