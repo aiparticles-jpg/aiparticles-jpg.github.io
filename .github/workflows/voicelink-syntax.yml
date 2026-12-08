@@ -94,6 +94,7 @@ jobs:
             node --check "$file"
           done
           node backend/scripts/test-supabase-envelope.mjs
+          node --test tests/app-dom-contract.test.mjs
           node tests/sharedworker-inbox-crypto.test.mjs
           node --test tests/supabase-inbox-worker-domain.test.mjs
           node backend/scripts/test-supabase-key-rotation.mjs
