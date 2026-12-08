@@ -689,9 +689,10 @@ async handle(event){
   const generation=this.sessionGeneration,sid=this.answer?.sid;
   const isCurrent=()=>generation===this.sessionGeneration&&!this.closed&&this.answer?.sid===sid&&this.session===sid;
   this.answerAttempts++;this.onDebug("[Supabase v1] answer attempt "+this.answerAttempts+"/3");
-  if(!this.answerEnvelope)this.answerEnvelope=await this.authenticated("answer",this.answer);
+  const envelope=this.answerEnvelope||await this.authenticated("answer",this.answer);
   if(!isCurrent())return;
-  await this.publish(this.peer,this.answerEnvelope);
+  if(!this.answerEnvelope)this.answerEnvelope=envelope;
+  await this.publish(this.peer,envelope);
   await this.recordConversationEvent("answer",this.answer,"outgoing",Date.now());
   if(!isCurrent())return;
   this.lastAnswerAt=Date.now();this.clearAnswerRetry();
