@@ -51,7 +51,7 @@ test("generates the next contact name when no name is available", async () => {
   const { values } = deps({ getIssuedInvitation: async () => ({ ...issued, local_contact_name: "" }) });
   const result = await acceptSupabaseInboxContact({
     record, message: { ...message, body: { ...message.body, display_name: "" } },
-    localUserId: record.recipient_id, ...values,
+    expectedInvitationId: message.body.invitation_id, localUserId: record.recipient_id, ...values,
     listContacts: async () => [{ name: "Новый контакт 4" }, { name: "Новый контакт 2" }]
   });
   assert.equal(result.contact.name, "Новый контакт 5");
@@ -72,6 +72,13 @@ test("unavailable invitation is rejected before activation or contact write", as
   const result = await acceptSupabaseInboxContact({ record, message, expectedInvitationId: message.body.invitation_id, localUserId: record.recipient_id, ...values });
   assert.equal(result.code, "INVITATION_UNAVAILABLE");
   assert.equal(calls.some(call => call[0] === "saveContact"), false);
+});
+
+test("mismatched decrypted invitation ID is rejected before activation", async () => {
+  const { values, calls } = deps();
+  const result = await acceptSupabaseInboxContact({ record, message, expectedInvitationId: "c".repeat(43), localUserId: record.recipient_id, ...values });
+  assert.equal(result.code, "INVALID_INVITATION_PAYLOAD");
+  assert.equal(calls.length, 0);
 });
 
 test("failed invitation activation does not write a contact", async () => {
