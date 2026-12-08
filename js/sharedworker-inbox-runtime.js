@@ -362,6 +362,29 @@ async function processContactAcceptRecord(record, source, resolution) {
   return true;
 }
 
+async function processSignalingShapeRecord(record, resolution) {
+  if (!resolution?.contactFound || !resolution?.message) return null;
+  const message = resolution.message;
+  const signalingTypes = ["hello", "answer", "cancel", "reject", "rotation_response", "data"];
+  if (!signalingTypes.includes(message.type)) {
+    await persistInboxQuarantine(record, "unknown_message_type");
+    broadcast("WORKER_DEBUG", { message: "[Supabase inbox] Неизвестный тип протокола помещён в карантин в SharedWorker: type=" + String(message.type || "missing") + "; recipient_seq=" + String(record.recipient_seq) + "." });
+    return "QUARANTINED";
+  }
+  if (!message.body || typeof message.body !== "object" || Array.isArray(message.body) ||
+      Object.hasOwn(message.body, "from") || Object.hasOwn(message.body, "to")) {
+    await persistInboxQuarantine(record, "invalid_message_body");
+    broadcast("WORKER_DEBUG", { message: "[Supabase inbox] Некорректный signaling body помещён в карантин в SharedWorker: type=" + message.type + "; recipient_seq=" + String(record.recipient_seq) + "." });
+    return "QUARANTINED";
+  }
+  if (!/^[1-9][0-9]*$/.test(String(message.seq || ""))) {
+    await persistInboxQuarantine(record, "invalid_signaling_sequence");
+    broadcast("WORKER_DEBUG", { message: "[Supabase inbox] Некорректный signaling sender_seq помещён в карантин в SharedWorker: type=" + message.type + "; recipient_seq=" + String(record.recipient_seq) + "." });
+    return "QUARANTINED";
+  }
+  return null;
+}
+
 async function processContiguous(record, source) {
   const seqText = String(record?.recipient_seq ?? "");
   if (!/^[1-9][0-9]*$/.test(seqText) ||
@@ -387,10 +410,10 @@ async function processContiguous(record, source) {
   let result = await processHistoricalKeyRecoveryRecord(record, source, resolution);
   if (result === null) result = await processChatInboxRecord(record, source, resolution);
   if (result === null) result = await processContactAcceptRecord(record, source, resolution);
+  if (result === null) result = await processSignalingShapeRecord(record, resolution);
   let sequenceInspection = null;
   if (result === null && resolution?.contactFound && resolution?.message &&
-      ["hello", "answer", "cancel", "reject", "rotation_response", "data"].includes(resolution.message.type) &&
-      /^[1-9][0-9]*$/.test(String(resolution.message.seq || ""))) {
+      ["hello", "answer", "cancel", "reject", "rotation_response", "data"].includes(resolution.message.type)) {
     const state = await getSupabaseSequenceState(String(record.sender_id || "").toLowerCase());
     const incoming = BigInt(state.incoming);
     const target = BigInt(String(resolution.message.seq));
