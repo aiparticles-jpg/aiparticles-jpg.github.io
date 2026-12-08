@@ -118,3 +118,26 @@ Read-only production checks against project `lcmccpecmtnqknthtijl`:
 ### Next verification
 
 Instrument/trace the Worker `SESSION_UPDATE` path and correlate each Realtime subscribe/reauthorization with the exact token generation (never log the token itself). Then verify whether the failing connection is the current SharedWorker or a stale/parallel client. No production schema or policy changes were made during this audit.
+
+## Realtime Auth handoff investigation — 2026-12-09
+
+### Live findings
+
+- The production realtime.messages policy is realtime_read_own_inbox_topic, restricted to role authenticated and exact topic inbox: plus auth.uid(). A read-only SQL check confirmed that the policy predicate matches the intended own-inbox topic. No policy or grant was changed.
+- Supabase Realtime logs showed repeated Unauthorized joins for the two active anonymous Auth UUIDs during 2026-12-08 22:20–22:42 UTC, plus four JwtSignatureError events during 22:25–22:30 UTC.
+- Auth audit logs showed successful token refresh activity for the Chrome identity at 22:32:55 UTC. Unauthorized Realtime join attempts continued afterward. This proves the earlier diagnosis cannot be closed merely by observing that Auth refreshed; it does not by itself prove whether the updated JWT reached the active Realtime channel.
+- The current page code forwarded Auth refreshes through SESSION_UPDATE; the Worker called realtime.setAuth(token), but it did not acknowledge receipt/application. This made a dropped update indistinguishable from a server-side authorization rejection.
+- Supabase's current Realtime docs describe setAuth() and the accessToken callback as the supported token source; the callback is consulted on connection and heartbeat, and setAuth() updates existing joined channels. See https://supabase.com/docs/reference/javascript/setauth and https://supabase.com/docs/guides/realtime/protocol.
+
+### Hardening added
+
+- The Worker now provides realtime.accessToken as a callback over its current in-memory page-owned token, so reconnects and heartbeats consult the latest token.
+- CONNECT and SESSION_UPDATE call client.realtime.setAuth() without passing a second manually cached token.
+- Every SESSION_UPDATE now returns a non-secret SESSION_UPDATE_RESULT to its originating page, reporting whether the Worker accepted the update and completed the SDK call. The page records this acknowledgement in diagnostics.
+- Sign-out clears the Worker token and calls setAuth() to propagate the cleared state.
+- The SharedWorker URL version was incremented to v=53 so existing pages do not silently reuse the previous worker script.
+- The integration harness now performs an authenticated SESSION_UPDATE and requires a successful acknowledgement. The mock fails if the Realtime access-token callback is absent or returns no token.
+
+### Verification boundary
+
+The browser integration test verifies Worker-side token callback use and the page-to-Worker SESSION_UPDATE acknowledgement with a test token. It does not prove that a production user's JWT is accepted by the live Realtime service. A real-device session must produce [SharedWorker Auth] обновление JWT принято after token refresh; if the message appears but Realtime still rejects the channel, the remaining fault is on the live JWT/Realtime authorization path rather than a dropped Worker handoff.

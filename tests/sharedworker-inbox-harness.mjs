@@ -7,6 +7,7 @@ const GRANT_ID = "G".repeat(43);
 const MESSAGE_ID = "33333333-3333-4333-8333-333333333333";
 const CREATED_AT = new Date().toISOString();
 const TOKEN = "ci-sharedworker-integration-token-".padEnd(64, "x");
+const TOKEN_REFRESHED = "ci-sharedworker-integration-token-refreshed".padEnd(72, "y");
 
 function openDatabase() {
   return new Promise((resolve, reject) => {
@@ -124,6 +125,7 @@ window.__harness = {
   ack(tabIndex, requestId, result = true) {
     tabs[tabIndex].port.postMessage({ type: "PROCESS_RESULT", requestId, result });
   },
+  updateSession(tabIndex) { tabs[tabIndex].port.postMessage({ type: "SESSION_UPDATE", accessToken: TOKEN_REFRESHED }); },
   recover(tabIndex) { tabs[tabIndex].port.postMessage({ type: "RECOVER" }); },
   status(tabIndex) { tabs[tabIndex].port.postMessage({ type: "STATUS" }); },
   close(tabIndex) { tabs[tabIndex].port.postMessage({ type: "DISCONNECT" }); tabs[tabIndex].port.close(); },

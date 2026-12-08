@@ -2192,7 +2192,7 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=52",{
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=53",{
     name:"voicelink-inbox-runtime-v1",type:"module"
    });
    sharedInboxPort=sharedInboxWorker.port;
@@ -2276,6 +2276,8 @@ async function startSupabaseInbox(){
      sharedInboxPort.postMessage({type:"CONNECT",userId:state.supabaseUserId,accessToken:data.session.access_token});
     }else if(message.type==="CONNECTED"){
      debug("[SharedWorker Inbox] общий транспорт подключён; instance="+message.instanceId+"; processor="+(message.isProcessor?"эта вкладка":"другая вкладка")+"; cursor="+String(message.cursor||"0")+".");
+    }else if(message.type==="SESSION_UPDATE_RESULT"){
+     debug("[SharedWorker Auth] обновление JWT "+(message.ok?"принято":"не принято")+"; realtime="+String(message.realtimeStatus||"unknown")+(message.reason?"; причина="+String(message.reason):"")+".");
     }else if(message.type==="REALTIME_STATUS"){
      debug("[SharedWorker Inbox] Realtime status="+message.status+".");
      if(message.status==="SUBSCRIBED")setServiceStatus(els.supabaseStatus,"Подписка активна");

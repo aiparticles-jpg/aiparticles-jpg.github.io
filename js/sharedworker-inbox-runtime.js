@@ -769,10 +769,10 @@ async function connect(port, id, token) {
         storageKey: AUTH_KEY
       },
       global: { fetch: workerAuthenticatedFetch },
-      realtime: { params: { eventsPerSecond: 10 } }
+      realtime: { params: { eventsPerSecond: 10 }, accessToken: async () => accessToken }
     });
   }
-  await client.realtime.setAuth(accessToken);
+  await client.realtime.setAuth();
   if (!ports.has(port)) throw new Error("SharedWorker port закрыт во время CONNECT.");
   if (!channel) {
     channel = client.channel("inbox:" + userId, { config: { private: true } })
@@ -843,16 +843,28 @@ function handlePortMessage(port, message) {
       send(port, "WORKER_ERROR", { message: String(error?.message || error).slice(0, 400) });
     });
   } else if (data.type === "SESSION_UPDATE") {
-    if (typeof data.accessToken === "string" && connectedPorts.has(port)) {
-      // Auth changes share the same client-wide serialization queue as CONNECT.
+    // Every page-side Auth refresh must be acknowledged; silently dropping an
+    // update makes Realtime authorization failures indistinguishable from RLS.
+    if (typeof data.accessToken !== "string" || data.accessToken.length < 20) {
+      send(port, "SESSION_UPDATE_RESULT", { ok: false, reason: "INVALID_ACCESS_TOKEN" });
+    } else if (!connectedPorts.has(port) || !client || !userId) {
+      send(port, "SESSION_UPDATE_RESULT", { ok: false, reason: "PORT_NOT_CONNECTED" });
+    } else {
+      // The callback is the source of truth for both this update and heartbeats.
       const attempt = connectTail.then(async () => {
-        if (!connectedPorts.has(port) || !client || !userId) return;
+        if (!connectedPorts.has(port) || !client || !userId) {
+          throw new Error("Auth update arrived after the page disconnected.");
+        }
         accessToken = data.accessToken;
-        await client.realtime.setAuth(accessToken);
+        await client.realtime.setAuth();
+        send(port, "SESSION_UPDATE_RESULT", { ok: true, realtimeStatus, identityPresent: true });
       });
       connectTail = attempt.catch(() => {});
-      attempt.catch(error =>
-        broadcast("WORKER_ERROR", { message: "Realtime auth update: " + String(error?.message || error).slice(0, 250) }));
+      attempt.catch(error => {
+        const message = String(error?.message || error).slice(0, 250);
+        send(port, "SESSION_UPDATE_RESULT", { ok: false, reason: message });
+        broadcast("WORKER_ERROR", { message: "Realtime auth update: " + message });
+      });
     }
   } else if (data.type === "VALIDATE_INBOX_GRANT") {
     const payload = data.payload;
@@ -1167,9 +1179,10 @@ function handlePortMessage(port, message) {
     // Sign-out is client-wide auth state. Serialize it with CONNECT/SESSION_UPDATE
     // and ignore notifications from ports that never completed CONNECT.
     if (connectedPorts.has(port)) {
-      const attempt = connectTail.then(() => {
+      const attempt = connectTail.then(async () => {
         if (!connectedPorts.has(port)) return;
         accessToken = null;
+        await client?.realtime.setAuth();
       });
       connectTail = attempt.catch(() => {});
       attempt.catch(error =>
