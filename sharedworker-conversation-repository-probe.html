@@ -29,13 +29,12 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1220;padding:12px;
 <div class="card">
 <h2>Порядок проверки</h2>
 <ol>
-<li>Открой эту страницу в двух вкладках одного браузера. Instance ID должен совпасть.</li>
-<li>Нажми «Запустить» только в одной вкладке.</li>
+<li>Открой эту страницу в двух вкладках одного браузера. Instance ID должен совпасть. После подключения второй вкладки проверка начнётся автоматически.</li>
 <li>Worker запишет синтетическое исходящее текстовое событие через настоящий repository и обновит статус до delivered.</li>
 <li>Обе вкладки независимо прочитают событие из IndexedDB; затем каждая проверит его через новый экземпляр SharedWorker.</li>
 <li>Worker удалит временную запись и проверит, что её больше нет.</li>
 </ol>
-<button id="run" type="button">Запустить проверку (нужны 2 вкладки)</button>
+<div id="run" class="muted">Ожидание второй вкладки — запуск автоматический</div>
 <div id="summary" class="muted">Worker ещё не подключён</div>
 </div>
 <div class="card"><h2>Результаты</h2><pre id="log">Ожидание…</pre></div>
@@ -57,7 +56,7 @@ function connect(name="./js/sharedworker-conversation-repository-probe.js?v=1",w
   if(data.instanceId){$("instance").textContent=data.instanceId;}
   if(data.type==="READY"){
    connectedTabs=data.connectedTabs||1;$("tabs").textContent=String(connectedTabs);
-   status("SharedWorker подключён. Открой вторую вкладку этой же страницы.","ok");
+   status(connectedTabs>=2?"Две вкладки подключены. Проверка запускается автоматически.":"SharedWorker подключён. Открой вторую вкладку этой же страницы.","ok");
    log("READY instance="+data.instanceId+" tabs="+connectedTabs+" workerName="+workerName);
   }else if(data.type==="RUN_STARTED"){
    activeRun=data.runId;status("Worker сохраняет временное событие…");log("RUN_STARTED "+data.runId);
@@ -107,7 +106,7 @@ function connectFresh(workerName,initialData){
 }
 if(supported){
  const first=connect();
- $("run").onclick=()=>{if(!port){status("SharedWorker ещё не подключён.","bad");return;}port.postMessage({type:"RUN_REPOSITORY_PROBE",tabId});log("RUN_REPOSITORY_PROBE requested; visible tab count="+connectedTabs);};
+ $("run").textContent="Проверка запустится автоматически при подключении двух вкладок.";
 }else status("Этот браузер не поддерживает SharedWorker или IndexedDB.","bad");
 </script>
 </body>
