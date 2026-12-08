@@ -43,7 +43,8 @@ function showSnapshot(s){if(!s)return;$("summary").textContent="Активных
 if(ok){
  try{
   const w=new SharedWorker("./js/sharedworker-inbox-probe.js?v=1",{name:"voicelink-sharedworker-inbox-probe",type:"module"});
-  port=w.port;port.start();\n  heartbeat=setInterval(()=>{try{port?.postMessage({type:"PING",tabId})}catch{}},15000);
+  port=w.port;port.start();
+  heartbeat=setInterval(()=>{try{port?.postMessage({type:"PING",tabId})}catch{}},15000);
   port.onmessage=e=>{
    const d=e.data||{};if(d.instanceId)$("instance").textContent=d.instanceId;
    if(d.type==="READY"){status("Worker подключён; SDK "+d.sdkVersion,true);$("connect").disabled=false}
