@@ -58,6 +58,7 @@ export class WebRtcAudio {
     this.signalEnabled = false;
     this.pendingLocalCandidates = [];
     this.localStream = null;
+    this.mediaAcquisitionPromise = null;
     this.outgoingStream = null;
     this.pilotOscillator = null;
     this.pilotOutputGain = null;
@@ -71,7 +72,17 @@ export class WebRtcAudio {
   }
 
   async ensureMedia() {
-    const generation = this.lifecycleGeneration;
+    if(this.mediaAcquisitionPromise)return this.mediaAcquisitionPromise;
+    const pending=this.ensureMediaInternal(this.lifecycleGeneration);
+    this.mediaAcquisitionPromise=pending;
+    try {
+      return await pending;
+    } finally {
+      if(this.mediaAcquisitionPromise===pending)this.mediaAcquisitionPromise=null;
+    }
+  }
+
+  async ensureMediaInternal(generation) {
     if (!this.localStream) {
       if (this.diagnosticPilot) {
         const AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -1181,6 +1192,7 @@ export class WebRtcAudio {
   async close({ stopTracks = false } = {}) {
     this.lifecycleGeneration++;
     this.pcCreationPromise=null;
+    this.mediaAcquisitionPromise=null;
     this.cancelIceBatching();
     if (this.statsTimer) {
       clearInterval(this.statsTimer);
