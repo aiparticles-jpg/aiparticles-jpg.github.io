@@ -181,11 +181,15 @@ export class WebRtcAudio {
   }
 
   async setVideoEnabled(enabled) {
+    const generation = this.lifecycleGeneration;
+    const sender = this.videoSender;
+    const pc = this.pc;
     enabled = !!enabled;
     if (enabled === this.videoEnabled) return this.videoEnabled;
     if (!this.videoSender) throw new Error("Видеоканал WebRTC ещё не готов.");
     if (!enabled) {
-      await this.videoSender.replaceTrack(null);
+      await sender.replaceTrack(null);
+      if (generation !== this.lifecycleGeneration || this.videoSender !== sender || this.pc !== pc) return false;
       this.videoEnabled = false;
       if (this.videoStream) {
         const track = this.videoStream.getVideoTracks?.()[0];
@@ -217,12 +221,24 @@ export class WebRtcAudio {
         this.onState("CAMERA_CAPTURE_REQUEST_START: " + JSON.stringify(constraints.video) +
           "; visibility=" + (document.visibilityState || "n/a"));
         stream = await navigator.mediaDevices.getUserMedia(constraints);
+        if (generation !== this.lifecycleGeneration || this.videoSender !== sender || this.pc !== pc) {
+          stream.getTracks().forEach(track => track.stop());
+          return false;
+        }
         this.onState("CAMERA_CAPTURE_REQUEST_OK: videoTracks=" + stream.getVideoTracks().length);
+      }
+      if (generation !== this.lifecycleGeneration || this.videoSender !== sender || this.pc !== pc) {
+        stream?.getTracks().forEach(track => track.stop());
+        return false;
       }
       const track = stream.getVideoTracks()[0];
       if (!track) throw new Error("Видеоустройство не вернуло видеотрек.");
       this.watchCameraTrack(track);
-      await this.videoSender.replaceTrack(track);
+      await sender.replaceTrack(track);
+      if (generation !== this.lifecycleGeneration || this.videoSender !== sender || this.pc !== pc) {
+        stream.getTracks().forEach(item => item.stop());
+        return false;
+      }
       this.videoStream = stream;
       this.cameraFacingMode = track.getSettings?.().facingMode || this.cameraFacingMode;
       this.videoEnabled = true;
@@ -230,7 +246,7 @@ export class WebRtcAudio {
       this.logVideoNegotiation("local-camera-enabled", this.pc);
       if (this.pc) this.logMediaStats(this.pc);
       track.addEventListener("ended", () => {
-        if (this.videoEnabled && this.videoStream === stream) {
+        if (generation === this.lifecycleGeneration && this.videoEnabled && this.videoStream === stream) {
           this.videoEnabled = false;
           this.onState("LOCAL_VIDEO_SENDER_DISABLED; reason=device-ended");
           this.stopVideoStream();
@@ -244,6 +260,10 @@ export class WebRtcAudio {
         : "Камера включена: видеотрек готов к передаче.");
       return true;
     } catch (error) {
+      if (generation !== this.lifecycleGeneration || this.videoSender !== sender || this.pc !== pc) {
+        if (stream) stream.getTracks().forEach(track => track.stop());
+        return false;
+      }
       this.onState("CAMERA_CAPTURE_REQUEST_FAILED: name=" + (error?.name || "Error") +
         "; message=" + (error?.message || String(error)) +
         "; constraint=" + (error?.constraint || "n/a") +
@@ -318,10 +338,14 @@ export class WebRtcAudio {
   }
 
   async switchCamera() {
-    if (!this.videoEnabled || this.diagnosticCamera || !this.videoSender) return false;
+    const generation = this.lifecycleGeneration;
+    const sender = this.videoSender;
+    const pc = this.pc;
+    if (!this.videoEnabled || this.diagnosticCamera || !sender) return false;
     const currentTrack = this.videoStream?.getVideoTracks?.()[0];
     const currentDeviceId = currentTrack?.getSettings?.().deviceId || "";
     const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+    if (generation !== this.lifecycleGeneration || this.videoSender !== sender || this.pc !== pc) return false;
     const cameras = devices.filter(device => device.kind === "videoinput" && device.deviceId);
     const currentIndex = cameras.findIndex(device => device.deviceId === currentDeviceId);
     const nextDevice = cameras.length > 1
@@ -341,6 +365,7 @@ export class WebRtcAudio {
           video: { ...videoOptions, deviceId: { exact: nextDevice.deviceId } }
         });
       } catch (deviceError) {
+        if (generation !== this.lifecycleGeneration || this.videoSender !== sender || this.pc !== pc) return false;
         nextStream = await navigator.mediaDevices.getUserMedia({
           audio: false,
           video: { ...videoOptions, facingMode: { ideal: nextFacingMode } }
@@ -352,6 +377,10 @@ export class WebRtcAudio {
         video: { ...videoOptions, facingMode: { ideal: nextFacingMode } }
       });
     }
+    if (generation !== this.lifecycleGeneration || this.videoSender !== sender || this.pc !== pc) {
+      nextStream.getTracks().forEach(track => track.stop());
+      return false;
+    }
     const nextTrack = nextStream.getVideoTracks()[0];
     if (!nextTrack) {
       nextStream.getTracks().forEach(track => track.stop());
@@ -359,15 +388,20 @@ export class WebRtcAudio {
     }
     const previousStream = this.videoStream;
     try {
-      await this.videoSender.replaceTrack(nextTrack);
+      await sender.replaceTrack(nextTrack);
+      if (generation !== this.lifecycleGeneration || this.videoSender !== sender || this.pc !== pc) {
+        nextStream.getTracks().forEach(track => track.stop());
+        return false;
+      }
     } catch (error) {
       nextStream.getTracks().forEach(track => track.stop());
+      if (generation !== this.lifecycleGeneration || this.videoSender !== sender || this.pc !== pc) return false;
       throw error;
     }
     this.videoStream = nextStream;
     this.cameraFacingMode = nextTrack.getSettings?.().facingMode || nextFacingMode;
     nextTrack.addEventListener("ended", () => {
-      if (this.videoEnabled && this.videoStream === nextStream) {
+      if (generation === this.lifecycleGeneration && this.videoEnabled && this.videoStream === nextStream) {
         this.videoEnabled = false;
         this.stopVideoStream();
         this.onLocalVideoStream(null);
