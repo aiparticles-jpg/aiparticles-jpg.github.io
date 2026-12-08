@@ -331,3 +331,52 @@ test("completed local ICE gathering sends SDP, candidates and end marker togethe
     globalThis.RTCPeerConnection = original;
   }
 });
+
+test("a rejected queued remote ICE candidate remains queued and retries before newer candidates", async () => {
+  const original = globalThis.RTCPeerConnection;
+  const applied = [];
+  let failFirst = true;
+  class FakePeerConnection {
+    constructor() { this.signalingState = "stable"; this.transceivers = []; }
+    addTransceiver(kind) {
+      const transceiver = {
+        mid: null,
+        direction: "sendrecv",
+        receiver: { track: { kind } },
+        sender: { replaceTrack: async () => {} }
+      };
+      this.transceivers.push(transceiver);
+      return transceiver;
+    }
+    getTransceivers() { return this.transceivers; }
+    async setRemoteDescription(description) { this.remoteDescription = description; }
+    async addIceCandidate(candidate) {
+      if (failFirst) {
+        failFirst = false;
+        throw new Error("temporary ICE candidate failure");
+      }
+      applied.push(candidate);
+    }
+    close() { this.signalingState = "closed"; }
+  }
+  globalThis.RTCPeerConnection = FakePeerConnection;
+  const audio = makeAudio();
+  const early = { candidate: "candidate:early", sdpMid: "0", sdpMLineIndex: 0 };
+  const later = { candidate: "candidate:later", sdpMid: "0", sdpMLineIndex: 0 };
+  try {
+    await audio.handleSignal({ candidates: [early] });
+    assert.equal(audio.pendingCandidates.length, 1);
+    await assert.rejects(
+      audio.handleSignal({ description: { type: "answer", sdp: "v=0" } }),
+      /temporary ICE candidate failure/
+    );
+    assert.equal(audio.remoteDescriptionSet, true);
+    assert.deepEqual(audio.pendingCandidates, [early]);
+    await audio.handleSignal({ candidates: [later] });
+    assert.deepEqual(applied, [early, later]);
+    assert.deepEqual(audio.pendingCandidates, []);
+    await audio.close({ stopTracks: true });
+  } finally {
+    globalThis.RTCPeerConnection = original;
+  }
+});
