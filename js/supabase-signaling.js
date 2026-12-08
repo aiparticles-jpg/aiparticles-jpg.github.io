@@ -26,10 +26,12 @@ async function rotationKeyState(contact,localId,peerId){
 }
 
 export class SupabaseSecureSignaling {
- constructor({me,peer,verifySenderGrant,onSignal,onStatus,onReady,onError,onDebug,onIncoming,onPeerMessage,onCancelIncoming,onDialing,onRejectOutgoing,onConversationEvent,onConversationEventStored,onConversationDelivery,onConversationDeliveryUpdated,onConversationSent,onConversationSentUpdated}) {
+ constructor({me,peer,verifySenderGrant,processIncomingKeyRotationInWorker,promotePendingKeyAfterAuthenticatedInWorker,onSignal,onStatus,onReady,onError,onDebug,onIncoming,onPeerMessage,onCancelIncoming,onDialing,onRejectOutgoing,onConversationEvent,onConversationEventStored,onConversationDelivery,onConversationDeliveryUpdated,onConversationSent,onConversationSentUpdated}) {
   this.me=me;this.peer=peer;this.peerName="";this.peerGrantId=null;this.role=peer?(me<peer?"A":"B"):null;
   
   this.verifySenderGrant=typeof verifySenderGrant==="function"?verifySenderGrant:null;
+  this.processIncomingKeyRotationInWorker=typeof processIncomingKeyRotationInWorker==="function"?processIncomingKeyRotationInWorker:null;
+  this.promotePendingKeyAfterAuthenticatedInWorker=typeof promotePendingKeyAfterAuthenticatedInWorker==="function"?promotePendingKeyAfterAuthenticatedInWorker:null;
   this.onSignal=onSignal;this.onStatus=onStatus||(()=>{});this.onReady=onReady||(()=>{});this.onError=onError||(()=>{});this.onDebug=onDebug||(()=>{});this.onIncoming=onIncoming||(()=>{});this.onPeerMessage=onPeerMessage||(()=>{});this.onCancelIncoming=onCancelIncoming||(()=>{});this.onDialing=onDialing||(()=>{});this.onRejectOutgoing=onRejectOutgoing||(()=>{});this.onConversationEvent=onConversationEvent||(()=>{});this.onConversationEventStored=onConversationEventStored||(()=>{});this.onConversationDelivery=onConversationDelivery||(()=>{});this.onConversationDeliveryUpdated=onConversationDeliveryUpdated||(()=>{});this.onConversationSent=onConversationSent||(()=>{});this.onConversationSentUpdated=onConversationSentUpdated||(()=>{});
   this.active=false;this.identity=null;this.hello=null;this.helloEnvelope=null;this.readyNotified=false;this.answer=null;this.answerEnvelope=null;this.lastAnswerAt=0;this.session=null;this.ready=false;this.seen=new Set();this.preAnswerMessageCount=0;this.publishQueue=Promise.resolve();this.closed=false;this.helloAttempts=0;this.helloRetryTimer=null;this.answerAttempts=0;this.answerRetryTimer=null;this.incomingSid=null;this.incomingEventId=null;this.incomingIdentity=null;this.incomingHello=null;this.outgoingRequest=null;this.helloDirection=null;this.answeringIncoming=false;this.cancelledSids=new Set();this.pendingCancels=new Map();this.acceptedSids=new Set();this.rateLimited=false;
  }
@@ -40,6 +42,20 @@ export class SupabaseSecureSignaling {
  async verifySupabasePayload(type,payload){
    const peer=payload?.from;
    if(!isUserId(peer)||peer===this.me||payload?.to!==this.me||!this.validDecryptedPayload(type,payload))return false;
+   if(this.processIncomingKeyRotationInWorker){
+    const result=await this.processIncomingKeyRotationInWorker(type,payload);
+    if(result){
+     if(!result.ok){
+      this.onDebug("[Supabase v1] SharedWorker отклонил payload: "+String(result.code||"rotation_validation_failed")+".");
+      return false;
+     }
+     if(result.rotationResponse){
+      await this.publish(peer,await this.authenticated("rotation_response",result.rotationResponse));
+      this.onDebug("[e2ee] ответ на запрос ротации опубликован после обработки ключа в SharedWorker.");
+     }
+     return true;
+    }
+   }
    const grant=await this.hasCallGrant(payload);
    if(!grant.ok){
     this.onDebug("[Supabase v1] сообщение отклонено проверкой разрешения: "+JSON.stringify(grant));
@@ -90,7 +106,13 @@ export class SupabaseSecureSignaling {
      });
      if(message.type==="text")this.onDebug("[Supabase v1] получено, сохранено и подтверждено аутентифицированное сообщение.");
     }else await this.handle(event);
-    if(keySlot==="pending_secret")await this.promotePendingKeyAfterAuthenticated(contact.user_id,payload,message.type);
+    if(keySlot==="pending_secret"){
+     if(this.promotePendingKeyAfterAuthenticatedInWorker){
+      const promoted=await this.promotePendingKeyAfterAuthenticatedInWorker(message.type,payload);
+      if(promoted&&!promoted.ok)throw Error("SharedWorker не смог активировать pending_secret: "+String(promoted.code||"unknown")+".");
+      if(!promoted)await this.promotePendingKeyAfterAuthenticated(contact.user_id,payload,message.type);
+     }else await this.promotePendingKeyAfterAuthenticated(contact.user_id,payload,message.type);
+    }
    }catch(error){this.seen.delete(eventId);throw error;}
   }
 
