@@ -13,6 +13,7 @@ import { createSerialTaskQueue } from "./supabase-inbox-queue.mjs?v=1";
 import { decryptSupabaseInboxWithLocalKeys } from "./supabase-inbox-worker-domain.mjs?v=1";
 import { validateSupabaseInboxRecord, inspectSupabaseInboxSequence, getSupabaseInboxKeyCandidates } from "./supabase-inbox-domain.mjs?v=1";
 import { createConversationRepositoryClient } from "./conversation-repository-client.mjs?v=1";
+import { acceptSupabaseInboxContact } from "./supabase-inbox-contact-domain.mjs?v=1";
 
 const conversationRepository=createConversationRepositoryClient();
 const $=id=>document.getElementById(id);
@@ -1617,6 +1618,7 @@ const sharedInboxGrantRequests=new Map();
 const sharedInboxRotationRequests=new Map();
 const sharedInboxSequenceRequests=new Map();
 const sharedInboxQuarantineRequests=new Map();
+const sharedInboxContactAcceptRequests=new Map();
 const enqueueSupabaseInboxTask=createSerialTaskQueue();
 let supabaseRecoveryScheduled=false;
 let supabaseRecoveryRunning=false;
@@ -1797,6 +1799,20 @@ async function retrySupabaseInboxQuarantine(){
  }
 }
 
+async function acceptSupabaseInboxContactInWorker(record,message){
+ if(!sharedInboxTransportActive||!sharedInboxPort)return null;
+ const requestId="contact-accept-"+(++sharedInboxDecryptRequestCounter);
+ return new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>{
+   sharedInboxContactAcceptRequests.delete(requestId);
+   reject(new Error("SharedWorker не ответил на активацию приглашения."));
+  },20000);
+  sharedInboxContactAcceptRequests.set(requestId,{resolve,reject,timeout});
+  try{sharedInboxPort.postMessage({type:"PROCESS_CONTACT_ACCEPT",requestId,record,message,localUserId:state.supabaseUserId})}
+  catch(error){clearTimeout(timeout);sharedInboxContactAcceptRequests.delete(requestId);reject(error)}
+ });
+}
+
 async function verifySupabaseInboxGrantInWorker(payload){
  if(!sharedInboxTransportActive||!sharedInboxPort)return null;
  const requestId="grant-"+(++sharedInboxDecryptRequestCounter);
@@ -1888,16 +1904,21 @@ async function processSupabaseInboxRecord(record,source,options={}){
   debug("[Supabase inbox] Worker выбрал ключ: contact=«"+contact.name+"»; recipient_seq="+recipientSeq+"; candidate_count="+String(resolution.candidateCount||0)+"; key_slots="+JSON.stringify(keyDiagnostics)+"; fingerprints="+JSON.stringify(resolution.keyFingerprints||[])+"; matched_slot="+String(matchedKeySlot||"нет")+".");
   if(!message){const failure=resolution.failure||"aes_gcm_decrypt_failed",detail=resolution.lastError;debug("[Supabase inbox] Не удалось расшифровать запись контакта: sender="+record.sender_id.slice(0,8)+"; recipient_seq="+recipientSeq+"; failure="+failure+(detail?"; error_name="+detail.name+"; error_message="+detail.message:"")+".");return await quarantineSupabaseInboxRecord(record,failure,contact)}
  }else if(message){
-  const issued=await getIssuedInvitation(resolution.invitationId);
-  if(!issued||issued.revoked||typeof issued.secret!=="string")throw new Error("Одноразовое локальное приглашение уже использовано или отозвано.");
-  const body=message.body;
-  if(message.type!=="contact_accept"||message.seq!=="1"||!body||typeof body!=="object"||body.invitation_id!==issued.id||typeof body.user_id!=="string"||!SupabaseSecureSignaling.validUserId(body.user_id)||body.user_id.toLowerCase()!==record.sender_id.toLowerCase()||typeof body.request_id!=="string"||!/^[0-9a-f-]{36}$/i.test(body.request_id))return await quarantineSupabaseInboxRecord(record,"unknown_contact_or_invitation",null);
-  const activation=await consumeIssuedInvitation({invitationId:issued.id,userId:body.user_id,requestId:body.request_id});
-  if(!activation.accepted)throw new Error("Одноразовое локальное приглашение уже использовано или отозвано.");
-  const existing=await getContact(record.sender_id),acceptedAt=new Date().toISOString();
-  const contactData={...(existing||{}),user_id:record.sender_id,name:issued.local_contact_name||existing?.name||String(body.display_name||"").trim()||await nextGeneratedContactName(),invitation_id:issued.secret||issued.id,grant_id:issued.id,shared_secret_created_at:Number(issued.created_at)||Date.now(),supabase_contact_accepted_at:acceptedAt,supabase_invitation_redeemed_at:acceptedAt,last_interaction_at:existing?.last_interaction_at||acceptedAt,...(typeof body.push_subscription_id==="string"&&body.push_subscription_id.trim()?{push_subscription_id:body.push_subscription_id.trim()}:{})};
-  await saveContact(contactData);contact=await findContactBySupabaseUserId(record.sender_id);await refreshContactOptions();
-  debug("Supabase v1: первое зашифрованное сообщение приняло приглашение и создало контакт «"+contact.name+"».");
+  if(message.type!=="contact_accept"||message.seq!=="1"||!message.body||typeof message.body!=="object"||Array.isArray(message.body))return await quarantineSupabaseInboxRecord(record,"unknown_contact_or_invitation",null);
+  let acceptance;
+  if(sharedInboxTransportActive&&sharedInboxPort){
+   acceptance=await acceptSupabaseInboxContactInWorker(record,message);
+  }else{
+   acceptance=await acceptSupabaseInboxContact({
+    record,message,localUserId:state.supabaseUserId,getIssuedInvitation,
+    consumeIssuedInvitation,getContact,listContacts,saveContact
+   });
+  }
+  if(!acceptance?.accepted)return await quarantineSupabaseInboxRecord(record,"unknown_contact_or_invitation",null);
+  contact=await getContact(record.sender_id);
+  if(!contact)throw new Error("SharedWorker подтвердил активацию, но контакт не найден в IndexedDB.");
+  await refreshContactOptions();
+  debug("Supabase v1: SharedWorker принял первое зашифрованное сообщение и создал контакт «"+contact.name+"».");
  }else{debug("[Supabase inbox] Нет подходящего контакта/приглашения: sender="+record.sender_id.slice(0,8)+"; recipient_seq="+recipientSeq+"; invitation_attempts="+String(resolution.invitationAttempts||0)+"; auth_failures="+String(resolution.invitationAuthFailures||0)+"; запись отправлена в карантин.");return await quarantineSupabaseInboxRecord(record,"unknown_contact_or_invitation",null)}
  const sequence=BigInt(message.seq);
  const current=await processSupabaseInboxSequenceInWorker("state",record.sender_id);
@@ -2022,7 +2043,7 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=9",{
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=10",{
     name:"voicelink-inbox-runtime-v1",type:"module"
    });
    sharedInboxPort=sharedInboxWorker.port;
@@ -2035,6 +2056,13 @@ async function startSupabaseInbox(){
       clearTimeout(pending.timeout);sharedInboxQuarantineRequests.delete(message.requestId);
       if(message.ok)pending.resolve(message.result);
       else pending.reject(new Error(message.error?.message||"SharedWorker quarantine operation failed."));
+     }
+    }else if(message.type==="INBOX_CONTACT_ACCEPT_RESULT"){
+     const pending=sharedInboxContactAcceptRequests.get(message.requestId);
+     if(pending){
+      clearTimeout(pending.timeout);sharedInboxContactAcceptRequests.delete(message.requestId);
+      if(message.ok)pending.resolve(message.result);
+      else pending.reject(new Error(message.error?.message||"SharedWorker contact acceptance failed."));
      }
     }else if(message.type==="INBOX_SEQUENCE_RESULT"){
      const pending=sharedInboxSequenceRequests.get(message.requestId);
@@ -2105,6 +2133,9 @@ async function startSupabaseInbox(){
    window.addEventListener("pagehide",()=>{
     for(const [requestId,pending] of sharedInboxQuarantineRequests){
      clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxQuarantineRequests.delete(requestId);
+    }
+    for(const [requestId,pending] of sharedInboxContactAcceptRequests){
+     clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxContactAcceptRequests.delete(requestId);
     }
     for(const [requestId,pending] of sharedInboxSequenceRequests){
      clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxSequenceRequests.delete(requestId);
