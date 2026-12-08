@@ -213,6 +213,69 @@ async function processChatInboxEvent(record, message, keySlot) {
   }
   return result;
 }
+async function processHistoricalKeyRecoveryRecord(record, source) {
+  const resolution = await decryptSupabaseInboxWithLocalKeys(record, {
+    getContact, listIssuedInvitations, decrypt: decryptSupabaseInboxEnvelope,
+    fingerprint: (secret, row) => fingerprintSupabaseSharedSecret({
+      sharedSecret: secret, senderId: row.sender_id, recipientId: row.recipient_id
+    })
+  });
+  const message = resolution?.message;
+  if (!resolution?.contactFound || message?.type !== "key_recovery") return null;
+  const peerId = String(record.sender_id || "").toLowerCase();
+  const payload = { ...(message.body || {}), from: peerId, to: userId };
+  const recovery = await processSupabaseHistoricalKeyRecovery({
+    peer: peerId, localUserId: userId, payload, getContact,
+    verifyGrant: value => resolveSupabaseInboxSenderGrant({
+      payload: value, localUserId: userId,
+      getPeerIdentity: async id => {
+        const contact = await getContact(String(id || "").toLowerCase());
+        if (!contact || typeof contact.invitation_id !== "string" ||
+            !/^[A-Za-z0-9_-]{43}$/.test(contact.invitation_id)) {
+          throw new Error("Historical recovery sender has no active local shared key.");
+        }
+        return { user_id: contact.user_id };
+      },
+      resolveGrant: resolveActiveInvitationGrantForUser,
+      onDebug: message => broadcast("WORKER_DEBUG", { message })
+    }),
+    fingerprintSecret: fingerprintSupabaseSharedSecret, updateContact,
+    onDebug: message => broadcast("WORKER_DEBUG", { message })
+  });
+  if (!recovery?.accepted) {
+    await persistInboxQuarantine(record, "invalid_key_recovery");
+    broadcast("WORKER_DEBUG", { message: "[Supabase inbox] Историческое восстановление ключа помещено в карантин: recipient_seq=" + String(record.recipient_seq) + "." });
+    return "QUARANTINED";
+  }
+  const senderSequence = String(message.seq || "");
+  if (!/^[1-9][0-9]*$/.test(senderSequence)) {
+    await persistInboxQuarantine(record, "invalid_key_recovery_sequence");
+    return "QUARANTINED";
+  }
+  const state = await getSupabaseSequenceState(peerId);
+  const incoming = BigInt(state.incoming);
+  const target = BigInt(senderSequence);
+  let sequenceResult = "duplicate";
+  if (target > incoming) {
+    if (target === incoming + 1n) {
+      sequenceResult = await advanceSupabaseIncomingSequence(peerId, senderSequence);
+    } else {
+      sequenceResult = await markSupabaseIncomingSequenceHandledOutOfOrder(peerId, senderSequence);
+      if (sequenceResult === "next") {
+        sequenceResult = await advanceSupabaseIncomingSequence(peerId, senderSequence);
+      }
+    }
+  }
+  if (!["advanced", "deferred", "duplicate"].includes(sequenceResult)) {
+    await persistInboxQuarantine(record, "key_recovery_sequence_rejected");
+    return "QUARANTINED";
+  }
+  broadcast("WORKER_DEBUG", { message: "[Supabase inbox] HISTORICAL KEY RECOVERY обработан в SharedWorker: recipient_seq=" +
+    String(record.recipient_seq) + "; sender_seq=" + senderSequence + "; sequence_state=" + sequenceResult +
+    "; active_key_unchanged=true; source=" + String(source || "Inbox") + "." });
+  return true;
+}
+
 async function processContiguous(record, source) {
   const seqText = String(record?.recipient_seq ?? "");
   if (!/^[1-9][0-9]*$/.test(seqText) ||
@@ -229,7 +292,8 @@ async function processContiguous(record, source) {
   }
   if (seq !== cursor + 1n) return false;
 
-  const result = await requestPageProcessing(record, source);
+  let result = await processHistoricalKeyRecoveryRecord(record, source);
+  if (result === null) result = await requestPageProcessing(record, source);
   if (result !== true && result !== "QUARANTINED") {
     stats.blocked++;
     scheduleRecoveryRetry();
