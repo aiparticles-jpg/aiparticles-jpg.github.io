@@ -55,3 +55,37 @@ test("rejects missing, cancelled, and expired incoming hello payloads", () => {
   assert.equal(decideActiveIncomingHello(baseHelloInput({ cancelledSids: new Set(["incoming-1"]) })).action, "ignore");
   assert.equal(decideActiveIncomingHello(baseHelloInput({ payload: { sid: "incoming-1", expiresAt: 99999 } })).action, "ignore");
 });
+
+
+import { decideActiveReject, decideIncomingCancel } from "../js/supabase-call-signal-domain.mjs";
+
+test("accepts reject only for the current outgoing request and before its expiry", () => {
+  const request = { sid: "outgoing-1" };
+  const payload = { sid: "outgoing-1", expiresAt: 120000 };
+  assert.deepEqual(decideActiveReject({ request, payload, now: 120000 }), { action: "accept_reject" });
+  assert.deepEqual(decideActiveReject({ request, payload, now: 120001 }), { action: "ignore" });
+  assert.deepEqual(decideActiveReject({ request, payload: { ...payload, sid: "other" }, now: 100000 }), { action: "ignore" });
+  assert.deepEqual(decideActiveReject({ request: null, payload, now: 100000 }), { action: "ignore" });
+  assert.deepEqual(decideActiveReject({ request, payload: { ...payload, expiresAt: "bad" }, now: 100000 }), { action: "ignore" });
+});
+
+test("holds authenticated cancel until incoming identity is known", () => {
+  const input = { payload: { sid: "incoming-1", expiresAt: 120000 }, now: 100000, acceptedSids: new Set(), incomingIdentity: false, incomingSid: null, hello: null, ready: false };
+  assert.deepEqual(decideIncomingCancel(input), { action: "hold_pending" });
+});
+
+test("cancels a known incoming attempt and only notifies its pre-answer UI", () => {
+  const base = { payload: { sid: "incoming-1", expiresAt: 120000 }, now: 100000, acceptedSids: new Set(), incomingIdentity: true, incomingSid: "incoming-1", hello: null, ready: false };
+  assert.deepEqual(decideIncomingCancel(base), { action: "cancel", notifyIncoming: true });
+  assert.deepEqual(decideIncomingCancel({ ...base, hello: { sid: "incoming-1" } }), { action: "cancel", notifyIncoming: false });
+  assert.deepEqual(decideIncomingCancel({ ...base, ready: true }), { action: "cancel", notifyIncoming: false });
+  assert.deepEqual(decideIncomingCancel({ ...base, incomingSid: "another" }), { action: "cancel", notifyIncoming: false });
+});
+
+test("ignores cancel for accepted, expired, or malformed attempts", () => {
+  const base = { payload: { sid: "incoming-1", expiresAt: 120000 }, now: 100000, acceptedSids: new Set(), incomingIdentity: true, incomingSid: "incoming-1", hello: null, ready: false };
+  assert.deepEqual(decideIncomingCancel({ ...base, acceptedSids: new Set(["incoming-1"]) }), { action: "ignore" });
+  assert.deepEqual(decideIncomingCancel({ ...base, now: 120001 }), { action: "ignore" });
+  assert.deepEqual(decideIncomingCancel({ ...base, payload: { sid: "incoming-1", expiresAt: "bad" } }), { action: "ignore" });
+  assert.deepEqual(decideIncomingCancel({ ...base, payload: { expiresAt: 120000 } }), { action: "ignore" });
+});
