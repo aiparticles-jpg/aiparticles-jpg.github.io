@@ -1653,6 +1653,12 @@ let sharedInboxTransportActive=false;
   const value=Number(new URLSearchParams(location.search).get("vl-inbox-test-ack-delay"));
   return Number.isFinite(value)&&value>=1000?Math.min(90000,Math.floor(value)):0;
  })();
+ appendBoundedDiagnosticLine(
+  els.debugLog,
+  "[SharedWorker Inbox TEST] запуск: ACK delay="+(sharedInboxAckTestDelayMs>0?sharedInboxAckTestDelayMs+"ms":"выключена")+
+   "; multi-tab="+(new URLSearchParams(location.search).get("vl-inbox-test-multi-tab")==="1"?"да":"нет")+
+   "; search="+location.search
+ );
 let sharedInboxWorker=null;
 let sharedInboxPort=null;
 let sharedInboxAuthSubscription=null;
@@ -2218,7 +2224,7 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=48",{
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=49",{
     name:"voicelink-inbox-runtime-v1",type:"module"
    });
    sharedInboxPort=sharedInboxWorker.port;
