@@ -2313,6 +2313,9 @@ async function startSupabaseInbox(){
     for(const [requestId,pending] of sharedInboxRotationRequests){
      clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxRotationRequests.delete(requestId);
     }
+    for(const [requestId,pending] of sharedInboxPublishRequests){
+     clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxPublishRequests.delete(requestId);
+    }
     for(const [requestId,pending] of sharedInboxGrantRequests){
      clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxGrantRequests.delete(requestId);
     }
