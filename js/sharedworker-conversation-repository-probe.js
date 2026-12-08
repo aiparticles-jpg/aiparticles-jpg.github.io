@@ -8,6 +8,7 @@ const REQUIRED_STORES=["conversation","meta","contacts","invitations","supabase_
 const ports=new Set();
 const runs=new Map();
 let queue=Promise.resolve();
+let autoRunStarted=false;
 
 function send(port,type,payload={}){try{port.postMessage({type,instanceId:INSTANCE_ID,...payload});}catch{}}
 function broadcast(type,payload={}){for(const port of ports)send(port,type,payload);}
@@ -91,6 +92,13 @@ onconnect=event=>{
  const port=event.ports[0];ports.add(port);port.start();
  send(port,"READY",{connectedTabs:ports.size});
  broadcast("TAB_COUNT",{connectedTabs:ports.size});
+ if(ports.size>=2&&!autoRunStarted){
+  autoRunStarted=true;
+  enqueue(async()=>{
+   try{const result=await runProbe();broadcast("RUN_DONE",result);}
+   catch(error){broadcast("RUN_DONE",{ok:false,error:String(error?.message||error).slice(0,500)});}
+  });
+ }
  port.onmessage=event=>{
   const msg=event.data||{};
   if(msg.type==="VERIFY_AFTER_FRESH_WORKER"){
@@ -104,10 +112,13 @@ onconnect=event=>{
     }catch(error){send(port,"FRESH_VERIFY_RESULT",{runId:msg.runId,ok:false,error:String(error?.message||error)});}
    })();
   }
-  if(msg.type==="RUN_REPOSITORY_PROBE")enqueue(async()=>{
-   try{const result=await runProbe();broadcast("RUN_DONE",result);}
-   catch(error){broadcast("RUN_DONE",{ok:false,error:String(error?.message||error).slice(0,500)});}
-  });
+  if(msg.type==="RUN_REPOSITORY_PROBE"&&!autoRunStarted){
+   autoRunStarted=true;
+   enqueue(async()=>{
+    try{const result=await runProbe();broadcast("RUN_DONE",result);}
+    catch(error){broadcast("RUN_DONE",{ok:false,error:String(error?.message||error).slice(0,500)});}
+   });
+  }
   if(msg.type==="PAGE_VERIFY_RESULT"||msg.type==="FRESH_VERIFY_RESULT"){
    const run=runs.get(msg.runId);if(!run)return;
    const target=msg.type==="PAGE_VERIFY_RESULT"?run.pageResults:run.freshResults;
