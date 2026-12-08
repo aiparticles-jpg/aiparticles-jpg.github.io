@@ -483,7 +483,7 @@ async function processContiguous(record, source, options = {}) {
   let signalingVerified = false;
   let signalingCallDecisionPersisted = false;
   let verifiedSignalingPayload = null;
-  if (result === null && resolution?.contactFound && resolution?.message &&
+  if ((result === null || result === true) && resolution?.contactFound && resolution?.message &&
       ["text", "delivered", "contact_accept"].includes(resolution.message.type)) {
     const state = await getSupabaseSequenceState(String(record.sender_id || "").toLowerCase());
     sequenceInspection = inspectSupabaseSenderSequence(state, resolution.message.seq);
