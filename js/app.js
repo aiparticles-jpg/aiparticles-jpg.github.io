@@ -2366,14 +2366,31 @@ async function redeemPendingSupabaseInvitations(){
  }
 }
 
+async function flushSupabaseOutboxInWorker(peerId){
+ if(!sharedInboxTransportActive||!sharedInboxPort)return null;
+ const requestId="outbox-flush-"+(++sharedInboxDecryptRequestCounter);
+ return new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>{
+   sharedInboxPublishRequests.delete(requestId);
+   reject(new Error("SharedWorker не ответил на повторную отправку outbox."));
+  },30000);
+  sharedInboxPublishRequests.set(requestId,{resolve,reject,timeout});
+  try{
+   sharedInboxPort.postMessage({type:"FLUSH_OUTBOX_FOR_PEER",requestId,peerId,localUserId:state.supabaseUserId});
+  }catch(error){clearTimeout(timeout);sharedInboxPublishRequests.delete(requestId);reject(error)}
+ });
+}
+
 async function flushPendingSupabaseOutboxes(source="повторная отправка") {
  if(!state.supabaseUserId)return;
  for(const contact of (await listContacts()).filter(isSupabaseContactActive)){
   if(!contact.user_id||!contact.invitation_id||
      (!contact.supabase_invitation_redeemed_at&&!contact.supabase_contact_accepted_at))continue;
   try{
-   const result=await flushSupabaseOutbox({contact});
-   if(result.sent)debug("Supabase outbox ("+source+"): отправлено сообщений контакту «"+contact.name+"»: "+result.sent+".");
+   const result=sharedInboxTransportActive
+    ?await flushSupabaseOutboxInWorker(contact.user_id)
+    :await flushSupabaseOutbox({contact});
+   if(result?.sent)debug("Supabase outbox ("+source+"): SharedWorker отправил сообщений контакту «"+contact.name+"»: "+result.sent+".");
   }catch(error){
    debug("Supabase outbox ("+source+"): очередь контакта «"+contact.name+"» сохранена для повтора: "+(error.message||String(error)));
   }
