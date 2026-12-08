@@ -809,9 +809,15 @@ function handlePortMessage(port, message) {
       send(port, "WORKER_ERROR", { message: String(error?.message || error).slice(0, 400) });
     });
   } else if (data.type === "SESSION_UPDATE") {
-    if (typeof data.accessToken === "string" && userId) {
-      accessToken = data.accessToken;
-      Promise.resolve(client?.realtime.setAuth(accessToken)).catch(error =>
+    if (typeof data.accessToken === "string" && connectedPorts.has(port)) {
+      // Auth changes share the same client-wide serialization queue as CONNECT.
+      const attempt = connectTail.then(async () => {
+        if (!connectedPorts.has(port) || !client || !userId) return;
+        accessToken = data.accessToken;
+        await client.realtime.setAuth(accessToken);
+      });
+      connectTail = attempt.catch(() => {});
+      attempt.catch(error =>
         broadcast("WORKER_ERROR", { message: "Realtime auth update: " + String(error?.message || error).slice(0, 250) }));
     }
   } else if (data.type === "VALIDATE_INBOX_GRANT") {
