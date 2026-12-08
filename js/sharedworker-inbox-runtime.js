@@ -119,7 +119,7 @@ function scheduleRecoveryRetry() {
       broadcast("WORKER_ERROR", { message: "Повтор Inbox recovery: " + String(error?.message || error).slice(0, 300) }));
   }, 5000);
 }
-function requestPageProcessing(record, source, resolution = null, sequenceInspection = null) {
+function requestPageProcessing(record, source, resolution = null, sequenceInspection = null, signalingVerified = false) {
   if (!processorPort || !ports.has(processorPort)) {
     return Promise.reject(new Error("Нет подключённой вкладки-обработчика Inbox."));
   }
@@ -130,7 +130,7 @@ function requestPageProcessing(record, source, resolution = null, sequenceInspec
       reject(new Error("Вкладка не подтвердила обработку Inbox за 30 секунд."));
     }, 30000);
     pendingProcessors.set(requestId, { resolve, reject, timeout });
-    send(processorPort, "PROCESS_INBOX_RECORD", { requestId, record, source, resolution, sequenceInspection });
+    send(processorPort, "PROCESS_INBOX_RECORD", { requestId, record, source, resolution, sequenceInspection, signalingVerified });
   });
 }
 async function processChatInboxEvent(record, message, keySlot) {
@@ -362,6 +362,54 @@ async function processContactAcceptRecord(record, source, resolution) {
   return true;
 }
 
+async function processSignalingInboxRecord(record, message, keySlot) {
+  if (!userId || !client ||
+      String(record?.recipient_id || "").toLowerCase() !== userId) {
+    throw new Error("SharedWorker identity is not ready for signaling Inbox processing.");
+  }
+  const contact = await getContact(String(record?.sender_id || "").toLowerCase());
+  const routed = createSupabaseProtocolEvent(record, message, contact, userId);
+  if (!routed || routed.route !== "signaling" ||
+      !["hello", "answer", "reject", "cancel", "data", "rotation_response"].includes(message?.type)) {
+    return { accepted: false, code: "INVALID_SIGNALING_EVENT" };
+  }
+  const payload = JSON.parse(routed.event.message).payload;
+  const rotation = await processSupabaseInboxKeyRotation({
+    localUserId: userId, payload, type: message.type, getContact, updateContact,
+    resolveGrant: resolveActiveInvitationGrantForUser,
+    onDebug: message => broadcast("WORKER_DEBUG", { message }),
+    publishRotationResponse: async ({ peerId, response }) => {
+      const currentContact = await getContact(peerId);
+      return sendSupabaseOutboxMessage({
+        contact: currentContact, senderId: userId, type: "rotation_response", body: response,
+        enqueueMessage: enqueueSupabaseOutboxMessage,
+        listMessages: listSupabaseOutboxMessages,
+        saveEnvelope: saveSupabaseOutboxEnvelope,
+        deleteMessage: deleteSupabaseOutboxMessage,
+        encryptMessage: encryptSupabaseMessage,
+        fingerprintSecret: fingerprintSupabaseSharedSecret,
+        submitMessage: ({ payload, recipientId }) => client.rpc("submit_message", {
+          p_payload: payload, p_recipient_id: recipientId, p_invitation_id: null
+        })
+      });
+    }
+  });
+  if (!rotation?.ok) {
+    return { accepted: false, code: String(rotation?.code || "INVALID_SIGNALING_PAYLOAD") };
+  }
+  if (keySlot === "pending_secret") {
+    const promoted = await promoteSupabaseInboxPendingKey({
+      localUserId: userId, payload, type: message.type, getContact, updateContact,
+      resolveGrant: resolveActiveInvitationGrantForUser,
+      onDebug: message => broadcast("WORKER_DEBUG", { message })
+    });
+    if (!promoted?.ok) {
+      throw new Error("Pending key promotion failed: " + String(promoted?.code || "unknown"));
+    }
+  }
+  return { accepted: true, type: message.type, peerId: payload.from };
+}
+
 async function processSignalingShapeRecord(record, resolution) {
   if (!resolution?.contactFound || !resolution?.message) return null;
   const message = resolution.message;
@@ -411,6 +459,18 @@ async function processContiguous(record, source) {
   if (result === null) result = await processChatInboxRecord(record, source, resolution);
   if (result === null) result = await processContactAcceptRecord(record, source, resolution);
   if (result === null) result = await processSignalingShapeRecord(record, resolution);
+  let signalingVerified = false;
+  if (result === null && resolution?.contactFound && resolution?.message &&
+      ["hello", "answer", "cancel", "reject", "rotation_response", "data"].includes(resolution.message.type)) {
+    const verification = await processSignalingInboxRecord(record, resolution.message, resolution.matchedKeySlot || null);
+    if (!verification?.accepted) {
+      await persistInboxQuarantine(record, "invalid_signaling_" + String(verification?.code || "payload"));
+      broadcast("WORKER_DEBUG", { message: "[Supabase inbox] Сигнальное сообщение не прошло проверку в SharedWorker и помещено в карантин: code=" + String(verification?.code || "payload") + "; recipient_seq=" + String(record.recipient_seq) + "." });
+      result = "QUARANTINED";
+    } else {
+      signalingVerified = true;
+    }
+  }
   let sequenceInspection = null;
   if (result === null && resolution?.contactFound && resolution?.message &&
       ["hello", "answer", "cancel", "reject", "rotation_response", "data"].includes(resolution.message.type)) {
@@ -423,7 +483,7 @@ async function processContiguous(record, source) {
       expected: (incoming + 1n).toString()
     };
   }
-  if (result === null) result = await requestPageProcessing(record, source, resolution, sequenceInspection);
+  if (result === null) result = await requestPageProcessing(record, source, resolution, sequenceInspection, signalingVerified);
   if (result !== true && result !== "QUARANTINED") {
     stats.blocked++;
     scheduleRecoveryRetry();
@@ -738,56 +798,7 @@ function handlePortMessage(port, message) {
       });
     });
   } else if (data.type === "PROCESS_SIGNALING_INBOX_EVENT") {
-    Promise.resolve().then(async () => {
-      const localUserId = String(data.localUserId || "").toLowerCase();
-      if (!userId || userId !== localUserId || !client) {
-        throw new Error("SharedWorker identity is not ready for signaling Inbox processing.");
-      }
-      const record = data.record;
-      const message = data.message;
-      if (String(record?.recipient_id || "").toLowerCase() !== localUserId) {
-        throw new Error("Signaling Inbox recipient does not match the existing Worker identity.");
-      }
-      const contact = await getContact(String(record?.sender_id || "").toLowerCase());
-      const routed = createSupabaseProtocolEvent(record, message, contact, localUserId);
-      if (!routed || routed.route !== "signaling" ||
-          !["hello", "answer", "reject", "cancel", "data", "rotation_response"].includes(message?.type)) {
-        throw new Error("Invalid incoming signaling Inbox event.");
-      }
-      const payload = JSON.parse(routed.event.message).payload;
-      const rotation = await processSupabaseInboxKeyRotation({
-        localUserId, payload, type: message.type, getContact, updateContact,
-        resolveGrant: resolveActiveInvitationGrantForUser,
-        onDebug: message => broadcast("WORKER_DEBUG", { message }),
-        publishRotationResponse: async ({ peerId, response }) => {
-          const currentContact = await getContact(peerId);
-          return sendSupabaseOutboxMessage({
-            contact: currentContact, senderId: userId, type: "rotation_response", body: response,
-            enqueueMessage: enqueueSupabaseOutboxMessage,
-            listMessages: listSupabaseOutboxMessages,
-            saveEnvelope: saveSupabaseOutboxEnvelope,
-            deleteMessage: deleteSupabaseOutboxMessage,
-            encryptMessage: encryptSupabaseMessage,
-            fingerprintSecret: fingerprintSupabaseSharedSecret,
-            submitMessage: ({ payload, recipientId }) => client.rpc("submit_message", {
-              p_payload: payload, p_recipient_id: recipientId, p_invitation_id: null
-            })
-          });
-        }
-      });
-      if (!rotation?.ok) {
-        return { accepted: false, code: String(rotation?.code || "INVALID_SIGNALING_PAYLOAD") };
-      }
-      if (data.keySlot === "pending_secret") {
-        const promoted = await promoteSupabaseInboxPendingKey({
-          localUserId, payload, type: message.type, getContact, updateContact,
-          resolveGrant: resolveActiveInvitationGrantForUser,
-          onDebug: message => broadcast("WORKER_DEBUG", { message })
-        });
-        if (!promoted?.ok) throw new Error("Pending key promotion failed: " + String(promoted?.code || "unknown"));
-      }
-      return { accepted: true, type: message.type, peerId: payload.from };
-    }).then(result => {
+    processSignalingInboxRecord(data.record, data.message, data.keySlot).then(result => {
       send(port, "INBOX_SIGNAL_RESULT", { requestId: data.requestId, ok: true, result });
     }).catch(error => {
       send(port, "INBOX_SIGNAL_RESULT", {
