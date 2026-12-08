@@ -1799,7 +1799,7 @@ async function retrySupabaseInboxQuarantine(){
  }
 }
 
-async function acceptSupabaseInboxContactInWorker(record,message){
+async function acceptSupabaseInboxContactInWorker(record,message,expectedInvitationId){
  if(!sharedInboxTransportActive||!sharedInboxPort)return null;
  const requestId="contact-accept-"+(++sharedInboxDecryptRequestCounter);
  return new Promise((resolve,reject)=>{
@@ -1808,7 +1808,7 @@ async function acceptSupabaseInboxContactInWorker(record,message){
    reject(new Error("SharedWorker не ответил на активацию приглашения."));
   },20000);
   sharedInboxContactAcceptRequests.set(requestId,{resolve,reject,timeout});
-  try{sharedInboxPort.postMessage({type:"PROCESS_CONTACT_ACCEPT",requestId,record,message,localUserId:state.supabaseUserId})}
+  try{sharedInboxPort.postMessage({type:"PROCESS_CONTACT_ACCEPT",requestId,record,message,expectedInvitationId,localUserId:state.supabaseUserId})}
   catch(error){clearTimeout(timeout);sharedInboxContactAcceptRequests.delete(requestId);reject(error)}
  });
 }
@@ -1907,10 +1907,10 @@ async function processSupabaseInboxRecord(record,source,options={}){
   if(message.type!=="contact_accept"||message.seq!=="1"||!message.body||typeof message.body!=="object"||Array.isArray(message.body))return await quarantineSupabaseInboxRecord(record,"unknown_contact_or_invitation",null);
   let acceptance;
   if(sharedInboxTransportActive&&sharedInboxPort){
-   acceptance=await acceptSupabaseInboxContactInWorker(record,message);
+   acceptance=await acceptSupabaseInboxContactInWorker(record,message,resolution.invitationId);
   }else{
    acceptance=await acceptSupabaseInboxContact({
-    record,message,localUserId:state.supabaseUserId,getIssuedInvitation,
+    record,message,expectedInvitationId:resolution.invitationId,localUserId:state.supabaseUserId,getIssuedInvitation,
     consumeIssuedInvitation,getContact,listContacts,saveContact
    });
   }
