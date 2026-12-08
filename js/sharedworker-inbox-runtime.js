@@ -235,7 +235,7 @@ async function connect(port, id, token) {
         broadcast("REALTIME_STATUS", { status, snapshot: snapshot() });
         if (status === "SUBSCRIBED") {
           enqueue(() => recoverRows()).catch(error =>
-            broadcast("WORKER_ERROR", { message: "Initial recovery: " + String(error?.message || error).slice(0, 300) });
+            broadcast("WORKER_ERROR", { message: "Initial recovery: " + String(error?.message || error).slice(0, 300) }));
             scheduleRecoveryRetry();
         }
       });
