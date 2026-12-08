@@ -1657,7 +1657,7 @@ async function getInboxKeyFingerprintSnapshot(contact,record){
 async function quarantineSupabaseInboxRecord(record,reason,contact){
  const fingerprints=await getInboxKeyFingerprintSnapshot(contact,record);
  await saveSupabaseInboxQuarantine({userId:state.supabaseUserId,record,reason,keyFingerprints:fingerprints});
- await setSupabaseInboxCursor(state.supabaseUserId,String(record.recipient_seq));
+ if(!sharedInboxTransportActive||!sharedInboxPort)await setSupabaseInboxCursor(state.supabaseUserId,String(record.recipient_seq));
  debug("[Supabase inbox] QUARANTINE: recipient_seq="+String(record.recipient_seq)+"; sender="+String(record.sender_id).slice(0,8)+
   "; reason="+reason+"; key_fingerprints="+JSON.stringify(fingerprints)+
   ". Зашифрованная запись сохранена локально; durable cursor продолжен.");
@@ -1848,7 +1848,7 @@ async function processSupabaseInboxRecord(record,source,options={}){
    debug("[Supabase inbox] HISTORICAL KEY RECOVERY sequence rejected: reason="+sequenceResult+"; sender_seq="+message.seq+".");
    return await quarantineSupabaseInboxRecord(record,"key_recovery_sequence_rejected",contact);
   }
-  await setSupabaseInboxCursor(state.supabaseUserId,recipientSeq);
+  if(!sharedInboxTransportActive||!sharedInboxPort)await setSupabaseInboxCursor(state.supabaseUserId,recipientSeq);
   debug("[Supabase inbox] HISTORICAL KEY RECOVERY обработан вне очереди: recipient_seq="+recipientSeq+"; sender_seq="+message.seq+"; sequence_state="+sequenceResult+"; active_key_unchanged=true.");
   scheduleSupabaseInboxRecovery();
   return true;
@@ -1950,7 +1950,7 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=4",{
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=5",{
     name:"voicelink-inbox-runtime-v1",type:"module"
    });
    sharedInboxPort=sharedInboxWorker.port;

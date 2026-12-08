@@ -519,3 +519,8 @@ This is a narrow first extraction: protocol state machines and UI-facing call ev
 The SharedWorker reads the sender's contact and issued-invitation key material directly from the existing shared IndexedDB, applies the established key-slot precedence, computes key fingerprints, and attempts AES-GCM decryption. The page sends only the encrypted Inbox row; no shared secret is sent to the Worker or returned from it. The decrypted protocol envelope is returned only to the requesting page port.
 
 The page retains authenticated protocol checks, one-time invitation activation, contact creation, sender-sequence handling, quarantine writes, key-rotation transitions, durable cursor advancement, and UI/call dispatch. Browsers without SharedWorker use the same resolver in the page as a compatibility fallback. The origin-wide startup lock remains enabled.
+
+
+## Stage 4c — SharedWorker owns the durable recipient cursor (2026-12-08)
+
+For SharedWorker transport, the page no longer commits `supabase_inbox_cursor`. It completes protocol handling (including local quarantine persistence where applicable), then acknowledges the row. The serialized SharedWorker queue monotonically commits the recipient cursor only after that acknowledgement and verifies the committed value before continuing recovery. The legacy no-SharedWorker path retains page-owned cursor writes. Call state and protocol side effects remain page-owned.

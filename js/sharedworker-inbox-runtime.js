@@ -70,6 +70,39 @@ async function readCursor() {
     });
   } finally { db.close(); }
 }
+async function commitCursor(recipientSeq) {
+  const value = String(recipientSeq);
+  if (!/^(0|[1-9][0-9]*)$/.test(value)) throw new TypeError("Некорректный recipient_seq для cursor commit.");
+  const db = await openExistingDb();
+  try {
+    await new Promise((resolve, reject) => {
+      if (!db.objectStoreNames.contains("meta")) return reject(new Error("В IndexedDB отсутствует meta store."));
+      const tx = db.transaction("meta", "readwrite");
+      const store = tx.objectStore("meta");
+      const key = "supabase_inbox_cursor:" + userId;
+      const request = store.get(key);
+      request.onsuccess = () => {
+        const record = request.result || { key, recipient_seq: "0" };
+        const current = String(record.recipient_seq ?? "0");
+        if (!/^(0|[1-9][0-9]*)$/.test(current)) {
+          try { tx.abort(); } catch {}
+          reject(new Error("В IndexedDB сохранён некорректный durable cursor."));
+          return;
+        }
+        if (BigInt(value) > BigInt(current)) {
+          record.recipient_seq = value;
+          delete record.message_id;
+          record.updated_at = Date.now();
+          store.put(record);
+        }
+      };
+      request.onerror = () => { try { tx.abort(); } catch {} reject(request.error || new Error("Не удалось прочитать cursor перед commit.")); };
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error || new Error("Ошибка durable cursor commit."));
+      tx.onabort = () => reject(tx.error || new Error("Durable cursor commit отменён."));
+    });
+  } finally { db.close(); }
+}
 function scheduleRecoveryRetry() {
   if (recoveryRetryTimer !== null) return;
   recoveryRetryTimer = setTimeout(() => {
@@ -114,6 +147,9 @@ async function processContiguous(record, source) {
     scheduleRecoveryRetry();
     return false;
   }
+  // The page persists protocol effects/quarantine first; this worker queue is
+  // the only writer that commits the recipient cursor for SharedWorker transport.
+  await commitCursor(seqText);
   const committed = BigInt(await readCursor());
   if (committed < seq) {
     stats.blocked++;
