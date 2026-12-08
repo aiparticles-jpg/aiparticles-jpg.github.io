@@ -617,7 +617,7 @@ async handle(event,{payloadVerified=false}={}){
   }
   if(m.type==="rotation_response"){
    this.peer=p.from;this.peerName=peerContact.name;this.peerGrantId=peerContact.grant_id||peerContact.invitation_id;this.role=this.me<p.from?"A":"B";
-   await this.verifySupabasePayload(m.type,p);
+   if(!payloadVerified)await this.verifySupabasePayload(m.type,p);
    if(generation!==this.sessionGeneration||this.closed)return false;
    return true;
   }
