@@ -75,7 +75,7 @@ test("invalid or unauthenticated payload cannot cause side effects", async () =>
   }), /structural validation/);
   assert.deepEqual(calls, []);
   await assert.rejects(() => processSupabaseChatInboxEvent({
-    record, message: textMessage, localUserId: me,
+    record, message: textMessage, localUserId: me, now: 1800000000000,
     verifyPayload: async () => false,
     saveIncomingText: async () => { calls.push("save"); return true; },
     sendDeliveryReceipt: async () => calls.push("receipt"),
