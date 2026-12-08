@@ -90,6 +90,17 @@ onconnect=event=>{
  broadcast("TAB_COUNT",{connectedTabs:ports.size});
  port.onmessage=event=>{
   const msg=event.data||{};
+  if(msg.type==="VERIFY_AFTER_FRESH_WORKER"){
+   (async()=>{
+    try{
+     await preflight();
+     const rows=await listConversationEvents(msg.contactUserId);
+     const record=rows.find(x=>x.id===msg.eventId);
+     const ok=!!record&&record.text==="__VL_SHAREDWORKER_REPOSITORY_PROBE__"&&record.delivery_status==="delivered"&&!!record.delivered_at;
+     send(port,"FRESH_VERIFY_RESULT",{runId:msg.runId,ok,error:ok?"":"Свежий SharedWorker не прочитал событие или статус delivered."});
+    }catch(error){send(port,"FRESH_VERIFY_RESULT",{runId:msg.runId,ok:false,error:String(error?.message||error)});}
+   })();
+  }
   if(msg.type==="RUN_REPOSITORY_PROBE")enqueue(async()=>{
    try{const result=await runProbe();broadcast("RUN_DONE",result);}
    catch(error){broadcast("RUN_DONE",{ok:false,error:String(error?.message||error).slice(0,500)});}

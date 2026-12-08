@@ -71,11 +71,12 @@ function connect(name="./js/sharedworker-conversation-repository-probe.js?v=1",w
     log("PAGE_READBACK "+(ok?"OK":"FAILED")+" run="+data.runId);
     if(!ok)throw new Error("Событие не совпало или статус delivered не сохранился.");
     const freshName="voicelink-conversation-repository-probe-fresh-"+data.runId;
-    const fresh=connectFresh(freshName,data,ok);
-    fresh.port.postMessage({type:"VERIFY_AFTER_FRESH_WORKER",runId:data.runId,contactUserId:data.contactUserId,eventId:data.eventId});
+    connectFresh(freshName,data);
    }catch(error){port.postMessage({type:"PAGE_VERIFY_RESULT",runId:data.runId,ok:false,error:String(error?.message||error)});}
   }else if(data.type==="PAGE_VERIFY_RESULT_ACK"){
    log("PAGE_VERIFY_RESULT_ACK "+(data.ok?"OK":"FAILED")+" tab="+tabId);
+  }else if(data.type==="TAB_COUNT"){
+   connectedTabs=data.connectedTabs||0;$("tabs").textContent=String(connectedTabs);$("run").disabled=connectedTabs<2;
   }else if(data.type==="RUN_DONE"){
    activeRun=null;
    const ok=data.ok===true;
