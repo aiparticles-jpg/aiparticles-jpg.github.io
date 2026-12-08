@@ -113,3 +113,33 @@ test("inactive incoming hello rejects invalid, expired, accepted, cancelled, and
   assert.deepEqual(decideInactiveIncomingHello({ ...base, cancelledSids: new Set(["incoming-1"]) }), { action: "ignore" });
   assert.deepEqual(decideInactiveIncomingHello({ ...base, incomingSid: "incoming-1" }), { action: "ignore" });
 });
+
+import { decideOutgoingHelloAttempt, decideOutgoingHelloRetry, getOutgoingHelloRetryDelay } from "../js/supabase-call-signal-domain.mjs";
+
+test("outgoing hello attempt gate preserves eligibility and the three-attempt limit", () => {
+  const base = { closed: false, ready: false, rateLimited: false, helloDirection: "outgoing", attempts: 0 };
+  assert.deepEqual(decideOutgoingHelloAttempt(base), { action: "send", attempt: 1 });
+  assert.deepEqual(decideOutgoingHelloAttempt({ ...base, attempts: 2 }), { action: "send", attempt: 3 });
+  assert.deepEqual(decideOutgoingHelloAttempt({ ...base, attempts: 3 }), { action: "ignore" });
+  assert.deepEqual(decideOutgoingHelloAttempt({ ...base, attempts: "bad" }), { action: "ignore" });
+  for (const key of ["closed", "ready", "rateLimited"]) {
+    assert.deepEqual(decideOutgoingHelloAttempt({ ...base, [key]: true }), { action: "ignore" });
+  }
+  assert.deepEqual(decideOutgoingHelloAttempt({ ...base, helloDirection: "incoming" }), { action: "ignore" });
+});
+
+test("outgoing hello retry is scheduled only for a live outgoing attempt below the limit", () => {
+  const base = { closed: false, ready: false, rateLimited: false, helloDirection: "outgoing", attempts: 1 };
+  assert.deepEqual(decideOutgoingHelloRetry(base), { action: "schedule" });
+  assert.deepEqual(decideOutgoingHelloRetry({ ...base, attempts: 3 }), { action: "ignore" });
+  assert.deepEqual(decideOutgoingHelloRetry({ ...base, helloDirection: "incoming" }), { action: "ignore" });
+  assert.deepEqual(decideOutgoingHelloRetry({ ...base, ready: true }), { action: "ignore" });
+  assert.deepEqual(decideOutgoingHelloRetry({ ...base, rateLimited: true }), { action: "ignore" });
+  assert.deepEqual(decideOutgoingHelloRetry({ ...base, closed: true }), { action: "ignore" });
+});
+
+test("outgoing hello retry cadence remains 5 seconds then 10 seconds", () => {
+  assert.equal(getOutgoingHelloRetryDelay(1), 5000);
+  assert.equal(getOutgoingHelloRetryDelay(2), 10000);
+  assert.equal(getOutgoingHelloRetryDelay(3), 5000);
+});
