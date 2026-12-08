@@ -427,11 +427,7 @@ async function processSignalingInboxRecord(record, message, keySlot) {
       throw new Error("Pending key promotion failed: " + String(promoted?.code || "unknown"));
     }
   }
-  const callDecisionPersisted = await persistIncomingSupabaseCallCancellation({
-    type: message.type, payload, localUserId: userId,
-    savePendingCallDecision: savePendingSupabaseCallCancel
-  });
-  return { accepted: true, type: message.type, peerId: payload.from, callDecisionPersisted };
+  return { accepted: true, type: message.type, peerId: payload.from, payload };
 }
 
 async function processSignalingShapeRecord(record, resolution) {
@@ -492,6 +488,7 @@ async function processContiguous(record, source, options = {}) {
   if (result === null) result = await processSignalingShapeRecord(record, resolution);
   let signalingVerified = false;
   let signalingCallDecisionPersisted = false;
+  let verifiedSignalingPayload = null;
   if (result === null && resolution?.contactFound && resolution?.message &&
       ["hello", "answer", "cancel", "reject", "rotation_response", "data"].includes(resolution.message.type)) {
     const verification = await processSignalingInboxRecord(record, resolution.message, resolution.matchedKeySlot || null);
@@ -501,7 +498,7 @@ async function processContiguous(record, source, options = {}) {
       result = "QUARANTINED";
     } else {
       signalingVerified = true;
-      signalingCallDecisionPersisted = verification.callDecisionPersisted === true;
+      verifiedSignalingPayload = verification.payload || null;
     }
   }
   let sequenceInspection = null;
@@ -523,6 +520,14 @@ async function processContiguous(record, source, options = {}) {
     await persistInboxQuarantine(record, "sender_sequence_gap");
     broadcast("WORKER_DEBUG", { message: "[Supabase inbox] Signaling помещён в карантин из-за пропуска sender_seq: expected=" + String(sequenceInspection.expected) + "; received=" + String(resolution.message.seq) + "; recipient_seq=" + seqText + "." });
     result = "QUARANTINED";
+  }
+  // Only a strictly next-in-sequence, authenticated cancel may create a
+  // durable tombstone. Duplicates and gaps must not mutate call state.
+  if (result === null && signalingVerified && resolution?.message?.type === "cancel") {
+    signalingCallDecisionPersisted = await persistIncomingSupabaseCallCancellation({
+      type: "cancel", payload: verifiedSignalingPayload, localUserId: userId,
+      savePendingCallDecision: savePendingSupabaseCallCancel
+    });
   }
   if (result === null) result = await requestPageProcessing(record, source, resolution, sequenceInspection, signalingVerified, quarantineReplay, signalingCallDecisionPersisted);
   if (result !== true && result !== "QUARANTINED") {
