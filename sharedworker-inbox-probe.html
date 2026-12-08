@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827"><title>VoiceLink — SharedWorker Inbox probe</title>
+<style>
+:root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#101827;color:#f1f5f9}
+body{max-width:820px;margin:0 auto;padding:18px}.card{background:#1e293b;border:1px solid #475569;border-radius:12px;padding:14px;margin:14px 0}
+button{padding:10px 14px;margin:4px 6px 4px 0;border:0;border-radius:8px;background:#60a5fa;color:#102033;font-weight:700}
+button:disabled{opacity:.45}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1220;padding:12px;border-radius:8px;max-height:48vh;overflow:auto;font-size:12px}
+.muted{color:#cbd5e1}.ok{color:#86efac}.bad{color:#fca5a5}code{overflow-wrap:anywhere}
+</style></head><body>
+<h1>VoiceLink — SharedWorker Inbox probe</h1>
+<p class="muted">Изолированный read-only тест. Подключается к существующей anonymous Auth-сессии, открывает одну приватную Realtime-подписку и читает durable Inbox. Не расшифровывает сообщения, не меняет контакты, карантин, outbox или cursor. Refresh токена отключён. Сессия хранится только в памяти Worker.</p>
+<div class="card">
+<div>Браузер: <b id="browser"></b></div><div>SharedWorker: <b id="support">проверка…</b></div>
+<div>Tab ID: <code id="tab"></code></div><div>Worker instance: <code id="instance">ожидание</code></div>
+<div id="status" class="muted">Ожидание подключения</div>
+</div>
+<div class="card">
+<h2>Подключение</h2>
+<p>Откройте эту страницу в двух вкладках одного браузера и нажмите подключение в каждой. Обе вкладки должны использовать один и тот же VoiceLink UUID.</p>
+<button id="connect" disabled>Подключить существующую Auth-сессию</button>
+<button id="recover" disabled>Прочитать Inbox (recovery)</button>
+<button id="statusBtn" disabled>Статус</button>
+<div id="summary" class="muted">Не подключено</div>
+</div>
+<div class="card">
+<h2>Проверка дедупликации очереди</h2>
+<p>Можно передать recipient_seq из результата recovery. Тест повторно добавит одну и ту же запись дважды в общую очередь; он не пишет в базу.</p>
+<input id="seq" inputmode="numeric" placeholder="recipient_seq из журнала" style="padding:10px;width:100%;box-sizing:border-box;border-radius:8px">
+<button id="dup" disabled>Дважды добавить запись в очередь</button>
+</div>
+<div class="card"><button id="clear">Очистить журнал</button><pre id="log">Ожидание…</pre></div>
+<script type="module">
+const $=id=>document.getElementById(id), tabId=crypto.randomUUID();
+$("tab").textContent=tabId;
+$("browser").textContent=/Firefox/i.test(navigator.userAgent)?"Firefox":/Chrome/i.test(navigator.userAgent)?"Chrome":navigator.userAgent;
+const ok=typeof SharedWorker==="function"&&typeof indexedDB!=="undefined";
+$("support").textContent=ok?"доступен":"не поддерживается";
+let port=null;
+function log(x){$("log").textContent=(new Date().toLocaleTimeString()+" "+x+"\n"+$("log").textContent).slice(0,16000)}
+function status(s,good=null){$("status").textContent=s;$("status").className=good===true?"ok":good===false?"bad":"muted"}
+function showSnapshot(s){if(!s)return;$("summary").textContent="Вкладок="+s.connectedTabs+"; client="+s.oneClient+"; Realtime channel="+s.oneRealtimeChannel+"; durable cursor="+s.durableCursor+"; наблюдаемый cursor="+s.observedCursor+"; accepted="+s.stats.accepted+"; duplicates="+s.stats.duplicates+"; gaps="+s.stats.gaps+"; realtime="+s.stats.realtimeEvents+"; recovery rows="+s.stats.recoveryRows}
+if(ok){
+ try{
+  const w=new SharedWorker("./js/sharedworker-inbox-probe.js?v=1",{name:"voicelink-sharedworker-inbox-probe",type:"module"});
+  port=w.port;port.start();
+  port.onmessage=e=>{
+   const d=e.data||{};if(d.instanceId)$("instance").textContent=d.instanceId;
+   if(d.type==="READY"){status("Worker подключён; SDK "+d.sdkVersion,true);$("connect").disabled=false}
+   else if(d.type==="CONNECTED"){status("Существующая identity подтверждена; одна общая служба",true);$("recover").disabled=false;$("statusBtn").disabled=false;$("dup").disabled=false;showSnapshot(d.snapshot);log("CONNECTED "+JSON.stringify(d.snapshot))}
+   else if(d.type==="REALTIME_STATUS"){status("Realtime: "+d.status,d.status==="SUBSCRIBED");showSnapshot(d.snapshot);log("REALTIME_STATUS "+d.status)}
+   else if(d.type==="RECOVERY_DONE"){showSnapshot(d.snapshot);log("RECOVERY_DONE rows="+d.rows+" "+JSON.stringify(d.snapshot))}
+   else if(d.type==="ROW_ACCEPTED"||d.type==="ROW_DUPLICATE"||d.type==="ROW_GAP"){showSnapshot(d.snapshot);log(d.type+" source="+d.source+" seq="+d.seq+(d.expected?" expected="+d.expected:""))}
+   else if(d.type==="DUPLICATE_TEST_DONE"){showSnapshot(d.snapshot);log("DUPLICATE_TEST_DONE first="+d.first+" second="+d.second+" "+JSON.stringify(d.snapshot))}
+   else if(d.type==="STATUS"){showSnapshot(d.snapshot);log("STATUS "+JSON.stringify(d.snapshot))}
+   else if(d.type==="PROBE_ERROR"){status("Ошибка: "+d.message,false);showSnapshot(d.snapshot);log("PROBE_ERROR "+d.message)}
+   else log(d.type+" "+JSON.stringify(d));
+  };
+ }catch(e){status("Ошибка создания Worker: "+e.message,false)}
+}
+$("connect").onclick=()=>{
+ try{
+  const raw=localStorage.getItem("voicelink-supabase-auth-v1");
+  if(!raw){status("Auth-сессия на этом origin не найдена",false);return}
+  port.postMessage({type:"CONNECT",tabId,rawSession:raw});
+  status("Передаю существующую сессию в память Worker…");
+  log("CONNECT requested; raw session not logged");
+ }catch(e){status(e.message,false)}
+};
+$("recover").onclick=()=>{port?.postMessage({type:"RECOVER"});log("RECOVERY requested")};
+$("statusBtn").onclick=()=>port?.postMessage({type:"STATUS"});
+$("dup").onclick=()=>{const seq=$("seq").value.trim();port?.postMessage({type:"DUPLICATE_TEST",seq});log("DUPLICATE_TEST requested for seq="+seq)};
+$("clear").onclick=()=>$("log").textContent="";
+window.addEventListener("pagehide",()=>{try{port?.close()}catch{}});
+</script></body></html>
