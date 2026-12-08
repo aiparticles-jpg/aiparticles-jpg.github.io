@@ -934,11 +934,16 @@ export class WebRtcAudio {
     if (!message || typeof message.type !== "string") return;
 
     if (message.type === "ACCEPTED") {
+      const generation = this.lifecycleGeneration;
       this.setMicEnabled(true);
       this.onState("Собеседник ответил; запрашиваем микрофон.");
       this.ensureMedia()
-        .then(() => this.onState("Собеседник ответил; микрофон включён."))
+        .then(() => {
+          if (generation !== this.lifecycleGeneration) return;
+          this.onState("Собеседник ответил; микрофон включён.");
+        })
         .catch(error => {
+          if (generation !== this.lifecycleGeneration) return;
           this.setMicEnabled(false);
           this.onError(new Error("Собеседник принял звонок, но не удалось получить доступ к микрофону: " + (error.message || String(error))));
         });
@@ -950,7 +955,10 @@ export class WebRtcAudio {
       this.onState("Получено уведомление о завершении звонка.");
       if (!this.remoteHangupHandled) {
         this.remoteHangupHandled = true;
-        setTimeout(() => this.onRemoteHangup(), 250);
+        const generation = this.lifecycleGeneration;
+        setTimeout(() => {
+          if (generation === this.lifecycleGeneration) this.onRemoteHangup();
+        }, 250);
       }
       return;
     }
@@ -1019,8 +1027,13 @@ export class WebRtcAudio {
       }
     };
     const task=batch.sendQueue.then(send,send);
-    batch.sendQueue=task.catch(error=>{batch.sendFailed=true;this.iceBatchTimers.forEach(clearTimeout);this.iceBatchTimers=[];this.onError(new Error("Не удалось передать ICE-пакет "+index+"; исходящая очередь сохранена, повторные enqueue остановлены: "+(error.message||String(error))));});
-    await task;
+    batch.sendQueue=task.catch(error=>{
+      if(this.iceBatching!==batch||batch.stopped||this.pc!==batch.pc)return;
+      batch.sendFailed=true;
+      this.iceBatchTimers.forEach(clearTimeout);this.iceBatchTimers=[];
+      this.onError(new Error("Не удалось передать ICE-пакет "+index+"; исходящая очередь сохранена, повторные enqueue остановлены: "+(error.message||String(error))));
+    });
+    await batch.sendQueue;
   }
   cancelIceBatching(){
     this.iceBatchTimers.forEach(clearTimeout);this.iceBatchTimers=[];
@@ -1122,6 +1135,7 @@ export class WebRtcAudio {
     if (this.controlChannel) {
       this.controlChannel.onopen = null;
       this.controlChannel.onmessage = null;
+      this.controlChannel.onerror = null;
       this.controlChannel.onclose = null;
       try { this.controlChannel.close(); } catch {}
       this.controlChannel = null;
@@ -1129,6 +1143,12 @@ export class WebRtcAudio {
     if (this.pc) {
       this.pc.ontrack = null;
       this.pc.ondatachannel = null;
+      this.pc.onicecandidate = null;
+      this.pc.onicecandidateerror = null;
+      this.pc.onicegatheringstatechange = null;
+      this.pc.onsignalingstatechange = null;
+      this.pc.oniceconnectionstatechange = null;
+      this.pc.onconnectionstatechange = null;
       this.pc.close();
       this.pc = null;
     }
