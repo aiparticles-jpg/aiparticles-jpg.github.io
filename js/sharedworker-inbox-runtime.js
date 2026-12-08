@@ -29,6 +29,7 @@ let accessToken = null;
 let realtimeStatus = "WAITING";
 let requestCounter = 0;
 let queueTail = Promise.resolve();
+let connectTail = Promise.resolve();
 let recoveryRequested = false;
 let recoveryRunning = false;
 let recoveryRetryTimer = null;
@@ -745,9 +746,6 @@ async function connect(port, id, token) {
     });
   }
   await client.realtime.setAuth(accessToken);
-  // Only pages that completed CONNECT are eligible to own Inbox processing.
-  connectedPorts.add(port);
-  processorPort ||= port;
   if (!channel) {
     channel = client.channel("inbox:" + userId, { config: { private: true } })
       .on("broadcast", { event: "INSERT" }, event => {
@@ -774,7 +772,12 @@ async function connect(port, id, token) {
         }
       });
   }
-  send(port, "CONNECTED", { cursor: await readCursor(), snapshot: snapshot() });
+  const cursor = await readCursor();
+  // A port becomes eligible only after the entire handshake, including cursor
+  // access, has completed successfully.
+  connectedPorts.add(port);
+  processorPort ||= port;
+  send(port, "CONNECTED", { cursor, snapshot: snapshot() });
 }
 function detachPort(port, reason = "MessagePort отключён.") {
   const wasProcessor = processorPort === port;
@@ -797,9 +800,12 @@ function detachPort(port, reason = "MessagePort отключён.") {
 function handlePortMessage(port, message) {
   const data = message || {};
   if (data.type === "CONNECT") {
-    connect(port, data.userId, data.accessToken).catch(error => {
-      // A failed handshake must never leave this port eligible as processor.
-      detachPort(port, "CONNECT завершился ошибкой");
+    // Serialize CONNECT handshakes: setAuth is client-wide, not port-local.
+    const attempt = connectTail.then(() => connect(port, data.userId, data.accessToken));
+    connectTail = attempt.catch(() => {});
+    attempt.catch(error => {
+      // Preserve an already-connected port if a later duplicate CONNECT fails.
+      if (!connectedPorts.has(port)) detachPort(port, "CONNECT завершился ошибкой");
       send(port, "WORKER_ERROR", { message: String(error?.message || error).slice(0, 400) });
     });
   } else if (data.type === "SESSION_UPDATE") {
