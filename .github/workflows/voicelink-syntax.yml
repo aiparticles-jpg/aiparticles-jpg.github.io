@@ -105,7 +105,9 @@ jobs:
           node --test tests/supabase-inbox-contact-domain.test.mjs
           node --test tests/supabase-inbox-history-domain.test.mjs
           node --test tests/supabase-envelope-routing.test.mjs
-          node --test tests/supabase-call-signal-domain.test.mjs\n          node --test tests/supabase-call-signal-worker-domain.test.mjs\n          node --test tests/supabase-inbox-ack-domain.test.mjs
+          node --test tests/supabase-call-signal-domain.test.mjs
+          node --test tests/supabase-call-signal-worker-domain.test.mjs
+          node --test tests/supabase-inbox-ack-domain.test.mjs
           node --test tests/webrtc-lifecycle.test.mjs
           node --test tests/supabase-conversation-events.test.mjs
           node --test tests/supabase-conversation-repository.test.mjs
