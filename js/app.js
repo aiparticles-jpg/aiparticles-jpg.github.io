@@ -1,7 +1,8 @@
 import { WebRtcAudio } from "./webrtc.js?v=41";
+import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
 import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=17";
 import { getCurrentSignalingIdentity } from "./local-identity.js?v=3";
-import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, addConversationEvent, listConversationEvents, markConversationMessageDelivered, updateConversationMessageDeliveryStatus, findContactBySupabaseUserId, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, getSupabaseInboxCursor, setSupabaseInboxCursor, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity } from "./local-store.js?v=34";
+import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, addConversationEvent, listConversationEvents, markConversationMessageDelivered, updateConversationMessageDeliveryStatus, touchContactActivity, findContactBySupabaseUserId, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, getSupabaseInboxCursor, setSupabaseInboxCursor, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity } from "./local-store.js?v=34";
 import { INVITATION_FORMAT_VERSION, verifyContactPackage } from "./contact-exchange.js?v=18";
 import { isSupabaseContactActive } from "./supabase-contact-migration.mjs?v=1";
 import { initializeOneSignal, enableOneSignalPush, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics } from "./onesignal.js?v=8";
@@ -1105,7 +1106,7 @@ async function onSecureReady(){
  const peerId=state.secure?.peer||els.peer.value;
  if(SupabaseSecureSignaling.validUserId(peerId)){
   try{
-   await updateContact(peerId,{last_interaction_at:new Date().toISOString()});
+   await touchContactActivity(peerId);
    await refreshContactOptions(peerId);
   }catch(error){debug("Не удалось обновить время последнего взаимодействия: "+(error.message||String(error)))}
  }
@@ -1362,7 +1363,7 @@ function renderContactList(contacts){
  }
 }
 async function refreshContactOptions(selectUserId=""){
- const contacts=(await listContacts()).filter(isSupabaseContactActive);
+ let contacts=(await listContacts()).filter(isSupabaseContactActive);
  // A contact request can only arrive as a response to an invitation we issued.
  // That invitation already represents our consent, so migrate legacy pending
  // entries and accept every newly verified response automatically.
@@ -1379,10 +1380,7 @@ async function refreshContactOptions(selectUserId=""){
  const previousPeer=els.peer.value;
  const previousEditName=els.editContactName.value;
  const previousOriginalEditName=originalEditContactName;
- contacts.sort((a,b)=>{
-  const aTime=Date.parse(a.last_interaction_at||"")||0,bTime=Date.parse(b.last_interaction_at||"")||0;
-  return bTime-aTime||a.name.localeCompare(b.name);
- });
+ contacts=sortContactsByActivity(contacts);
  els.peer.replaceChildren(new Option("Выберите контакт",""));
  for(const contact of contacts)els.peer.add(new Option(contact.name,contact.user_id));
  els.peer.disabled=contacts.length===0;
