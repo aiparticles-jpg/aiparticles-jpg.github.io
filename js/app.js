@@ -1,6 +1,6 @@
 import { WebRtcAudio } from "./webrtc.js?v=47";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
-import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=24";
+import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=25";
 import { getCurrentSignalingIdentity } from "./local-identity.js?v=3";
 import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, touchContactActivity, findContactBySupabaseUserId, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, getSupabaseInboxCursor, setSupabaseInboxCursor, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity } from "./local-store.js?v=34";
 import { INVITATION_FORMAT_VERSION, verifyContactPackage } from "./contact-exchange.js?v=18";
@@ -935,6 +935,7 @@ function createSecureSignaling(me,peer=""){
   me,peer,
   verifySenderGrant:verifySupabaseInboxGrantInWorker,
   processIncomingKeyRotationInWorker:(type,payload)=>processSupabaseInboxRotationInWorker("verify",type,payload),
+  publishMessageInWorker:(peerId,message)=>publishSupabaseMessageInWorker(peerId,message),
   initiateKeyRotationInWorker:peerId=>initiateSupabaseInboxKeyRotationInWorker(peerId),
   promotePendingKeyAfterAuthenticatedInWorker:(type,payload)=>processSupabaseInboxRotationInWorker("promote",type,payload),
   onSignal:handleSignal,
@@ -1657,6 +1658,7 @@ const sharedInboxQuarantineRequests=new Map();
 const sharedInboxContactAcceptRequests=new Map();
 const sharedInboxHistoryRecoveryRequests=new Map();
 const sharedInboxChatRequests=new Map();
+const sharedInboxPublishRequests=new Map();
 const enqueueSupabaseInboxTask=createSerialTaskQueue();
 let supabaseRecoveryScheduled=false;
 let supabaseRecoveryRunning=false;
@@ -1933,6 +1935,24 @@ async function initiateSupabaseInboxKeyRotationInWorker(peerId){
  });
 }
 
+async function publishSupabaseMessageInWorker(peerId,message){
+ if(!sharedInboxTransportActive||!sharedInboxPort)return null;
+ if(!message||typeof message.type!=="string")throw new Error("Некорректное исходящее сообщение Supabase.");
+ const body={...message};delete body.type;delete body.from;delete body.to;
+ const requestId="publish-"+(++sharedInboxDecryptRequestCounter);
+ return new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>{
+   sharedInboxPublishRequests.delete(requestId);
+   reject(new Error("SharedWorker не ответил на отправку исходящего сообщения."));
+  },30000);
+  sharedInboxPublishRequests.set(requestId,{resolve,reject,timeout});
+  try{
+   sharedInboxPort.postMessage({type:"PUBLISH_OUTBOUND_MESSAGE",requestId,peerId,
+    localUserId:state.supabaseUserId,messageType:message.type,body});
+  }catch(error){clearTimeout(timeout);sharedInboxPublishRequests.delete(requestId);reject(error)}
+ });
+}
+
 async function processSupabaseInboxSequenceInWorker(operation,peerId,sequence){
  if(!sharedInboxTransportActive||!sharedInboxPort){
   if(operation==="state")return await getSupabaseSequenceState(peerId);
@@ -2147,7 +2167,7 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=13",{
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=14",{
     name:"voicelink-inbox-runtime-v1",type:"module"
    });
    sharedInboxPort=sharedInboxWorker.port;
@@ -2188,6 +2208,16 @@ async function startSupabaseInbox(){
       clearTimeout(pending.timeout);sharedInboxSequenceRequests.delete(message.requestId);
       if(message.ok)pending.resolve(message.result);
       else pending.reject(new Error(message.error?.message||"SharedWorker sender sequence failed."));
+     }
+    }else if(message.type==="OUTBOUND_MESSAGE_RESULT"){
+     const pending=sharedInboxPublishRequests.get(message.requestId);
+     if(pending){
+      clearTimeout(pending.timeout);sharedInboxPublishRequests.delete(message.requestId);
+      if(message.ok)pending.resolve(message.result);
+      else pending.reject(Object.assign(new Error(message.error?.message||"SharedWorker outbound publish failed."),{
+       name:message.error?.name||"Error",retryable:message.error?.retryable===true,
+       queuedSequence:message.error?.queuedSequence||null
+      }));
      }
     }else if(message.type==="INBOX_ROTATION_RESULT"){
      const pending=sharedInboxRotationRequests.get(message.requestId);
