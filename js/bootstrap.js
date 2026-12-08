@@ -19,6 +19,22 @@ function showStartupMessage(title, message, details = "") {
 }
 
 async function startVoiceLink() {
+  // Explicit opt-in for the real two-tab SharedWorker failover test only.
+  // The normal single-instance lock remains unchanged for every ordinary launch.
+  const testMultiTab = new URLSearchParams(location.search).get("vl-inbox-test-multi-tab") === "1";
+  if (testMultiTab) {
+    try {
+      await import("./app.js?v=362");
+    } catch (error) {
+      showStartupMessage(
+        "Не удалось запустить тестовую вкладку VoiceLink",
+        "Во время запуска произошла ошибка.",
+        error?.stack || error?.message || String(error)
+      );
+    }
+    return;
+  }
+
   if (!navigator.locks?.request) {
     showStartupMessage(
       "Не удалось запустить VoiceLink",
@@ -41,7 +57,7 @@ async function startVoiceLink() {
           return;
         }
 
-        await import("./app.js?v=361");
+        await import("./app.js?v=362");
         await new Promise(resolve => window.addEventListener("pagehide", resolve, { once: true }));
       }
     );
