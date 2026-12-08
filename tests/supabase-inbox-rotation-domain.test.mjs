@@ -37,7 +37,7 @@ test("incoming rotation request creates and persists pending key and returns enc
   const store = setup({});
   const result = await processSupabaseInboxKeyRotation({
     type: "text",
-    payload: { from: peer, to: me, message_id: "33333333-3333-4333-8333-333333333333", created_at: now, text: "hello",
+    payload: { from: peer, to: me, grant_id: grantId, message_id: "33333333-3333-4333-8333-333333333333", created_at: now, text: "hello",
       rotation_request: { rotation_id: "44444444-4444-4444-8444-444444444444", public_key: b64 } },
     localUserId: me, ...store, resolveGrant: validGrant, cryptoImpl: webcrypto, now
   });
@@ -56,7 +56,7 @@ test("repeated rotation request reuses the exact stored ciphertext", async () =>
   const store = setup({ pending_secret: nextSecret, pending_rotation_id: rotationId, rotation_response_id: rotationId, rotation_response_ciphertext: "ciphertext" });
   const result = await processSupabaseInboxKeyRotation({
     type: "text",
-    payload: { from: peer, to: me, message_id: "33333333-3333-4333-8333-333333333333", created_at: now, text: "hello",
+    payload: { from: peer, to: me, grant_id: grantId, message_id: "33333333-3333-4333-8333-333333333333", created_at: now, text: "hello",
       rotation_request: { rotation_id: rotationId, public_key: "ignored-on-replay" } },
     localUserId: me, ...store, resolveGrant: validGrant, cryptoImpl: webcrypto, now
   });
@@ -75,7 +75,7 @@ test("incoming rotation response decrypts key and atomically switches current ke
   const store = setup({ rotation_id: rotationId, rotation_private_key: pair.privateKey });
   const result = await processSupabaseInboxKeyRotation({
     type: "rotation_response",
-    payload: { from: peer, to: me, rotation_id: rotationId, encrypted_key: Buffer.from(encrypted).toString("base64url") },
+    payload: { from: peer, to: me, grant_id: grantId, rotation_id: rotationId, encrypted_key: Buffer.from(encrypted).toString("base64url") },
     localUserId: me, ...store, resolveGrant: validGrant, cryptoImpl: webcrypto, now
   });
   assert.equal(result.rotationApplied, true);
@@ -88,7 +88,7 @@ test("incoming rotation response decrypts key and atomically switches current ke
 test("pending key promotion requires an active grant and preserves old key", async () => {
   const rotationId = "44444444-4444-4444-8444-444444444444";
   const store = setup({ pending_secret: nextSecret, pending_rotation_id: rotationId, rotation_response_id: rotationId });
-  const payload = { from: peer, to: me, message_id: "33333333-3333-4333-8333-333333333333", created_at: now, text: "hello" };
+  const payload = { from: peer, to: me, grant_id: grantId, message_id: "33333333-3333-4333-8333-333333333333", created_at: now, text: "hello" };
   const rejected = await promoteSupabaseInboxPendingKey({
     type: "text", payload, localUserId: me, ...store,
     resolveGrant: async () => ({ ok: false, code: "GRANT_INACTIVE" }), now
@@ -107,7 +107,7 @@ test("pending key promotion requires an active grant and preserves old key", asy
 test("rejects invalid payload before touching local storage", async () => {
   const store = setup({});
   const result = await processSupabaseInboxKeyRotation({
-    type: "rotation_response", payload: { from: peer, to: me, rotation_id: "bad", encrypted_key: "x" },
+    type: "rotation_response", payload: { from: peer, to: me, grant_id: grantId, rotation_id: "bad", encrypted_key: "x" },
     localUserId: me, ...store, resolveGrant: validGrant, cryptoImpl: webcrypto, now
   });
   assert.equal(result.ok, false);
