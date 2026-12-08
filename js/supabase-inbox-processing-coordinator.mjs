@@ -13,6 +13,7 @@ export async function awaitInboxProcessorAckAndCommit({
   senderSequence,
   recipientSequence,
   advanceSenderSequence,
+  commitSenderSequence = null,
   commitRecipientCursor,
   readRecipientCursor
 }) {
@@ -27,9 +28,13 @@ export async function awaitInboxProcessorAckAndCommit({
   if (!isAcceptedInboxProcessingResult(result)) return { ok: false, reason: "not-accepted" };
 
   let senderSequenceAdvanced = false;
-  if (shouldAdvanceInboxSenderSequence(result, sequenceInspection)) {
-    const status = await advanceSenderSequence(senderId, senderSequence);
-    if (status !== "advanced" && status !== "duplicate") {
+  const shouldCommitSenderSequence = result === true &&
+    (sequenceInspection?.status === "next" || typeof commitSenderSequence === "function");
+  if (shouldCommitSenderSequence) {
+    const status = typeof commitSenderSequence === "function"
+      ? await commitSenderSequence({ senderId, senderSequence, sequenceInspection })
+      : await advanceSenderSequence(senderId, senderSequence);
+    if (!["advanced", "duplicate", "deferred"].includes(status)) {
       return { ok: false, reason: "sender-sequence-not-advanced" };
     }
     senderSequenceAdvanced = status === "advanced";
