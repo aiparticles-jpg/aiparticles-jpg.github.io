@@ -1098,6 +1098,8 @@ if("serviceWorker" in navigator){
  });
 }
 async function onSecureReady(){
+ const secure=state.secure,session=secure?.session;
+ if(state.hangingUp||!secure?.ready||!session)return;
  state.answeringCall=false;
  state.peerPresent=true;state.role=state.secure.role==="A"?"initiator":"receiver";
  if(els.callScreenStatus)els.callScreenStatus.textContent="Соединяемся…";
@@ -1111,9 +1113,11 @@ async function onSecureReady(){
    await refreshContactOptions(peerId);
   }catch(error){debug("Не удалось обновить время последнего взаимодействия: "+(error.message||String(error)))}
  }
+ if(state.hangingUp||state.secure!==secure||!secure.ready||secure.session!==session)return;
  if(state.role==="initiator")await startWebRtcOffer();
 }
 async function handleSignal(payload){
+ if(state.hangingUp||!state.secure?.ready)return;
  const type=payload?.description?.type||(payload?.candidates?"candidate-batch":payload?.candidate?"candidate":"unknown");
  debug("SIGNAL receive: type="+type+"; peer="+(state.secure?.peer||els.peer.value)+".");
  await ensureWebRtc();
@@ -1122,7 +1126,7 @@ async function handleSignal(payload){
  debug("SIGNAL handled: type="+type+".");
 }
 async function startWebRtcOffer(){
- if(state.callStarted)return;state.callStarted=true;
+ if(state.hangingUp||!state.secure?.ready||state.callStarted)return;state.callStarted=true;
  try{await ensureWebRtc();await state.webrtc.createOffer();debug("WebRTC offer отправлен пакетами ICE по временным отсечкам 200/500/2000 мс.");}
  catch(e){state.callStarted=false;showError("Не удалось запустить WebRTC: "+e.message);setStatus("Не удалось начать звонок","Проверьте разрешение микрофона и повторите попытку.","error")}
 }
