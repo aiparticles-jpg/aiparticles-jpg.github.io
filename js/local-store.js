@@ -947,3 +947,51 @@ export async function deleteSupabaseInboxQuarantine(userId, recipientSeqValue) {
   await done;
   return true;
 }
+
+const PENDING_CALL_CANCEL_PREFIX = "supabase_pending_call_cancel:";
+export async function savePendingSupabaseCallCancel({ userId, peerId, sid, expiresAt, receivedAt }) {
+  const recipient = validateSupabasePeerId(userId);
+  const peer = validateSupabasePeerId(peerId);
+  if (recipient === peer || typeof sid !== "string" || !sid || sid.length > 128 ||
+      !Number.isFinite(Number(expiresAt)) || !Number.isFinite(Number(receivedAt))) {
+    throw new TypeError("A valid authenticated pending call cancellation is required.");
+  }
+  const key = PENDING_CALL_CANCEL_PREFIX + recipient + ":" + peer + ":" + sid;
+  const tx = await openTransaction("meta", "readwrite");
+  const done = transactionDone(tx);
+  tx.objectStore("meta").put({
+    key, value: { user_id: recipient, peer_id: peer, sid,
+      expires_at: Number(expiresAt), received_at: Number(receivedAt) },
+    updated_at: Date.now()
+  });
+  await done;
+  return key;
+}
+
+export async function getPendingSupabaseCallCancel(userId, peerId, sid) {
+  const recipient = validateSupabasePeerId(userId);
+  const peer = validateSupabasePeerId(peerId);
+  if (recipient === peer || typeof sid !== "string" || !sid || sid.length > 128) return null;
+  const key = PENDING_CALL_CANCEL_PREFIX + recipient + ":" + peer + ":" + sid;
+  const tx = await openTransaction("meta", "readonly");
+  const done = transactionDone(tx);
+  const record = await requestValue(tx.objectStore("meta").get(key));
+  await done;
+  const value = record?.value;
+  if (!value || value.user_id !== recipient || value.peer_id !== peer || value.sid !== sid ||
+      !Number.isFinite(Number(value.expires_at)) || !Number.isFinite(Number(value.received_at))) return null;
+  return { sid, expiresAt: Number(value.expires_at), receivedAt: Number(value.received_at) };
+}
+
+export async function deletePendingSupabaseCallCancel(userId, peerId, sid) {
+  const recipient = validateSupabasePeerId(userId);
+  const peer = validateSupabasePeerId(peerId);
+  if (recipient === peer || typeof sid !== "string" || !sid || sid.length > 128) return false;
+  const key = PENDING_CALL_CANCEL_PREFIX + recipient + ":" + peer + ":" + sid;
+  const tx = await openTransaction("meta", "readwrite");
+  const done = transactionDone(tx);
+  tx.objectStore("meta").delete(key);
+  await done;
+  return true;
+}
+
