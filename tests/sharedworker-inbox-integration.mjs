@@ -85,7 +85,11 @@ try {
   await page.waitForFunction(
     () => window.__harness.events.some(event => event.type === "PROCESS_INBOX_RECORD" && event.tab === 1),
     { timeout: 30000 }
-  );
+  ).catch(async error => {
+    const events = await page.evaluate(() => window.__harness.events);
+    const tabs = await page.evaluate(() => window.__harness.getTabState());
+    throw new Error(error.message + "\\nTabs: " + JSON.stringify(tabs) + "\\nWorker events: " + JSON.stringify(events));
+  });
 
   const beforeReplacementAck = await page.evaluate(() => window.__harness.readState());
   assert.equal(beforeReplacementAck.cursor, "0", "Recipient cursor advanced before replacement processor ACK");
