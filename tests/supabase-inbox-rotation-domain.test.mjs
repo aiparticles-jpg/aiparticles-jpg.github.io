@@ -175,3 +175,14 @@ test("outgoing rotation reuses an existing request and does not replace pending 
     assert.equal(store.calls.length, 0);
   }
 });
+
+
+test("outgoing rotation rejects invalid identities without reading or mutating contacts", async () => {
+  const { initiateSupabaseInboxKeyRotation } = await import("../js/supabase-inbox-rotation-domain.mjs");
+  const store = setup({});
+  const result = await initiateSupabaseInboxKeyRotation({
+    peerId: "not-a-uuid", localUserId: me, ...store, cryptoImpl: webcrypto, now
+  });
+  assert.deepEqual(result, { ok: false, code: "INVALID_ROTATION_INITIATION" });
+  assert.equal(store.calls.length, 0);
+});
