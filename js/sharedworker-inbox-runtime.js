@@ -594,6 +594,11 @@ async function recoverRows(targetSequence = null) {
         if (!advanced || rows.length < 500) break;
       }
     } while (recoveryRequested);
+  } catch (error) {
+    // A page may disappear while acknowledging a recovered row. Keep the
+    // durable cursor unchanged and retry recovery after the current run exits.
+    scheduleRecoveryRetry();
+    throw error;
   } finally {
     recoveryRunning = false;
     broadcast("RECOVERY_DONE", { processed, cursor: await readCursor().catch(() => "unknown"), snapshot: snapshot() });
