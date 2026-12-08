@@ -484,3 +484,17 @@ Two tabs should display the same SharedWorker instance ID. A run requested from 
 ### User-run verification still required
 
 Open `https://aiparticles-jpg.github.io/sharedworker-local-store-probe.html` in two tabs on the same browser/profile. Confirm both show the same Worker instance ID, run the storage test once, and verify both tabs receive `PROBE_DONE` with all steps. Then close both probe tabs, reopen the page, and run once more. Report the browser and full result log. Do not use this probe as justification to remove the production origin-wide lock yet.
+
+
+## Stage 3 implementation — SharedWorker owns Inbox transport (2026-12-08)
+
+The first production integration is now implemented behind the existing single-tab bootstrap lock:
+
+- `js/sharedworker-inbox-runtime.js` creates one Supabase JS 2.120.0 client and one private Realtime channel per browser SharedWorker.
+- The page remains the owner of the existing Supabase Auth session and refresh-token lifecycle. Only the current access token is sent to the worker; the refresh token is never transferred. Auth token refresh events update the worker's Realtime authorization.
+- Realtime notifications and durable REST recovery enter one worker-owned FIFO queue. The worker reads the existing `supabase_inbox_cursor:<uuid>` value from `voicelink-local` (schema v6), checks sequence continuity, delegates each encrypted row to the existing page-side E2EE/protocol processor, and verifies that the page committed the durable cursor before proceeding.
+- Existing quarantine retry runs before the worker connects. The worker does not decrypt messages, alter contacts, update keys, or handle calls; those semantics remain in the already-tested application processor.
+- The old page-owned Realtime subscription is retained only as a compatibility fallback when SharedWorker is unavailable or cannot initialize.
+- The origin-wide `voicelink-app-instance-v1` lock is intentionally retained. This change establishes one shared transport/queue without yet moving call ownership or enabling multiple application tabs.
+
+This is a transport-ownership migration, not the final multi-tab rollout. The next integrated change must move protocol processing and call-event routing behind explicit per-tab ownership before removing the global startup lock. Firefox Android verification is required before enabling that rollout.

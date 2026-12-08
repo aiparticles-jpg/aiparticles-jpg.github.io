@@ -7,7 +7,7 @@ import { INVITATION_FORMAT_VERSION, verifyContactPackage } from "./contact-excha
 import { isSupabaseContactActive } from "./supabase-contact-migration.mjs?v=1";
 import { initializeOneSignal, enableOneSignalPush, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics } from "./onesignal.js?v=8";
 import { sendPushEventToContact } from "./push-api.js?v=7";
-import { getSupabaseIdentity, createSupabaseInvitation, submitSupabaseInvitationAcceptance, submitSupabaseDiagnosticSnapshot, subscribeSupabaseInbox, fetchSupabaseInbox, decryptSupabaseInboxRecord, flushSupabaseOutbox } from "./supabase-client.js?v=17";
+import { getSupabaseIdentity, getSupabaseClient, createSupabaseInvitation, submitSupabaseInvitationAcceptance, submitSupabaseDiagnosticSnapshot, subscribeSupabaseInbox, fetchSupabaseInbox, decryptSupabaseInboxRecord, flushSupabaseOutbox } from "./supabase-client.js?v=17";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { createSerialTaskQueue } from "./supabase-inbox-queue.mjs?v=1";
 import { validateSupabaseInboxRecord, inspectSupabaseInboxSequence, getSupabaseInboxKeyCandidates } from "./supabase-inbox-domain.mjs?v=1";
@@ -1607,12 +1607,17 @@ async function redeemSupabaseInvitationOnce(contact,source="импорт"){
  }
 }
 let supabaseInboxChannel=null;
+let sharedInboxTransportActive=false;
+let sharedInboxWorker=null;
+let sharedInboxPort=null;
+let sharedInboxAuthSubscription=null;
 const enqueueSupabaseInboxTask=createSerialTaskQueue();
 let supabaseRecoveryScheduled=false;
 let supabaseRecoveryRunning=false;
 let supabaseRecoveryRequested=false;
 
 function scheduleSupabaseInboxRecovery(){
+ if(sharedInboxTransportActive)return;
  if(!state.supabaseUserId)return;
  supabaseRecoveryRequested=true;
  if(supabaseRecoveryScheduled||supabaseRecoveryRunning)return;
@@ -2015,11 +2020,78 @@ async function recoverSupabaseInbox(){
  }finally{supabaseRecoveryRunning=false}
 }
 
-function startSupabaseInbox(){
+async function startSupabaseInbox(){
  if(!state.supabaseUserId){setServiceStatus(els.supabaseStatus,"Нет идентичности");return}
- if(supabaseInboxChannel)return;
+ if(supabaseInboxChannel||sharedInboxPort)return;
  setServiceStatus(els.supabaseStatus,"Подключаемся…");
- debug("Supabase Realtime: подключаем приватную подписку inbox:"+state.supabaseUserId+".");
+ if(typeof SharedWorker==="function"){
+  try{
+   // Auth remains page-owned. The worker receives only the current access token;
+   // refresh tokens stay in the existing Supabase localStorage session.
+   await retrySupabaseInboxQuarantine();
+   const authClient=getSupabaseClient();
+   const {data,error}=await authClient.auth.getSession();
+   if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
+    throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
+   }
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=1",{
+    name:"voicelink-inbox-runtime-v1",type:"module"
+   });
+   sharedInboxPort=sharedInboxWorker.port;
+   sharedInboxTransportActive=true;
+   sharedInboxPort.onmessage=async event=>{
+    const message=event.data||{};
+    if(message.type==="READY"){
+     sharedInboxPort.postMessage({type:"CONNECT",userId:state.supabaseUserId,accessToken:data.session.access_token});
+    }else if(message.type==="CONNECTED"){
+     debug("[SharedWorker Inbox] общий транспорт подключён; instance="+message.instanceId+"; cursor="+String(message.cursor||"0")+".");
+    }else if(message.type==="REALTIME_STATUS"){
+     debug("[SharedWorker Inbox] Realtime status="+message.status+".");
+     if(message.status==="SUBSCRIBED")setServiceStatus(els.supabaseStatus,"Подписка активна");
+     else if(message.status==="CHANNEL_ERROR")setServiceStatus(els.supabaseStatus,"Ошибка подписки");
+     else if(message.status==="TIMED_OUT")setServiceStatus(els.supabaseStatus,"Тайм-аут");
+     else if(message.status==="CLOSED")setServiceStatus(els.supabaseStatus,"Отключено");
+    }else if(message.type==="PROCESS_INBOX_RECORD"){
+     let result=false;
+     try{result=await enqueueSupabaseInboxRecord(message.record,"SharedWorker "+String(message.source||"Inbox"))}
+     catch(error){debug("[SharedWorker Inbox] обработка записи завершилась ошибкой: "+(error.message||String(error)))}
+     sharedInboxPort?.postMessage({type:"PROCESS_RESULT",requestId:message.requestId,result});
+    }else if(message.type==="RECOVERY_DONE"){
+     debug("[SharedWorker Inbox] durable recovery завершён; обработано="+message.processed+"; cursor="+String(message.cursor||"0")+".");
+    }else if(message.type==="WORKER_ERROR"){
+     debug("[SharedWorker Inbox] "+String(message.message||"ошибка worker"));
+     setServiceStatus(els.supabaseStatus,"Ошибка Inbox");
+    }else if(message.type==="STATUS"){
+     debug("[SharedWorker Inbox] status="+JSON.stringify(message.snapshot||{}));
+    }
+   };
+   sharedInboxPort.start();
+   sharedInboxAuthSubscription=authClient.auth.onAuthStateChange((eventName,session)=>{
+    if(session?.user?.id?.toLowerCase()===state.supabaseUserId.toLowerCase()&&session.access_token){
+     sharedInboxPort?.postMessage({type:"SESSION_UPDATE",accessToken:session.access_token});
+    }else if(eventName==="SIGNED_OUT"){
+     sharedInboxPort?.postMessage({type:"AUTH_UNAVAILABLE"});
+    }
+   }).data?.subscription||null;
+   window.addEventListener("online",()=>{
+    sharedInboxPort?.postMessage({type:"RECOVER"});
+    flushPendingSupabaseOutboxes("возврат сети");
+   });
+   window.addEventListener("pagehide",()=>{
+    try{sharedInboxPort?.postMessage({type:"DISCONNECT"});sharedInboxPort?.close()}catch{}
+    try{sharedInboxAuthSubscription?.unsubscribe()}catch{}
+   },{once:true});
+   debug("[SharedWorker Inbox] единый worker-владелец Realtime и durable recovery запущен.");
+   return;
+  }catch(error){
+   sharedInboxTransportActive=false;
+   try{sharedInboxPort?.close()}catch{}
+   sharedInboxPort=null;sharedInboxWorker=null;
+   debug("[SharedWorker Inbox] переход на прежний транспорт: "+(error.message||String(error)));
+  }
+ }
+ // Compatibility path: browsers without SharedWorker retain the existing
+ // single-tab Realtime/recovery implementation and bootstrap lock.
  supabaseInboxChannel=subscribeSupabaseInbox(state.supabaseUserId,
   record=>{
    const meta="recipient_seq="+String(record?.recipient_seq??"нет")+"; sender="+String(record?.sender_id||"нет").slice(0,8)+"; created_at="+String(record?.created_at||"нет");
@@ -2036,19 +2108,12 @@ function startSupabaseInbox(){
    if(status==="SUBSCRIBED"){
     setServiceStatus(els.supabaseStatus,"Подписка активна");
     scheduleSupabaseInboxRecovery();
-   }else if(status==="CHANNEL_ERROR"){
-    setServiceStatus(els.supabaseStatus,"Ошибка подписки");
-   }else if(status==="TIMED_OUT"){
-    setServiceStatus(els.supabaseStatus,"Тайм-аут");
-   }else if(status==="CLOSED"){
-    setServiceStatus(els.supabaseStatus,"Отключено");
-   }
+   }else if(status==="CHANNEL_ERROR")setServiceStatus(els.supabaseStatus,"Ошибка подписки");
+   else if(status==="TIMED_OUT")setServiceStatus(els.supabaseStatus,"Тайм-аут");
+   else if(status==="CLOSED")setServiceStatus(els.supabaseStatus,"Отключено");
   },
-  (stage,meta)=>{
-   debug("[Supabase Realtime] "+stage+": "+JSON.stringify(meta)+".");
-  });
+  (stage,meta)=>debug("[Supabase Realtime] "+stage+": "+JSON.stringify(meta)+"."));
 }
-
 async function redeemPendingSupabaseInvitations(){
  for(const contact of (await listContacts()).filter(isSupabaseContactActive)){
   if(contact.invitation_id&&!contact.supabase_invitation_attempted_at&&!contact.supabase_invitation_redeemed_at&&!contact.request_pending){
@@ -3190,7 +3255,7 @@ async function initializeApp(){
    if(deepLinkInvitation)await validateContactInvitation(els.contactPackage.value,"Ссылка-приглашение");
   if(!state.supabaseUserId)throw Error("Supabase Auth не инициализирован.");
   const subscribed=await subscribeForUser(state.me);
-  try{startSupabaseInbox()}catch(error){throw new Error("Не удалось запустить Supabase inbox: "+(error.message||String(error)))}
+  try{await startSupabaseInbox()}catch(error){throw new Error("Не удалось запустить Supabase inbox: "+(error.message||String(error)))}
 
   const requestedChat=new URLSearchParams(window.location.search).get("openChat");
   if(requestedChat){
