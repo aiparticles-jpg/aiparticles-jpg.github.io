@@ -16,8 +16,14 @@ export async function awaitInboxProcessorAckAndCommit({
   commitRecipientCursor,
   readRecipientCursor
 }) {
-  // The page ACK is awaited before either sequence or recipient cursor writes.
-  const result = initialResult === null ? await requestPageProcessing() : initialResult;
+  // A Worker-side successful result means durable domain work is ready, not
+  // that the page has acknowledged its UI/protocol handoff. Every accepted
+  // non-quarantine event must still receive the active page processor ACK.
+  const result = initialResult === "QUARANTINED"
+    ? initialResult
+    : initialResult === true || initialResult === null
+      ? await requestPageProcessing()
+      : initialResult;
   if (!isAcceptedInboxProcessingResult(result)) return { ok: false, reason: "not-accepted" };
 
   let senderSequenceAdvanced = false;
