@@ -50,7 +50,7 @@ globalThis.fetch = async (input, init = {}) => {
 `;
 const insertionPoint = testWorkerSource.indexOf("const INSTANCE_ID");
 if (insertionPoint < 0) throw new Error("SharedWorker runtime insertion point not found");
-testWorkerSource = testWorkerSource.slice(0, insertionPoint) + fetchMock + "\\n" + testWorkerSource.slice(insertionPoint);
+testWorkerSource = testWorkerSource.slice(0, insertionPoint) + fetchMock + "\n" + testWorkerSource.slice(insertionPoint);
 const generatedWorkerPath = path.join(testDirectory, "sharedworker-inbox-runtime.test-worker.generated.mjs");
 await writeFile(generatedWorkerPath, testWorkerSource, "utf8");
 const browser = await chromium.launch({ headless: true });
