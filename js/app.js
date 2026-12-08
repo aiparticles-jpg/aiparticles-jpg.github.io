@@ -936,6 +936,7 @@ function createSecureSignaling(me,peer=""){
   verifySenderGrant:verifySupabaseInboxGrantInWorker,
   processIncomingKeyRotationInWorker:(type,payload)=>processSupabaseInboxRotationInWorker("verify",type,payload),
   publishMessageInWorker:(peerId,message)=>publishSupabaseMessageInWorker(peerId,message),
+   isWorkerTransportActive:()=>!!sharedInboxTransportActive&&!!sharedInboxPort,
   initiateKeyRotationInWorker:peerId=>initiateSupabaseInboxKeyRotationInWorker(peerId),
   promotePendingKeyAfterAuthenticatedInWorker:(type,payload)=>processSupabaseInboxRotationInWorker("promote",type,payload),
   onSignal:handleSignal,
@@ -2167,7 +2168,7 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=17",{
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=18",{
     name:"voicelink-inbox-runtime-v1",type:"module"
    });
    sharedInboxPort=sharedInboxWorker.port;
