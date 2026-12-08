@@ -67,9 +67,26 @@ try {
   assert.equal(beforeReplacementAck.senderSequence, "0", "Sender sequence advanced before replacement processor ACK");
   const request = await page.evaluate(() => {
     const item = window.__harness.events.find(event => event.type === "PROCESS_INBOX_RECORD" && event.tab === 1);
-    return item.requestId;
+    return {
+      requestId: item.requestId, record: item.record,
+      message: item.resolution.message, keySlot: item.resolution.matchedKeySlot
+    };
   });
-  await page.evaluate(requestId => window.__harness.ack(1, requestId, true), request);
+  const pageHandoffRequestId = "page-handoff-" + request.requestId;
+  await page.evaluate(args => window.__harness.processChat(
+    1, args.requestId, args.record, args.message, args.keySlot
+  ), { ...request, requestId: pageHandoffRequestId });
+  await page.waitForFunction(requestId =>
+    window.__harness.events.some(event => event.type === "INBOX_CHAT_RESULT" && event.requestId === requestId),
+    pageHandoffRequestId
+  );
+  const handoff = await page.evaluate(requestId =>
+    window.__harness.events.find(event => event.type === "INBOX_CHAT_RESULT" && event.requestId === requestId),
+    pageHandoffRequestId
+  );
+  assert.equal(handoff.ok, true, "Page chat handoff did not complete");
+  assert.equal(handoff.result.duplicate, true, "Page handoff repeated Worker-side chat side effects");
+  await page.evaluate(requestId => window.__harness.ack(1, requestId, true), request.requestId);
   await page.waitForFunction(async () => {
     const state = await window.__harness.readState();
     return state.cursor === "1" && state.senderSequence === "1";
