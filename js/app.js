@@ -2059,7 +2059,6 @@ async function processSupabaseInboxRecord(record,source,options={}){
   await refreshContactOptions();
   debug("Supabase v1: SharedWorker принял первое зашифрованное сообщение и создал контакт «"+contact.name+"».");
  }else{debug("[Supabase inbox] Нет подходящего контакта/приглашения: sender="+record.sender_id.slice(0,8)+"; recipient_seq="+recipientSeq+"; invitation_attempts="+String(resolution.invitationAttempts||0)+"; auth_failures="+String(resolution.invitationAuthFailures||0)+"; запись отправлена в карантин.");return await quarantineSupabaseInboxRecord(record,"unknown_contact_or_invitation",null)}
- const sequence=BigInt(message.seq);
  const current=options.workerSequenceInspection||await processSupabaseInboxSequenceInWorker("inspect",record.sender_id,message.seq);
  const last=BigInt(current.incoming);
  if(message.type==="key_recovery"){
@@ -2085,7 +2084,7 @@ async function processSupabaseInboxRecord(record,source,options={}){
    debug("[Supabase inbox] HISTORICAL KEY RECOVERY sequence rejected: reason="+sequenceResult+"; sender_seq="+message.seq+".");
    return await quarantineSupabaseInboxRecord(record,"key_recovery_sequence_rejected",contact);
   }
-  if(!sharedInboxTransportActive||!sharedInboxPort)if(!sharedInboxTransportActive||!sharedInboxPort)await setSupabaseInboxCursor(state.supabaseUserId,recipientSeq);
+  if(!sharedInboxTransportActive||!sharedInboxPort)await setSupabaseInboxCursor(state.supabaseUserId,recipientSeq);
   debug("[Supabase inbox] HISTORICAL KEY RECOVERY обработан вне очереди: recipient_seq="+recipientSeq+"; sender_seq="+message.seq+"; sequence_state="+sequenceResult+"; active_key_unchanged=true.");
   scheduleSupabaseInboxRecovery();
   return true;
