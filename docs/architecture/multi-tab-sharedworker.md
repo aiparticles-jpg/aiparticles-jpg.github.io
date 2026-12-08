@@ -236,3 +236,87 @@ Safety limits:
 6. Close both tabs, reopen one, reconnect and run recovery. This exercises worker recreation/re-attachment, not background recovery while no page is alive.
 
 Do not remove the production origin-wide lock based on this probe. After it passes, the next task is a separate worker-safe protocol-core design covering decryption, sender sequence validation, quarantine, durable cursor writes, and UI/call event routing. Those operations must be ported as one coherent transaction/side-effect boundary, not approximated by this transport-only test.
+
+## Stage 1 — proposed production ownership boundary (2026-12-08)
+
+This is the implementation design derived from the current code. It does not change production behavior yet.
+
+### Ownership split
+
+**SharedWorker becomes the single owner of shared messaging state:**
+
+- the single Supabase client, Auth session lifecycle, and private Realtime subscription;
+- one FIFO inbox processing queue shared by all tabs;
+- durable Inbox recovery and retry scheduling;
+- row validation, AES-GCM decryption/key-slot selection, sender-sequence checks, and recipient cursor progression;
+- quarantine persistence and retry eligibility;
+- contact/invitation/key-state mutations caused by authenticated Inbox records;
+- durable text/conversation and delivery-receipt writes;
+- serialized outbox flushing, using existing outbox records and per-recipient ordering.
+
+The worker must not create a new anonymous identity. Its Auth lifecycle must be made authoritative and restart-safe before production ownership is switched. Refresh-token rotation must have exactly one owner; access/refresh tokens must never be broadcast to tabs or written to logs.
+
+**Each page remains the owner of its UI and live browser interaction:**
+
+- DOM, rendering, focus, navigation, contact-screen state, and diagnostics UI;
+- WebRTC/RTCPeerConnection and media-device/audio lifecycle;
+- active call UI and the page's SupabaseSecureSignaling call-session instance;
+- per-chat Web Lock acquisition/release.
+
+A SharedWorker does not take over DOM or microphone/camera work. It sends verified, typed events to the appropriate page. The page reports UI/call lifecycle changes back as commands or registrations.
+
+### Inbox pipeline — one ordered path
+
+All Realtime notifications and recovery rows enter the same worker queue. The worker processes each row in this order:
+
+1. Validate recipient UUID, sender UUID, timestamp, payload presence, and positive recipient_seq.
+2. Compare recipient_seq with the durable cursor. Ignore already-processed rows; do not skip a gap.
+3. Resolve the sender contact or a valid outstanding one-time invitation.
+4. Try the existing key slots in the current order: pending_secret, invitation_id, previous_secret, then historical_secrets; preserve the existing AES-GCM envelope and fingerprint rules.
+5. Validate the decrypted protocol envelope and sender sequence using existing protocol rules. Key-recovery and rotation changes must be committed through the worker-safe domain layer.
+6. Persist the row's durable effects: conversation/receipt state, contact or invitation changes, sender sequence state, or encrypted quarantine record.
+7. Advance supabase_inbox_cursor:<user UUID> only after the row is safely handled or durably quarantined. A temporary failure or unresolved sequence gap must leave the cursor before that row.
+8. Emit a sanitized event to tabs after durable processing. UI delivery is repeatable; durable side effects are not.
+
+The current implementation sometimes performs quarantine cursor advancement inside quarantineSupabaseInboxRecord() and otherwise advances it at the end of processSupabaseInboxRecord(). The extracted worker service must preserve this intentional distinction: quarantine is a durable terminal handling outcome, while transient errors and unresolved sender-sequence gaps are not.
+
+### Protocol and call routing boundary
+
+SupabaseSecureSignaling.handleSupabaseEnvelope() currently combines two different responsibilities: processing authenticated chat/control envelopes and interacting with a page-local call state machine.
+
+Split that boundary rather than moving the class wholesale:
+
+- Worker-safe protocol code performs envelope validation, key/grant checks, key rotation/recovery state changes, and durable chat/receipt processing.
+- text and delivered produce durable conversation updates in the worker; tabs receive UI refresh events.
+- Call-control and WebRTC signaling envelopes (hello, answer, cancel, reject, data) are validated by the shared protocol layer, then routed to the one tab that owns the relevant call/contact session. The page continues to execute WebRTC actions.
+- A call-owner registration/lease is separate from the per-chat lock. Only one page may own microphone, audio, and the active WebRTC call at a time. If that page disappears, the worker must not silently duplicate the call in every tab; it must apply the explicit call recovery/timeout policy.
+
+Do not broadcast decrypted message bodies, shared secrets, invitation tokens, or Auth tokens to every tab. Deliver only the minimum event to the owning tab; other tabs receive non-sensitive state-change notifications where needed.
+
+### Tab ↔ worker command contract
+
+Use a versioned message envelope with protocolVersion, tabId, requestId, type, and payload. The initial command/event set should stay small:
+
+- Commands: ATTACH, DETACH, GET_STATE, REGISTER_CHAT, UNREGISTER_CHAT, SEND_MESSAGE, FLUSH_OUTBOX, REQUEST_RECOVERY, REGISTER_CALL_OWNER, RELEASE_CALL_OWNER, CALL_ACTION.
+- Replies: READY, RESPONSE, ERROR, STATE.
+- Events: CONTACTS_CHANGED, CONVERSATION_CHANGED, DELIVERY_CHANGED, INCOMING_CALL, CALL_SIGNAL, SERVICE_STATUS.
+
+Every request that expects a result carries a unique request ID and receives one response. Worker restart invalidates in-memory ports/registrations; reconnecting tabs reattach and re-register the chat/call state they still own. IndexedDB remains the durable source of truth; in-memory worker maps are coordination metadata only.
+
+### Extraction order
+
+1. Extract a worker-safe Inbox domain module from the current app.js processor without changing its behavior or imports in production.
+2. Add unit/fixture tests for key-slot order, malformed rows, recipient gaps, sender-sequence gaps, quarantine, replay, and duplicate delivery.
+3. Move the isolated probe from transport-only to a test-only real-row processing harness using the same extracted module and a separate test namespace. Do not write production cursor/quarantine/contact data during this step.
+4. Add worker-owned durable Auth/session persistence and refresh coordination; prove page reload and worker restart continuity without creating a new UUID.
+5. Integrate the worker service behind a disabled-by-default production feature switch. Keep the current global app lock until all inbox and Auth invariants pass.
+6. Only then route UI/call events through the worker and replace the global lock with per-contact locks plus one call-owner lease.
+
+### Explicit implementation constraints
+
+- Do not rewrite the message schema, E2EE envelope, Supabase tables, or RLS for this migration.
+- Do not import app.js or the current page-bound SupabaseSecureSignaling class into SharedWorker.
+- Do not advance the cursor before durable side effects complete.
+- Do not treat an in-memory seen set as durable deduplication.
+- Do not let Realtime and recovery use separate queues.
+- Do not remove voicelink-app-instance-v1 until the integrated worker path is proven in Firefox Android and Chrome Android.
