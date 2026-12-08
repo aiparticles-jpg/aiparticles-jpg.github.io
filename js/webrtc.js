@@ -621,6 +621,7 @@ export class WebRtcAudio {
     if(this.pc)return this.pc;
     const pc=new RTCPeerConnection({iceServers:[{urls:STUN_URL}],iceTransportPolicy:"all",iceCandidatePoolSize:0});
     this.pc=pc;
+    const isCurrent=()=>generation===this.lifecycleGeneration&&this.pc===pc;
     this.pcDiagnosticId=Math.random().toString(36).slice(2,8);
     this.onState("PC["+this.pcDiagnosticId+"] created; initiator="+this.initiator+"; microphone deferred until call acceptance.");
     // Reserve the audio m-line before SDP exchange. Attach the real microphone
@@ -636,6 +637,7 @@ export class WebRtcAudio {
     }
     this.ensureControlChannel(pc);this.signalEnabled=true;
     pc.onicecandidate=event=>{
+      if(!isCurrent())return;
       if(event.candidate){
         this.lastIceCandidateAt=Date.now();this.localCandidateCount++;
         const batch=this.iceBatching;
@@ -656,12 +658,14 @@ export class WebRtcAudio {
       }
     };
     pc.onicecandidateerror=event=>{
+      if(!isCurrent())return;
       this.iceCandidateErrorCount++;const address=event.address||"",family=address?(address.includes(":")?"IPv6":"IPv4"):"unknown";
       this.onState("PC["+this.pcDiagnosticId+"] ICE candidate error #"+this.iceCandidateErrorCount+
         "; code="+(event.errorCode||"unknown")+"; local="+(address||"n/a")+":"+((event.port??"n/a"))+
         " ("+family+"); url="+(event.url||"unknown")+"; text="+(event.errorText||"no details")+".");
     };
     pc.onicegatheringstatechange=()=>{
+      if(!isCurrent())return;
       if(pc.iceGatheringState==="gathering"&&!this.iceGatheringStartedAt){
         this.iceGatheringStartedAt=Date.now();if(this.iceBatching&&!this.iceBatching.startedAt)this.iceBatching.startedAt=this.iceGatheringStartedAt;
         this.onState("PC["+this.pcDiagnosticId+"] ICE gathering started.");
@@ -673,9 +677,10 @@ export class WebRtcAudio {
           "; since-last-candidate="+since+"; candidate-errors="+this.iceCandidateErrorCount+".");
       }
     };
-    pc.onsignalingstatechange=()=>this.onState("PC["+this.pcDiagnosticId+"] signaling-"+pc.signalingState+".");
-    pc.oniceconnectionstatechange=()=>{const state=pc.iceConnectionState;this.onState("PC["+this.pcDiagnosticId+"] ice-"+state+".");if(this.signalEnabled)this.logSelectedCandidatePair("ice-"+state,pc)};
+    pc.onsignalingstatechange=()=>{if(isCurrent())this.onState("PC["+this.pcDiagnosticId+"] signaling-"+pc.signalingState+".");};
+    pc.oniceconnectionstatechange=()=>{if(!isCurrent())return;const state=pc.iceConnectionState;this.onState("PC["+this.pcDiagnosticId+"] ice-"+state+".");if(this.signalEnabled)this.logSelectedCandidatePair("ice-"+state,pc)};
     pc.ontrack=event=>{
+      if(!isCurrent())return;
       let remoteStream=this.remoteStream;
       if(!remoteStream){
         remoteStream=event.streams?.[0]||new MediaStream();
@@ -688,13 +693,14 @@ export class WebRtcAudio {
       if(event.track.kind==="audio")this.attachRemoteMonitor(remoteStream);
       if(event.track.kind==="video"){
         this.onState("REMOTE_VIDEO_TRACK_RECEIVED; readyState="+event.track.readyState+"; muted="+event.track.muted);
-        event.track.addEventListener("unmute",()=>this.onState("REMOTE_VIDEO_UNMUTED; readyState="+event.track.readyState));
-        event.track.addEventListener("mute",()=>this.onState("REMOTE_VIDEO_MUTED"));
-        event.track.addEventListener("ended",()=>this.onState("REMOTE_VIDEO_ENDED"));
+        event.track.addEventListener("unmute",()=>{if(isCurrent())this.onState("REMOTE_VIDEO_UNMUTED; readyState="+event.track.readyState);});
+        event.track.addEventListener("mute",()=>{if(isCurrent())this.onState("REMOTE_VIDEO_MUTED");});
+        event.track.addEventListener("ended",()=>{if(isCurrent())this.onState("REMOTE_VIDEO_ENDED");});
       }
       this.onRemoteStream(remoteStream);
     };
     pc.onconnectionstatechange=()=>{
+      if(!isCurrent())return;
       const connectionState=pc.connectionState;
       this.onState("PC["+this.pcDiagnosticId+"] connection-"+connectionState+".");
       if(connectionState==="connected"){
