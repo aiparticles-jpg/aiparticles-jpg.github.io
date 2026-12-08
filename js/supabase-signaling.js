@@ -121,8 +121,8 @@ async handle(event){
   if(!this.active){
    let q;try{q=typeof event?.data==="string"?JSON.parse(event.data):event}catch{return;}
    if(!q?.message||!q?.id||this.seen.has(q.id))return;
-   await this.inspectIncoming(q);
-   this.rememberSeen(q.id);
+   const inspected=await this.inspectIncoming(q);
+   if(inspected!==false)this.rememberSeen(q.id);
    this.preAnswerMessageCount++;
    return;
   }
@@ -318,9 +318,12 @@ async handle(event){
   return true;
  }
  async start(){
-  if(!isUserId(this.me)||!isUserId(this.peer)||this.me===this.peer)throw Error("Выберите сохранённый контакт.");
+  const generation=this.sessionGeneration,peer=this.peer;
+  if(!isUserId(this.me)||!isUserId(peer)||this.me===peer)throw Error("Выберите сохранённый контакт.");
   await this.subscribe();
-  const peerContact=await getPeerSignalingIdentity(this.peer);
+  if(generation!==this.sessionGeneration||this.closed||this.peer!==peer)return false;
+  const peerContact=await getPeerSignalingIdentity(peer);
+  if(generation!==this.sessionGeneration||this.closed||this.peer!==peer)return false;
   this.peerName=peerContact.name;
   this.peerGrantId=peerContact.grant_id||peerContact.invitation_id;
   this.active=true;
@@ -335,7 +338,9 @@ async handle(event){
   if(!this.answeringIncoming&&!this.hello){
    try{await this.sendHello()}catch(error){this.onError(error);if(error.retryable)this.scheduleHelloRetry(5000);}
   }
+  if(generation!==this.sessionGeneration||this.closed||this.peer!==peer)return false;
   this.answeringIncoming=false;
+  return true;
  }
  setPeer(peer){
   if(peer!==""&&(!isUserId(peer)||peer===this.me))throw Error("Выберите корректный локальный контакт.");
@@ -569,44 +574,53 @@ async handle(event){
   return payload;
  }
  async inspectIncoming(n){
-  if(!n?.message||!n?.id)return;
-  let m;try{m=JSON.parse(n.message)}catch{return;}
-  if(m.v!==1||!m.payload||typeof m.type!=="string")return;
+  if(!n?.message||!n?.id)return true;
+  const generation=this.sessionGeneration;
+  let m;try{m=JSON.parse(n.message)}catch{return true;}
+  if(m.v!==1||!m.payload||typeof m.type!=="string")return true;
   const p=m.payload;
-  if(m.type==="text"){await this.inspectTextMessage(n,m);return;}
-  if(m.type==="delivered"){await this.inspectDeliveryReceipt(n,m);return;}
-  if(!isUserId(p.from)||p.from===this.me||p.to!==this.me)return;
+  if(m.type==="text"){await this.inspectTextMessage(n,m);return true;}
+  if(m.type==="delivered"){await this.inspectDeliveryReceipt(n,m);return true;}
+  if(!isUserId(p.from)||p.from===this.me||p.to!==this.me)return true;
   let peerContact;
-  try{peerContact=await getPeerSignalingIdentity(p.from)}catch(error){this.onDebug("[incoming] контакт не найден: "+(error.message||String(error)));return;}
+  try{peerContact=await getPeerSignalingIdentity(p.from)}catch(error){this.onDebug("[incoming] контакт не найден: "+(error.message||String(error)));return true;}
+  if(generation!==this.sessionGeneration||this.closed)return false;
   if(m.type==="cancel"){
    this.peer=p.from;this.peerName=peerContact.name;this.peerGrantId=peerContact.grant_id||peerContact.invitation_id;this.role=this.me<p.from?"A":"B";
-   await this.processCancel(m);if(n?.id)this.rememberSeen(n.id);
-   return;
+   await this.processCancel(m,generation);
+   if(generation!==this.sessionGeneration||this.closed)return false;
+   return true;
   }
   if(m.type==="rotation_response"){
    this.peer=p.from;this.peerName=peerContact.name;this.peerGrantId=peerContact.grant_id||peerContact.invitation_id;this.role=this.me<p.from?"A":"B";
-   await this.verifySupabasePayload(m.type,p);if(n?.id)this.rememberSeen(n.id);
-   return;
+   await this.verifySupabasePayload(m.type,p);
+   if(generation!==this.sessionGeneration||this.closed)return false;
+   return true;
   }
-  if(m.type!=="hello")return;
+  if(m.type!=="hello")return true;
   if(this.active||this.ready||(this.incomingSid&&this.incomingSid!==p.sid)||this.outgoingRequest||this.hello){
-   this.onDebug("[incoming] hello проигнорирован: уже обрабатывается другой вызов.");return;
+   this.onDebug("[incoming] hello проигнорирован: уже обрабатывается другой вызов.");return true;
   }
   this.peer=p.from;this.peerName=peerContact.name;this.peerGrantId=peerContact.grant_id||peerContact.invitation_id;this.role=this.me<p.from?"A":"B";
   const verified=await this.verifySupabasePayload(m.type,p);
-  if(!verified)return;
+  if(generation!==this.sessionGeneration||this.closed)return false;
+  if(this.active||this.ready||(this.incomingSid&&this.incomingSid!==p.sid)||this.outgoingRequest||this.hello)return true;
+  if(!verified)return true;
   const incomingDecision=decideInactiveIncomingHello({
    payload:p,now:Date.now(),acceptedSids:this.acceptedSids,cancelledSids:this.cancelledSids,incomingSid:this.incomingSid
   });
   if(incomingDecision.action!=="accept_incoming")return;
   const expiresAt=incomingDecision.expiresAt;
+  const saved=await this.recordConversationEvent("hello",p,"incoming",Number(n.time)*1000||Date.now());
+  if(generation!==this.sessionGeneration||this.closed)return false;
+  if(!saved)throw Error("Не удалось сохранить входящий hello в локальную историю.");
   if(n?.id)this.rememberSeen(n.id);
-  await this.recordConversationEvent("hello",p,"incoming",Number(n.time)*1000||Date.now());
   this.onPeerMessage(p.from);this.incomingSid=p.sid;this.incomingEventId=n.id;this.incomingIdentity=true;this.incomingHello=p;
   const pending=this.pendingCancels.get(p.sid);
-  if(pending){this.pendingCancels.delete(p.sid);await this.processCancel(pending);if(this.cancelledSids.has(p.sid))return;}
+  if(pending){this.pendingCancels.delete(p.sid);await this.processCancel(pending,generation);if(generation!==this.sessionGeneration||this.closed)return false;if(this.cancelledSids.has(p.sid))return true;}
   this.onDebug("[incoming] Supabase hello принят: peer="+p.from.slice(0,10)+"; name="+(this.peerName||"контакт")+"; sid="+p.sid.slice(0,8)+".");
   this.onIncoming({peer:this.peerName||"контакт",peerId:this.peer,sid:p.sid,expiresAt,receivedAt:performance.now()});
+  return true;
  }
  async processCancel(m,expectedGeneration=null){
   const p=m?.payload;if(m?.v!==1||!p||p.from!==this.peer||p.to!==this.me)return;
