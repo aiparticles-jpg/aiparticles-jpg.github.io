@@ -536,6 +536,9 @@ function handlePortMessage(port, message) {
       }
       const record = data.record;
       const message = data.message;
+      if (String(record?.recipient_id || "").toLowerCase() !== localUserId) {
+        throw new Error("Signaling Inbox recipient does not match the existing Worker identity.");
+      }
       const contact = await getContact(String(record?.sender_id || "").toLowerCase());
       const routed = createSupabaseProtocolEvent(record, message, contact, localUserId);
       if (!routed || routed.route !== "signaling" ||
