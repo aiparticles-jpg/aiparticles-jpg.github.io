@@ -225,7 +225,10 @@ try {
   const workerErrors = await page2.evaluate(() =>
     window.__vlTestWorkerMessages.filter(message => message.type === "WORKER_ERROR")
   );
-  assert.deepEqual(workerErrors, [], "Worker reported an error during real app failover");
+  assert.ok(workerErrors.length >= 1, "Failover did not exercise the interrupted page ACK path");
+  assert.ok(workerErrors.every(message =>
+    String(message.message || "").includes("Вкладка-обработчик Inbox отключилась до подтверждения обработки.")
+  ), "Worker reported an unexpected error during real app failover");
   assert.deepEqual(pageErrors.get(page2), [], "Replacement app tab had uncaught JavaScript errors");
   console.log("PASS: actual VoiceLink app page delayed its ACK; second app tab took over after pagehide; real page handler processed the Inbox handoff; sender sequence and recipient cursor committed only after replacement ACK.");
   await context.close();
