@@ -4,7 +4,7 @@ import { sendSupabaseMessage, flushSupabaseOutbox } from "./supabase-client.js?v
 import { createPendingKeyPromotion, createHistoricalSecretRecovery } from "./supabase-key-rotation.mjs?v=2";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { createSupabaseProtocolEvent } from "./supabase-envelope-routing.mjs?v=1";
-import { decideActiveIncomingHello } from "./supabase-call-signal-domain.mjs?v=2";
+import { decideActiveIncomingHello, decideActiveReject, decideIncomingCancel } from "./supabase-call-signal-domain.mjs?v=3";
 import { processSupabaseChatInboxEvent } from "./supabase-inbox-chat-domain.mjs?v=1";
 import { resolveSupabaseInboxSenderGrant } from "./supabase-inbox-grant-domain.mjs?v=1";
 import { persistThenNotify } from "./supabase-conversation-events.mjs?v=1";
@@ -170,7 +170,8 @@ async handle(event){
    return;
   }
   if(m.type==="reject"){
-   const req=this.outgoingRequest||this.hello;if(!req||p.sid!==req.sid||!Number.isFinite(Number(p.expiresAt))||Date.now()>Number(p.expiresAt))return;
+   const decision=decideActiveReject({request:this.outgoingRequest||this.hello,payload:p,now:Date.now()});
+   if(decision.action!=="accept_reject")return;
    await this.recordConversationEvent("reject",p,"incoming",Number(n.time)*1000||Date.now());
    this.onPeerMessage(this.peer);this.outgoingRequest=null;this.clearHelloRetry();this.onRejectOutgoing({peer:this.peerName||"контакт",sid:p.sid});return;
   }
@@ -598,11 +599,17 @@ async handle(event){
  async processCancel(m){
   const p=m?.payload;if(m?.v!==1||!p||p.from!==this.peer||p.to!==this.me)return;
   if(!await this.verifySupabasePayload("cancel",p))throw Error("Аутентификация отмены вызова или разрешение недействительны.");
-  if(!p.sid||this.acceptedSids.has(p.sid)||!Number.isFinite(Number(p.expiresAt))||Date.now()>Number(p.expiresAt))return;
+  const decision=decideIncomingCancel({
+   payload:p,now:Date.now(),acceptedSids:this.acceptedSids,incomingIdentity:this.incomingIdentity,
+   incomingSid:this.incomingSid,hello:this.hello,ready:this.ready
+  });
+  if(decision.action==="ignore")return;
   this.onPeerMessage(this.peer);
-  if(!this.incomingIdentity){this.pendingCancels.set(p.sid,m);if(this.pendingCancels.size>50)this.pendingCancels.delete(this.pendingCancels.keys().next().value);return;}
+  if(decision.action==="hold_pending"){
+   this.pendingCancels.set(p.sid,m);if(this.pendingCancels.size>50)this.pendingCancels.delete(this.pendingCancels.keys().next().value);return;
+  }
   this.cancelledSids.add(p.sid);if(this.cancelledSids.size>100)this.cancelledSids.delete(this.cancelledSids.values().next().value);
-  if(this.incomingSid===p.sid&&!this.hello&&!this.ready){
+  if(decision.notifyIncoming){
    this.onDebug("[Supabase v1] получена аутентифицированная отмена входящего вызова до ответа.");
    this.incomingSid=null;this.incomingEventId=null;this.incomingIdentity=null;this.onCancelIncoming({peer:this.peerName||"контакт",sid:p.sid});
   }
