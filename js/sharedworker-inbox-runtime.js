@@ -3,7 +3,7 @@ import { decryptSupabaseInboxEnvelope } from "./supabase-inbox-crypto.mjs?v=1";
 import { getContact, updateContact, listContacts, listIssuedInvitations, getIssuedInvitation, consumeIssuedInvitation, saveContact, resolveActiveInvitationGrantForUser, getSupabaseSequenceState, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, addConversationEvent, listConversationEvents, updateConversationMessageDeliveryStatus, enqueueSupabaseOutboxMessage, listSupabaseOutboxMessages, saveSupabaseOutboxEnvelope, deleteSupabaseOutboxMessage } from "./local-store.js?v=34";
 import { resolveSupabaseInboxSenderGrant } from "./supabase-inbox-grant-domain.mjs?v=1";
 import { processSupabaseInboxKeyRotation, promoteSupabaseInboxPendingKey, initiateSupabaseInboxKeyRotation } from "./supabase-inbox-rotation-domain.mjs?v=2";
-import { sendSupabaseOutboxMessage, flushSupabaseOutboxQueue } from "./supabase-outbox-domain.mjs?v=1";
+import { sendSupabaseOutboxMessage, flushSupabaseOutboxQueue, sendSupabaseHistoricalKeyRecovery } from "./supabase-outbox-domain.mjs?v=1";
 import { encryptSupabaseMessage, fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { decryptSupabaseInboxWithLocalKeys } from "./supabase-inbox-worker-domain.mjs?v=1";
 import { acceptSupabaseInboxContact } from "./supabase-inbox-contact-domain.mjs?v=1";
@@ -638,8 +638,7 @@ function handlePortMessage(port, message) {
         throw new Error("SharedWorker Supabase session is not ready for outbound publishing.");
       }
       const contact = await getContact(peerId);
-      return sendSupabaseOutboxMessage({
-        contact, senderId: userId, type: data.messageType, body: data.body,
+      const outboxDependencies = {
         enqueueMessage: enqueueSupabaseOutboxMessage,
         listMessages: listSupabaseOutboxMessages,
         saveEnvelope: saveSupabaseOutboxEnvelope,
@@ -649,6 +648,23 @@ function handlePortMessage(port, message) {
         submitMessage: ({ payload, recipientId }) => client.rpc("submit_message", {
           p_payload: payload, p_recipient_id: recipientId, p_invitation_id: null
         })
+      };
+      if (data.messageType !== "key_recovery" && contact?.previous_secret) {
+        try {
+          await sendSupabaseHistoricalKeyRecovery({
+            peerId, localUserId: userId, getContact, updateContact,
+            fingerprintSecret: fingerprintSupabaseSharedSecret,
+            sendMessage: args => sendSupabaseOutboxMessage({ ...args, ...outboxDependencies }),
+            onDebug: message => broadcast("WORKER_DEBUG", { message })
+          });
+        } catch (error) {
+          broadcast("WORKER_DEBUG", { message: "[e2ee] HISTORICAL KEY RECOVERY SEND FAILED: peer=" +
+            peerId.slice(0, 8) + "; " + String(error?.message || error) + "." });
+        }
+      }
+      return sendSupabaseOutboxMessage({
+        contact, senderId: userId, type: data.messageType, body: data.body,
+        ...outboxDependencies
       });
     }).then(result => {
       send(port, "OUTBOUND_MESSAGE_RESULT", { requestId: data.requestId, ok: true, result });
