@@ -44,6 +44,7 @@ export class WebRtcAudio {
     }
     this.pc = null;
     this.lifecycleGeneration = 0;
+    this.pcCreationPromise = null;
     this.pcDiagnosticId = null;
     this.diagnosticStartedAt = Date.now();
     this.audioSender = null;
@@ -471,6 +472,7 @@ export class WebRtcAudio {
     this.onState("NEGOTIATED_TRANSCEIVERS_BOUND: audio=" +
       (audio ? "mid=" + audio.mid + "/" + audio.direction : "not-found") +
       "; video=" + (video ? "mid=" + video.mid + "/" + video.direction : "not-found"));
+    return true;
   }
 
   async prepareOutgoingStream() {
@@ -571,7 +573,18 @@ export class WebRtcAudio {
 
   async createPeerConnection() {
     if(this.pc)return this.pc;
-    const generation=this.lifecycleGeneration;
+    if(this.pcCreationPromise)return this.pcCreationPromise;
+    const pending=this.createPeerConnectionInternal(this.lifecycleGeneration);
+    this.pcCreationPromise=pending;
+    try {
+      return await pending;
+    } finally {
+      if(this.pcCreationPromise===pending)this.pcCreationPromise=null;
+    }
+  }
+
+  async createPeerConnectionInternal(generation) {
+    if(this.pc)return this.pc;
     const pc=new RTCPeerConnection({iceServers:[{urls:STUN_URL}],iceTransportPolicy:"all",iceCandidatePoolSize:0});
     this.pc=pc;
     this.pcDiagnosticId=Math.random().toString(36).slice(2,8);
@@ -1015,36 +1028,77 @@ export class WebRtcAudio {
     this.iceBatching=null;this.pendingLocalCandidates=[];
   }
   async createOffer(){
-    const pc=await this.createPeerConnection();this.onState("PC["+this.pcDiagnosticId+"] createOffer started.");
-    const offer=await pc.createOffer();this.beginIceBatching(pc,offer);await pc.setLocalDescription(offer);
+    const generation=this.lifecycleGeneration;
+    const pc=await this.createPeerConnection();
+    if(generation!==this.lifecycleGeneration||this.pc!==pc)return;
+    this.onState("PC["+this.pcDiagnosticId+"] createOffer started.");
+    const offer=await pc.createOffer();
+    if(generation!==this.lifecycleGeneration||this.pc!==pc)return;
+    this.beginIceBatching(pc,offer);
+    await pc.setLocalDescription(offer);
+    if(generation!==this.lifecycleGeneration||this.pc!==pc)return;
     this.logVideoNegotiation("local-offer", pc);
     this.scheduleIceBatches(pc);
   }
   async handleSignal(payload){
-    const pc=await this.createPeerConnection(),candidates=Array.isArray(payload.candidates)?payload.candidates:[];
+    const generation=this.lifecycleGeneration;
+    const pc=await this.createPeerConnection();
+    if(generation!==this.lifecycleGeneration||this.pc!==pc)return;
+    const candidates=Array.isArray(payload.candidates)?payload.candidates:[];
     this.onState("PC["+this.pcDiagnosticId+"] handleSignal entered; description="+(payload.description?.type||"none")+"; candidates="+candidates.length+"; legacyCandidate="+!!payload.candidate+"; endOfCandidates="+!!payload.endOfCandidates+".");
     if(payload.description){
       const description=payload.description;
       this.onState("PC["+this.pcDiagnosticId+"] setRemoteDescription("+description.type+") started; SDP chars="+(description.sdp?.length||0)+".");
-      await pc.setRemoteDescription(description);this.onState("PC["+this.pcDiagnosticId+"] setRemoteDescription("+description.type+") completed.");
+      await pc.setRemoteDescription(description);
+      if(generation!==this.lifecycleGeneration||this.pc!==pc)return;
+      this.onState("PC["+this.pcDiagnosticId+"] setRemoteDescription("+description.type+") completed.");
       this.remoteDescriptionSet=true;
-      if (description.type === "offer") await this.bindNegotiatedTransceivers(pc);
+      if (description.type === "offer") {
+        const bound=await this.bindNegotiatedTransceivers(pc);
+        if(!bound||generation!==this.lifecycleGeneration||this.pc!==pc)return;
+      }
       this.logVideoNegotiation("remote-"+description.type, pc);
-      while(this.pendingCandidates.length)await pc.addIceCandidate(this.pendingCandidates.shift());
-      for(const candidate of candidates)await pc.addIceCandidate(candidate);
-      if(payload.candidate)await pc.addIceCandidate(payload.candidate);
-      if(payload.endOfCandidates)await pc.addIceCandidate(null);
+      while(this.pendingCandidates.length){
+        const candidate=this.pendingCandidates.shift();
+        await pc.addIceCandidate(candidate);
+        if(generation!==this.lifecycleGeneration||this.pc!==pc)return;
+      }
+      for(const candidate of candidates){
+        await pc.addIceCandidate(candidate);
+        if(generation!==this.lifecycleGeneration||this.pc!==pc)return;
+      }
+      if(payload.candidate){
+        await pc.addIceCandidate(payload.candidate);
+        if(generation!==this.lifecycleGeneration||this.pc!==pc)return;
+      }
+      if(payload.endOfCandidates){
+        await pc.addIceCandidate(null);
+        if(generation!==this.lifecycleGeneration||this.pc!==pc)return;
+      }
       if(description.type==="offer"){
         this.onState("PC["+this.pcDiagnosticId+"] createAnswer started.");
-        const answer=await pc.createAnswer();this.beginIceBatching(pc,answer);await pc.setLocalDescription(answer);
+        const answer=await pc.createAnswer();
+        if(generation!==this.lifecycleGeneration||this.pc!==pc)return;
+        this.beginIceBatching(pc,answer);
+        await pc.setLocalDescription(answer);
+        if(generation!==this.lifecycleGeneration||this.pc!==pc)return;
         this.logVideoNegotiation("local-answer", pc);
         this.scheduleIceBatches(pc);
       }
     }else if(candidates.length||payload.candidate||payload.endOfCandidates){
       if(this.remoteDescriptionSet){
-        for(const candidate of candidates)await pc.addIceCandidate(candidate);
-        if(payload.candidate)await pc.addIceCandidate(payload.candidate);
-        if(payload.endOfCandidates)await pc.addIceCandidate(null);
+        for(const candidate of candidates){
+          await pc.addIceCandidate(candidate);
+          if(generation!==this.lifecycleGeneration||this.pc!==pc)return;
+        }
+        if(payload.candidate){
+          await pc.addIceCandidate(payload.candidate);
+          if(generation!==this.lifecycleGeneration||this.pc!==pc)return;
+        }
+        if(payload.endOfCandidates){
+          await pc.addIceCandidate(null);
+          if(generation!==this.lifecycleGeneration||this.pc!==pc)return;
+        }
       }else{
         this.pendingCandidates.push(...candidates);if(payload.candidate)this.pendingCandidates.push(payload.candidate);if(payload.endOfCandidates)this.pendingCandidates.push(null);
         this.onState("PC["+this.pcDiagnosticId+"] remote ICE batch queued until remote SDP is set; queued="+this.pendingCandidates.length+".");
@@ -1053,6 +1107,8 @@ export class WebRtcAudio {
   }
 
   async close({ stopTracks = false } = {}) {
+    this.lifecycleGeneration++;
+    this.pcCreationPromise=null;
     this.cancelIceBatching();
     if (this.statsTimer) {
       clearInterval(this.statsTimer);
