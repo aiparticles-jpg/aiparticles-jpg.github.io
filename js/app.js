@@ -2007,6 +2007,21 @@ async function decryptSupabaseInboxRecordInWorker(record){
 async function processSupabaseInboxRecord(record,source,options={}){
 
  debug("[Supabase inbox] НАЧАЛО обработки: source="+source+"; recipient_seq="+String(record?.recipient_seq??"нет")+"; sender="+String(record?.sender_id||"нет").slice(0,8)+"; created_at="+String(record?.created_at||"нет")+".");
+ if(sharedInboxTransportActive&&sharedInboxPort&&options.workerSignalingVerified===true){
+  const resolution=options.workerResolution;
+  const message=resolution?.message;
+  if(!resolution?.contactFound||!message||!["hello","answer","reject","cancel","data","rotation_response"].includes(message.type)){
+   throw new Error("SharedWorker подтвердил signaling без ожидаемого расшифрованного события.");
+  }
+  const contact=await getContact(record.sender_id);
+  if(!contact)throw new Error("SharedWorker подтвердил signaling, но контакт отсутствует в IndexedDB.");
+  if(!state.secure||state.secure.closed||state.secure.me!==state.me){
+   state.secure=createSecureSignaling(state.me,contact.user_id);
+  }
+  await state.secure.handleSupabaseEnvelope(record,message,contact,resolution.matchedKeySlot||null,{preverified:true});
+  debug("SharedWorker проверил и передал signaling в WebRTC/UI: type="+message.type+"; contact=«"+contact.name+"»; seq="+message.seq+" ("+source+").");
+  return true;
+ }
  const validatedRecord=validateSupabaseInboxRecord(record,state.supabaseUserId);
  if(!validatedRecord)return false;
  const recipientSeq=validatedRecord.recipientSeq;
@@ -2197,7 +2212,7 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=31",{
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=32",{
     name:"voicelink-inbox-runtime-v1",type:"module"
    });
    sharedInboxPort=sharedInboxWorker.port;
