@@ -43,6 +43,7 @@ export class WebRtcAudio {
       }
     }
     this.pc = null;
+    this.lifecycleGeneration = 0;
     this.pcDiagnosticId = null;
     this.diagnosticStartedAt = Date.now();
     this.audioSender = null;
@@ -69,13 +70,16 @@ export class WebRtcAudio {
   }
 
   async ensureMedia() {
+    const generation = this.lifecycleGeneration;
     if (!this.localStream) {
       if (this.diagnosticPilot) {
         const AudioContextClass = window.AudioContext || window.webkitAudioContext;
         if (!AudioContextClass) throw new Error("Web Audio API недоступен для симуляции микрофона.");
         if (!this.audioContext) this.audioContext = new AudioContextClass({ latencyHint: "interactive" });
         if (this.audioContextResumePromise) await this.audioContextResumePromise;
+        if (generation !== this.lifecycleGeneration) return null;
         if (this.audioContext.state === "suspended") await this.audioContext.resume();
+        if (generation !== this.lifecycleGeneration) return null;
         const destination = this.audioContext.createMediaStreamDestination();
         const oscillator = this.audioContext.createOscillator();
         const gain = this.audioContext.createGain();
@@ -95,23 +99,40 @@ export class WebRtcAudio {
         this.outgoingStream = this.localStream;
         this.onState("Симуляция микрофона: генерируется тестовый тон 997 Hz; физический микрофон не используется.");
       } else {
-        this.localStream = await navigator.mediaDevices.getUserMedia({
+        const stream = await navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
           video: false
         });
+        if (generation !== this.lifecycleGeneration) {
+          stream.getTracks().forEach(track => track.stop());
+          return null;
+        }
+        this.localStream = stream;
         this.onState("Физический микрофон: поток получен.");
+      }
+      if (generation !== this.lifecycleGeneration) {
+        this.localStream?.getTracks().forEach(track => track.stop());
+        this.localStream = null;
+        return null;
       }
       if (this.audioDiagnostics && this.audioContext) {
         if (this.audioContextResumePromise) await this.audioContextResumePromise;
+        if (generation !== this.lifecycleGeneration) return null;
         if (this.audioContext.state === "suspended") await this.audioContext.resume();
+        if (generation !== this.lifecycleGeneration) return null;
       }
-      const track = this.localStream.getAudioTracks()[0];
+      const stream = this.localStream;
+      const track = stream.getAudioTracks()[0];
       if (track) {
         // Capture begins only after acceptance; respect the current mute state.
         // Keep a simulated MediaStreamTrack enabled in Firefox/Chrome.
         // Mute the generated signal upstream with pilotOutputGain instead.
         track.enabled = this.diagnosticPilot ? true : this.micEnabled;
         await this.attachLocalAudioTrack();
+        if (generation !== this.lifecycleGeneration || this.localStream !== stream) {
+          stream.getTracks().forEach(item => item.stop());
+          return null;
+        }
         if (this.audioDiagnostics) {
           this.createSignalMonitorFromStream(this.localStream, "local-track");
           this.onState("AudioContext: state=" + this.audioContext?.state +
@@ -122,7 +143,7 @@ export class WebRtcAudio {
         this.onState("Аудиотрек: readyState=" + track.readyState + "; enabled=" + track.enabled);
       }
     }
-    return this.localStream;
+    return generation === this.lifecycleGeneration ? this.localStream : null;
   }
 
   describeCameraTrack(track) {
@@ -383,15 +404,21 @@ export class WebRtcAudio {
   }
 
   async attachLocalAudioTrack() {
-    const track = this.localStream?.getAudioTracks?.()[0];
-    if (!track || !this.audioSender) return false;
+    const generation = this.lifecycleGeneration;
+    const stream = this.localStream;
+    const sender = this.audioSender;
+    const track = stream?.getAudioTracks?.()[0];
+    if (!track || !sender) return false;
     track.enabled = this.diagnosticPilot ? true : this.micEnabled;
-    await this.audioSender.replaceTrack(track);
+    await sender.replaceTrack(track);
+    if (generation !== this.lifecycleGeneration || this.localStream !== stream || this.audioSender !== sender) return false;
     this.onState("local-audio-ready");
     return true;
   }
 
   async bindNegotiatedTransceivers(pc) {
+    const generation = this.lifecycleGeneration;
+    if (this.pc !== pc) return false;
     // On the answering side, browsers may keep locally pre-created transceivers
     // pending and create separate transceivers for the incoming offer's m-lines.
     // Always bind senders to the negotiated (mid-assigned) transceivers.
@@ -427,6 +454,7 @@ export class WebRtcAudio {
       if (track) {
         track.enabled = this.diagnosticPilot ? true : this.micEnabled;
         await audio.sender.replaceTrack(track);
+        if (generation !== this.lifecycleGeneration || this.pc !== pc) return false;
       }
     }
     if (video) {
@@ -434,8 +462,12 @@ export class WebRtcAudio {
       this.videoSender = video.sender;
       video.direction = localDirection(remoteDirection(pc.remoteDescription?.sdp, "video"));
       const track = this.videoStream?.getVideoTracks?.()[0];
-      if (track) await video.sender.replaceTrack(track);
+      if (track) {
+        await video.sender.replaceTrack(track);
+        if (generation !== this.lifecycleGeneration || this.pc !== pc) return false;
+      }
     }
+    if (generation !== this.lifecycleGeneration || this.pc !== pc) return false;
     this.onState("NEGOTIATED_TRANSCEIVERS_BOUND: audio=" +
       (audio ? "mid=" + audio.mid + "/" + audio.direction : "not-found") +
       "; video=" + (video ? "mid=" + video.mid + "/" + video.direction : "not-found"));
@@ -539,7 +571,9 @@ export class WebRtcAudio {
 
   async createPeerConnection() {
     if(this.pc)return this.pc;
+    const generation=this.lifecycleGeneration;
     const pc=new RTCPeerConnection({iceServers:[{urls:STUN_URL}],iceTransportPolicy:"all",iceCandidatePoolSize:0});
+    this.pc=pc;
     this.pcDiagnosticId=Math.random().toString(36).slice(2,8);
     this.onState("PC["+this.pcDiagnosticId+"] created; initiator="+this.initiator+"; microphone deferred until call acceptance.");
     // Reserve the audio m-line before SDP exchange. Attach the real microphone
@@ -549,7 +583,10 @@ export class WebRtcAudio {
     // Reserve the video m-line in the initial offer; later camera toggles use replaceTrack().
     this.videoTransceiver=pc.addTransceiver("video",{direction:"sendrecv"});
     this.videoSender=this.videoTransceiver.sender;
-    if(this.localStream)await this.attachLocalAudioTrack();
+    if(this.localStream){
+      await this.attachLocalAudioTrack();
+      if(generation!==this.lifecycleGeneration||this.pc!==pc){try{pc.close()}catch{};throw new Error("Создание PeerConnection отменено закрытием звонка.");}
+    }
     this.ensureControlChannel(pc);this.signalEnabled=true;
     pc.onicecandidate=event=>{
       if(event.candidate){
@@ -618,7 +655,8 @@ export class WebRtcAudio {
         this.startStatsMonitoring(pc);
       }
     };
-    this.pc=pc;return pc;
+    if(generation!==this.lifecycleGeneration||this.pc!==pc){try{pc.close()}catch{};throw new Error("Создание PeerConnection отменено закрытием звонка.");}
+    return pc;
   }
 
   async logSelectedCandidatePair(trigger, pc) {
@@ -958,6 +996,7 @@ export class WebRtcAudio {
       const payload={...(includeDescription?{description:batch.description}:{}),...(candidates.length?{candidates}:{}),...(end?{endOfCandidates:true}:{})};
       this.onState("PC["+this.pcDiagnosticId+"] sending ICE batch "+index+"; elapsed="+(Date.now()-batch.startedAt)+"ms; description="+includeDescription+"; candidates="+candidates.length+"; endOfCandidates="+end+".");
       await this.sendSignal(payload);
+      if(this.iceBatching!==batch||batch.stopped||this.pc!==batch.pc)return;
       if(candidates.length)this.pendingLocalCandidates.splice(0,candidates.length);
       if(includeDescription)batch.descriptionSent=true;
       if(end){
