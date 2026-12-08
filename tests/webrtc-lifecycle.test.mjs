@@ -313,7 +313,6 @@ test("completed local ICE gathering sends SDP, candidates and end marker togethe
         }
       });
       this.iceGatheringState = "complete";
-      this.onicecandidate?.({ candidate: null });
       this.onicegatheringstatechange?.();
     }
     close() { this.signalingState = "closed"; }
