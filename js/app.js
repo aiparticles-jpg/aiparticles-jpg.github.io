@@ -2202,9 +2202,10 @@ async function startSupabaseInbox(){
  setServiceStatus(els.supabaseStatus,"Подключаемся…");
  if(typeof SharedWorker==="function"){
   try{
-   sharedInboxTransportActive=true;
    // Auth remains page-owned. The worker receives only the current access token;
    // refresh tokens stay in the existing Supabase localStorage session.
+   // Keep page-side recovery active until preflight has completed and a Worker
+   // port is being initialized; a failed preflight must not leave a false owner.
    await retrySupabaseInboxQuarantine();
    const authClient=getSupabaseClient();
    const {data,error}=await authClient.auth.getSession();
