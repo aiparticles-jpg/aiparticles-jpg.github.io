@@ -524,3 +524,16 @@ The page retains authenticated protocol checks, one-time invitation activation, 
 ## Stage 4c — SharedWorker owns the durable recipient cursor (2026-12-08)
 
 For SharedWorker transport, the page no longer commits `supabase_inbox_cursor`. It completes protocol handling (including local quarantine persistence where applicable), then acknowledges the row. The serialized SharedWorker queue monotonically commits the recipient cursor only after that acknowledgement and verifies the committed value before continuing recovery. The legacy no-SharedWorker path retains page-owned cursor writes. Call state and protocol side effects remain page-owned.
+
+
+## Fifth production-code extraction — durable conversation repository boundary (2026-12-08)
+
+The durable local conversation writes now have a small Worker-compatible repository interface, while all runtime ownership remains unchanged:
+
+- `js/supabase-conversation-repository.mjs` wraps the existing IndexedDB functions for event persistence/read-after-write verification and delivery-status updates. It has no DOM, page, Auth, Realtime, or WebRTC dependency; callers inject the existing local-store operations.
+- `js/app.js` now uses that same repository interface for the existing `SupabaseSecureSignaling` callbacks. The current page still performs protocol validation, grant checks, message/receipt publishing, and the UI notification callbacks.
+- Text-event verification retains the previous ID/type/direction/text checks. Delivery receipts still update only the existing outgoing message row, and "sent" updates preserve the existing store semantics.
+- Added tests for successful persistence/readback, missing or mismatched stored rows, persistence failure propagation, and delivery-status arguments.
+- No SharedWorker production code, call routing, Inbox queue, cursor, Auth lifecycle, or startup lock behavior was changed by this extraction.
+
+Next: exercise this exact repository interface from an isolated SharedWorker test harness against a dedicated temporary conversation event in the existing IndexedDB, including Worker restart and two-tab readback. Do not transfer production ownership until that test passes.

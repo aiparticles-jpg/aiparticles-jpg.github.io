@@ -12,7 +12,13 @@ import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { createSerialTaskQueue } from "./supabase-inbox-queue.mjs?v=1";
 import { decryptSupabaseInboxWithLocalKeys } from "./supabase-inbox-worker-domain.mjs?v=1";
 import { validateSupabaseInboxRecord, inspectSupabaseInboxSequence, getSupabaseInboxKeyCandidates } from "./supabase-inbox-domain.mjs?v=1";
+import { createSupabaseConversationRepository } from "./supabase-conversation-repository.mjs?v=1";
 
+const conversationRepository=createSupabaseConversationRepository({
+ addEvent:addConversationEvent,
+ listEvents:listConversationEvents,
+ updateDeliveryStatus:updateConversationMessageDeliveryStatus
+});
 const $=id=>document.getElementById(id);
 const els={
  contactList:$("contacts-list"),appNotice:$("app-notice"),supabaseStatus:$("supabase-status"),renderStatus:$("render-status"),serviceWorkerStatus:$("service-worker-status"),webPushStatus:$("web-push-status"),profileDockButton:$("profile-dock-button"),profileDockLabel:$("profile-dock-label"),profileScreen:$("profile-screen"),profileScreenBack:$("profile-screen-back"),invitationScreen:$("invitation-screen"),invitationScreenBack:$("invitation-screen-back"),invitationScreenStatus:$("invitation-screen-status"),diagnosticDockButton:$("diagnostic-dock-button"),contactDiagnosticButton:$("contact-diagnostic-button"),contactDiagnosticsFooter:$("contact-diagnostics-footer"),debugMode:$("debug-mode"),diagnosticScreen:$("diagnostic-screen"),diagnosticScreenBack:$("diagnostic-screen-back"),diagnosticUploadStatus:$("diagnostic-upload-status"),supabaseLocalPeer:$("supabase-local-peer"),inspectSupabaseLocalStorage:$("inspect-supabase-local-storage"),supabaseLocalStorageStatus:$("supabase-local-storage-status"),supabaseLocalStorageOutput:$("supabase-local-storage-output"),addContactFab:$("add-contact-fab"),addContactScreen:$("add-contact-screen"),addContactScreenBack:$("add-contact-screen-back"),firstContactWelcome:$("first-contact-welcome"),contactListItems:$("contacts-list-items"),contactSearch:$("contact-search"),contactSearchClear:$("contact-search-clear"),contactListEmpty:$("contacts-list-empty"),contactsCount:$("contacts-count"),contactScreen:$("contact-screen"),contactScreenBack:$("contact-screen-back"),contactScreenHeader:$("contact-screen-header"),contactScreenHeaderPlaceholder:$("contact-screen-header-placeholder"),callScreen:$("call-screen"),callScreenAvatar:$("call-screen-avatar"),callScreenName:$("call-screen-name"),callScreenStatus:$("call-screen-status"),contactDiagnosticsPlaceholder:$("contact-diagnostics-placeholder"),contactScreenAvatar:$("contact-screen-avatar"),contactScreenName:$("contact-screen-name"),contactScreenCall:$("contact-screen-call"),callError:$("call-error-message"),answerIncoming:$("answer-incoming"),contactScreenMenu:$("contact-screen-menu"),openContactEdit:$("open-contact-edit"),openContactDelete:$("open-contact-delete"),contactEditScreen:$("contact-edit-screen"),contactEditScreenBack:$("contact-edit-screen-back"),contactDeleteScreen:$("contact-delete-screen"),contactDeleteScreenBack:$("contact-delete-screen-back"),contactDeleteName:$("contact-delete-name"),confirmDeleteContact:$("confirm-delete-contact"),cancelDeleteContact:$("cancel-delete-contact"),brandAbout:$("brand-about"),headerMenu:$("header-menu"),openAboutScreen:$("open-about-screen"),openSettingsScreen:$("open-settings-screen"),aboutScreen:$("about-screen"),aboutScreenBack:$("about-screen-back"),settingsScreen:$("settings-screen"),settingsScreenBack:$("settings-screen-back"),peer:$("peer-contact"),connect:$("connect"),dismissIncoming:$("dismiss-incoming"),rejectIncoming:$("reject-incoming"),contactEditTools:$("contact-edit-tools"),editContactName:$("edit-contact-name"),saveContactName:$("save-contact-name"),indicator:$("connection-indicator"),
@@ -938,13 +944,7 @@ function createSecureSignaling(me,peer=""){
   onIncoming:showIncomingCall,
   onPeerMessage:markContactRequestReceived,
   onConversationEvent:async event=>{
-   await addConversationEvent(event);
-   const storedEvents=await listConversationEvents(event.contact_user_id);
-   const storedEvent=storedEvents.find(item=>item.id===event.id);
-   if(!storedEvent||storedEvent.type!==event.type||storedEvent.direction!==event.direction||
-      (event.type==="text"&&storedEvent.text!==event.text)){
-    throw Error("Локальная проверка истории не подтвердила сохранение события "+String(event.id).slice(0,12)+".");
-   }
+   await conversationRepository.persistEvent(event);
    if(event.type==="text")debug("[chat-store] сообщение подтверждено повторным чтением IndexedDB; contact="+event.contact_user_id.slice(0,10)+"; direction="+event.direction+"; textLength="+event.text.length+".");
   },
   onConversationEventStored:async event=>{
@@ -955,13 +955,13 @@ function createSecureSignaling(me,peer=""){
    }
   },
   onConversationDelivery:async event=>{
-   await markConversationMessageDelivered(event.contact_user_id,event.message_id,event.delivered_at);
+   await conversationRepository.markDelivered(event);
   },
   onConversationDeliveryUpdated:async event=>{
    if(els.peer.value===event.contact_user_id)await renderConversation(event.contact_user_id);
   },
   onConversationSent:async event=>{
-   await updateConversationMessageDeliveryStatus(event.contact_user_id,event.message_id,"sent");
+   await conversationRepository.markSent(event);
   },
   onConversationSentUpdated:async event=>{
    if(els.peer.value===event.contact_user_id)await renderConversation(event.contact_user_id);
