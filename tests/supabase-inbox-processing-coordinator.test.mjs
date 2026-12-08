@@ -27,6 +27,19 @@ test("waits for page ACK before advancing sender sequence and recipient cursor",
   assert.equal(result.ok,true);
   assert.deepEqual(f.writes,[["sender","peer","9"],["cursor","41"]]);
 });
+test("Worker-side success still waits for page ACK before either cursor advances", async () => {
+  const f=fixture();
+  let requested = false;
+  const result=await f.run({result:true,requestPageProcessing:async()=>{
+    requested = true;
+    assert.deepEqual(f.writes,[]);
+    return false;
+  }});
+  assert.equal(requested,true);
+  assert.deepEqual(result,{ok:false,reason:"not-accepted"});
+  assert.deepEqual(f.writes,[]);
+  assert.equal(f.cursor,"40");
+});
 test("processor timeout or disconnect rejection leaves both cursors unchanged", async () => {
   for (const error of [new Error("processor disconnected"),new Error("ACK timeout")]) {
     const f=fixture();
