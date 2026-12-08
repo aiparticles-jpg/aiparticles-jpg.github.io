@@ -1647,6 +1647,12 @@ async function redeemSupabaseInvitationOnce(contact,source="импорт"){
 }
 let supabaseInboxChannel=null;
 let sharedInboxTransportActive=false;
+ // Temporary fault-injection hook for the two-tab processor failover test.
+ // It is inert unless an explicit bounded delay is supplied in the URL.
+ const sharedInboxAckTestDelayMs=(()=>{
+  const value=Number(new URLSearchParams(location.search).get("vl-inbox-test-ack-delay"));
+  return Number.isFinite(value)&&value>=1000?Math.min(90000,Math.floor(value)):0;
+ })();
 let sharedInboxWorker=null;
 let sharedInboxPort=null;
 let sharedInboxAuthSubscription=null;
@@ -2212,7 +2218,7 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=47",{
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=48",{
     name:"voicelink-inbox-runtime-v1",type:"module"
    });
    sharedInboxPort=sharedInboxWorker.port;
@@ -2295,7 +2301,7 @@ async function startSupabaseInbox(){
     }else if(message.type==="READY"){
      sharedInboxPort.postMessage({type:"CONNECT",userId:state.supabaseUserId,accessToken:data.session.access_token});
     }else if(message.type==="CONNECTED"){
-     debug("[SharedWorker Inbox] общий транспорт подключён; instance="+message.instanceId+"; cursor="+String(message.cursor||"0")+".");
+     debug("[SharedWorker Inbox] общий транспорт подключён; instance="+message.instanceId+"; processor="+(message.isProcessor?"эта вкладка":"другая вкладка")+"; cursor="+String(message.cursor||"0")+".");
     }else if(message.type==="REALTIME_STATUS"){
      debug("[SharedWorker Inbox] Realtime status="+message.status+".");
      if(message.status==="SUBSCRIBED")setServiceStatus(els.supabaseStatus,"Подписка активна");
@@ -2310,7 +2316,13 @@ async function startSupabaseInbox(){
       debug("[contacts-ui] SharedWorker обновил список контактов после "+String(message.reason||"Inbox event")+".");
      }else if(message.type==="PROCESS_INBOX_RECORD"){
      let result=false;
-     try{result=await enqueueSupabaseInboxRecord(message.record,"SharedWorker "+String(message.source||"Inbox"),{workerResolution:message.resolution||null,workerSequenceInspection:message.sequenceInspection||null,workerSignalingVerified:message.signalingVerified===true,workerCallDecisionPersisted:message.callDecisionPersisted===true,replay:message.replay===true})}
+     try{
+      if(sharedInboxAckTestDelayMs>0){
+       debug("[SharedWorker Inbox TEST] ACK задержан на "+sharedInboxAckTestDelayMs+" мс; закройте эту вкладку до истечения задержки для проверки failover.");
+       await new Promise(resolve=>setTimeout(resolve,sharedInboxAckTestDelayMs));
+      }
+      result=await enqueueSupabaseInboxRecord(message.record,"SharedWorker "+String(message.source||"Inbox"),{workerResolution:message.resolution||null,workerSequenceInspection:message.sequenceInspection||null,workerSignalingVerified:message.signalingVerified===true,workerCallDecisionPersisted:message.callDecisionPersisted===true,replay:message.replay===true})
+     }
      catch(error){debug("[SharedWorker Inbox] обработка записи завершилась ошибкой: "+(error.message||String(error)))}
      sharedInboxPort?.postMessage({type:"PROCESS_RESULT",requestId:message.requestId,result});
     }else if(message.type==="RECOVERY_DONE"){
