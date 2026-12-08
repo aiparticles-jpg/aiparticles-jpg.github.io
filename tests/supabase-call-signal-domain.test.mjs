@@ -190,3 +190,15 @@ test("outgoing cancel requires an existing request and a supported signaling rol
   assert.deepEqual(decideOutgoingCancel({ ...base, request: { sid: "" } }), { action: "ignore" });
   assert.deepEqual(decideOutgoingCancel({ ...base, closed: true }), { action: "ignore" });
 });
+
+
+import { decideIncomingSignalData } from "../js/supabase-call-signal-domain.mjs";
+
+test("incoming WebRTC signal data must match the ready secure session", () => {
+  const payload = { sid: "session-1", signal: { type: "signal", payload: { candidate: "x" } } };
+  assert.deepEqual(decideIncomingSignalData({ ready: false, session: "session-1", payload }), { action: "ignore", reason: "secure-сессия ещё не ready" });
+  assert.deepEqual(decideIncomingSignalData({ ready: true, session: "session-2", payload }), { action: "ignore", reason: "sid не совпадает" });
+  assert.deepEqual(decideIncomingSignalData({ ready: true, session: "session-1", payload }), { action: "deliver_signal" });
+  assert.deepEqual(decideIncomingSignalData({ ready: true, session: "session-1", payload: { sid: "session-1", signal: { type: "other" } } }), { action: "accept_non_signal" });
+  assert.deepEqual(decideIncomingSignalData({ ready: true, session: "session-1", payload: { sid: "session-1" } }), { action: "accept_non_signal" });
+});
