@@ -139,7 +139,7 @@ async handle(event){
    return;
   }
   const p=m.payload;
-  if(m.type==="cancel"){await this.processCancel(m);return;}
+  if(m.type==="cancel"){await this.processCancel(m,eventGeneration);return;}
   if(!["rotation_response","reject","hello","answer","data"].includes(m.type))return;
   const sidShort=value=>typeof value==="string"?value.slice(0,8):"нет";
   if(m.type==="data"){
@@ -203,7 +203,7 @@ async handle(event){
    if(eventGeneration!==this.sessionGeneration)return;
    this.onPeerMessage(this.peer);
    const pending=this.pendingCancels.get(p.sid);
-   if(pending){this.pendingCancels.delete(p.sid);this.incomingSid=p.sid;this.incomingIdentity=true;await this.processCancel(pending);if(eventGeneration!==this.sessionGeneration||this.cancelledSids.has(p.sid))return;}
+   if(pending){this.pendingCancels.delete(p.sid);this.incomingSid=p.sid;this.incomingIdentity=true;await this.processCancel(pending,eventGeneration);if(eventGeneration!==this.sessionGeneration||this.cancelledSids.has(p.sid))return;}
    this.hello=p;this.helloDirection="incoming";this.incomingSid=p.sid;this.incomingIdentity=true;
    const answer={sid:p.sid,from:this.me,to:this.peer,...(this.peerGrantId?{invitation_id:this.peerGrantId}:{})};
    this.answer=answer;this.answerEnvelope=null;this.activateSession(p.sid);this.onDebug("[signaling] answer prepared; sending initial response");
@@ -607,9 +607,10 @@ async handle(event){
   this.onDebug("[incoming] Supabase hello принят: peer="+p.from.slice(0,10)+"; name="+(this.peerName||"контакт")+"; sid="+p.sid.slice(0,8)+".");
   this.onIncoming({peer:this.peerName||"контакт",peerId:this.peer,sid:p.sid,expiresAt,receivedAt:performance.now()});
  }
- async processCancel(m){
+ async processCancel(m,expectedGeneration=null){
   const p=m?.payload;if(m?.v!==1||!p||p.from!==this.peer||p.to!==this.me)return;
   if(!await this.verifySupabasePayload("cancel",p))return false;
+  if(expectedGeneration!==null&&expectedGeneration!==this.sessionGeneration)return true;
   const decision=decideIncomingCancel({
    payload:p,now:Date.now(),acceptedSids:this.acceptedSids,cancelledSids:this.cancelledSids,incomingIdentity:this.incomingIdentity,
    incomingSid:this.incomingSid,hello:this.hello,ready:this.ready
