@@ -1,0 +1,115 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { webcrypto } from "node:crypto";
+import { processSupabaseInboxKeyRotation, promoteSupabaseInboxPendingKey } from "../js/supabase-inbox-rotation-domain.mjs";
+
+const me = "11111111-1111-4111-8111-111111111111";
+const peer = "22222222-2222-4222-8222-222222222222";
+const secret = "A".repeat(43);
+const nextSecret = "B".repeat(43);
+const grantId = "C".repeat(43);
+const now = 1_800_000_000_000;
+const validGrant = async () => ({ ok: true, code: "ACTIVE" });
+
+function setup(contact) {
+  const calls = [];
+  let current = { user_id: peer, name: "peer", invitation_id: secret, grant_id: grantId, ...contact };
+  return {
+    calls,
+    getContact: async id => id === peer ? current : null,
+    updateContact: async (id, patch) => {
+      calls.push({ id, patch });
+      if (id !== peer) return null;
+      current = { ...current, ...patch };
+      return current;
+    },
+    get current() { return current; }
+  };
+}
+
+test("incoming rotation request creates and persists pending key and returns encrypted response", async () => {
+  const pair = await webcrypto.subtle.generateKey(
+    { name: "RSA-OAEP", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true, ["encrypt", "decrypt"]
+  );
+  const publicKey = new Uint8Array(await webcrypto.subtle.exportKey("spki", pair.publicKey));
+  const b64 = Buffer.from(publicKey).toString("base64url");
+  const store = setup({});
+  const result = await processSupabaseInboxKeyRotation({
+    type: "text",
+    payload: { from: peer, to: me, message_id: "33333333-3333-4333-8333-333333333333", created_at: now, text: "hello",
+      rotation_request: { rotation_id: "44444444-4444-4444-8444-444444444444", public_key: b64 } },
+    localUserId: me, ...store, resolveGrant: validGrant, cryptoImpl: webcrypto, now
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.rotationResponse.rotation_id, "44444444-4444-4444-8444-444444444444");
+  assert.match(store.current.pending_secret, /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(store.current.rotation_response_id, result.rotationResponse.rotation_id);
+  const decrypted = new Uint8Array(await webcrypto.subtle.decrypt(
+    { name: "RSA-OAEP" }, pair.privateKey, Buffer.from(result.rotationResponse.encrypted_key, "base64url")
+  ));
+  assert.equal(decrypted.length, 32);
+});
+
+test("repeated rotation request reuses the exact stored ciphertext", async () => {
+  const rotationId = "44444444-4444-4444-8444-444444444444";
+  const store = setup({ pending_secret: nextSecret, pending_rotation_id: rotationId, rotation_response_id: rotationId, rotation_response_ciphertext: "ciphertext" });
+  const result = await processSupabaseInboxKeyRotation({
+    type: "text",
+    payload: { from: peer, to: me, message_id: "33333333-3333-4333-8333-333333333333", created_at: now, text: "hello",
+      rotation_request: { rotation_id: rotationId, public_key: "ignored-on-replay" } },
+    localUserId: me, ...store, resolveGrant: validGrant, cryptoImpl: webcrypto, now
+  });
+  assert.equal(result.rotationResponse.encrypted_key, "ciphertext");
+  assert.equal(store.calls.length, 0);
+});
+
+test("incoming rotation response decrypts key and atomically switches current key", async () => {
+  const pair = await webcrypto.subtle.generateKey(
+    { name: "RSA-OAEP", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true, ["encrypt", "decrypt"]
+  );
+  const rotationId = "44444444-4444-4444-8444-444444444444";
+  const raw = webcrypto.getRandomValues(new Uint8Array(32));
+  const encrypted = await webcrypto.subtle.encrypt({ name: "RSA-OAEP" }, pair.publicKey, raw);
+  const store = setup({ rotation_id: rotationId, rotation_private_key: pair.privateKey });
+  const result = await processSupabaseInboxKeyRotation({
+    type: "rotation_response",
+    payload: { from: peer, to: me, rotation_id: rotationId, encrypted_key: Buffer.from(encrypted).toString("base64url") },
+    localUserId: me, ...store, resolveGrant: validGrant, cryptoImpl: webcrypto, now
+  });
+  assert.equal(result.rotationApplied, true);
+  assert.equal(store.current.previous_secret, secret);
+  assert.equal(store.current.previous_secret_at, now);
+  assert.equal(store.current.invitation_id, Buffer.from(raw).toString("base64url"));
+  assert.equal(store.current.rotation_private_key, undefined);
+});
+
+test("pending key promotion requires an active grant and preserves old key", async () => {
+  const rotationId = "44444444-4444-4444-8444-444444444444";
+  const store = setup({ pending_secret: nextSecret, pending_rotation_id: rotationId, rotation_response_id: rotationId });
+  const payload = { from: peer, to: me, message_id: "33333333-3333-4333-8333-333333333333", created_at: now, text: "hello" };
+  const rejected = await promoteSupabaseInboxPendingKey({
+    type: "text", payload, localUserId: me, ...store,
+    resolveGrant: async () => ({ ok: false, code: "GRANT_INACTIVE" }), now
+  });
+  assert.equal(rejected.ok, false);
+  assert.equal(store.current.invitation_id, secret);
+  const accepted = await promoteSupabaseInboxPendingKey({
+    type: "text", payload, localUserId: me, ...store, resolveGrant: validGrant, now
+  });
+  assert.equal(accepted.promoted, true);
+  assert.equal(store.current.invitation_id, nextSecret);
+  assert.equal(store.current.previous_secret, secret);
+  assert.equal(store.current.pending_secret, null);
+});
+
+test("rejects invalid payload before touching local storage", async () => {
+  const store = setup({});
+  const result = await processSupabaseInboxKeyRotation({
+    type: "rotation_response", payload: { from: peer, to: me, rotation_id: "bad", encrypted_key: "x" },
+    localUserId: me, ...store, resolveGrant: validGrant, cryptoImpl: webcrypto, now
+  });
+  assert.equal(result.ok, false);
+  assert.equal(store.calls.length, 0);
+});
