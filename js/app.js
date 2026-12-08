@@ -2045,20 +2045,24 @@ async function processSupabaseInboxRecord(record,source,options={}){
    recoveryResult={accepted:await verifier.acceptHistoricalKeyRecovery(record.sender_id,payload)};
   }
   if(!recoveryResult?.accepted)return await quarantineSupabaseInboxRecord(record,"invalid_key_recovery",contact);
-  let sequenceResult="duplicate";
-  if(sequence>last){
-   if(sequence===last+1n)sequenceResult=await processSupabaseInboxSequenceInWorker("advance",record.sender_id,message.seq);
-   else{
-    sequenceResult=await processSupabaseInboxSequenceInWorker("mark_out_of_order",record.sender_id,message.seq);
-    if(sequenceResult==="next")sequenceResult=await processSupabaseInboxSequenceInWorker("advance",record.sender_id,message.seq);
+  if(!sharedInboxTransportActive||!sharedInboxPort){
+   let sequenceResult="duplicate";
+   if(sequence>last){
+    if(sequence===last+1n)sequenceResult=await processSupabaseInboxSequenceInWorker("advance",record.sender_id,message.seq);
+    else{
+     sequenceResult=await processSupabaseInboxSequenceInWorker("mark_out_of_order",record.sender_id,message.seq);
+     if(sequenceResult==="next")sequenceResult=await processSupabaseInboxSequenceInWorker("advance",record.sender_id,message.seq);
+    }
    }
+   if(!["advanced","deferred","duplicate"].includes(sequenceResult)){
+    debug("[Supabase inbox] HISTORICAL KEY RECOVERY sequence rejected: reason="+sequenceResult+"; sender_seq="+message.seq+".");
+    return await quarantineSupabaseInboxRecord(record,"key_recovery_sequence_rejected",contact);
+   }
+   await setSupabaseInboxCursor(state.supabaseUserId,recipientSeq);
+   debug("[Supabase inbox] HISTORICAL KEY RECOVERY обработан вне очереди: recipient_seq="+recipientSeq+"; sender_seq="+message.seq+"; sequence_state="+sequenceResult+"; active_key_unchanged=true.");
+  }else{
+   debug("[Supabase inbox] HISTORICAL KEY RECOVERY проверен SharedWorker; sender sequence и recipient cursor ожидают ACK страницы.");
   }
-  if(!["advanced","deferred","duplicate"].includes(sequenceResult)){
-   debug("[Supabase inbox] HISTORICAL KEY RECOVERY sequence rejected: reason="+sequenceResult+"; sender_seq="+message.seq+".");
-   return await quarantineSupabaseInboxRecord(record,"key_recovery_sequence_rejected",contact);
-  }
-  if(!sharedInboxTransportActive||!sharedInboxPort)await setSupabaseInboxCursor(state.supabaseUserId,recipientSeq);
-  debug("[Supabase inbox] HISTORICAL KEY RECOVERY обработан вне очереди: recipient_seq="+recipientSeq+"; sender_seq="+message.seq+"; sequence_state="+sequenceResult+"; active_key_unchanged=true.");
   scheduleSupabaseInboxRecovery();
   return true;
  }
@@ -2121,9 +2125,9 @@ async function processSupabaseInboxRecord(record,source,options={}){
   return await quarantineSupabaseInboxRecord(record,"unknown_message_type",contact);
  }
 
- const workerOwnsSignalSequence=sharedInboxTransportActive&&sharedInboxPort&&
-  options.workerSequenceInspection&&["hello","answer","cancel","reject","rotation_response","data"].includes(message.type);
- if(!workerOwnsSignalSequence){
+ const workerOwnsSenderSequence=sharedInboxTransportActive&&sharedInboxPort&&
+  !!options.workerResolution;
+ if(!workerOwnsSenderSequence){
   const advanced=await processSupabaseInboxSequenceInWorker("advance",record.sender_id,message.seq);
   if(advanced==="gap")return false;
  }
