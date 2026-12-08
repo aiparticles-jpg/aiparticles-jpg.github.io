@@ -813,7 +813,7 @@ async function connect(port, id, token) {
   // A processor may connect after an earlier recovery attempt had no eligible
   // page to acknowledge records. Retry now that one is available.
   if (processorPort === port) scheduleRecoveryRetry();
-  send(port, "CONNECTED", { cursor, snapshot: snapshot() });
+  send(port, "CONNECTED", { cursor, snapshot: snapshot(), isProcessor: processorPort === port });
 }
 function detachPort(port, reason = "MessagePort отключён.") {
   const wasProcessor = processorPort === port;
