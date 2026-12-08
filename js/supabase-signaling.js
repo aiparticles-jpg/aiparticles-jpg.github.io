@@ -686,10 +686,14 @@ async handle(event){
  async sendAnswer(){
   const decision=decideAnswerSend({closed:this.closed,rateLimited:this.rateLimited,hasAnswer:!!this.answer});
   if(decision.action!=="send")return;
+  const generation=this.sessionGeneration,sid=this.answer?.sid;
+  const isCurrent=()=>generation===this.sessionGeneration&&!this.closed&&this.answer?.sid===sid&&this.session===sid;
   this.answerAttempts++;this.onDebug("[Supabase v1] answer attempt "+this.answerAttempts+"/3");
   if(!this.answerEnvelope)this.answerEnvelope=await this.authenticated("answer",this.answer);
+  if(!isCurrent())return;
   await this.publish(this.peer,this.answerEnvelope);
   await this.recordConversationEvent("answer",this.answer,"outgoing",Date.now());
+  if(!isCurrent())return;
   this.lastAnswerAt=Date.now();this.clearAnswerRetry();
   if(!this.readyNotified){this.readyNotified=true;this.onReady();}
  }
@@ -697,7 +701,15 @@ async handle(event){
   this.clearAnswerRetry();
   const decision=decideAnswerRetry({closed:this.closed,rateLimited:this.rateLimited,hasAnswer:!!this.answer,attempts:this.answerAttempts});
   if(decision.action!=="schedule")return;
-  this.answerRetryTimer=setTimeout(async()=>{this.answerRetryTimer=null;try{await this.sendAnswer()}catch(error){this.onError(error);if(error.retryable)this.scheduleAnswerRetry(10000);}},delay);
+  const generation=this.sessionGeneration,sid=this.answer?.sid;
+  this.answerRetryTimer=setTimeout(async()=>{
+   this.answerRetryTimer=null;
+   if(generation!==this.sessionGeneration||this.closed||this.answer?.sid!==sid||this.session!==sid)return;
+   try{await this.sendAnswer()}catch(error){
+    if(generation!==this.sessionGeneration||this.answer?.sid!==sid||this.session!==sid)return;
+    this.onError(error);if(error.retryable)this.scheduleAnswerRetry(10000);
+   }
+  },delay);
  }
 
  async hasCallGrant(payload){
