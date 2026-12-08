@@ -226,13 +226,16 @@ async function processChatInboxEvent(record, message, keySlot) {
   }
   return result;
 }
-async function processChatInboxRecord(record, source) {
-  const resolution = await decryptSupabaseInboxWithLocalKeys(record, {
-    getContact, listIssuedInvitations, decrypt: decryptSupabaseInboxEnvelope,
-    fingerprint: (secret, row) => fingerprintSupabaseSharedSecret({
-      sharedSecret: secret, senderId: row.sender_id, recipientId: row.recipient_id
-    })
-  });
+async function processChatInboxRecord(record, source, resolution) {
+  if (!resolution) {
+    const resolution = await decryptSupabaseInboxWithLocalKeys(record, {
+      getContact, listIssuedInvitations, decrypt: decryptSupabaseInboxEnvelope,
+      fingerprint: (secret, row) => fingerprintSupabaseSharedSecret({
+        sharedSecret: secret, senderId: row.sender_id, recipientId: row.recipient_id
+      })
+    });
+  }
+
   if (!resolution?.contactFound || !resolution?.message ||
       !["text", "delivered"].includes(resolution.message.type)) return null;
   const message = resolution.message;
@@ -264,13 +267,16 @@ async function processChatInboxRecord(record, source) {
   return true;
 }
 
-async function processHistoricalKeyRecoveryRecord(record, source) {
-  const resolution = await decryptSupabaseInboxWithLocalKeys(record, {
-    getContact, listIssuedInvitations, decrypt: decryptSupabaseInboxEnvelope,
-    fingerprint: (secret, row) => fingerprintSupabaseSharedSecret({
-      sharedSecret: secret, senderId: row.sender_id, recipientId: row.recipient_id
-    })
-  });
+async function processHistoricalKeyRecoveryRecord(record, source, resolution) {
+  if (!resolution) {
+    const resolution = await decryptSupabaseInboxWithLocalKeys(record, {
+      getContact, listIssuedInvitations, decrypt: decryptSupabaseInboxEnvelope,
+      fingerprint: (secret, row) => fingerprintSupabaseSharedSecret({
+        sharedSecret: secret, senderId: row.sender_id, recipientId: row.recipient_id
+      })
+    });
+  }
+
   const message = resolution?.message;
   if (!resolution?.contactFound || message?.type !== "key_recovery") return null;
   const peerId = String(record.sender_id || "").toLowerCase();
@@ -327,13 +333,16 @@ async function processHistoricalKeyRecoveryRecord(record, source) {
   return true;
 }
 
-async function processContactAcceptRecord(record, source) {
-  const resolution = await decryptSupabaseInboxWithLocalKeys(record, {
-    getContact, listIssuedInvitations, decrypt: decryptSupabaseInboxEnvelope,
-    fingerprint: (secret, row) => fingerprintSupabaseSharedSecret({
-      sharedSecret: secret, senderId: row.sender_id, recipientId: row.recipient_id
-    })
-  });
+async function processContactAcceptRecord(record, source, resolution) {
+  if (!resolution) {
+    const resolution = await decryptSupabaseInboxWithLocalKeys(record, {
+      getContact, listIssuedInvitations, decrypt: decryptSupabaseInboxEnvelope,
+      fingerprint: (secret, row) => fingerprintSupabaseSharedSecret({
+        sharedSecret: secret, senderId: row.sender_id, recipientId: row.recipient_id
+      })
+    });
+  }
+
   const message = resolution?.message;
   if (!message || message.type !== "contact_accept") return null;
   const peerId = String(record.sender_id || "").toLowerCase();
@@ -396,9 +405,15 @@ async function processContiguous(record, source) {
   }
   if (seq !== cursor + 1n) return false;
 
-  let result = await processHistoricalKeyRecoveryRecord(record, source);
-  if (result === null) result = await processChatInboxRecord(record, source);
-  if (result === null) result = await processContactAcceptRecord(record, source);
+  const resolution = await decryptSupabaseInboxWithLocalKeys(record, {
+    getContact, listIssuedInvitations, decrypt: decryptSupabaseInboxEnvelope,
+    fingerprint: (secret, row) => fingerprintSupabaseSharedSecret({
+      sharedSecret: secret, senderId: row.sender_id, recipientId: row.recipient_id
+    })
+  });
+  let result = await processHistoricalKeyRecoveryRecord(record, source, resolution);
+  if (result === null) result = await processChatInboxRecord(record, source, resolution);
+  if (result === null) result = await processContactAcceptRecord(record, source, resolution);
   if (result === null) result = await requestPageProcessing(record, source);
   if (result !== true && result !== "QUARANTINED") {
     stats.blocked++;
