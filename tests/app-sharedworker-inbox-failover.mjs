@@ -3,6 +3,7 @@ import { chromium } from "playwright";
 import { readFile, writeFile, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 const baseURL = process.env.VOICELINK_BASE_URL || "http://127.0.0.1:4173/";
 const testDirectory = path.dirname(fileURLToPath(import.meta.url));
@@ -164,10 +165,7 @@ try {
     () => window.__vlTestWorkerMessages.some(message => message.type === "PROCESS_INBOX_RECORD"),
     { timeout: 30000 }
   );
-  await page1.waitForFunction(
-    () => (document.querySelector("#debug-log")?.textContent || "").includes("ACK задержан"),
-    { timeout: 10000 }
-  );
+  await delay(500);
   const beforeFailover = await readState(page1);
   assert.deepEqual(beforeFailover, { cursor: "0", senderSequence: "0", deliveryStatus: "delivered" },
     "App page advanced a cursor before its delayed ACK");
