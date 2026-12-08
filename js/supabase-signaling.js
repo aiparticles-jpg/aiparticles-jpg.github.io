@@ -109,7 +109,7 @@ export class SupabaseSecureSignaling {
       rememberSeen:id=>this.rememberSeen(id)
      });
      if(message.type==="text")this.onDebug("[Supabase v1] получено, сохранено и подтверждено аутентифицированное сообщение.");
-    }else await this.handle(event,{payloadVerified:options.preverified===true});
+    }else await this.handle(event,{payloadVerified:options.preverified===true,callDecisionPersisted:options.callDecisionPersisted===true});
     if(keySlot==="pending_secret"&&!options.preverified){
      if(this.promotePendingKeyAfterAuthenticatedInWorker){
       const promoted=await this.promotePendingKeyAfterAuthenticatedInWorker(message.type,payload);
@@ -120,11 +120,11 @@ export class SupabaseSecureSignaling {
    }catch(error){this.seen.delete(eventId);throw error;}
   }
 
-async handle(event,{payloadVerified=false}={}){
+async handle(event,{payloadVerified=false,callDecisionPersisted=false}={}){
   if(!this.active){
    let q;try{q=typeof event?.data==="string"?JSON.parse(event.data):event}catch{return;}
    if(!q?.message||!q?.id||this.seen.has(q.id))return;
-   const inspected=await this.inspectIncoming(q,payloadVerified);
+   const inspected=await this.inspectIncoming(q,payloadVerified,callDecisionPersisted);
    if(inspected!==false)this.rememberSeen(q.id);
    this.preAnswerMessageCount++;
    return;
@@ -142,7 +142,7 @@ async handle(event,{payloadVerified=false}={}){
    return;
   }
   const p=m.payload;
-  if(m.type==="cancel"){await this.processCancel(m,eventGeneration,payloadVerified);return;}
+  if(m.type==="cancel"){await this.processCancel(m,eventGeneration,payloadVerified,Date.now(),callDecisionPersisted);return;}
   if(!["rotation_response","reject","hello","answer","data"].includes(m.type))return;
   const sidShort=value=>typeof value==="string"?value.slice(0,8):"нет";
   if(m.type==="data"){
@@ -618,7 +618,7 @@ async handle(event,{payloadVerified=false}={}){
   }catch(error){this.onError(error);this.onDebug("[message] сообщение отправлено, но локальный статус не удалось обновить: "+(error.message||String(error)));}
   return payload;
  }
- async inspectIncoming(n,payloadVerified=false){
+ async inspectIncoming(n,payloadVerified=false,callDecisionPersisted=false){
   if(!n?.message||!n?.id)return true;
   const generation=this.sessionGeneration;
   let m;try{m=JSON.parse(n.message)}catch{return true;}
@@ -632,7 +632,7 @@ async handle(event,{payloadVerified=false}={}){
   if(generation!==this.sessionGeneration||this.closed)return false;
   if(m.type==="cancel"){
    this.peer=p.from;this.peerName=peerContact.name;this.peerGrantId=peerContact.grant_id||peerContact.invitation_id;this.role=this.me<p.from?"A":"B";
-   await this.processCancel(m,generation,payloadVerified);
+   await this.processCancel(m,generation,payloadVerified,Date.now(),callDecisionPersisted);
    if(generation!==this.sessionGeneration||this.closed)return false;
    return true;
   }
@@ -670,7 +670,7 @@ async handle(event,{payloadVerified=false}={}){
   const pending=await getPendingSupabaseCallCancel(this.me,this.peer,p.sid);
   if(pending){
    const pendingMessage={v:1,type:"cancel",payload:{sid:p.sid,from:this.peer,to:this.me,expiresAt:pending.expiresAt}};
-   await this.processCancel(pendingMessage,generation,true,pending.receivedAt);
+   await this.processCancel(pendingMessage,generation,true,pending.receivedAt,true);
    if(generation!==this.sessionGeneration||this.closed)return false;
    if(this.cancelledSids.has(p.sid))return true;
   }
@@ -678,7 +678,7 @@ async handle(event,{payloadVerified=false}={}){
   this.onIncoming({peer:this.peerName||"контакт",peerId:this.peer,sid:p.sid,expiresAt,receivedAt:performance.now()});
   return true;
  }
- async processCancel(m,expectedGeneration=null,payloadVerified=false,receivedAt=Date.now()){
+ async processCancel(m,expectedGeneration=null,payloadVerified=false,receivedAt=Date.now(),callDecisionPersisted=false){
   const p=m?.payload;if(m?.v!==1||!p||p.from!==this.peer||p.to!==this.me)return;
   if(!payloadVerified&&!await this.verifySupabasePayload("cancel",p))return false;
   if(expectedGeneration!==null&&expectedGeneration!==this.sessionGeneration)return true;
@@ -688,7 +688,7 @@ async handle(event,{payloadVerified=false}={}){
   });
   if(decision.action==="ignore")return true;
   this.onPeerMessage(this.peer);
-  if(decision.action==="hold_pending"||decision.action==="cancel"){
+  if(!callDecisionPersisted&&(decision.action==="hold_pending"||decision.action==="cancel")){
    // Keep a short-lived durable tombstone: sender may retry hello with a new
    // sender sequence after this page has been restarted.
    await savePendingSupabaseCallCancel({userId:this.me,peerId:this.peer,sid:p.sid,expiresAt:p.expiresAt,receivedAt:Number(receivedAt)});
