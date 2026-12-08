@@ -528,6 +528,61 @@ function handlePortMessage(port, message) {
         error: { message: String(error?.message || error).slice(0, 240) }
       });
     });
+  } else if (data.type === "PROCESS_SIGNALING_INBOX_EVENT") {
+    Promise.resolve().then(async () => {
+      const localUserId = String(data.localUserId || "").toLowerCase();
+      if (!userId || userId !== localUserId || !client) {
+        throw new Error("SharedWorker identity is not ready for signaling Inbox processing.");
+      }
+      const record = data.record;
+      const message = data.message;
+      const contact = await getContact(String(record?.sender_id || "").toLowerCase());
+      const routed = createSupabaseProtocolEvent(record, message, contact, localUserId);
+      if (!routed || routed.route !== "signaling" ||
+          !["hello", "answer", "reject", "cancel"].includes(message?.type)) {
+        throw new Error("Invalid incoming signaling Inbox event.");
+      }
+      const payload = JSON.parse(routed.event.message).payload;
+      const rotation = await processSupabaseInboxKeyRotation({
+        localUserId, payload, type: message.type, getContact, updateContact,
+        resolveGrant: resolveActiveInvitationGrantForUser,
+        onDebug: message => broadcast("WORKER_DEBUG", { message }),
+        publishRotationResponse: async ({ peerId, response }) => {
+          const currentContact = await getContact(peerId);
+          return sendSupabaseOutboxMessage({
+            contact: currentContact, senderId: userId, type: "rotation_response", body: response,
+            enqueueMessage: enqueueSupabaseOutboxMessage,
+            listMessages: listSupabaseOutboxMessages,
+            saveEnvelope: saveSupabaseOutboxEnvelope,
+            deleteMessage: deleteSupabaseOutboxMessage,
+            encryptMessage: encryptSupabaseMessage,
+            fingerprintSecret: fingerprintSupabaseSharedSecret,
+            submitMessage: ({ payload, recipientId }) => client.rpc("submit_message", {
+              p_payload: payload, p_recipient_id: recipientId, p_invitation_id: null
+            })
+          });
+        }
+      });
+      if (!rotation?.ok) {
+        return { accepted: false, code: String(rotation?.code || "INVALID_SIGNALING_PAYLOAD") };
+      }
+      if (data.keySlot === "pending_secret") {
+        const promoted = await promoteSupabaseInboxPendingKey({
+          localUserId, payload, type: message.type, getContact, updateContact,
+          resolveGrant: resolveActiveInvitationGrantForUser,
+          onDebug: message => broadcast("WORKER_DEBUG", { message })
+        });
+        if (!promoted?.ok) throw new Error("Pending key promotion failed: " + String(promoted?.code || "unknown"));
+      }
+      return { accepted: true, type: message.type, peerId: payload.from };
+    }).then(result => {
+      send(port, "INBOX_SIGNAL_RESULT", { requestId: data.requestId, ok: true, result });
+    }).catch(error => {
+      send(port, "INBOX_SIGNAL_RESULT", {
+        requestId: data.requestId, ok: false,
+        error: { message: String(error?.message || error).slice(0, 240) }
+      });
+    });
   } else if (data.type === "PROCESS_CHAT_INBOX_EVENT") {
     processChatInboxEvent(data.record, data.message, data.keySlot).then(result => {
       send(port, "INBOX_CHAT_RESULT", { requestId: data.requestId, ok: true, result });
