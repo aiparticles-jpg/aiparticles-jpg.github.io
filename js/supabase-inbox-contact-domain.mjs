@@ -6,11 +6,12 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
  * can run in the SharedWorker without depending on page/UI state.
  */
 export async function acceptSupabaseInboxContact({
-  record, message, localUserId, getIssuedInvitation, consumeIssuedInvitation,
+  record, message, expectedInvitationId, localUserId, getIssuedInvitation, consumeIssuedInvitation,
   getContact, listContacts, saveContact, now = Date.now
 } = {}) {
   if (!record || typeof record.sender_id !== "string" ||
       typeof record.recipient_id !== "string" ||
+      typeof expectedInvitationId !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(expectedInvitationId) ||
       record.recipient_id.toLowerCase() !== String(localUserId || "").toLowerCase() ||
       !UUID_RE.test(record.sender_id) ||
       !message || message.type !== "contact_accept" || message.seq !== "1" ||
@@ -23,7 +24,7 @@ export async function acceptSupabaseInboxContact({
 
   const body = message.body;
   const invitationId = body.invitation_id;
-  if (typeof invitationId !== "string" ||
+  if (typeof invitationId !== "string" || invitationId !== expectedInvitationId ||
       typeof body.user_id !== "string" ||
       body.user_id.toLowerCase() !== record.sender_id.toLowerCase() ||
       !UUID_RE.test(body.user_id) ||
