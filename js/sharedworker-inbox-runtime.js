@@ -746,6 +746,7 @@ async function connect(port, id, token) {
     });
   }
   await client.realtime.setAuth(accessToken);
+  if (!ports.has(port)) throw new Error("SharedWorker port закрыт во время CONNECT.");
   if (!channel) {
     channel = client.channel("inbox:" + userId, { config: { private: true } })
       .on("broadcast", { event: "INSERT" }, event => {
@@ -773,6 +774,9 @@ async function connect(port, id, token) {
       });
   }
   const cursor = await readCursor();
+  // DISCONNECT/close may arrive while an awaited handshake step is running.
+  // Never resurrect a port that has already been detached.
+  if (!ports.has(port)) throw new Error("SharedWorker port закрыт до завершения CONNECT.");
   // A port becomes eligible only after the entire handshake, including cursor
   // access, has completed successfully.
   connectedPorts.add(port);
