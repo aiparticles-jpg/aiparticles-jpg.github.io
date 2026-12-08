@@ -622,7 +622,7 @@ async handle(event){
  resetSession(){
   this.active=false;this.answeringIncoming=false;this.clearHelloRetry();this.clearAnswerRetry();
   this.hello=null;this.helloEnvelope=null;this.helloDirection=null;this.readyNotified=false;this.answer=null;this.answerEnvelope=null;this.lastAnswerAt=0;this.session=null;this.ready=false;this.incomingHello=null;
-  this.incomingSid=null;this.incomingEventId=null;this.incomingIdentity=null;this.outgoingRequest=null;this.pendingCancels.clear();this.acceptedSids.clear();this.helloAttempts=0;this.answerAttempts=0;
+  this.incomingSid=null;this.incomingEventId=null;this.incomingIdentity=null;this.outgoingRequest=null;this.pendingCancels.clear();this.helloAttempts=0;this.answerAttempts=0;
  }
  async rejectIncoming(){
   const decision=decideOutgoingReject({closed:this.closed,sid:this.incomingSid,peer:this.peer});
