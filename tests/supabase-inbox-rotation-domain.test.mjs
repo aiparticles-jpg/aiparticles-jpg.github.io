@@ -9,6 +9,7 @@ const secret = "A".repeat(43);
 const nextSecret = "B".repeat(43);
 const grantId = "C".repeat(43);
 const now = 1_800_000_000_000;
+const UUID_RE_TEST = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const validGrant = async () => ({ ok: true, code: "ACTIVE" });
 
 function setup(contact) {
@@ -112,4 +113,65 @@ test("rejects invalid payload before touching local storage", async () => {
   });
   assert.equal(result.ok, false);
   assert.equal(store.calls.length, 0);
+});
+
+
+test("outgoing rotation keypair is generated and persisted in the worker domain", async () => {
+  const { initiateSupabaseInboxKeyRotation } = await import("../js/supabase-inbox-rotation-domain.mjs");
+  const store = setup({});
+  const result = await initiateSupabaseInboxKeyRotation({
+    peerId: peer, localUserId: me, ...store, cryptoImpl: webcrypto, now
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.reused, false);
+  assert.match(result.rotation.rotation_id, UUID_RE_TEST);
+  assert.ok(result.rotation.public_key.length > 100);
+  assert.equal(store.current.rotation_id, result.rotation.rotation_id);
+  assert.equal(store.current.rotation_public_key, result.rotation.public_key);
+  assert.equal(store.current.rotation_private_key.extractable, false);
+  const roundTrip = await webcrypto.subtle.encrypt(
+    { name: "RSA-OAEP" },
+    await webcrypto.subtle.importKey("spki", Buffer.from(result.rotation.public_key, "base64url"),
+      { name: "RSA-OAEP", hash: "SHA-256" }, false, ["encrypt"]),
+    new Uint8Array([1, 2, 3])
+  );
+  const decrypted = await webcrypto.subtle.decrypt(
+    { name: "RSA-OAEP" }, store.current.rotation_private_key, roundTrip
+  );
+  assert.deepEqual([...new Uint8Array(decrypted)], [1, 2, 3]);
+});
+
+test("concurrent outgoing rotation requests share one persisted keypair", async () => {
+  const { initiateSupabaseInboxKeyRotation } = await import("../js/supabase-inbox-rotation-domain.mjs");
+  const store = setup({});
+  const [a, b] = await Promise.all([
+    initiateSupabaseInboxKeyRotation({ peerId: peer, localUserId: me, ...store, cryptoImpl: webcrypto, now }),
+    initiateSupabaseInboxKeyRotation({ peerId: peer, localUserId: me, ...store, cryptoImpl: webcrypto, now })
+  ]);
+  assert.equal(a.ok, true);
+  assert.equal(b.ok, true);
+  assert.equal(a.rotation.rotation_id, b.rotation.rotation_id);
+  assert.equal(store.calls.length, 1);
+});
+
+test("outgoing rotation reuses an existing request and does not replace pending or previous keys", async () => {
+  const { initiateSupabaseInboxKeyRotation } = await import("../js/supabase-inbox-rotation-domain.mjs");
+  const existing = setup({ rotation_id: "44444444-4444-4444-8444-444444444444",
+    rotation_public_key: "public-key", rotation_private_key: {} });
+  const reused = await initiateSupabaseInboxKeyRotation({
+    peerId: peer, localUserId: me, ...existing, cryptoImpl: webcrypto, now
+  });
+  assert.equal(reused.rotation.rotation_id, existing.current.rotation_id);
+  assert.equal(reused.reused, true);
+  assert.equal(existing.calls.length, 0);
+
+  for (const contact of [{ pending_secret: nextSecret }, { previous_secret: nextSecret }]) {
+    const store = setup(contact);
+    const blocked = await initiateSupabaseInboxKeyRotation({
+      peerId: peer, localUserId: me, ...store, cryptoImpl: webcrypto, now
+    });
+    assert.equal(blocked.ok, true);
+    assert.equal(blocked.rotation, null);
+    assert.equal(store.calls.length, 0);
+  }
 });
