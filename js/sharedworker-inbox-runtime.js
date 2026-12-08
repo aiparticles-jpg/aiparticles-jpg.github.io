@@ -3,7 +3,7 @@ import { decryptSupabaseInboxEnvelope } from "./supabase-inbox-crypto.mjs?v=1";
 import { getContact, updateContact, listContacts, listIssuedInvitations, getIssuedInvitation, consumeIssuedInvitation, saveContact, resolveActiveInvitationGrantForUser, getSupabaseSequenceState, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, addConversationEvent, listConversationEvents, updateConversationMessageDeliveryStatus, enqueueSupabaseOutboxMessage, listSupabaseOutboxMessages, saveSupabaseOutboxEnvelope, deleteSupabaseOutboxMessage } from "./local-store.js?v=34";
 import { resolveSupabaseInboxSenderGrant } from "./supabase-inbox-grant-domain.mjs?v=1";
 import { processSupabaseInboxKeyRotation, promoteSupabaseInboxPendingKey, initiateSupabaseInboxKeyRotation } from "./supabase-inbox-rotation-domain.mjs?v=3";
-import { sendSupabaseOutboxMessage, flushSupabaseOutboxQueue, sendSupabaseHistoricalKeyRecovery } from "./supabase-outbox-domain.mjs?v=1";
+import { sendSupabaseOutboxMessage, flushSupabaseOutboxQueue, sendSupabaseHistoricalKeyRecovery, prepareSupabaseOutboundMessage } from "./supabase-outbox-domain.mjs?v=2";
 import { encryptSupabaseMessage, fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { decryptSupabaseInboxWithLocalKeys } from "./supabase-inbox-worker-domain.mjs?v=1";
 import { acceptSupabaseInboxContact } from "./supabase-inbox-contact-domain.mjs?v=1";
@@ -662,8 +662,19 @@ function handlePortMessage(port, message) {
             peerId.slice(0, 8) + "; " + String(error?.message || error) + "." });
         }
       }
+      const preparedBody = await prepareSupabaseOutboundMessage({
+        contact,
+        type: data.messageType,
+        body: data.body,
+        initiateKeyRotation: () => initiateSupabaseInboxKeyRotation({
+          peerId, localUserId: userId, getContact, updateContact,
+          onDebug: message => broadcast("WORKER_DEBUG", { message })
+        })
+      });
+      const currentContact = await getContact(peerId);
       return sendSupabaseOutboxMessage({
-        contact, senderId: userId, type: data.messageType, body: data.body,
+        contact: currentContact || contact, senderId: userId,
+        type: data.messageType, body: preparedBody,
         ...outboxDependencies
       });
     }).then(result => {
