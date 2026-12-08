@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>VoiceLink — SharedWorker conversation repository probe</title>
+<style>
+:root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#101827;color:#f1f5f9}
+body{max-width:850px;margin:0 auto;padding:18px}
+.card{background:#1e293b;border:1px solid #475569;border-radius:12px;padding:14px;margin:14px 0}
+button{padding:10px 14px;margin:4px 6px 4px 0;border:0;border-radius:8px;background:#60a5fa;color:#102033;font-weight:700}
+button:disabled{opacity:.45}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1220;padding:12px;border-radius:8px;max-height:50vh;overflow:auto;font-size:12px}
+.muted{color:#cbd5e1}.ok{color:#86efac}.bad{color:#fca5a5}code{overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<h1>VoiceLink — SharedWorker conversation repository probe</h1>
+<p class="muted">Изолированная проверка нового репозитория на реальной voicelink-local (schema v6). Не использует Supabase, Auth, Realtime, контакты, ключи, приглашения, outbox, Inbox или cursor. Создаёт только временное событие в conversation и удаляет его после чтения из двух вкладок и нового экземпляра Worker.</p>
+<div class="card">
+<div>Браузер: <b id="browser"></b></div>
+<div>SharedWorker: <b id="support">проверка…</b></div>
+<div>Эта вкладка: <code id="tab"></code></div>
+<div>Worker instance: <code id="instance">ожидание</code></div>
+<div>Подключённые вкладки: <b id="tabs">0</b></div>
+<div id="status" class="muted">Ожидание подключения</div>
+</div>
+<div class="card">
+<h2>Порядок проверки</h2>
+<ol>
+<li>Открой эту страницу в двух вкладках одного браузера. Instance ID должен совпасть.</li>
+<li>Нажми «Запустить» только в одной вкладке.</li>
+<li>Worker запишет синтетическое исходящее текстовое событие через настоящий repository и обновит статус до delivered.</li>
+<li>Обе вкладки независимо прочитают событие из IndexedDB; затем каждая проверит его через новый экземпляр SharedWorker.</li>
+<li>Worker удалит временную запись и проверит, что её больше нет.</li>
+</ol>
+<button id="run" disabled>Запустить проверку (нужны 2 вкладки)</button>
+<div id="summary" class="muted">Worker ещё не подключён</div>
+</div>
+<div class="card"><h2>Результаты</h2><pre id="log">Ожидание…</pre></div>
+<script type="module">
+const $=id=>document.getElementById(id);
+const tabId=crypto.randomUUID();
+$("tab").textContent=tabId;
+$("browser").textContent=/Firefox/i.test(navigator.userAgent)?"Firefox":/Chrome/i.test(navigator.userAgent)?"Chrome":navigator.userAgent;
+const supported=typeof SharedWorker==="function"&&typeof indexedDB!=="undefined";
+$("support").textContent=supported?"доступен":"не поддерживается";
+let port=null, connectedTabs=0, activeRun=null;
+function log(message){$("log").textContent=new Date().toLocaleTimeString()+" "+message+"\n"+$("log").textContent}
+function status(message,kind="muted"){$("status").textContent=message;$("status").className=kind}
+function connect(name="./js/sharedworker-conversation-repository-probe.js?v=1",workerName="voicelink-conversation-repository-probe-v1"){
+ const worker=new SharedWorker(name,{name:workerName,type:"module"});
+ const p=worker.port;p.start();
+ p.onmessage=async event=>{
+  const data=event.data||{};
+  if(data.instanceId){$("instance").textContent=data.instanceId;}
+  if(data.type==="READY"){
+   connectedTabs=data.connectedTabs||1;$("tabs").textContent=String(connectedTabs);
+   status("SharedWorker подключён. Открой вторую вкладку этой же страницы.","ok");
+   $("run").disabled=connectedTabs<2;
+   log("READY instance="+data.instanceId+" tabs="+connectedTabs+" workerName="+workerName);
+  }else if(data.type==="RUN_STARTED"){
+   activeRun=data.runId;status("Worker сохраняет временное событие…");log("RUN_STARTED "+data.runId);
+  }else if(data.type==="VERIFY_EVENT"){
+   try{
+    const store=await import("./js/local-store.js?v=35");
+    const rows=await store.listConversationEvents(data.contactUserId);
+    const found=rows.find(x=>x.id===data.eventId);
+    const ok=!!found&&found.text==="__VL_SHAREDWORKER_REPOSITORY_PROBE__"&&found.direction==="outgoing"&&found.delivery_status==="delivered"&&!!found.delivered_at;
+    log("PAGE_READBACK "+(ok?"OK":"FAILED")+" run="+data.runId);
+    if(!ok)throw new Error("Событие не совпало или статус delivered не сохранился.");
+    const freshName="voicelink-conversation-repository-probe-fresh-"+data.runId;
+    const fresh=connectFresh(freshName,data,ok);
+    fresh.port.postMessage({type:"VERIFY_AFTER_FRESH_WORKER",runId:data.runId,contactUserId:data.contactUserId,eventId:data.eventId});
+   }catch(error){port.postMessage({type:"PAGE_VERIFY_RESULT",runId:data.runId,ok:false,error:String(error?.message||error)});}
+  }else if(data.type==="PAGE_VERIFY_RESULT_ACK"){
+   log("PAGE_VERIFY_RESULT_ACK "+(data.ok?"OK":"FAILED")+" tab="+tabId);
+  }else if(data.type==="RUN_DONE"){
+   activeRun=null;
+   const ok=data.ok===true;
+   status(ok?"Все проверки пройдены; временная запись удалена.":"Проверка не пройдена: "+data.error,ok?"ok":"bad");
+   $("summary").textContent=JSON.stringify(data.summary||{});
+   log("RUN_DONE "+JSON.stringify(data));
+  }else if(data.type==="PROBE_ERROR"){
+   status("Ошибка: "+data.message,"bad");log("PROBE_ERROR "+data.message);
+  }
+ };
+ return {port:p};
+}
+function connectFresh(workerName,initialData){
+ const fresh=new SharedWorker("./js/sharedworker-conversation-repository-probe.js?v=1",{name:workerName,type:"module"});
+ const p=fresh.port;p.start();
+ p.onmessage=event=>{
+  const data=event.data||{};
+  if(data.type==="READY"){
+   log("FRESH_WORKER_READY instance="+data.instanceId);
+   p.postMessage({type:"VERIFY_AFTER_FRESH_WORKER",runId:initialData.runId,contactUserId:initialData.contactUserId,eventId:initialData.eventId});
+  }else if(data.type==="FRESH_VERIFY_RESULT"){
+   port.postMessage({type:"FRESH_VERIFY_RESULT",runId:data.runId,ok:data.ok,error:data.error||""});
+   log("FRESH_WORKER_READBACK "+(data.ok?"OK":"FAILED"));
+   p.close();
+  }
+ };
+ return {port:p};
+}
+if(supported){
+ const first=connect();
+ $("run").onclick=()=>{if(connectedTabs>=2&&port){port.postMessage({type:"RUN_REPOSITORY_PROBE",tabId});log("RUN_REPOSITORY_PROBE requested");}};
+}else status("Этот браузер не поддерживает SharedWorker или IndexedDB.","bad");
+</script>
+</body>
+</html>
