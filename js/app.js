@@ -1616,6 +1616,7 @@ const sharedInboxDecryptRequests=new Map();
 const sharedInboxGrantRequests=new Map();
 const sharedInboxRotationRequests=new Map();
 const sharedInboxSequenceRequests=new Map();
+const sharedInboxQuarantineRequests=new Map();
 const enqueueSupabaseInboxTask=createSerialTaskQueue();
 let supabaseRecoveryScheduled=false;
 let supabaseRecoveryRunning=false;
@@ -1657,21 +1658,37 @@ async function getInboxKeyFingerprintSnapshot(contact,record){
 }
 
 async function quarantineSupabaseInboxRecord(record,reason,contact){
- const fingerprints=await getInboxKeyFingerprintSnapshot(contact,record);
- await saveSupabaseInboxQuarantine({userId:state.supabaseUserId,record,reason,keyFingerprints:fingerprints});
- if(!sharedInboxTransportActive||!sharedInboxPort)await setSupabaseInboxCursor(state.supabaseUserId,String(record.recipient_seq));
+ let saved;
+ if(sharedInboxTransportActive&&sharedInboxPort){
+  const requestId="quarantine-"+(++sharedInboxDecryptRequestCounter);
+  saved=await new Promise((resolve,reject)=>{
+   const timeout=setTimeout(()=>{
+    sharedInboxQuarantineRequests.delete(requestId);
+    reject(new Error("SharedWorker не ответил на сохранение карантинной записи."));
+   },15000);
+   sharedInboxQuarantineRequests.set(requestId,{resolve,reject,timeout});
+   try{sharedInboxPort.postMessage({type:"SAVE_INBOX_QUARANTINE",requestId,record,reason})}
+   catch(error){clearTimeout(timeout);sharedInboxQuarantineRequests.delete(requestId);reject(error)}
+  });
+ }else{
+  const fingerprints=await getInboxKeyFingerprintSnapshot(contact,record);
+  await saveSupabaseInboxQuarantine({userId:state.supabaseUserId,record,reason,keyFingerprints:fingerprints});
+  if(!sharedInboxTransportActive||!sharedInboxPort)await setSupabaseInboxCursor(state.supabaseUserId,String(record.recipient_seq));
+  saved={keyFingerprints:fingerprints};
+ }
+ const fingerprints=saved?.keyFingerprints||[];
  debug("[Supabase inbox] QUARANTINE: recipient_seq="+String(record.recipient_seq)+"; sender="+String(record.sender_id).slice(0,8)+
   "; reason="+reason+"; key_fingerprints="+JSON.stringify(fingerprints)+
   ". Зашифрованная запись сохранена локально; durable cursor продолжен.");
  return "QUARANTINED";
 }
-
 const supabaseQuarantineDiagnosticSignatures=new Map();
 const supabaseQuarantineValidationRetryAttempted=new Set();
 
 let supabaseQuarantineStorageSnapshotSignature=null;
 
 async function retrySupabaseInboxQuarantine(){
+ if(sharedInboxTransportActive&&sharedInboxPort)return;
  if(!state.supabaseUserId)return;
  let initial;
  try{
@@ -2012,7 +2029,14 @@ async function startSupabaseInbox(){
    sharedInboxTransportActive=true;
    sharedInboxPort.onmessage=async event=>{
     const message=event.data||{};
-    if(message.type==="INBOX_SEQUENCE_RESULT"){
+    if(message.type==="INBOX_QUARANTINE_RESULT"){
+     const pending=sharedInboxQuarantineRequests.get(message.requestId);
+     if(pending){
+      clearTimeout(pending.timeout);sharedInboxQuarantineRequests.delete(message.requestId);
+      if(message.ok)pending.resolve(message.result);
+      else pending.reject(new Error(message.error?.message||"SharedWorker quarantine operation failed."));
+     }
+    }else if(message.type==="INBOX_SEQUENCE_RESULT"){
      const pending=sharedInboxSequenceRequests.get(message.requestId);
      if(pending){
       clearTimeout(pending.timeout);sharedInboxSequenceRequests.delete(message.requestId);
@@ -2079,6 +2103,9 @@ async function startSupabaseInbox(){
     flushPendingSupabaseOutboxes("возврат сети");
    });
    window.addEventListener("pagehide",()=>{
+    for(const [requestId,pending] of sharedInboxQuarantineRequests){
+     clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxQuarantineRequests.delete(requestId);
+    }
     for(const [requestId,pending] of sharedInboxSequenceRequests){
      clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxSequenceRequests.delete(requestId);
     }
