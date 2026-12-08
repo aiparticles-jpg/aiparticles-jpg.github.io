@@ -670,7 +670,12 @@ export class WebRtcAudio {
         this.iceGatheringStartedAt=Date.now();if(this.iceBatching&&!this.iceBatching.startedAt)this.iceBatching.startedAt=this.iceGatheringStartedAt;
         this.onState("PC["+this.pcDiagnosticId+"] ICE gathering started.");
       }else if(pc.iceGatheringState==="complete"&&!this.iceGatheringCompletedAt){
-        this.iceGatheringCompletedAt=Date.now();if(this.iceBatching)this.iceBatching.gatheringComplete=true;
+        this.iceGatheringCompletedAt=Date.now();
+        const batch=this.iceBatching;
+        if(batch&&!batch.stopped){
+          batch.gatheringComplete=true;
+          this.flushIceBatch(4,batch).catch(error=>this.onError(error));
+        }
         const elapsed=this.iceGatheringStartedAt?((this.iceGatheringCompletedAt-this.iceGatheringStartedAt)/1000).toFixed(3):"n/a";
         const since=this.lastIceCandidateAt?((this.iceGatheringCompletedAt-this.lastIceCandidateAt)/1000).toFixed(3)+"s":"n/a";
         this.onState("PC["+this.pcDiagnosticId+"] ICE gathering complete; duration="+elapsed+"s; candidates="+this.localCandidateCount+
