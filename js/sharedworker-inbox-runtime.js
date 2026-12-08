@@ -1132,7 +1132,17 @@ function handlePortMessage(port, message) {
   } else if (data.type === "DISCONNECT") {
     detachPort(port, "получен DISCONNECT");
   } else if (data.type === "AUTH_UNAVAILABLE") {
-    accessToken = null;
+    // Sign-out is client-wide auth state. Serialize it with CONNECT/SESSION_UPDATE
+    // and ignore notifications from ports that never completed CONNECT.
+    if (connectedPorts.has(port)) {
+      const attempt = connectTail.then(() => {
+        if (!connectedPorts.has(port)) return;
+        accessToken = null;
+      });
+      connectTail = attempt.catch(() => {});
+      attempt.catch(error =>
+        broadcast("WORKER_ERROR", { message: "Realtime auth sign-out: " + String(error?.message || error).slice(0, 250) }));
+    }
   }
 }
 onconnect = event => {
