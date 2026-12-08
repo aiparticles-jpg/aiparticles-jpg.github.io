@@ -1121,6 +1121,5 @@ onconnect = event => {
   // A tab may disappear without running pagehide. The MessagePort close event
   // is the explicit signal that its processing endpoint is no longer usable.
   port.addEventListener("close", () => detachPort(port, "MessagePort close event"));
-  port.addEventListener("messageerror", () => detachPort(port, "MessagePort messageerror"));
   send(port, "READY", { sdkVersion: "2.120.0" });
 };
