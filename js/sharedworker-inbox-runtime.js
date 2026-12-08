@@ -327,6 +327,59 @@ async function processHistoricalKeyRecoveryRecord(record, source) {
   return true;
 }
 
+async function processContactAcceptRecord(record, source) {
+  const resolution = await decryptSupabaseInboxWithLocalKeys(record, {
+    getContact, listIssuedInvitations, decrypt: decryptSupabaseInboxEnvelope,
+    fingerprint: (secret, row) => fingerprintSupabaseSharedSecret({
+      sharedSecret: secret, senderId: row.sender_id, recipientId: row.recipient_id
+    })
+  });
+  const message = resolution?.message;
+  if (!message || message.type !== "contact_accept") return null;
+  const peerId = String(record.sender_id || "").toLowerCase();
+  if (message.seq !== "1" || !message.body || typeof message.body !== "object" || Array.isArray(message.body)) {
+    await persistInboxQuarantine(record, "invalid_contact_accept");
+    return "QUARANTINED";
+  }
+
+  let contact = await getContact(peerId);
+  if (!resolution.contactFound) {
+    const acceptance = await acceptSupabaseInboxContact({
+      record, message, expectedInvitationId: resolution.invitationId,
+      localUserId: userId, getIssuedInvitation, consumeIssuedInvitation,
+      getContact, listContacts, saveContact
+    });
+    if (!acceptance?.accepted) {
+      await persistInboxQuarantine(record, "unknown_contact_or_invitation");
+      broadcast("WORKER_DEBUG", { message: "[Supabase inbox] contact_accept отклонён: " + String(acceptance?.code || "invalid") + "; recipient_seq=" + String(record.recipient_seq) + "." });
+      return "QUARANTINED";
+    }
+    contact = acceptance.contact || await getContact(peerId);
+  }
+  if (!contact) {
+    await persistInboxQuarantine(record, "contact_accept_contact_missing");
+    return "QUARANTINED";
+  }
+
+  const sequenceState = await getSupabaseSequenceState(peerId);
+  const incoming = BigInt(sequenceState.incoming);
+  if (incoming < 1n) {
+    const advanced = await advanceSupabaseIncomingSequence(peerId, "1");
+    if (!["advanced", "duplicate"].includes(advanced)) {
+      throw new Error("SharedWorker could not advance initial contact_accept sender sequence: " + String(advanced));
+    }
+  }
+
+  const acceptedAt = contact.supabase_contact_accepted_at || new Date().toISOString();
+  await updateContact(peerId, {
+    supabase_contact_accepted_at: acceptedAt,
+    supabase_last_incoming_message_at: record.created_at || acceptedAt
+  });
+  broadcast("CONTACTS_UPDATED", { reason: "contact_accept", contactUserId: peerId });
+  broadcast("WORKER_DEBUG", { message: "[Supabase inbox] contact_accept полностью обработан в SharedWorker: contact=" + peerId.slice(0, 8) + "; recipient_seq=" + String(record.recipient_seq) + "; source=" + String(source || "Inbox") + "." });
+  return true;
+}
+
 async function processContiguous(record, source) {
   const seqText = String(record?.recipient_seq ?? "");
   if (!/^[1-9][0-9]*$/.test(seqText) ||
@@ -345,6 +398,7 @@ async function processContiguous(record, source) {
 
   let result = await processHistoricalKeyRecoveryRecord(record, source);
   if (result === null) result = await processChatInboxRecord(record, source);
+  if (result === null) result = await processContactAcceptRecord(record, source);
   if (result === null) result = await requestPageProcessing(record, source);
   if (result !== true && result !== "QUARANTINED") {
     stats.blocked++;
