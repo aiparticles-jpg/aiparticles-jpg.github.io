@@ -204,3 +204,64 @@ export async function flushSupabaseOutboxQueue({
     return { sent, remaining: (await listMessages(peer)).length, encrypted };
   });
 }
+
+
+const historyRecoveryLocks = new Map();
+
+/** Prepare and send a previous shared key recovery once, entirely inside the Worker. */
+export async function sendSupabaseHistoricalKeyRecovery({
+  peerId, localUserId, getContact, updateContact, fingerprintSecret,
+  sendMessage, cryptoImpl = globalThis.crypto, now = Date.now(), onDebug = () => {}
+} = {}) {
+  const peer = typeof peerId === "string" ? peerId.toLowerCase() : "";
+  const sender = typeof localUserId === "string" ? localUserId.toLowerCase() : "";
+  if (!UUID_RE.test(peer) || !UUID_RE.test(sender) || peer === sender ||
+      typeof getContact !== "function" || typeof updateContact !== "function" ||
+      typeof fingerprintSecret !== "function" || typeof sendMessage !== "function" ||
+      typeof cryptoImpl?.randomUUID !== "function") {
+    throw new TypeError("A valid identity and historical-key recovery dependencies are required.");
+  }
+  const previous = historyRecoveryLocks.get(peer) || Promise.resolve();
+  let release;
+  const current = new Promise(resolve => { release = resolve; });
+  historyRecoveryLocks.set(peer, current);
+  await previous.catch(() => {});
+  try {
+    const contact = await getContact(peer);
+    if (!contact || typeof contact.previous_secret !== "string" || !SECRET_RE.test(contact.previous_secret)) {
+      return { sent: false, reason: "NO_PREVIOUS_SECRET" };
+    }
+    const fingerprint = await fingerprintSecret({
+      sharedSecret: contact.previous_secret, senderId: sender, recipientId: peer
+    });
+    if (contact.previous_secret_recovery_sent_fingerprint === fingerprint) {
+      return { sent: false, reason: "ALREADY_SENT", fingerprint };
+    }
+    const body = {
+      recovery_id: cryptoImpl.randomUUID(),
+      shared_secret: contact.previous_secret,
+      fingerprint,
+      created_at: now,
+      grant_id: contact.grant_id || contact.invitation_id
+    };
+    if (contact.rotation_id && typeof contact.rotation_public_key === "string" && contact.rotation_public_key) {
+      body.rotation_request = {
+        rotation_id: contact.rotation_id, public_key: contact.rotation_public_key
+      };
+    }
+    const result = await sendMessage({
+      contact, senderId: sender, type: "key_recovery", body
+    });
+    const updated = await updateContact(peer, {
+      previous_secret_recovery_sent_fingerprint: fingerprint,
+      previous_secret_recovery_sent_at: now
+    });
+    if (!updated) throw new Error("Не удалось сохранить отметку отправки исторического ключа.");
+    onDebug("[e2ee] SharedWorker отправил восстановление исторического ключа; peer=" +
+      peer.slice(0, 8) + "; fingerprint=" + fingerprint + "; seq=" + result.sequence + ".");
+    return { sent: true, fingerprint, result };
+  } finally {
+    release();
+    if (historyRecoveryLocks.get(peer) === current) historyRecoveryLocks.delete(peer);
+  }
+}
