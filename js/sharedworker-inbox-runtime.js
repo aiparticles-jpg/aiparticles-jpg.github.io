@@ -1,6 +1,6 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm";
 import { decryptSupabaseInboxEnvelope } from "./supabase-inbox-crypto.mjs?v=1";
-import { getContact, updateContact, listIssuedInvitations, resolveActiveInvitationGrantForUser } from "./local-store.js?v=34";
+import { getContact, updateContact, listIssuedInvitations, resolveActiveInvitationGrantForUser, getSupabaseSequenceState, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder } from "./local-store.js?v=34";
 import { resolveSupabaseInboxSenderGrant } from "./supabase-inbox-grant-domain.mjs?v=1";
 import { processSupabaseInboxKeyRotation, promoteSupabaseInboxPendingKey } from "./supabase-inbox-rotation-domain.mjs?v=1";
 import { decryptSupabaseInboxWithLocalKeys } from "./supabase-inbox-worker-domain.mjs?v=1";
@@ -316,6 +316,22 @@ function handlePortMessage(port, message) {
       send(port, "INBOX_GRANT_RESULT", { requestId: data.requestId, ok: true, result });
     }).catch(error => {
       send(port, "INBOX_GRANT_RESULT", {
+        requestId: data.requestId, ok: false,
+        error: { message: String(error?.message || error).slice(0, 240) }
+      });
+    });
+  } else if (data.type === "PROCESS_SENDER_SEQUENCE") {
+    const operation = String(data.operation || "");
+    const peerId = String(data.peerId || "").toLowerCase();
+    let task;
+    if (operation === "state") task = getSupabaseSequenceState(peerId);
+    else if (operation === "advance") task = advanceSupabaseIncomingSequence(peerId, data.sequence);
+    else if (operation === "mark_out_of_order") task = markSupabaseIncomingSequenceHandledOutOfOrder(peerId, data.sequence);
+    else task = Promise.reject(new Error("Unknown sender sequence operation."));
+    Promise.resolve(task).then(result => {
+      send(port, "INBOX_SEQUENCE_RESULT", { requestId: data.requestId, ok: true, result });
+    }).catch(error => {
+      send(port, "INBOX_SEQUENCE_RESULT", {
         requestId: data.requestId, ok: false,
         error: { message: String(error?.message || error).slice(0, 240) }
       });
