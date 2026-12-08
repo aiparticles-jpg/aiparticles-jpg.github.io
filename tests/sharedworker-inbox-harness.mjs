@@ -44,6 +44,7 @@ async function seed() {
   const tx = db.transaction(["meta", "contacts", "invitations", "conversation"], "readwrite");
   tx.objectStore("meta").put({ key: "supabase_inbox_cursor:" + LOCAL_USER, recipient_seq: "0" });
   tx.objectStore("meta").put({ key: "supabase_sequence:" + SENDER, incoming: "0", outgoing: "0" });
+  tx.objectStore("meta").put({ key: "ci_sharedworker_inbox_rows", rows: [window.__inboxFixture] });
   tx.objectStore("contacts").put({
     user_id: SENDER, name: "CI peer", invitation_id: SECRET, grant_id: GRANT_ID
   });
@@ -93,7 +94,7 @@ await seed();
 const tabs = [];
 const events = [];
 function connectTab() {
-  const worker = new SharedWorker("../js/sharedworker-inbox-runtime.js?v=51", {
+  const worker = new SharedWorker("./.sharedworker-inbox-runtime.test-worker.mjs", {
     name: "voicelink-inbox-runtime-v1", type: "module"
   });
   const port = worker.port;
