@@ -9,6 +9,8 @@ on:
       - "tests/browser-startup-smoke.mjs"
       - "tests/sharedworker-inbox-*"
       - "tests/sharedworker-supabase-client-mock.mjs"
+      - "tests/sharedworker-supabase-realtime-mock.mjs"
+      - "tests/app-sharedworker-inbox-failover.mjs"
       - ".github/workflows/voicelink-browser-smoke.yml"
   workflow_dispatch:
 
@@ -51,3 +53,5 @@ jobs:
         run: node tests/browser-startup-smoke.mjs
       - name: Verify real SharedWorker Inbox ACK and processor failover
         run: node tests/sharedworker-inbox-integration.mjs
+      - name: Verify actual app page ACK and two-tab SharedWorker failover
+        run: node tests/app-sharedworker-inbox-failover.mjs
