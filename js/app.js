@@ -1170,32 +1170,40 @@ async function connect(){
   const me=state.me;
   // Keep a matching prepared PC even while its ICE gathering is still running.
   if(state.webrtc){await state.webrtc.close({stopTracks:true});state.webrtc=null}
+  if(state.hangingUp)return;
   state.callStarted=false;state.peerPresent=false;
   if(!SupabaseSecureSignaling.validUserId(me)||!SupabaseSecureSignaling.validUserId(peer)||me===peer)throw Error("Выберите сохранённый контакт. Собеседник должен отличаться от вашей идентичности.");
   
   if(state.secure&&state.secure.me!==me){state.secure.close();state.secure=null}
   if(!state.secure)state.secure=createSecureSignaling(me,peer);
   else setSecurePeer(peer);
+  const secure=state.secure;
   els.debugUrl.textContent="Supabase · "+(state.supabaseUserId||"недоступен");
 
   // The caller does not request microphone access while ringing.
   // The answerer requests it only after the user explicitly presses Answer.
   await ensureWebRtc();
-  state.webrtc.setMicEnabled(answering);
+  if(state.hangingUp||state.secure!==secure)return;
+  const webrtc=state.webrtc;
+  if(!webrtc)return;
+  webrtc.setMicEnabled(answering);
   if(answering){
    try {
-    await state.webrtc.ensureMedia();
+    await webrtc.ensureMedia();
    } catch(e) {
+    if(state.hangingUp||state.secure!==secure||state.webrtc!==webrtc)return;
     throw new Error("Не удалось получить доступ к микрофону: "+e.message);
    }
+   if(state.hangingUp||state.secure!==secure||state.webrtc!==webrtc)return;
   }
-  state.webrtc.setCallAccepted(answering);
+  webrtc.setCallAccepted(answering);
 
-  if(state.secure.helloDirection==="outgoing"&&Date.now()>=Number(state.secure.hello?.expiresAt)){
+  if(secure.helloDirection==="outgoing"&&Date.now()>=Number(secure.hello?.expiresAt)){
    debug("[signaling] перед новым вызовом очищаем предыдущую просроченную попытку.");
-   state.secure.resetSession();
+   secure.resetSession();
   }
-  await state.secure.start();
+  const started=await secure.start();
+  if(state.hangingUp||state.secure!==secure||!started)return;
   els.hangup.disabled=false;
  }catch(e){
   stopOutgoingCall();
