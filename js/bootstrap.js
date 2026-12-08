@@ -24,7 +24,7 @@ async function startVoiceLink() {
   const testMultiTab = new URLSearchParams(location.search).get("vl-inbox-test-multi-tab") === "1";
   if (testMultiTab) {
     try {
-      await import("./app.js?v=366");
+      await import("./app.js?v=367");
     } catch (error) {
       showStartupMessage(
         "Не удалось запустить тестовую вкладку VoiceLink",
@@ -57,7 +57,7 @@ async function startVoiceLink() {
           return;
         }
 
-        await import("./app.js?v=366");
+        await import("./app.js?v=367");
         await new Promise(resolve => window.addEventListener("pagehide", resolve, { once: true }));
       }
     );
