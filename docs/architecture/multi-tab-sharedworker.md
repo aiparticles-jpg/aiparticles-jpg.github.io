@@ -512,3 +512,10 @@ The production Inbox path now delegates AES-GCM envelope decryption to the exist
 - Fixed the SharedWorker initial recovery retry so it is scheduled only when recovery actually fails.
 
 This is a narrow first extraction: protocol state machines and UI-facing call events remain page-owned. Do not remove the origin-wide startup lock yet. Next, move contact-key lookup/decrypt selection and non-call durable protocol effects into the worker, then route call-related events only to the tab that owns the relevant contact conversation. Remove the global startup lock only after that routing and per-contact ownership are verified on Firefox Android.
+
+
+## Stage 4b — contact key lookup moved into SharedWorker (2026-12-08)
+
+The SharedWorker reads the sender's contact and issued-invitation key material directly from the existing shared IndexedDB, applies the established key-slot precedence, computes key fingerprints, and attempts AES-GCM decryption. The page sends only the encrypted Inbox row; no shared secret is sent to the Worker or returned from it. The decrypted protocol envelope is returned only to the requesting page port.
+
+The page retains authenticated protocol checks, one-time invitation activation, contact creation, sender-sequence handling, quarantine writes, key-rotation transitions, durable cursor advancement, and UI/call dispatch. Browsers without SharedWorker use the same resolver in the page as a compatibility fallback. The origin-wide startup lock remains enabled.

@@ -23,6 +23,8 @@ on:
       - "js/sharedworker-local-store-probe.js"
       - "js/sharedworker-inbox-runtime.js"
       - "js/supabase-inbox-crypto.mjs"
+      - "js/supabase-inbox-worker-domain.mjs"
+      - "tests/supabase-inbox-worker-domain.test.mjs"
       - "tests/sharedworker-inbox-crypto.test.mjs"
       - "sharedworker-local-store-probe.html"
       - "backend/scripts/test-supabase-key-rotation.mjs"
@@ -54,7 +56,7 @@ jobs:
       - name: Check browser ES modules
         run: |
           set -eu
-          for file in js/app.js js/bootstrap.js js/contact-exchange.js js/local-identity.js js/local-store.js js/supabase-contact-migration.mjs js/supabase-client.js js/supabase-signaling.js js/supabase-protocol.mjs js/supabase-key-rotation.mjs js/supabase-grant-validation.mjs js/supabase-inbox-domain.mjs js/supabase-envelope-routing.mjs js/supabase-conversation-events.mjs js/supabase-contact-activity.mjs js/sharedworker-local-store-probe.js js/sharedworker-inbox-runtime.js js/supabase-inbox-crypto.mjs; do
+          for file in js/app.js js/bootstrap.js js/contact-exchange.js js/local-identity.js js/local-store.js js/supabase-contact-migration.mjs js/supabase-client.js js/supabase-signaling.js js/supabase-protocol.mjs js/supabase-key-rotation.mjs js/supabase-grant-validation.mjs js/supabase-inbox-domain.mjs js/supabase-envelope-routing.mjs js/supabase-conversation-events.mjs js/supabase-contact-activity.mjs js/sharedworker-local-store-probe.js js/sharedworker-inbox-runtime.js js/supabase-inbox-crypto.mjs js/supabase-inbox-worker-domain.mjs; do
             echo "Checking $file"
             node --input-type=module --check < "$file"
           done
@@ -64,6 +66,7 @@ jobs:
           done
           node backend/scripts/test-supabase-envelope.mjs
           node tests/sharedworker-inbox-crypto.test.mjs
+          node --test tests/supabase-inbox-worker-domain.test.mjs
           node backend/scripts/test-supabase-key-rotation.mjs
           node backend/scripts/test-supabase-grant-validation.mjs
           node backend/scripts/test-local-contact-migration.mjs

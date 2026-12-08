@@ -10,7 +10,7 @@ import { sendPushEventToContact } from "./push-api.js?v=7";
 import { getSupabaseIdentity, getSupabaseClient, createSupabaseInvitation, submitSupabaseInvitationAcceptance, submitSupabaseDiagnosticSnapshot, subscribeSupabaseInbox, fetchSupabaseInbox, decryptSupabaseInboxRecord, flushSupabaseOutbox } from "./supabase-client.js?v=17";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { createSerialTaskQueue } from "./supabase-inbox-queue.mjs?v=1";
-import { decryptSupabaseInboxEnvelope } from "./supabase-inbox-crypto.mjs?v=1";
+import { decryptSupabaseInboxWithLocalKeys } from "./supabase-inbox-worker-domain.mjs?v=1";
 import { validateSupabaseInboxRecord, inspectSupabaseInboxSequence, getSupabaseInboxKeyCandidates } from "./supabase-inbox-domain.mjs?v=1";
 
 const $=id=>document.getElementById(id);
@@ -1778,8 +1778,8 @@ async function retrySupabaseInboxQuarantine(){
  }
 }
 
-async function decryptSupabaseInboxRecordInWorker(record,sharedSecret){
- if(!sharedInboxPort||!sharedInboxTransportActive)return decryptSupabaseInboxRecord(record,sharedSecret);
+async function decryptSupabaseInboxRecordInWorker(record){
+ if(!sharedInboxPort||!sharedInboxTransportActive)return decryptSupabaseInboxWithLocalKeys(record,{getContact,listIssuedInvitations,decrypt:decryptSupabaseInboxRecord,fingerprint:(secret,row)=>fingerprintSupabaseSharedSecret({sharedSecret:secret,senderId:row.sender_id,recipientId:row.recipient_id})});
  const requestId="decrypt-"+(++sharedInboxDecryptRequestCounter);
  return new Promise((resolve,reject)=>{
   const timeout=setTimeout(()=>{
@@ -1787,7 +1787,7 @@ async function decryptSupabaseInboxRecordInWorker(record,sharedSecret){
    reject(new Error("SharedWorker не ответил на запрос AES-GCM расшифровки."));
   },30000);
   sharedInboxDecryptRequests.set(requestId,{resolve,reject,timeout});
-  try{sharedInboxPort.postMessage({type:"DECRYPT_INBOX_RECORD",requestId,record,sharedSecret})}
+  try{sharedInboxPort.postMessage({type:"DECRYPT_INBOX_RECORD",requestId,record})}
   catch(error){clearTimeout(timeout);sharedInboxDecryptRequests.delete(requestId);reject(error)}
  });
 }
@@ -1807,128 +1807,26 @@ async function processSupabaseInboxRecord(record,source,options={}){
   return false;
  }
  let contact=await getContact(record.sender_id);
- let message=null;
- if(!contact){
-  // First contact is also a normal v1 encrypted inbox message. Try the locally
-  // issued one-time invitation secrets; a successful AES-GCM decrypt identifies
-  // the invitation without exposing any routing metadata in the clear.
-  const issuedInvitations=await listIssuedInvitations();
-  let invitationDecryptAttempts=0;
-  let invitationDecryptFailures=0;
-  let invitationDecryptOtherErrors=0;
-  for(const issued of issuedInvitations){
-   if(!issued||issued.revoked||typeof issued.secret!=="string")continue;
-   try{
-    invitationDecryptAttempts++;
-    const candidate=await decryptSupabaseInboxRecordInWorker(record,issued.secret);
-    const body=candidate?.body;
-    if(candidate.type!=="contact_accept"||candidate.seq!=="1"||
-       !body||typeof body!=="object"||body.invitation_id!==issued.id||
-       typeof body.user_id!=="string"||!SupabaseSecureSignaling.validUserId(body.user_id)||body.user_id.toLowerCase()!==record.sender_id.toLowerCase()||
-       typeof body.request_id!=="string"||!/^[0-9a-f-]{36}$/i.test(body.request_id))continue;
-    const activation=await consumeIssuedInvitation({invitationId:issued.id,userId:body.user_id,requestId:body.request_id});
-    if(!activation.accepted)throw new Error("Одноразовое локальное приглашение уже использовано или отозвано.");
-    const existing=await getContact(record.sender_id);
-    const acceptedAt=new Date().toISOString();
-    const contactData={
-     ...(existing||{}),user_id:record.sender_id,
-     name:issued.local_contact_name||existing?.name||String(body.display_name||"").trim()||await nextGeneratedContactName(),
-     invitation_id:issued.secret||issued.id,grant_id:issued.id,
-     shared_secret_created_at:Number(issued.created_at)||Date.now(),
-     
-     supabase_contact_accepted_at:acceptedAt,
-     supabase_invitation_redeemed_at:acceptedAt,
-     last_interaction_at:existing?.last_interaction_at||acceptedAt,
-     ...(typeof body.push_subscription_id==="string"&&body.push_subscription_id.trim()?{push_subscription_id:body.push_subscription_id.trim()}:{})
-    };
-    await saveContact(contactData);
-    contact=await findContactBySupabaseUserId(record.sender_id);
-    await refreshContactOptions();
-    message=candidate;
-    debug("Supabase v1: первое зашифрованное сообщение приняло приглашение и создало контакт «"+contact.name+"».");
-    break;
-   }catch(error){
-    if(error?.name==="OperationError"){
-     invitationDecryptFailures++;
-     continue;
-    }
-    invitationDecryptOtherErrors++;
-    debug("[Supabase inbox] Ошибка проверки локального приглашения: sender="+record.sender_id.slice(0,8)+
-     "; invitation_id_present="+!!issued.id+"; error_name="+String(error?.name||"unknown")+
-     "; error_message="+String(error?.message||error).slice(0,180)+".");
-    if(error?.message?.includes("Одноразовое локальное приглашение"))throw error;
-   }
-  }
-  if(!contact){
-   debug("Supabase inbox: не найден контакт или подходящее локальное приглашение для sender_id="+record.sender_id+
-    "; recipient_seq="+recipientSeq+"; issued_invitation_count="+issuedInvitations.length+
-    "; decrypt_attempts="+invitationDecryptAttempts+"; auth_failures="+invitationDecryptFailures+
-    "; other_errors="+invitationDecryptOtherErrors+"; запись отправлена в карантин.");
-   return await quarantineSupabaseInboxRecord(record,"unknown_contact_or_invitation",null);
-  }
- }
- let matchedKeySlot=null;
- if(!message){
-  const keyCandidates=getSupabaseInboxKeyCandidates(contact);
-  const keyDiagnostics={
-   pending_secret:typeof contact.pending_secret==="string"&&!!contact.pending_secret,
-   invitation_id:typeof contact.invitation_id==="string"&&!!contact.invitation_id,
-   previous_secret:typeof contact.previous_secret==="string"&&!!contact.previous_secret,
-   historical_secret_count:Array.isArray(contact.historical_secrets)?contact.historical_secrets.length:0,
-   rotation_id_present:typeof contact.rotation_id==="string"&&!!contact.rotation_id,
-   pending_rotation_id_present:typeof contact.pending_rotation_id==="string"&&!!contact.pending_rotation_id,
-   rotation_response_id_present:typeof contact.rotation_response_id==="string"&&!!contact.rotation_response_id,
-   shared_secret_created_at:Number(contact.shared_secret_created_at)||null,
-   previous_secret_at:Number(contact.previous_secret_at)||null
-  };
-  if(!keyCandidates.length){
-   debug("[Supabase inbox] Нет ключей для контакта «"+contact.name+"»; sender="+record.sender_id.slice(0,8)+
-    "; recipient_seq="+recipientSeq+"; key_slots="+JSON.stringify(keyDiagnostics)+".");
-   return await quarantineSupabaseInboxRecord(record,"no_shared_key",contact);
-  }
-  debug("[Supabase inbox] Проверка ключей контакта «"+contact.name+"»: sender="+record.sender_id.slice(0,8)+
-   "; recipient_seq="+recipientSeq+"; candidate_count="+keyCandidates.length+"; key_slots="+JSON.stringify(keyDiagnostics)+".");
-  const keyFingerprintBySlot=new Map();
-  const keyFingerprintInventory=[];
-  for(const [slot,secret] of keyCandidates){
-   try{
-    const fingerprint=await fingerprintSupabaseSharedSecret({sharedSecret:secret,senderId:record.sender_id,recipientId:record.recipient_id});
-    keyFingerprintBySlot.set(slot,fingerprint);
-    keyFingerprintInventory.push({slot,fingerprint});
-   }catch(error){
-    keyFingerprintInventory.push({slot,fingerprint_error:String(error?.name||"unknown")});
-   }
-  }
-  debug("[Supabase inbox] KEY FINGERPRINT INVENTORY: contact=«"+contact.name+"»; sender="+record.sender_id.slice(0,8)+
-   "; recipient_seq="+recipientSeq+"; keys="+JSON.stringify(keyFingerprintInventory)+".");
-  let lastDecryptError=null;
-  for(const [slot,secret] of keyCandidates){
-   let keyFingerprint=keyFingerprintBySlot.get(slot)||"не вычислен";
-   try{
-    keyFingerprint=await fingerprintSupabaseSharedSecret({sharedSecret:secret,senderId:record.sender_id,recipientId:record.recipient_id});
-    debug("[Supabase inbox] Отпечаток ключа: contact=«"+contact.name+"»; recipient_seq="+recipientSeq+"; key_slot="+slot+"; key_fingerprint="+keyFingerprint+"; envelope_v="+String(record.payload?.v??"unknown")+".");
-    message=await decryptSupabaseInboxRecordInWorker(record,secret);
-    matchedKeySlot=slot;
-    debug("[Supabase inbox] КЛЮЧ ПОДОШЁЛ: contact=«"+contact.name+"»; recipient_seq="+recipientSeq+
-     "; key_slot="+slot+"; type="+message.type+"; seq="+message.seq+".");
-    break;
-   }catch(error){
-    lastDecryptError=error;
-    debug("[Supabase inbox] Кандидат ключа отклонён: contact=«"+contact.name+"»; recipient_seq="+recipientSeq+
-     "; key_slot="+slot+"; key_fingerprint="+keyFingerprint+"; envelope_v="+String(record.payload?.v??"unknown")+"; error_name="+String(error?.name||"unknown")+
-     "; error_message="+String(error?.message||error).slice(0,160)+".");
-    if(error?.name!=="OperationError")throw error;
-   }
-  }
-  if(!message){
-   const error=lastDecryptError||new Error("Не найден подходящий ключ контакта.");
-   debug("[Supabase inbox] ОШИБКА расшифровки: contact=«"+contact.name+"»; sender="+record.sender_id.slice(0,8)+
-    "; recipient="+record.recipient_id.slice(0,8)+"; recipient_seq="+recipientSeq+
-    "; candidate_count="+keyCandidates.length+"; key_slots="+JSON.stringify(keyDiagnostics)+
-    "; error_name="+String(error?.name||"unknown")+"; error_message="+String(error?.message||error).slice(0,240)+".");
-   return await quarantineSupabaseInboxRecord(record,"aes_gcm_decrypt_failed",contact);
-  }
- }
+ let message=null,matchedKeySlot=null;
+ const resolution=await decryptSupabaseInboxRecordInWorker(record);message=resolution.message;matchedKeySlot=resolution.matchedKeySlot||null;
+ if(resolution.contactFound){
+  if(!contact)contact=await getContact(record.sender_id);
+  if(!contact)throw new Error("SharedWorker обнаружил контакт, но запись не найдена в странице.");
+  const keyDiagnostics={pending_secret:typeof contact.pending_secret==="string"&&!!contact.pending_secret,invitation_id:typeof contact.invitation_id==="string"&&!!contact.invitation_id,previous_secret:typeof contact.previous_secret==="string"&&!!contact.previous_secret,historical_secret_count:Array.isArray(contact.historical_secrets)?contact.historical_secrets.length:0,rotation_id_present:typeof contact.rotation_id==="string"&&!!contact.rotation_id,pending_rotation_id_present:typeof contact.pending_rotation_id==="string"&&!!contact.pending_rotation_id,rotation_response_id_present:typeof contact.rotation_response_id==="string"&&!!contact.rotation_response_id,shared_secret_created_at:Number(contact.shared_secret_created_at)||null,previous_secret_at:Number(contact.previous_secret_at)||null};
+  debug("[Supabase inbox] Worker выбрал ключ: contact=«"+contact.name+"»; recipient_seq="+recipientSeq+"; candidate_count="+String(resolution.candidateCount||0)+"; key_slots="+JSON.stringify(keyDiagnostics)+"; fingerprints="+JSON.stringify(resolution.keyFingerprints||[])+"; matched_slot="+String(matchedKeySlot||"нет")+".");
+  if(!message){const failure=resolution.failure||"aes_gcm_decrypt_failed",detail=resolution.lastError;debug("[Supabase inbox] Не удалось расшифровать запись контакта: sender="+record.sender_id.slice(0,8)+"; recipient_seq="+recipientSeq+"; failure="+failure+(detail?"; error_name="+detail.name+"; error_message="+detail.message:"")+".");return await quarantineSupabaseInboxRecord(record,failure,contact)}
+ }else if(message){
+  const issued=await getIssuedInvitation(resolution.invitationId);
+  if(!issued||issued.revoked||typeof issued.secret!=="string")throw new Error("Одноразовое локальное приглашение уже использовано или отозвано.");
+  const body=message.body;
+  if(message.type!=="contact_accept"||message.seq!=="1"||!body||typeof body!=="object"||body.invitation_id!==issued.id||typeof body.user_id!=="string"||!SupabaseSecureSignaling.validUserId(body.user_id)||body.user_id.toLowerCase()!==record.sender_id.toLowerCase()||typeof body.request_id!=="string"||!/^[0-9a-f-]{36}$/i.test(body.request_id))return await quarantineSupabaseInboxRecord(record,"unknown_contact_or_invitation",null);
+  const activation=await consumeIssuedInvitation({invitationId:issued.id,userId:body.user_id,requestId:body.request_id});
+  if(!activation.accepted)throw new Error("Одноразовое локальное приглашение уже использовано или отозвано.");
+  const existing=await getContact(record.sender_id),acceptedAt=new Date().toISOString();
+  const contactData={...(existing||{}),user_id:record.sender_id,name:issued.local_contact_name||existing?.name||String(body.display_name||"").trim()||await nextGeneratedContactName(),invitation_id:issued.secret||issued.id,grant_id:issued.id,shared_secret_created_at:Number(issued.created_at)||Date.now(),supabase_contact_accepted_at:acceptedAt,supabase_invitation_redeemed_at:acceptedAt,last_interaction_at:existing?.last_interaction_at||acceptedAt,...(typeof body.push_subscription_id==="string"&&body.push_subscription_id.trim()?{push_subscription_id:body.push_subscription_id.trim()}:{})};
+  await saveContact(contactData);contact=await findContactBySupabaseUserId(record.sender_id);await refreshContactOptions();
+  debug("Supabase v1: первое зашифрованное сообщение приняло приглашение и создало контакт «"+contact.name+"».");
+ }else{debug("[Supabase inbox] Нет подходящего контакта/приглашения: sender="+record.sender_id.slice(0,8)+"; recipient_seq="+recipientSeq+"; invitation_attempts="+String(resolution.invitationAttempts||0)+"; auth_failures="+String(resolution.invitationAuthFailures||0)+"; запись отправлена в карантин.");return await quarantineSupabaseInboxRecord(record,"unknown_contact_or_invitation",null)}
  const sequence=BigInt(message.seq);
  const current=await getSupabaseSequenceState(record.sender_id);
  const last=BigInt(current.incoming);
@@ -2052,7 +1950,7 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=3",{
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=4",{
     name:"voicelink-inbox-runtime-v1",type:"module"
    });
    sharedInboxPort=sharedInboxWorker.port;
@@ -2063,7 +1961,7 @@ async function startSupabaseInbox(){
      const pending=sharedInboxDecryptRequests.get(message.requestId);
      if(pending){
       clearTimeout(pending.timeout);sharedInboxDecryptRequests.delete(message.requestId);
-      if(message.ok)pending.resolve(message.message);
+      if(message.ok)pending.resolve(message.result);
       else pending.reject(Object.assign(new Error(message.error?.message||"SharedWorker AES-GCM decrypt failed."),{name:message.error?.name||"Error"}));
      }
     }else if(message.type==="READY"){
