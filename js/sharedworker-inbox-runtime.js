@@ -1,6 +1,6 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm";
 import { decryptSupabaseInboxEnvelope } from "./supabase-inbox-crypto.mjs?v=1";
-import { getContact, updateContact, listContacts, listIssuedInvitations, getIssuedInvitation, consumeIssuedInvitation, saveContact, resolveActiveInvitationGrantForUser, getSupabaseSequenceState, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, addConversationEvent, listConversationEvents, updateConversationMessageDeliveryStatus, enqueueSupabaseOutboxMessage, listSupabaseOutboxMessages, saveSupabaseOutboxEnvelope, deleteSupabaseOutboxMessage } from "./local-store.js?v=34";
+import { getContact, updateContact, listContacts, listIssuedInvitations, getIssuedInvitation, consumeIssuedInvitation, saveContact, resolveActiveInvitationGrantForUser, getSupabaseSequenceState, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, addConversationEvent, listConversationEvents, updateConversationMessageDeliveryStatus, enqueueSupabaseOutboxMessage, listSupabaseOutboxMessages, saveSupabaseOutboxEnvelope, deleteSupabaseOutboxMessage, savePendingSupabaseCallCancel } from "./local-store.js?v=34";
 import { resolveSupabaseInboxSenderGrant } from "./supabase-inbox-grant-domain.mjs?v=1";
 import { processSupabaseInboxKeyRotation, promoteSupabaseInboxPendingKey, initiateSupabaseInboxKeyRotation } from "./supabase-inbox-rotation-domain.mjs?v=3";
 import { sendSupabaseOutboxMessage, flushSupabaseOutboxQueue, sendSupabaseHistoricalKeyRecovery, prepareSupabaseOutboundMessage } from "./supabase-outbox-domain.mjs?v=2";
@@ -10,6 +10,7 @@ import { acceptSupabaseInboxContact } from "./supabase-inbox-contact-domain.mjs?
 import { processSupabaseHistoricalKeyRecovery } from "./supabase-inbox-history-domain.mjs?v=1";
 import { processSupabaseChatInboxEvent } from "./supabase-inbox-chat-domain.mjs?v=1";
 import { createSupabaseProtocolEvent } from "./supabase-envelope-routing.mjs?v=1";
+import { persistIncomingSupabaseCallCancellation } from "./supabase-call-signal-worker-domain.mjs?v=1";
 
 const INSTANCE_ID = crypto.randomUUID();
 const SUPABASE_URL = "https://lcmccpecmtnqknthtijl.supabase.co";
@@ -138,7 +139,7 @@ function scheduleRecoveryRetry() {
       broadcast("WORKER_ERROR", { message: "Повтор Inbox recovery: " + String(error?.message || error).slice(0, 300) }));
   }, 5000);
 }
-function requestPageProcessing(record, source, resolution = null, sequenceInspection = null, signalingVerified = false, replay = false) {
+function requestPageProcessing(record, source, resolution = null, sequenceInspection = null, signalingVerified = false, replay = false, callDecisionPersisted = false) {
   if (!processorPort || !ports.has(processorPort)) {
     return Promise.reject(new Error("Нет подключённой вкладки-обработчика Inbox."));
   }
@@ -149,7 +150,7 @@ function requestPageProcessing(record, source, resolution = null, sequenceInspec
       reject(new Error("Вкладка не подтвердила обработку Inbox за 30 секунд."));
     }, 30000);
     pendingProcessors.set(requestId, { resolve, reject, timeout, port: processorPort });
-    send(processorPort, "PROCESS_INBOX_RECORD", { requestId, record, source, resolution, sequenceInspection, signalingVerified, replay });
+    send(processorPort, "PROCESS_INBOX_RECORD", { requestId, record, source, resolution, sequenceInspection, signalingVerified, replay, callDecisionPersisted });
   });
 }
 async function processChatInboxEvent(record, message, keySlot) {
@@ -426,7 +427,11 @@ async function processSignalingInboxRecord(record, message, keySlot) {
       throw new Error("Pending key promotion failed: " + String(promoted?.code || "unknown"));
     }
   }
-  return { accepted: true, type: message.type, peerId: payload.from };
+  const callDecisionPersisted = await persistIncomingSupabaseCallCancellation({
+    type: message.type, payload, localUserId: userId,
+    savePendingCallDecision: savePendingSupabaseCallCancel
+  });
+  return { accepted: true, type: message.type, peerId: payload.from, callDecisionPersisted };
 }
 
 async function processSignalingShapeRecord(record, resolution) {
@@ -486,6 +491,7 @@ async function processContiguous(record, source, options = {}) {
   if (result === null) result = await processContactAcceptRecord(record, source, resolution);
   if (result === null) result = await processSignalingShapeRecord(record, resolution);
   let signalingVerified = false;
+  let signalingCallDecisionPersisted = false;
   if (result === null && resolution?.contactFound && resolution?.message &&
       ["hello", "answer", "cancel", "reject", "rotation_response", "data"].includes(resolution.message.type)) {
     const verification = await processSignalingInboxRecord(record, resolution.message, resolution.matchedKeySlot || null);
@@ -495,6 +501,7 @@ async function processContiguous(record, source, options = {}) {
       result = "QUARANTINED";
     } else {
       signalingVerified = true;
+      signalingCallDecisionPersisted = verification.callDecisionPersisted === true;
     }
   }
   let sequenceInspection = null;
@@ -517,7 +524,7 @@ async function processContiguous(record, source, options = {}) {
     broadcast("WORKER_DEBUG", { message: "[Supabase inbox] Signaling помещён в карантин из-за пропуска sender_seq: expected=" + String(sequenceInspection.expected) + "; received=" + String(resolution.message.seq) + "; recipient_seq=" + seqText + "." });
     result = "QUARANTINED";
   }
-  if (result === null) result = await requestPageProcessing(record, source, resolution, sequenceInspection, signalingVerified, quarantineReplay);
+  if (result === null) result = await requestPageProcessing(record, source, resolution, sequenceInspection, signalingVerified, quarantineReplay, signalingCallDecisionPersisted);
   if (result !== true && result !== "QUARANTINED") {
     stats.blocked++;
     scheduleRecoveryRetry();
