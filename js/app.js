@@ -7,7 +7,7 @@ import { INVITATION_FORMAT_VERSION, verifyContactPackage } from "./contact-excha
 import { isSupabaseContactActive } from "./supabase-contact-migration.mjs?v=1";
 import { initializeOneSignal, enableOneSignalPush, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics } from "./onesignal.js?v=8";
 import { sendPushEventToContact } from "./push-api.js?v=7";
-import { getSupabaseIdentity, getSupabaseClient, createSupabaseInvitation, submitSupabaseInvitationAcceptance, submitSupabaseDiagnosticSnapshot, subscribeSupabaseInbox, fetchSupabaseInbox, decryptSupabaseInboxRecord, flushSupabaseOutbox } from "./supabase-client.js?v=17";
+import { getSupabaseIdentity, getSupabaseClient, createSupabaseInvitation, submitSupabaseInvitationAcceptance, subscribeSupabaseInbox, fetchSupabaseInbox, decryptSupabaseInboxRecord, flushSupabaseOutbox } from "./supabase-client.js?v=17";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { createSerialTaskQueue } from "./supabase-inbox-queue.mjs?v=1";
 import { decryptSupabaseInboxWithLocalKeys } from "./supabase-inbox-worker-domain.mjs?v=1";
@@ -1653,12 +1653,6 @@ let sharedInboxTransportActive=false;
   const value=Number(new URLSearchParams(location.search).get("vl-inbox-test-ack-delay"));
   return Number.isFinite(value)&&value>=1000?Math.min(90000,Math.floor(value)):0;
  })();
- appendBoundedDiagnosticLine(
-  els.debugLog,
-  "[SharedWorker Inbox TEST] запуск: ACK delay="+(sharedInboxAckTestDelayMs>0?sharedInboxAckTestDelayMs+"ms":"выключена")+
-   "; multi-tab="+(new URLSearchParams(location.search).get("vl-inbox-test-multi-tab")==="1"?"да":"нет")+
-   "; search="+location.search
- );
 let sharedInboxWorker=null;
 let sharedInboxPort=null;
 let sharedInboxAuthSubscription=null;
@@ -3026,39 +3020,7 @@ async function inspectSupabaseLocalStorage(){
   els.supabaseLocalStorageOutput.textContent="";
  }finally{els.inspectSupabaseLocalStorage.disabled=false}
 }
-async function uploadAccumulatedDiagnostics(){
- const status=els.diagnosticUploadStatus;
- if(status)status.textContent="Отправляем накопленные диагностические журналы в Supabase…";
- const capturedAt=new Date().toISOString();
- const appLog=String(els.debugLog?.textContent||"").replace(/\b[A-Za-z0-9_-]{43}\b/g,"[redacted-invitation-token]").slice(-60000);
- const serviceWorkerLog=String(els.swDebugLog?.textContent||"").replace(/\b[A-Za-z0-9_-]{43}\b/g,"[redacted-invitation-token]").slice(-60000);
- const appVersion=document.getElementById("app-version")?.textContent?.trim()||null;
- const metadata={
-  browser:getBrowserDiagnosticName(),
-  user_agent:String(navigator.userAgent||"").slice(0,500),
-  platform:String(navigator.platform||"").slice(0,100),
-  language:String(navigator.language||"").slice(0,40),
-  timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||null,
-  online:navigator.onLine,
-  visibility_state:document.visibilityState,
-  viewport:{width:window.innerWidth,height:window.innerHeight,device_pixel_ratio:window.devicePixelRatio||1},
-  screen:{width:screen.width,height:screen.height},
-  page_path:location.pathname
- };
- try{
-  const result=await submitSupabaseDiagnosticSnapshot({
-   captured_at:capturedAt,app_version:appVersion,metadata,app_log:appLog,service_worker_log:serviceWorkerLog
-  });
-  if(status)status.textContent="Диагностика отправлена в Supabase. Запись: "+result.id+".";
-  debug("Диагностическая сессия отправлена в Supabase; id="+result.id+"; app_log="+appLog.length+" символов; service_worker_log="+serviceWorkerLog.length+" символов.");
- }catch(error){
-  const message=String(error?.message||error);
-  if(status)status.textContent="Не удалось отправить диагностику в Supabase: "+message;
-  console.error("VoiceLink diagnostic upload failed:",error);
-  debug("ОШИБКА отправки диагностики в Supabase: "+message);
- }
-}
-function openDiagnosticScreen(){diagnosticReturnFocus=document.activeElement;els.diagnosticScreen.classList.remove("hidden");document.body.classList.add("contact-screen-open");resetDiagnosticLogAutoFollow();els.diagnosticScreenBack.focus();refreshCameraDevices();refreshSupabaseLocalDiagnosticPeers().catch(error=>{els.supabaseLocalStorageStatus.textContent="Ошибка списка контактов: "+String(error?.message||error)});void uploadAccumulatedDiagnostics();}
+function openDiagnosticScreen(){diagnosticReturnFocus=document.activeElement;els.diagnosticScreen.classList.remove("hidden");document.body.classList.add("contact-screen-open");resetDiagnosticLogAutoFollow();els.diagnosticScreenBack.focus();refreshCameraDevices();refreshSupabaseLocalDiagnosticPeers().catch(error=>{els.supabaseLocalStorageStatus.textContent="Ошибка списка контактов: "+String(error?.message||error)});}
 function closeDiagnosticScreen(){els.diagnosticScreen.classList.add("hidden");syncContactScreenOpenClass();if(diagnosticReturnFocus?.isConnected&&!diagnosticReturnFocus.classList.contains("hidden"))diagnosticReturnFocus.focus();else els.brandAbout.focus();diagnosticReturnFocus=null;}
 window.addEventListener("focus",()=>{if(!els.profileScreen.classList.contains("hidden"))updateInvitePushHint();});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&!els.profileScreen.classList.contains("hidden"))updateInvitePushHint();});
@@ -3085,13 +3047,14 @@ els.rejectIncoming.addEventListener("click",rejectIncoming);
 document.addEventListener("pointerdown",unlockRingingAudio,{passive:true});
 document.addEventListener("keydown",unlockRingingAudio);
 function applyDebugMode(){
- const enabled=els.debugMode.checked;
+ const enabled=false;
  notifyServiceWorkerDiagnosticMode(enabled);
  els.contactDiagnosticsFooter.classList.toggle("hidden",!enabled);
- els.diagnosticDockButton.classList.toggle("hidden",!enabled);
+ els.diagnosticDockButton.classList.add("hidden");
  els.contactDiagnosticButton.classList.toggle("hidden",!enabled);
 }
-try{els.debugMode.checked=localStorage.getItem("vl.debugMode.v1")==="1"}catch{els.debugMode.checked=false}
+els.debugMode.checked=false;
+try{localStorage.setItem("vl.debugMode.v1","0")}catch{}
 applyDebugMode();
 els.debugMode.addEventListener("change",()=>{
  try{localStorage.setItem("vl.debugMode.v1",els.debugMode.checked?"1":"0")}catch{}
