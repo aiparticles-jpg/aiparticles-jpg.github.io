@@ -2232,7 +2232,14 @@ async function startSupabaseInbox(){
        queuedSequence:message.error?.queuedSequence||null
       }));
      }
-    }else if(message.type==="INBOX_ROTATION_RESULT"){
+    }else if(message.type==="INBOX_SIGNAL_RESULT"){
+      const pending=sharedInboxSignalRequests.get(message.requestId);
+      if(pending){
+       clearTimeout(pending.timeout);sharedInboxSignalRequests.delete(message.requestId);
+       if(message.ok)pending.resolve(message.result);
+       else pending.reject(new Error(message.error?.message||"SharedWorker signaling validation failed."));
+      }
+     }else if(message.type==="INBOX_ROTATION_RESULT"){
      const pending=sharedInboxRotationRequests.get(message.requestId);
      if(pending){
       clearTimeout(pending.timeout);sharedInboxRotationRequests.delete(message.requestId);
