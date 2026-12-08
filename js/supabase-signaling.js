@@ -573,12 +573,12 @@ async handle(event){
   try{peerContact=await getPeerSignalingIdentity(p.from)}catch(error){this.onDebug("[incoming] контакт не найден: "+(error.message||String(error)));return;}
   if(m.type==="cancel"){
    this.peer=p.from;this.peerName=peerContact.name;this.peerGrantId=peerContact.grant_id||peerContact.invitation_id;this.role=this.me<p.from?"A":"B";
-   try{await this.processCancel(m);if(n?.id)this.rememberSeen(n.id)}catch(error){this.onDebug("[incoming] cancel processing failed: "+(error.message||String(error)));}
+   await this.processCancel(m);if(n?.id)this.rememberSeen(n.id);
    return;
   }
   if(m.type==="rotation_response"){
    this.peer=p.from;this.peerName=peerContact.name;this.peerGrantId=peerContact.grant_id||peerContact.invitation_id;this.role=this.me<p.from?"A":"B";
-   try{await this.verifySupabasePayload(m.type,p);if(n?.id)this.rememberSeen(n.id)}catch(error){this.onDebug("[incoming] rotation response failed: "+(error.message||String(error)));}
+   await this.verifySupabasePayload(m.type,p);if(n?.id)this.rememberSeen(n.id);
    return;
   }
   if(m.type!=="hello")return;
@@ -586,7 +586,7 @@ async handle(event){
    this.onDebug("[incoming] hello проигнорирован: уже обрабатывается другой вызов.");return;
   }
   this.peer=p.from;this.peerName=peerContact.name;this.peerGrantId=peerContact.grant_id||peerContact.invitation_id;this.role=this.me<p.from?"A":"B";
-  let verified=false;try{verified=await this.verifySupabasePayload(m.type,p)}catch(error){this.onDebug("[incoming] hello verification exception: "+(error.message||String(error)));return;}
+  const verified=await this.verifySupabasePayload(m.type,p);
   if(!verified)return;
   const incomingDecision=decideInactiveIncomingHello({
    payload:p,now:Date.now(),acceptedSids:this.acceptedSids,cancelledSids:this.cancelledSids,incomingSid:this.incomingSid
@@ -603,21 +603,22 @@ async handle(event){
  }
  async processCancel(m){
   const p=m?.payload;if(m?.v!==1||!p||p.from!==this.peer||p.to!==this.me)return;
-  if(!await this.verifySupabasePayload("cancel",p))throw Error("Аутентификация отмены вызова или разрешение недействительны.");
+  if(!await this.verifySupabasePayload("cancel",p))return false;
   const decision=decideIncomingCancel({
    payload:p,now:Date.now(),acceptedSids:this.acceptedSids,cancelledSids:this.cancelledSids,incomingIdentity:this.incomingIdentity,
    incomingSid:this.incomingSid,hello:this.hello,ready:this.ready
   });
-  if(decision.action==="ignore")return;
+  if(decision.action==="ignore")return true;
   this.onPeerMessage(this.peer);
   if(decision.action==="hold_pending"){
-   this.pendingCancels.set(p.sid,m);if(this.pendingCancels.size>50)this.pendingCancels.delete(this.pendingCancels.keys().next().value);return;
+   this.pendingCancels.set(p.sid,m);if(this.pendingCancels.size>50)this.pendingCancels.delete(this.pendingCancels.keys().next().value);return true;
   }
   this.cancelledSids.add(p.sid);if(this.cancelledSids.size>100)this.cancelledSids.delete(this.cancelledSids.values().next().value);
   if(decision.notifyIncoming){
    this.onDebug("[Supabase v1] получена аутентифицированная отмена входящего вызова до ответа.");
    this.incomingSid=null;this.incomingEventId=null;this.incomingIdentity=null;this.onCancelIncoming({peer:this.peerName||"контакт",sid:p.sid});
   }
+  return true;
  }
  rememberSeen(id){if(!id)return;this.seen.add(id);if(this.seen.size>600)this.seen.delete(this.seen.values().next().value);}
  resetSession(){
