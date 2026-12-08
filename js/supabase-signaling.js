@@ -4,7 +4,7 @@ import { sendSupabaseMessage, flushSupabaseOutbox } from "./supabase-client.js?v
 import { createPendingKeyPromotion, createHistoricalSecretRecovery } from "./supabase-key-rotation.mjs?v=2";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { createSupabaseProtocolEvent } from "./supabase-envelope-routing.mjs?v=1";
-import { decideActiveIncomingHello, decideActiveReject, decideIncomingCancel } from "./supabase-call-signal-domain.mjs?v=3";
+import { decideActiveIncomingHello, decideActiveReject, decideIncomingCancel, decideIncomingAnswer, decideInactiveIncomingHello } from "./supabase-call-signal-domain.mjs?v=4";
 import { processSupabaseChatInboxEvent } from "./supabase-inbox-chat-domain.mjs?v=1";
 import { resolveSupabaseInboxSenderGrant } from "./supabase-inbox-grant-domain.mjs?v=1";
 import { persistThenNotify } from "./supabase-conversation-events.mjs?v=1";
@@ -205,12 +205,14 @@ async handle(event){
    try{await this.sendAnswer()}catch(err){this.onError(err);if(err.retryable)this.scheduleAnswerRetry(5000);}return;
   }
   if(m.type==="answer"&&!this.ready){
-   if(!this.hello||this.helloDirection!=="outgoing"||p.sid!==this.hello.sid)return;
-   const answerCreatedAt=Number(n.time)*1000;
-   if(!Number.isFinite(answerCreatedAt)||answerCreatedAt>Number(this.hello.expiresAt)){
-    this.onDebug("[signaling] answer отброшен: сообщение создано после срока вызова или не содержит достоверного времени создания; sid="+String(p.sid).slice(0,8)+"; createdAt="+(Number.isFinite(answerCreatedAt)?new Date(answerCreatedAt).toISOString():"unknown")+"; expiresAt="+new Date(Number(this.hello.expiresAt)).toISOString()+".");
+   const decision=decideIncomingAnswer({hello:this.hello,helloDirection:this.helloDirection,ready:this.ready,payload:p,messageTime:n.time});
+   if(decision.action!=="accept_answer"){
+    if(decision.reason==="invalid_creation_time"){
+     this.onDebug("[signaling] answer отброшен: сообщение создано после срока вызова или не содержит достоверного времени создания; sid="+String(p.sid).slice(0,8)+"; createdAt="+(Number.isFinite(decision.createdAt)?new Date(decision.createdAt).toISOString():"unknown")+"; expiresAt="+new Date(Number(this.hello?.expiresAt)).toISOString()+".");
+    }
     return;
    }
+   const answerCreatedAt=decision.createdAt;
    this.onDebug("[signaling] answer создан до истечения вызова; принимаем независимо от задержки доставки; sid="+String(p.sid).slice(0,8)+"; deliveryDelayMs="+Math.max(0,Date.now()-answerCreatedAt)+".");
    await this.recordConversationEvent("answer",p,"incoming",Number(n.time)*1000||Date.now());this.onPeerMessage(this.peer);
    this.activateSession(p.sid);if(!this.readyNotified){this.readyNotified=true;this.onReady();}return;
@@ -585,9 +587,11 @@ async handle(event){
   this.peer=p.from;this.peerName=peerContact.name;this.peerGrantId=peerContact.grant_id||peerContact.invitation_id;this.role=this.me<p.from?"A":"B";
   let verified=false;try{verified=await this.verifySupabasePayload(m.type,p)}catch(error){this.onDebug("[incoming] hello verification exception: "+(error.message||String(error)));return;}
   if(!verified)return;
-  const expiresAt=Number(p.expiresAt);
-  if(!Number.isFinite(expiresAt)||typeof p.sid!=="string"||Date.now()>expiresAt)return;
-  if(this.acceptedSids.has(p.sid)||this.cancelledSids.has(p.sid)||this.incomingSid===p.sid)return;
+  const incomingDecision=decideInactiveIncomingHello({
+   payload:p,now:Date.now(),acceptedSids:this.acceptedSids,cancelledSids:this.cancelledSids,incomingSid:this.incomingSid
+  });
+  if(incomingDecision.action!=="accept_incoming")return;
+  const expiresAt=incomingDecision.expiresAt;
   if(n?.id)this.rememberSeen(n.id);
   await this.recordConversationEvent("hello",p,"incoming",Number(n.time)*1000||Date.now());
   this.onPeerMessage(p.from);this.incomingSid=p.sid;this.incomingEventId=n.id;this.incomingIdentity=true;this.incomingHello=p;
