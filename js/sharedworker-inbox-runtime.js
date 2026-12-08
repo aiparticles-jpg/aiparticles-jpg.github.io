@@ -1,6 +1,7 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm";
 import { decryptSupabaseInboxEnvelope } from "./supabase-inbox-crypto.mjs?v=1";
-import { getContact, listIssuedInvitations } from "./local-store.js?v=34";
+import { getContact, listIssuedInvitations, resolveActiveInvitationGrantForUser } from "./local-store.js?v=34";
+import { resolveSupabaseInboxSenderGrant } from "./supabase-inbox-grant-domain.mjs?v=1";
 import { decryptSupabaseInboxWithLocalKeys } from "./supabase-inbox-worker-domain.mjs?v=1";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 
@@ -294,6 +295,30 @@ function handlePortMessage(port, message) {
       Promise.resolve(client?.realtime.setAuth(accessToken)).catch(error =>
         broadcast("WORKER_ERROR", { message: "Realtime auth update: " + String(error?.message || error).slice(0, 250) }));
     }
+  } else if (data.type === "VALIDATE_INBOX_GRANT") {
+    const payload = data.payload;
+    const localUserId = String(data.localUserId || "").toLowerCase();
+    resolveSupabaseInboxSenderGrant({
+      payload,
+      localUserId,
+      getPeerIdentity: async peerId => {
+        const contact = await getContact(String(peerId || "").toLowerCase());
+        if (!contact) throw new Error("This contact is not saved on this device.");
+        if (typeof contact.invitation_id !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(contact.invitation_id)) {
+          throw new Error("Contact has no valid shared invitation key.");
+        }
+        return { user_id: contact.user_id };
+      },
+      resolveGrant: resolveActiveInvitationGrantForUser,
+      onDebug: message => broadcast("WORKER_DEBUG", { message })
+    }).then(result => {
+      send(port, "INBOX_GRANT_RESULT", { requestId: data.requestId, ok: true, result });
+    }).catch(error => {
+      send(port, "INBOX_GRANT_RESULT", {
+        requestId: data.requestId, ok: false,
+        error: { message: String(error?.message || error).slice(0, 240) }
+      });
+    });
   } else if (data.type === "DECRYPT_INBOX_RECORD") {
     decryptSupabaseInboxWithLocalKeys(data.record, {
       getContact, listIssuedInvitations,
