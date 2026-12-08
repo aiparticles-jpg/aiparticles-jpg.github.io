@@ -549,49 +549,16 @@ function scheduleRingTone(frequency,start,duration,{type="sine",volume=0.035,ram
  },{once:true});
  oscillator.start(start);oscillator.stop(start+duration);
 }
-let ringAudioContextDiagnosticSequence=0;
-const ringAudioContextDiagnosticIds=new WeakMap();
-function getRingAudioContextDiagnosticId(context){
- if(!ringAudioContextDiagnosticIds.has(context))ringAudioContextDiagnosticIds.set(context,"ring-audio-"+(++ringAudioContextDiagnosticSequence));
- return ringAudioContextDiagnosticIds.get(context);
-}
-function describeAudioUnlockEvent(event){
- const target=event?.target;
- const element=target instanceof Element?target:null;
- return {
-  type:event?.type||"unknown",
-  target:element?(element.id?"#"+element.id:element.tagName.toLowerCase()+(element.classList?.length?"."+[...element.classList].slice(0,3).join("."):"")):String(target?.nodeName||target||"unknown"),
-  currentTarget:event?.currentTarget===document?"document":String(event?.currentTarget?.nodeName||"unknown"),
-  eventPhase:event?.eventPhase??null,
-  isTrusted:event?.isTrusted??null,
-  timeStamp:Number.isFinite(event?.timeStamp)?Math.round(event.timeStamp):null,
-  pointerType:event?.pointerType||null,
-  key:event?.key||null,
-  visibility:document.visibilityState,
-  hasFocus:document.hasFocus()
- };
-}
 function unlockRingingAudio(event){
  try{
-  const eventInfo=describeAudioUnlockEvent(event);
   const target=event?.target;
-  if(target instanceof Element&&target.closest("#connect, #contact-screen-call, #answer-incoming")){
-   debug("[ring] unlock event: "+JSON.stringify({...eventInfo,action:"call-control; pre-unlock skipped"}));
-   return;
-  }
+  if(target instanceof Element&&target.closest("#connect, #contact-screen-call, #answer-incoming"))return;
   const AudioContextClass=window.AudioContext||window.webkitAudioContext;
-  if(!AudioContextClass){debug("[ring] unlock event: "+JSON.stringify({...eventInfo,audioContext:"unsupported"}));return}
+  if(!AudioContextClass)return;
   if(!state.ringContext)state.ringContext=new AudioContextClass();
   const context=state.ringContext;
-  const contextId=getRingAudioContextDiagnosticId(context);
-  const stateBefore=context.state;
-  debug("[ring] unlock event: "+JSON.stringify({...eventInfo,contextId,stateBefore}));
-  if(stateBefore==="suspended"){
-   debug("[ring] resume requested: "+JSON.stringify({contextId,eventType:eventInfo.type,target:eventInfo.target,stateBefore,visibility:eventInfo.visibility}));
-   const resumePromise=context.resume();
-   debug("[ring] resume call returned: "+JSON.stringify({contextId,stateImmediatelyAfterCall:context.state}));
-   resumePromise.then(()=>debug("[ring] resume resolved: "+JSON.stringify({contextId,stateAfter:context.state,eventType:eventInfo.type,target:eventInfo.target})))
-    .catch(error=>debug("[ring] resume rejected: "+JSON.stringify({contextId,stateAfter:context.state,eventType:eventInfo.type,target:eventInfo.target,error:error?.message||String(error)})));
+  if(context.state==="suspended"){
+   context.resume().catch(error=>debug("[ring] не удалось разблокировать AudioContext: "+(error.message||String(error))));
   }
  }catch(error){debug("[ring] ошибка подготовки аудио: "+(error.message||String(error)))}
 }
