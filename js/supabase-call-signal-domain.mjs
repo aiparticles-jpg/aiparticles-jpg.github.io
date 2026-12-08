@@ -68,3 +68,29 @@ export function decideIncomingCancel({ payload, now, acceptedSids, incomingIdent
     notifyIncoming: incomingSid === payload.sid && !hello && !ready
   };
 }
+
+
+// Decide whether an authenticated answer belongs to the live outgoing hello.
+// Message creation time, rather than delivery time, is compared with expiry.
+export function decideIncomingAnswer({ hello, helloDirection, ready, payload, messageTime }) {
+  if (ready || !hello || helloDirection !== "outgoing" || payload?.sid !== hello.sid) {
+    return { action: "ignore", reason: "not_current_outgoing_attempt" };
+  }
+  const createdAt = Number(messageTime) * 1000;
+  if (!Number.isFinite(createdAt) || createdAt > Number(hello.expiresAt)) {
+    return { action: "ignore", reason: "invalid_creation_time", createdAt };
+  }
+  return { action: "accept_answer", createdAt };
+}
+
+// Post-authentication gate for an incoming hello when no call is active.
+export function decideInactiveIncomingHello({ payload, now, acceptedSids, cancelledSids, incomingSid }) {
+  const expiresAt = Number(payload?.expiresAt);
+  if (!Number.isFinite(expiresAt) || typeof payload?.sid !== "string" || now > expiresAt) {
+    return { action: "ignore" };
+  }
+  if (acceptedSids?.has(payload.sid) || cancelledSids?.has(payload.sid) || incomingSid === payload.sid) {
+    return { action: "ignore" };
+  }
+  return { action: "accept_incoming", expiresAt };
+}
