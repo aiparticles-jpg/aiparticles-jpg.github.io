@@ -143,3 +143,64 @@ export async function sendSupabaseOutboxMessage({
     };
   });
 }
+
+
+/** Flush an already queued peer outbox from the SharedWorker without adding a new message. */
+export async function flushSupabaseOutboxQueue({
+  contact, senderId, listMessages, saveEnvelope, deleteMessage,
+  encryptMessage, fingerprintSecret, submitMessage
+} = {}) {
+  const sender = typeof senderId === "string" ? senderId.toLowerCase() : "";
+  const peer = typeof contact?.user_id === "string" ? contact.user_id.toLowerCase() : "";
+  if (!UUID_RE.test(sender) || !UUID_RE.test(peer) || sender === peer ||
+      typeof contact?.invitation_id !== "string" || !SECRET_RE.test(contact.invitation_id) ||
+      (!contact.supabase_invitation_redeemed_at && !contact.supabase_contact_accepted_at) ||
+      typeof listMessages !== "function" || typeof saveEnvelope !== "function" ||
+      typeof deleteMessage !== "function" || typeof encryptMessage !== "function" ||
+      typeof fingerprintSecret !== "function" || typeof submitMessage !== "function") {
+    throw new TypeError("A valid sender, linked contact and outbox dependencies are required.");
+  }
+  return withPeerLock(peer, async () => {
+    const pending = await listMessages(peer);
+    const encrypted = [];
+    let sent = 0;
+    for (let message of pending) {
+      if (!message.payload) {
+        if (!message.body || typeof message.body !== "object" || Array.isArray(message.body)) {
+          throw new Error("В исходящей очереди Supabase повреждено неподготовленное сообщение.");
+        }
+        const keyFingerprint = await fingerprintSecret({
+          sharedSecret: contact.invitation_id, senderId: sender, recipientId: peer
+        });
+        const payload = await encryptMessage({
+          sharedSecret: contact.invitation_id, senderId: sender, recipientId: peer,
+          message: { type: message.type, seq: message.sequence, body: message.body }
+        });
+        message = await saveEnvelope(message.id, payload, {
+          keyFingerprint, keySlot: "invitation_id"
+        });
+        encrypted.push({
+          sequence: String(message.sequence), keyFingerprint,
+          keySlot: "invitation_id", reusedEnvelope: false
+        });
+      } else {
+        encrypted.push({
+          sequence: String(message.sequence),
+          keyFingerprint: typeof message.key_fingerprint === "string" ? message.key_fingerprint : null,
+          keySlot: typeof message.key_slot === "string" ? message.key_slot : "unknown_existing_envelope",
+          reusedEnvelope: true
+        });
+      }
+      const response = await submitMessage({ payload: message.payload, recipientId: peer });
+      if (response?.error) throw new Error("Сообщение Supabase seq=" + message.sequence +
+        " осталось в исходящей очереди: " + response.error.message);
+      if (typeof response?.data !== "string" || Number.isNaN(Date.parse(response.data))) {
+        throw new Error("Supabase не вернул корректное время для сообщения seq=" + message.sequence +
+          "; сообщение оставлено в очереди для безопасного повтора.");
+      }
+      await deleteMessage(message.id);
+      sent++;
+    }
+    return { sent, remaining: (await listMessages(peer)).length, encrypted };
+  });
+}
