@@ -179,3 +179,68 @@ test("queued PeerConnection state callbacks are ignored after close", async () =
     globalThis.RTCPeerConnection = original;
   }
 });
+
+test("late incoming data channels are closed instead of attached after teardown", async () => {
+  const original = globalThis.RTCPeerConnection;
+  let pc;
+  class FakePeerConnection {
+    constructor() { pc = this; this.signalingState = "stable"; }
+    addTransceiver(kind) {
+      return {
+        mid: null,
+        direction: "sendrecv",
+        receiver: { track: { kind } },
+        sender: { replaceTrack: async () => {} }
+      };
+    }
+    close() { this.signalingState = "closed"; }
+  }
+  globalThis.RTCPeerConnection = FakePeerConnection;
+  const audio = makeAudio();
+  let channelClosed = false;
+  try {
+    await audio.createPeerConnection();
+    const queuedHandler = pc.ondatachannel;
+    await audio.close({ stopTracks: true });
+    queuedHandler({ channel: { label: "voice-control", close() { channelClosed = true; } } });
+    assert.equal(channelClosed, true);
+    assert.equal(audio.controlChannel, null);
+  } finally {
+    globalThis.RTCPeerConnection = original;
+  }
+});
+
+test("late data-channel open callbacks cannot revive a closed call", async () => {
+  const original = globalThis.RTCPeerConnection;
+  let pc, channel;
+  class FakePeerConnection {
+    constructor() { pc = this; this.signalingState = "stable"; }
+    addTransceiver(kind) {
+      return {
+        mid: null,
+        direction: "sendrecv",
+        receiver: { track: { kind } },
+        sender: { replaceTrack: async () => {} }
+      };
+    }
+    createDataChannel() {
+      channel = { readyState: "connecting", close() {}, send() {} };
+      return channel;
+    }
+    close() { this.signalingState = "closed"; }
+  }
+  globalThis.RTCPeerConnection = FakePeerConnection;
+  const states = [];
+  const audio = makeAudio({ initiator: true, onState: value => states.push(value) });
+  try {
+    await audio.createPeerConnection();
+    const queuedOpen = channel.onopen;
+    await audio.close({ stopTracks: true });
+    channel.readyState = "open";
+    queuedOpen();
+    assert.equal(audio.controlChannel, null);
+    assert.equal(states.includes("control-open"), false);
+  } finally {
+    globalThis.RTCPeerConnection = original;
+  }
+});
