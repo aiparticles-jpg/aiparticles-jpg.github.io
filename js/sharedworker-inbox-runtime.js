@@ -56,6 +56,23 @@ function snapshot() {
     stats: { ...stats }
   };
 }
+
+// Realtime.setAuth() does not set the Authorization header used by PostgREST.
+// Keep the existing page-owned Auth access token in Worker memory and attach it
+// only to REST requests; Auth refresh and session persistence remain page-owned.
+function workerAuthenticatedFetch(input, init = {}) {
+  const requestUrl = input instanceof Request ? input.url :
+    input instanceof URL ? input.href : String(input);
+  const url = new URL(requestUrl, SUPABASE_URL);
+  const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
+  if (url.origin === new URL(SUPABASE_URL).origin && url.pathname.startsWith("/rest/v1/")) {
+    if (typeof accessToken !== "string" || accessToken.length < 20) {
+      throw new Error("SharedWorker REST request has no current Auth access token.");
+    }
+    headers.set("Authorization", "Bearer " + accessToken);
+  }
+  return fetch(input, { ...init, headers });
+}
 function openExistingDb() {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
@@ -747,6 +764,7 @@ async function connect(port, id, token) {
         detectSessionInUrl: false,
         storageKey: AUTH_KEY
       },
+      global: { fetch: workerAuthenticatedFetch },
       realtime: { params: { eventsPerSecond: 10 } }
     });
   }
