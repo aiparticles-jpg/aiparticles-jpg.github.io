@@ -1,5 +1,5 @@
 import { getCurrentSignalingIdentity, getPeerSignalingIdentity, isUserId } from "./local-identity.js?v=3";
-import { resolveActiveInvitationGrantForUser, getContact, updateContact } from "./local-store.js?v=30";
+import { resolveActiveInvitationGrantForUser, getContact, updateContact, savePendingSupabaseCallCancel, getPendingSupabaseCallCancel, deletePendingSupabaseCallCancel } from "./local-store.js?v=31";
 import { sendSupabaseMessage, flushSupabaseOutbox } from "./supabase-client.js?v=16";
 import { createPendingKeyPromotion, createHistoricalSecretRecovery } from "./supabase-key-rotation.mjs?v=2";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
@@ -37,7 +37,7 @@ export class SupabaseSecureSignaling {
   this.isWorkerTransportActive=typeof isWorkerTransportActive==="function"?isWorkerTransportActive:()=>false;
   this.promotePendingKeyAfterAuthenticatedInWorker=typeof promotePendingKeyAfterAuthenticatedInWorker==="function"?promotePendingKeyAfterAuthenticatedInWorker:null;
   this.onSignal=onSignal;this.onStatus=onStatus||(()=>{});this.onReady=onReady||(()=>{});this.onError=onError||(()=>{});this.onDebug=onDebug||(()=>{});this.onIncoming=onIncoming||(()=>{});this.onPeerMessage=onPeerMessage||(()=>{});this.onCancelIncoming=onCancelIncoming||(()=>{});this.onDialing=onDialing||(()=>{});this.onRejectOutgoing=onRejectOutgoing||(()=>{});this.onConversationEvent=onConversationEvent||(()=>{});this.onConversationEventStored=onConversationEventStored||(()=>{});this.onConversationDelivery=onConversationDelivery||(()=>{});this.onConversationDeliveryUpdated=onConversationDeliveryUpdated||(()=>{});this.onConversationSent=onConversationSent||(()=>{});this.onConversationSentUpdated=onConversationSentUpdated||(()=>{});
-  this.active=false;this.sessionGeneration=0;this.identity=null;this.hello=null;this.helloEnvelope=null;this.readyNotified=false;this.answer=null;this.answerEnvelope=null;this.lastAnswerAt=0;this.session=null;this.ready=false;this.seen=new Set();this.preAnswerMessageCount=0;this.publishQueue=Promise.resolve();this.closed=false;this.helloAttempts=0;this.helloRetryTimer=null;this.answerAttempts=0;this.answerRetryTimer=null;this.incomingSid=null;this.incomingEventId=null;this.incomingIdentity=null;this.incomingHello=null;this.outgoingRequest=null;this.helloDirection=null;this.answeringIncoming=false;this.cancelledSids=new Set();this.pendingCancels=new Map();this.acceptedSids=new Set();this.rateLimited=false;
+  this.active=false;this.sessionGeneration=0;this.identity=null;this.hello=null;this.helloEnvelope=null;this.readyNotified=false;this.answer=null;this.answerEnvelope=null;this.lastAnswerAt=0;this.session=null;this.ready=false;this.seen=new Set();this.preAnswerMessageCount=0;this.publishQueue=Promise.resolve();this.closed=false;this.helloAttempts=0;this.helloRetryTimer=null;this.answerAttempts=0;this.answerRetryTimer=null;this.incomingSid=null;this.incomingEventId=null;this.incomingIdentity=null;this.incomingHello=null;this.outgoingRequest=null;this.helloDirection=null;this.answeringIncoming=false;this.cancelledSids=new Set();this.acceptedSids=new Set();this.rateLimited=false;
  }
  static validUserId(s){return isUserId(s)}
  validDecryptedPayload(type,p){
@@ -206,8 +206,14 @@ async handle(event,{payloadVerified=false}={}){
    await this.recordConversationEvent("hello",p,"incoming",Number(n.time)*1000||Date.now());
    if(eventGeneration!==this.sessionGeneration)return;
    this.onPeerMessage(this.peer);
-   const pending=this.pendingCancels.get(p.sid);
-   if(pending){this.pendingCancels.delete(p.sid);this.incomingSid=p.sid;this.incomingIdentity=true;await this.processCancel(pending,eventGeneration);if(eventGeneration!==this.sessionGeneration||this.cancelledSids.has(p.sid))return;}
+   this.incomingSid=p.sid;this.incomingIdentity=true;
+   const pending=await getPendingSupabaseCallCancel(this.me,this.peer,p.sid);
+   if(pending){
+    const pendingMessage={v:1,type:"cancel",payload:{sid:p.sid,from:this.peer,to:this.me,expiresAt:pending.expiresAt}};
+    await this.processCancel(pendingMessage,eventGeneration,true,pending.receivedAt);
+    await deletePendingSupabaseCallCancel(this.me,this.peer,p.sid);
+    if(eventGeneration!==this.sessionGeneration||this.cancelledSids.has(p.sid))return;
+   }
    this.hello=p;this.helloDirection="incoming";this.incomingSid=p.sid;this.incomingIdentity=true;
    const answer={sid:p.sid,from:this.me,to:this.peer,...(this.peerGrantId?{invitation_id:this.peerGrantId}:{})};
    this.answer=answer;this.answerEnvelope=null;this.activateSession(p.sid);this.onDebug("[signaling] answer prepared; sending initial response");
@@ -640,24 +646,32 @@ async handle(event,{payloadVerified=false}={}){
   if(!saved)throw Error("Не удалось сохранить входящий hello в локальную историю.");
   if(n?.id)this.rememberSeen(n.id);
   this.onPeerMessage(p.from);this.incomingSid=p.sid;this.incomingEventId=n.id;this.incomingIdentity=true;this.incomingHello=p;
-  const pending=this.pendingCancels.get(p.sid);
-  if(pending){this.pendingCancels.delete(p.sid);await this.processCancel(pending,generation);if(generation!==this.sessionGeneration||this.closed)return false;if(this.cancelledSids.has(p.sid))return true;}
+  const pending=await getPendingSupabaseCallCancel(this.me,this.peer,p.sid);
+  if(pending){
+   const pendingMessage={v:1,type:"cancel",payload:{sid:p.sid,from:this.peer,to:this.me,expiresAt:pending.expiresAt}};
+   await this.processCancel(pendingMessage,generation,true,pending.receivedAt);
+   await deletePendingSupabaseCallCancel(this.me,this.peer,p.sid);
+   if(generation!==this.sessionGeneration||this.closed)return false;
+   if(this.cancelledSids.has(p.sid))return true;
+  }
   this.onDebug("[incoming] Supabase hello принят: peer="+p.from.slice(0,10)+"; name="+(this.peerName||"контакт")+"; sid="+p.sid.slice(0,8)+".");
   this.onIncoming({peer:this.peerName||"контакт",peerId:this.peer,sid:p.sid,expiresAt,receivedAt:performance.now()});
   return true;
  }
- async processCancel(m,expectedGeneration=null,payloadVerified=false){
+ async processCancel(m,expectedGeneration=null,payloadVerified=false,receivedAt=Date.now()){
   const p=m?.payload;if(m?.v!==1||!p||p.from!==this.peer||p.to!==this.me)return;
   if(!payloadVerified&&!await this.verifySupabasePayload("cancel",p))return false;
   if(expectedGeneration!==null&&expectedGeneration!==this.sessionGeneration)return true;
   const decision=decideIncomingCancel({
-   payload:p,now:Date.now(),acceptedSids:this.acceptedSids,cancelledSids:this.cancelledSids,incomingIdentity:this.incomingIdentity,
+   payload:p,now:Number(receivedAt),acceptedSids:this.acceptedSids,cancelledSids:this.cancelledSids,incomingIdentity:this.incomingIdentity,
    incomingSid:this.incomingSid,hello:this.hello,ready:this.ready
   });
   if(decision.action==="ignore")return true;
   this.onPeerMessage(this.peer);
   if(decision.action==="hold_pending"){
-   this.pendingCancels.set(p.sid,m);if(this.pendingCancels.size>50)this.pendingCancels.delete(this.pendingCancels.keys().next().value);return true;
+   await savePendingSupabaseCallCancel({userId:this.me,peerId:this.peer,sid:p.sid,expiresAt:p.expiresAt,receivedAt:Number(receivedAt)});
+   this.onDebug("[Supabase v1] отмена входящего вызова сохранена до получения hello: sid="+p.sid.slice(0,8)+".");
+   return true;
   }
   this.cancelledSids.add(p.sid);if(this.cancelledSids.size>100)this.cancelledSids.delete(this.cancelledSids.values().next().value);
   if(decision.notifyIncoming){
@@ -671,7 +685,7 @@ async handle(event,{payloadVerified=false}={}){
   this.sessionGeneration++;
   this.active=false;this.answeringIncoming=false;this.clearHelloRetry();this.clearAnswerRetry();
   this.hello=null;this.helloEnvelope=null;this.helloDirection=null;this.readyNotified=false;this.answer=null;this.answerEnvelope=null;this.lastAnswerAt=0;this.session=null;this.ready=false;this.incomingHello=null;
-  this.incomingSid=null;this.incomingEventId=null;this.incomingIdentity=null;this.outgoingRequest=null;this.pendingCancels.clear();this.helloAttempts=0;this.answerAttempts=0;
+  this.incomingSid=null;this.incomingEventId=null;this.incomingIdentity=null;this.outgoingRequest=null;this.helloAttempts=0;this.answerAttempts=0;
  }
  async rejectIncoming(){
   const decision=decideOutgoingReject({closed:this.closed,sid:this.incomingSid,peer:this.peer});
