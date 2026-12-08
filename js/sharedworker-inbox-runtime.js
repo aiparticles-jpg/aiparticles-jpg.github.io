@@ -19,7 +19,6 @@ const DB_VERSION = 6;
 const AUTH_KEY = "voicelink-supabase-auth-v1";
 const ports = new Set();
 const pendingProcessors = new Map();
-const pendingPageActions = new Map();
 const seenChatEvents = new Set();
 let processorPort = null;
 let client = null;
@@ -134,18 +133,6 @@ function requestPageProcessing(record, source) {
     send(processorPort, "PROCESS_INBOX_RECORD", { requestId, record, source });
   });
 }
-async function requestPageDeliveryReceipt(receipt) {
-  if (!processorPort || !ports.has(processorPort)) throw new Error("Нет вкладки для отправки delivery receipt.");
-  const requestId = "chat-receipt-" + (++requestCounter);
-  return new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => {
-      pendingPageActions.delete(requestId);
-      reject(new Error("Вкладка не ответила на отправку delivery receipt."));
-    }, 20000);
-    pendingPageActions.set(requestId, { resolve, reject, timeout });
-    send(processorPort, "CHAT_RECEIPT_REQUEST", { requestId, receipt });
-  });
-}
 async function processChatInboxEvent(record, message, keySlot) {
   const contact = await getContact(String(record?.sender_id || "").toLowerCase());
   if (!contact) throw new Error("Chat Inbox contact disappeared before Worker processing.");
@@ -187,7 +174,33 @@ async function processChatInboxEvent(record, message, keySlot) {
       broadcast("CHAT_CONVERSATION_UPDATED", { contactUserId: payload.from, kind: "message" });
       return true;
     },
-    sendDeliveryReceipt: requestPageDeliveryReceipt,
+    sendDeliveryReceipt: async receipt => {
+      if (!client || !userId || !accessToken) throw new Error("SharedWorker Supabase session is not ready for delivery receipt.");
+      const peerId = String(receipt?.to || "").toLowerCase();
+      const contact = await getContact(peerId);
+      if (!contact) throw new Error("Delivery receipt contact is no longer saved.");
+      const preparedBody = await prepareSupabaseOutboundMessage({
+        contact, type: "delivered", body: receipt,
+        initiateKeyRotation: () => initiateSupabaseInboxKeyRotation({
+          peerId, localUserId: userId, getContact, updateContact,
+          onDebug: message => broadcast("WORKER_DEBUG", { message })
+        })
+      });
+      const currentContact = await getContact(peerId);
+      return sendSupabaseOutboxMessage({
+        contact: currentContact || contact, senderId: userId,
+        type: "delivered", body: preparedBody,
+        enqueueMessage: enqueueSupabaseOutboxMessage,
+        listMessages: listSupabaseOutboxMessages,
+        saveEnvelope: saveSupabaseOutboxEnvelope,
+        deleteMessage: deleteSupabaseOutboxMessage,
+        encryptMessage: encryptSupabaseMessage,
+        fingerprintSecret: fingerprintSupabaseSharedSecret,
+        submitMessage: ({ payload, recipientId }) => client.rpc("submit_message", {
+          p_payload: payload, p_recipient_id: recipientId, p_invitation_id: null
+        })
+      });
+    },
     saveDeliveryReceipt: async deliveryEvent => {
       await updateConversationMessageDeliveryStatus(
         deliveryEvent.contact_user_id,
@@ -901,14 +914,6 @@ function handlePortMessage(port, message) {
     }).catch(error => {
       send(port, "DECRYPT_INBOX_RESULT", {requestId:data.requestId,ok:false,error:{name:String(error?.name||"Error"),message:String(error?.message||error).slice(0,240)}});
     });
-  } else if (data.type === "CHAT_RECEIPT_RESULT") {
-    const pending = pendingPageActions.get(data.requestId);
-    if (pending) {
-      clearTimeout(pending.timeout);
-      pendingPageActions.delete(data.requestId);
-      if (data.ok) pending.resolve(true);
-      else pending.reject(new Error(data.error || "Delivery receipt send failed."));
-    }
   } else if (data.type === "PROCESS_RESULT") {
     const pending = pendingProcessors.get(data.requestId);
     if (pending) {
@@ -928,11 +933,6 @@ function handlePortMessage(port, message) {
       clearTimeout(pending.timeout);
       pending.reject(new Error("Вкладка-обработчик Inbox отключилась."));
       pendingProcessors.delete(id);
-    }
-    for (const [id, pending] of pendingPageActions) {
-      clearTimeout(pending.timeout);
-      pending.reject(new Error("Вкладка-обработчик Inbox отключилась."));
-      pendingPageActions.delete(id);
     }
   } else if (data.type === "AUTH_UNAVAILABLE") {
     accessToken = null;
