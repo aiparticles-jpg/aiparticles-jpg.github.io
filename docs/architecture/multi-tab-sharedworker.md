@@ -537,3 +537,47 @@ The durable local conversation writes now have a small Worker-compatible reposit
 - No SharedWorker production code, call routing, Inbox queue, cursor, Auth lifecycle, or startup lock behavior was changed by this extraction.
 
 Next: exercise this exact repository interface from an isolated SharedWorker test harness against a dedicated temporary conversation event in the existing IndexedDB, including Worker restart and two-tab readback. Do not transfer production ownership until that test passes.
+
+## Next protocol-processing boundary — 2026-12-08
+
+The production Inbox transport is already Worker-owned (Realtime, durable recovery, FIFO serialization, recipient cursor commit, local key lookup and AES-GCM decryption). The remaining page-owned work is the protocol state machine in `app.js::processSupabaseInboxRecord()` and `SupabaseSecureSignaling.handleSupabaseEnvelope()`.
+
+### Confirmed page/Worker split
+
+The current page processor performs these durable/domain operations:
+
+- validates the recipient row and recipient cursor ordering;
+- resolves a contact or one-time issued invitation;
+- validates and activates a first `contact_accept` invitation;
+- decrypts and validates the sender sequence;
+- handles historical key recovery and per-sender sequence skip state;
+- quarantines invalid, unknown, or out-of-order messages and computes key fingerprints;
+- promotes a pending key after an authenticated message;
+- commits conversation text and delivery-receipt state;
+- processes key rotation, including RSA-OAEP response handling and key-slot updates.
+
+The same path also invokes page-bound call behavior through `state.secure.handleSupabaseEnvelope()`. The signaling class is not worker-safe as a whole: it owns call/session state, WebRTC callbacks, incoming-call UI callbacks, retry timers, and current-tab peer state. Moving the class wholesale would incorrectly move UI/call ownership into the Worker.
+
+### Agreed extraction order
+
+1. **Extract a worker-safe protocol domain service** with injected storage and transport dependencies. It must own validation and durable protocol transitions, not DOM or call UI.
+2. Move **chat and delivery receipts** first: validate the authenticated payload and invitation grant, persist/read back the conversation event or delivery status, then emit a minimal UI notification to tabs. A UI notification failure must not undo a durable write or block cursor progression.
+3. Move **contact acceptance, sender-sequence handling, quarantine, historical key recovery, and key-rotation durable transitions** behind the same service. Preserve current key-slot precedence, invitation single-use semantics, sequence skip limits, and quarantine retry behavior.
+4. Keep **call lifecycle events** (`hello`, `answer`, `cancel`, `reject`, `data`) as explicit page-owned commands/events until per-contact ownership and routing are implemented. The Worker may validate transport ordering, but it must not choose a tab by incidental port order or broadcast call payloads to every tab.
+5. Only after a deterministic call-owner protocol exists may the global `voicelink-app-instance-v1` lock be removed.
+
+### Required invariants and tests before production ownership changes
+
+- A row's recipient cursor is committed only after its required durable effects succeed, or after its encrypted payload has been saved to quarantine under the existing policy.
+- Duplicate delivery/recovery/replay must not repeat contact activation, conversation insertion, receipt updates, key promotion, or rotation transitions.
+- A failed IndexedDB write or protocol validation must leave the cursor at the previous contiguous row.
+- A UI port closing or failing to render must not roll back a completed durable chat/receipt write.
+- Invitation activation remains one-time and tied to the exact issued invitation and sender UUID.
+- Sender sequence gaps and the bounded out-of-order key-recovery skip behavior remain unchanged.
+- Rotation response retries must reuse the same persisted response ciphertext and must not generate a second pending secret for the same rotation ID.
+- No plaintext, shared secret, private key, access token, or raw invitation token may be broadcast or written to diagnostics.
+- Tests must cover worker restart, two tabs, duplicate Realtime/recovery overlap, quarantine retry, and page disconnect during a durable operation.
+
+### Implementation guardrail
+
+Do not replace the current processor in one large edit. First extract pure validation and storage-independent transition helpers with unit tests; then move one message family at a time behind the existing Worker queue. Keep the current page processor as the compatibility fallback until the Worker path passes the same regression suite. Do not change the Supabase schema, local IndexedDB schema, inbox envelope, cursor format, or key-rotation protocol for this extraction.
