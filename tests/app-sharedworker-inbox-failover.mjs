@@ -164,7 +164,14 @@ try {
   await page1.waitForFunction(
     () => window.__vlTestWorkerMessages.some(message => message.type === "PROCESS_INBOX_RECORD"),
     { timeout: 30000 }
-  );
+  ).catch(async error => {
+    const diagnostics = await page1.evaluate(() => ({
+      workerMessages: window.__vlTestWorkerMessages,
+      debugLog: document.querySelector("#debug-log")?.textContent || "",
+      supabaseStatus: document.querySelector("#supabase-status")?.textContent || ""
+    }));
+    throw new Error(error.message + "\\nApp diagnostics: " + JSON.stringify(diagnostics));
+  });
   await delay(500);
   const beforeFailover = await readState(page1);
   assert.deepEqual(beforeFailover, { cursor: "0", senderSequence: "0", deliveryStatus: "delivered" },
