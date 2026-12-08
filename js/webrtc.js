@@ -572,8 +572,8 @@ export class WebRtcAudio {
   }
 
   async createPeerConnection() {
-    if(this.pc)return this.pc;
     if(this.pcCreationPromise)return this.pcCreationPromise;
+    if(this.pc)return this.pc;
     const pending=this.createPeerConnectionInternal(this.lifecycleGeneration);
     this.pcCreationPromise=pending;
     try {
