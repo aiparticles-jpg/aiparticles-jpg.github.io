@@ -2018,7 +2018,7 @@ async function processSupabaseInboxRecord(record,source,options={}){
   if(!state.secure||state.secure.closed||state.secure.me!==state.me){
    state.secure=createSecureSignaling(state.me,contact.user_id);
   }
-  await state.secure.handleSupabaseEnvelope(record,message,contact,resolution.matchedKeySlot||null,{preverified:true});
+  await state.secure.handleSupabaseEnvelope(record,message,contact,resolution.matchedKeySlot||null,{preverified:true,callDecisionPersisted:options.workerCallDecisionPersisted===true});
   debug("SharedWorker проверил и передал signaling в WebRTC/UI: type="+message.type+"; contact=«"+contact.name+"»; seq="+message.seq+" ("+source+").");
   return true;
  }
@@ -2212,7 +2212,7 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=45",{
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=46",{
     name:"voicelink-inbox-runtime-v1",type:"module"
    });
    sharedInboxPort=sharedInboxWorker.port;
@@ -2310,7 +2310,7 @@ async function startSupabaseInbox(){
       debug("[contacts-ui] SharedWorker обновил список контактов после "+String(message.reason||"Inbox event")+".");
      }else if(message.type==="PROCESS_INBOX_RECORD"){
      let result=false;
-     try{result=await enqueueSupabaseInboxRecord(message.record,"SharedWorker "+String(message.source||"Inbox"),{workerResolution:message.resolution||null,workerSequenceInspection:message.sequenceInspection||null,workerSignalingVerified:message.signalingVerified===true,replay:message.replay===true})}
+     try{result=await enqueueSupabaseInboxRecord(message.record,"SharedWorker "+String(message.source||"Inbox"),{workerResolution:message.resolution||null,workerSequenceInspection:message.sequenceInspection||null,workerSignalingVerified:message.signalingVerified===true,workerCallDecisionPersisted:message.callDecisionPersisted===true,replay:message.replay===true})}
      catch(error){debug("[SharedWorker Inbox] обработка записи завершилась ошибкой: "+(error.message||String(error)))}
      sharedInboxPort?.postMessage({type:"PROCESS_RESULT",requestId:message.requestId,result});
     }else if(message.type==="RECOVERY_DONE"){
