@@ -4,7 +4,7 @@ import { sendSupabaseMessage, flushSupabaseOutbox } from "./supabase-client.js?v
 import { createPendingKeyPromotion, createHistoricalSecretRecovery } from "./supabase-key-rotation.mjs?v=2";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { createSupabaseProtocolEvent } from "./supabase-envelope-routing.mjs?v=1";
-import { decideActiveIncomingHello, decideActiveReject, decideIncomingCancel, decideIncomingAnswer, decideInactiveIncomingHello } from "./supabase-call-signal-domain.mjs?v=4";
+import { decideActiveIncomingHello, decideActiveReject, decideIncomingCancel, decideIncomingAnswer, decideInactiveIncomingHello, decideOutgoingHelloAttempt, decideOutgoingHelloRetry, getOutgoingHelloRetryDelay } from "./supabase-call-signal-domain.mjs?v=5";
 import { processSupabaseChatInboxEvent } from "./supabase-inbox-chat-domain.mjs?v=1";
 import { resolveSupabaseInboxSenderGrant } from "./supabase-inbox-grant-domain.mjs?v=1";
 import { persistThenNotify } from "./supabase-conversation-events.mjs?v=1";
@@ -640,9 +640,12 @@ async handle(event){
   this.outgoingRequest=null;this.onDebug("[Supabase v1] аутентифицированная отмена вызова отправлена.");return true;
  }
  async sendHello(){
-  if(this.closed||this.ready||this.rateLimited||this.helloDirection==="incoming")return;
+  const attempt=decideOutgoingHelloAttempt({
+   closed:this.closed,ready:this.ready,rateLimited:this.rateLimited,helloDirection:this.helloDirection,attempts:this.helloAttempts
+  });
+  if(attempt.action!=="send")return;
   if(!this.hello){this.hello={sid:crypto.randomUUID(),from:this.me,to:this.peer,...(this.peerGrantId?{invitation_id:this.peerGrantId}:{}),expiresAt:Date.now()+45000};this.helloEnvelope=null;this.helloDirection="outgoing";}
-  this.helloAttempts++;this.onDebug("[Supabase v1] hello attempt "+this.helloAttempts+"/3");
+  this.helloAttempts=attempt.attempt;this.onDebug("[Supabase v1] hello attempt "+this.helloAttempts+"/3");
   if(!this.helloEnvelope)this.helloEnvelope=await this.authenticated("hello",this.hello);
   await this.publish(this.peer,this.helloEnvelope);
   await this.recordConversationEvent("hello",this.hello,"outgoing",Date.now());
@@ -651,8 +654,18 @@ async handle(event){
  }
  scheduleHelloRetry(delay){
   this.clearHelloRetry();
-  if(this.closed||this.ready||this.rateLimited||this.helloDirection!=="outgoing"||this.helloAttempts>=3)return;
-  this.helloRetryTimer=setTimeout(async()=>{this.helloRetryTimer=null;if(this.closed||this.ready||this.rateLimited)return;try{await this.sendHello()}catch(error){this.onError(error);if(error.retryable)this.scheduleHelloRetry(this.helloAttempts===2?10000:5000);}},delay);
+  const decision=decideOutgoingHelloRetry({
+   closed:this.closed,ready:this.ready,rateLimited:this.rateLimited,helloDirection:this.helloDirection,attempts:this.helloAttempts
+  });
+  if(decision.action!=="schedule")return;
+  this.helloRetryTimer=setTimeout(async()=>{
+   this.helloRetryTimer=null;
+   const current=decideOutgoingHelloRetry({
+    closed:this.closed,ready:this.ready,rateLimited:this.rateLimited,helloDirection:this.helloDirection,attempts:this.helloAttempts
+   });
+   if(current.action!=="schedule")return;
+   try{await this.sendHello()}catch(error){this.onError(error);if(error.retryable)this.scheduleHelloRetry(getOutgoingHelloRetryDelay(this.helloAttempts));}
+  },delay);
  }
  clearHelloRetry(){if(this.helloRetryTimer!==null){clearTimeout(this.helloRetryTimer);this.helloRetryTimer=null;}}
  clearAnswerRetry(){if(this.answerRetryTimer!==null){clearTimeout(this.answerRetryTimer);this.answerRetryTimer=null;}}
