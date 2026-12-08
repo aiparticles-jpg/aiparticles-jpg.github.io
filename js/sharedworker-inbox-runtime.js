@@ -652,6 +652,16 @@ function handlePortMessage(port, message) {
     const peerId = String(data.peerId || "").toLowerCase();
     let task;
     if (operation === "state") task = getSupabaseSequenceState(peerId);
+    else if (operation === "inspect") task = getSupabaseSequenceState(peerId).then(state => {
+      const incoming = BigInt(state.incoming);
+      const target = BigInt(String(data.sequence || ""));
+      return {
+        ...state,
+        status: target <= incoming ? "duplicate" :
+          target === incoming + 1n ? "next" : "gap",
+        expected: (incoming + 1n).toString()
+      };
+    });
     else if (operation === "advance") task = advanceSupabaseIncomingSequence(peerId, data.sequence);
     else if (operation === "mark_out_of_order") task = markSupabaseIncomingSequenceHandledOutOfOrder(peerId, data.sequence);
     else task = Promise.reject(new Error("Unknown sender sequence operation."));
