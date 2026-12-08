@@ -1,5 +1,5 @@
 import { getCurrentSignalingIdentity, getPeerSignalingIdentity, isUserId } from "./local-identity.js?v=3";
-import { resolveActiveInvitationGrantForUser, getContact, updateContact, savePendingSupabaseCallCancel, getPendingSupabaseCallCancel, deletePendingSupabaseCallCancel } from "./local-store.js?v=31";
+import { resolveActiveInvitationGrantForUser, getContact, updateContact, savePendingSupabaseCallCancel, getPendingSupabaseCallCancel } from "./local-store.js?v=31";
 import { sendSupabaseMessage, flushSupabaseOutbox } from "./supabase-client.js?v=16";
 import { createPendingKeyPromotion, createHistoricalSecretRecovery } from "./supabase-key-rotation.mjs?v=2";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
