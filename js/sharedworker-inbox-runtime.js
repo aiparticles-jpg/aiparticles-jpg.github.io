@@ -483,6 +483,14 @@ async function processContiguous(record, source) {
       expected: (incoming + 1n).toString()
     };
   }
+  if (result === null && sequenceInspection?.status === "duplicate") {
+    broadcast("WORKER_DEBUG", { message: "[Supabase inbox] Дубликат signaling пропущен в SharedWorker: sender_seq=" + String(resolution.message.seq) + "; recipient_seq=" + seqText + "." });
+    result = true;
+  } else if (result === null && sequenceInspection?.status === "gap") {
+    await persistInboxQuarantine(record, "sender_sequence_gap");
+    broadcast("WORKER_DEBUG", { message: "[Supabase inbox] Signaling помещён в карантин из-за пропуска sender_seq: expected=" + String(sequenceInspection.expected) + "; received=" + String(resolution.message.seq) + "; recipient_seq=" + seqText + "." });
+    result = "QUARANTINED";
+  }
   if (result === null) result = await requestPageProcessing(record, source, resolution, sequenceInspection, signalingVerified);
   if (result !== true && result !== "QUARANTINED") {
     stats.blocked++;
