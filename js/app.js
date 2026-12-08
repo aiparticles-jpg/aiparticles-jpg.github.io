@@ -2110,7 +2110,7 @@ async function processSupabaseInboxRecord(record,source,options={}){
    debug("SharedWorker обработал chat Inbox «"+message.type+"» от «"+contact.name+"»; seq="+message.seq+" ("+source+").");
   }else{
    let workerVerified=false;
-   if(sharedInboxTransportActive&&sharedInboxPort&&["hello","answer","reject","cancel"].includes(message.type)){
+   if(sharedInboxTransportActive&&sharedInboxPort&&["hello","answer","reject","cancel","data"].includes(message.type)){
     const signalResult=await processSupabaseSignalingInboxEventInWorker(record,message,matchedKeySlot);
     if(!signalResult?.accepted){
      return await quarantineSupabaseInboxRecord(record,"invalid_signaling_"+String(signalResult?.code||"payload"),contact);
@@ -2188,7 +2188,7 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=19",{
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=20",{
     name:"voicelink-inbox-runtime-v1",type:"module"
    });
    sharedInboxPort=sharedInboxWorker.port;
