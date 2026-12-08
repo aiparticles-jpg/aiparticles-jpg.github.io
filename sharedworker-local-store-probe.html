@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>VoiceLink — SharedWorker local-store probe</title>
+<style>
+:root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#101827;color:#f1f5f9}
+body{max-width:820px;margin:0 auto;padding:18px}
+.card{background:#1e293b;border:1px solid #475569;border-radius:12px;padding:14px;margin:14px 0}
+button{padding:10px 14px;margin:4px 6px 4px 0;border:0;border-radius:8px;background:#60a5fa;color:#102033;font-weight:700}
+button:disabled{opacity:.45}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1220;padding:12px;border-radius:8px;max-height:48vh;overflow:auto;font-size:12px}
+.muted{color:#cbd5e1}.ok{color:#86efac}.bad{color:#fca5a5}code{overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<h1>VoiceLink — SharedWorker local-store probe</h1>
+<p class="muted">Изолированная проверка настоящего js/local-store.js внутри SharedWorker. Использует существующую voicelink-local (schema v6), не обращается к Supabase Auth и не читает/меняет токены, сообщения, ключи, приглашения, outbox, Inbox или cursor.</p>
+<div class="card">
+<div>Браузер: <b id="browser"></b></div>
+<div>SharedWorker: <b id="support">проверка…</b></div>
+<div>Tab ID: <code id="tab"></code></div>
+<div>Worker instance: <code id="instance">ожидание</code></div>
+<div id="status" class="muted">Ожидание подключения</div>
+</div>
+<div class="card">
+<h2>Проверка IndexedDB из Worker</h2>
+<p>Открой эту страницу в двух вкладках одного браузера. В обеих вкладках должен совпасть Worker instance ID. Запусти тест из одной вкладки: результат должен появиться в обеих.</p>
+<p>Worker временно создаёт одну синтетическую запись контакта без invitation_id (рабочий фильтр контактов её не показывает), вызывает реальные getContact(), touchContactActivity(), listContacts() и deleteContact() из local-store.js, затем проверяет удаление. Временная запись удаляется даже при ошибке теста.</p>
+<button id="run" disabled>Запустить проверку local-store</button>
+<div id="summary" class="muted">Worker ещё не подключён</div>
+</div>
+<div class="card">
+<h2>Результаты</h2>
+<pre id="log">Ожидание…</pre>
+</div>
+<script type="module">
+const $=id=>document.getElementById(id);
+const tabId=crypto.randomUUID();
+$("tab").textContent=tabId;
+$("browser").textContent=/Firefox/i.test(navigator.userAgent)?"Firefox":/Chrome/i.test(navigator.userAgent)?"Chrome":navigator.userAgent;
+const supported=typeof SharedWorker==="function"&&typeof indexedDB!=="undefined";
+$("support").textContent=supported?"доступен":"не поддерживается";
+let port=null;
+function log(message){$("log").textContent=new Date().toLocaleTimeString()+" "+message+"\n"+$("log").textContent}
+function status(message,kind="muted"){$("status").textContent=message;$("status").className=kind}
+if(supported){
+ try{
+  const worker=new SharedWorker("./js/sharedworker-local-store-probe.js?v=1",{name:"voicelink-sharedworker-local-store-probe-v1",type:"module"});
+  port=worker.port;port.start();
+  port.onmessage=event=>{
+   const data=event.data||{};
+   if(data.instanceId)$("instance").textContent=data.instanceId;
+   if(data.type==="READY"){
+    status("SharedWorker подключён. Открой вторую вкладку с этой же страницей.","ok");
+    $("run").disabled=false;
+    log("READY workerShared="+data.workerShared+" instance="+data.instanceId);
+   }else if(data.type==="PROBE_STARTED"){
+    status("Worker выполняет тест IndexedDB…");
+    log("PROBE_STARTED");
+   }else if(data.type==="PROBE_DONE"){
+    status("Проверка пройдена; временная запись удалена.","ok");
+    $("summary").textContent="База v"+data.dbVersion+"; проверены stores="+data.requiredStores+"; модуль="+data.workerModule;
+    log("PROBE_DONE "+JSON.stringify(data));
+   }else if(data.type==="PROBE_ERROR"){
+    status("Проверка не пройдена: "+data.message,"bad");
+    log("PROBE_ERROR "+data.message);
+   }
+  };
+ }catch(error){status("Не удалось создать SharedWorker: "+error.message,"bad")}
+}else status("Этот браузер не поддерживает SharedWorker или IndexedDB.","bad");
+$("run").onclick=()=>{
+ if(!port)return;
+ port.postMessage({type:"RUN_STORAGE_PROBE",tabId});
+ log("RUN_STORAGE_PROBE requested");
+};
+window.addEventListener("pagehide",()=>{try{port?.close()}catch{}});
+</script>
+</body>
+</html>
