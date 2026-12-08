@@ -1620,6 +1620,7 @@ const sharedInboxSequenceRequests=new Map();
 const sharedInboxQuarantineRequests=new Map();
 const sharedInboxContactAcceptRequests=new Map();
 const sharedInboxHistoryRecoveryRequests=new Map();
+const sharedInboxChatRequests=new Map();
 const enqueueSupabaseInboxTask=createSerialTaskQueue();
 let supabaseRecoveryScheduled=false;
 let supabaseRecoveryRunning=false;
@@ -1798,6 +1799,20 @@ async function retrySupabaseInboxQuarantine(){
    }
   }
  }
+}
+
+async function processSupabaseChatInboxEventInWorker(record,message,keySlot){
+ if(!sharedInboxTransportActive||!sharedInboxPort)return null;
+ const requestId="chat-inbox-"+(++sharedInboxDecryptRequestCounter);
+ return new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>{
+   sharedInboxChatRequests.delete(requestId);
+   reject(new Error("SharedWorker не ответил на обработку сообщения чата."));
+  },30000);
+  sharedInboxChatRequests.set(requestId,{resolve,reject,timeout});
+  try{sharedInboxPort.postMessage({type:"PROCESS_CHAT_INBOX_EVENT",requestId,record,message,keySlot})}
+  catch(error){clearTimeout(timeout);sharedInboxChatRequests.delete(requestId);reject(error)}
+ });
 }
 
 async function processSupabaseHistoricalKeyRecoveryInWorker(peerId,payload){
@@ -1993,11 +2008,24 @@ async function processSupabaseInboxRecord(record,source,options={}){
    debug("Supabase inbox: некорректное plaintext body v1 типа «"+message.type+"»; запись помещена в карантин.");
    return await quarantineSupabaseInboxRecord(record,"invalid_message_body",contact);
   }
-  if(!state.secure||state.secure.closed||state.secure.me!==state.me){
-   state.secure=createSecureSignaling(state.me,contact.user_id);
+  if(message.type==="text"||message.type==="delivered"){
+   if(sharedInboxTransportActive&&sharedInboxPort){
+    const chatResult=await processSupabaseChatInboxEventInWorker(record,message,matchedKeySlot);
+    if(!chatResult)throw new Error("SharedWorker не подтвердил обработку chat Inbox.");
+   }else{
+    if(!state.secure||state.secure.closed||state.secure.me!==state.me){
+     state.secure=createSecureSignaling(state.me,contact.user_id);
+    }
+    await state.secure.handleSupabaseEnvelope(record,message,contact,matchedKeySlot);
+   }
+   debug("SharedWorker обработал chat Inbox «"+message.type+"» от «"+contact.name+"»; seq="+message.seq+" ("+source+").");
+  }else{
+   if(!state.secure||state.secure.closed||state.secure.me!==state.me){
+    state.secure=createSecureSignaling(state.me,contact.user_id);
+   }
+   await state.secure.handleSupabaseEnvelope(record,message,contact,matchedKeySlot);
+   debug("Supabase inbox: обработано сообщение v1 «"+message.type+"» от «"+contact.name+"»; seq="+message.seq+" ("+source+").");
   }
-  await state.secure.handleSupabaseEnvelope(record,message,contact,matchedKeySlot);
-  debug("Supabase inbox: обработано сообщение v1 «"+message.type+"» от «"+contact.name+"»; seq="+message.seq+" ("+source+").");
  }else{
   debug("Supabase inbox: неизвестный тип «"+message.type+"» от «"+contact.name+
    "»; seq="+message.seq+" помещён в карантин.");
@@ -2077,7 +2105,14 @@ async function startSupabaseInbox(){
       if(message.ok)pending.resolve(message.result);
       else pending.reject(new Error(message.error?.message||"SharedWorker quarantine operation failed."));
      }
-    }else if(message.type==="INBOX_HISTORY_RECOVERY_RESULT"){
+    }else if(message.type==="INBOX_CHAT_RESULT"){
+      const pending=sharedInboxChatRequests.get(message.requestId);
+      if(pending){
+       clearTimeout(pending.timeout);sharedInboxChatRequests.delete(message.requestId);
+       if(message.ok)pending.resolve(message.result);
+       else pending.reject(new Error(message.error?.message||"SharedWorker chat processing failed."));
+      }
+     }else if(message.type==="INBOX_HISTORY_RECOVERY_RESULT"){
       const pending=sharedInboxHistoryRecoveryRequests.get(message.requestId);
       if(pending){
        clearTimeout(pending.timeout);sharedInboxHistoryRecoveryRequests.delete(message.requestId);
@@ -2129,7 +2164,23 @@ async function startSupabaseInbox(){
      else if(message.status==="CHANNEL_ERROR")setServiceStatus(els.supabaseStatus,"Ошибка подписки");
      else if(message.status==="TIMED_OUT")setServiceStatus(els.supabaseStatus,"Тайм-аут");
      else if(message.status==="CLOSED")setServiceStatus(els.supabaseStatus,"Отключено");
-    }else if(message.type==="PROCESS_INBOX_RECORD"){
+    }else if(message.type==="CHAT_RECEIPT_REQUEST"){
+      try{
+       const receipt=message.receipt;
+       if(!receipt||receipt.from!==state.supabaseUserId)throw new Error("Некорректный delivery receipt от SharedWorker.");
+       if(!state.secure||state.secure.closed||state.secure.me!==state.supabaseUserId){
+        state.secure=createSecureSignaling(state.supabaseUserId,receipt.to);
+       }
+       await state.secure.publish(receipt.to,await state.secure.authenticated("delivered",receipt));
+       sharedInboxPort?.postMessage({type:"CHAT_RECEIPT_RESULT",requestId:message.requestId,ok:true});
+       debug("[message] SharedWorker запросил отправку подтверждения доставки.");
+      }catch(error){
+       sharedInboxPort?.postMessage({type:"CHAT_RECEIPT_RESULT",requestId:message.requestId,ok:false,error:String(error?.message||error).slice(0,240)});
+      }
+     }else if(message.type==="CHAT_CONVERSATION_UPDATED"){
+      if(els.peer.value===message.contactUserId)await renderConversation(message.contactUserId);
+      debug("[chat-ui] SharedWorker обновил локальную историю: "+String(message.kind||"event")+"; contact="+String(message.contactUserId||"").slice(0,10)+".");
+     }else if(message.type==="PROCESS_INBOX_RECORD"){
      let result=false;
      try{result=await enqueueSupabaseInboxRecord(message.record,"SharedWorker "+String(message.source||"Inbox"))}
      catch(error){debug("[SharedWorker Inbox] обработка записи завершилась ошибкой: "+(error.message||String(error)))}
@@ -2161,7 +2212,10 @@ async function startSupabaseInbox(){
     for(const [requestId,pending] of sharedInboxQuarantineRequests){
      clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxQuarantineRequests.delete(requestId);
     }
-    for(const [requestId,pending] of sharedInboxHistoryRecoveryRequests){
+    for(const [requestId,pending] of sharedInboxChatRequests){
+       clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxChatRequests.delete(requestId);
+      }
+      for(const [requestId,pending] of sharedInboxHistoryRecoveryRequests){
       clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxHistoryRecoveryRequests.delete(requestId);
      }
      for(const [requestId,pending] of sharedInboxContactAcceptRequests){
