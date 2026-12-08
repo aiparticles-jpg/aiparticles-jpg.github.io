@@ -64,6 +64,8 @@ jobs:
             echo "Checking $file"
             node --input-type=module --check < "$file"
           done
+          echo "Checking inline module script in sharedworker-conversation-repository-probe.html"
+          sed -n '/<script type="module">/,/<\/script>/p' sharedworker-conversation-repository-probe.html | sed '1d;$d' | node --input-type=module --check
           for file in backend/scripts/apply-supabase-recipient-sequence-migration.js backend/scripts/test-supabase-flow.js backend/scripts/test-supabase-realtime.js; do
             echo "Checking $file"
             node --check "$file"

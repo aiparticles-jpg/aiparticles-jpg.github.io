@@ -66,7 +66,8 @@ async function runProbe(){
  runs.set(runId,{expected,pageResults,freshResults});
  broadcast("RUN_STARTED",{runId});
  try{
-  await repository.persistEvent(event);persisted=true;
+  persisted=true;
+  await repository.persistEvent(event);
   await repository.markSent({contact_user_id:contactUserId,message_id:eventId});
   await repository.markDelivered({contact_user_id:contactUserId,message_id:eventId,delivered_at:now});
   const rows=await listConversationEvents(contactUserId);
