@@ -2,12 +2,11 @@ import { validateSupabaseProtocolPayload } from "./supabase-inbox-protocol-domai
 
 /**
  * Shared orchestration for authenticated chat messages and delivery receipts.
- * All side effects are injected so this module is usable in a Worker and testable
- * without browser globals, IndexedDB, Supabase, or UI callbacks.
+ * Input is the exact page event produced by createSupabaseProtocolEvent().
+ * Side effects remain injected so this boundary can be tested independently.
  */
 export async function processSupabaseChatInboxEvent({
-  record,
-  message,
+  event,
   localUserId,
   verifyPayload,
   saveIncomingText,
@@ -16,13 +15,20 @@ export async function processSupabaseChatInboxEvent({
   rememberSeen,
   now = Date.now()
 } = {}) {
-  if (!record?.id || !message || message.v !== 1 ||
-      !["text", "delivered"].includes(message.type) ||
+  if (!event?.id || typeof event.message !== "string" ||
+      typeof localUserId !== "string" ||
       typeof verifyPayload !== "function" ||
       typeof rememberSeen !== "function") {
-    throw new TypeError("A valid chat Inbox event and processing dependencies are required.");
+    throw new TypeError("A routed VoiceLink protocol event and processing dependencies are required.");
   }
 
+  let message;
+  try { message = JSON.parse(event.message); }
+  catch { throw new Error("Routed VoiceLink protocol event contains invalid JSON."); }
+
+  if (message?.v !== 1 || !["text", "delivered"].includes(message.type)) {
+    throw new Error("Routed VoiceLink protocol event is not a supported chat message.");
+  }
   const payload = message.payload;
   if (!payload || payload.to !== localUserId ||
       typeof payload.from !== "string" || payload.from === localUserId ||
@@ -31,14 +37,17 @@ export async function processSupabaseChatInboxEvent({
   }
 
   const verified = await verifyPayload(message.type, payload);
-  if (verified !== true) throw new Error("Chat Inbox payload failed authentication or contact-grant validation.");
+  if (verified !== true) {
+    throw new Error("Chat Inbox payload failed authentication or contact-grant validation.");
+  }
 
   if (message.type === "text") {
     if (typeof saveIncomingText !== "function" || typeof sendDeliveryReceipt !== "function") {
       throw new TypeError("Text-message persistence and receipt dependencies are required.");
     }
-    const saved = await saveIncomingText(payload);
+    const saved = await saveIncomingText(payload, event);
     if (saved !== true) throw new Error("Incoming text was not durably saved.");
+
     let receiptSent = false;
     try {
       await sendDeliveryReceipt({
@@ -49,10 +58,9 @@ export async function processSupabaseChatInboxEvent({
       });
       receiptSent = true;
     } catch {
-      // Preserve existing behavior: message is stored and the Inbox row may commit;
-      // the delivery receipt transport has its own outbox/retry path.
+      // Match existing behavior: a failed receipt send does not undo saved text.
     }
-    rememberSeen(record.id);
+    rememberSeen(event.id);
     return { type: "text", saved: true, receiptSent };
   }
 
@@ -64,7 +72,7 @@ export async function processSupabaseChatInboxEvent({
     message_id: payload.message_id,
     delivered_at: new Date(Number(payload.created_at) || now).toISOString()
   };
-  await saveDeliveryReceipt(deliveryEvent);
-  rememberSeen(record.id);
+  await saveDeliveryReceipt(deliveryEvent, event);
+  rememberSeen(event.id);
   return { type: "delivered", saved: true };
 }
