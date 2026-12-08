@@ -3050,7 +3050,7 @@ function applyDebugMode(){
  const enabled=false;
  notifyServiceWorkerDiagnosticMode(enabled);
  els.contactDiagnosticsFooter.classList.toggle("hidden",!enabled);
- els.diagnosticDockButton.classList.add("hidden");
+ els.diagnosticDockButton.classList.remove("hidden");
  els.contactDiagnosticButton.classList.toggle("hidden",!enabled);
 }
 els.debugMode.checked=false;
