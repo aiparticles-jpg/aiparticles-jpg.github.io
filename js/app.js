@@ -2,7 +2,7 @@ import { WebRtcAudio } from "./webrtc.js?v=47";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
 import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=28";
 import { getCurrentSignalingIdentity } from "./local-identity.js?v=3";
-import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, touchContactActivity, findContactBySupabaseUserId, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, getSupabaseInboxCursor, setSupabaseInboxCursor, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity } from "./local-store.js?v=34";
+import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, touchContactActivity, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, getSupabaseInboxCursor, setSupabaseInboxCursor, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity } from "./local-store.js?v=34";
 import { INVITATION_FORMAT_VERSION, verifyContactPackage } from "./contact-exchange.js?v=18";
 import { isSupabaseContactActive } from "./supabase-contact-migration.mjs?v=1";
 import { initializeOneSignal, enableOneSignalPush, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics } from "./onesignal.js?v=8";
@@ -11,7 +11,7 @@ import { getSupabaseIdentity, getSupabaseClient, createSupabaseInvitation, submi
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { createSerialTaskQueue } from "./supabase-inbox-queue.mjs?v=1";
 import { decryptSupabaseInboxWithLocalKeys } from "./supabase-inbox-worker-domain.mjs?v=1";
-import { validateSupabaseInboxRecord, inspectSupabaseInboxSequence, getSupabaseInboxKeyCandidates } from "./supabase-inbox-domain.mjs?v=1";
+import { validateSupabaseInboxRecord, inspectSupabaseInboxSequence } from "./supabase-inbox-domain.mjs?v=1";
 import { createConversationRepositoryClient } from "./conversation-repository-client.mjs?v=1";
 import { acceptSupabaseInboxContact } from "./supabase-inbox-contact-domain.mjs?v=1";
 
