@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sendSupabaseOutboxMessage } from "../js/supabase-outbox-domain.mjs";
+import { sendSupabaseOutboxMessage, flushSupabaseOutboxQueue } from "../js/supabase-outbox-domain.mjs";
 
 const sender = "11111111-1111-4111-8111-111111111111";
 const peer = "22222222-2222-4222-8222-222222222222";
@@ -96,4 +96,24 @@ test("concurrent sends to one peer are serialized and reserve distinct sequences
   ]);
   assert.deepEqual([a.sequence,b.sequence], ["1","2"]);
   assert.deepEqual(store.calls.submit, ["cipher-1","cipher-2"]);
+});
+
+
+test("flushes an existing pending outbox without creating another sequence", async () => {
+  const store = setup();
+  await store.dependencies.enqueueMessage(peer, "hello", { sid: "queued-before-online" }, "hello:queued-before-online");
+  const result = await flushSupabaseOutboxQueue({
+    contact, senderId: sender,
+    listMessages: store.dependencies.listMessages,
+    saveEnvelope: store.dependencies.saveEnvelope,
+    deleteMessage: store.dependencies.deleteMessage,
+    encryptMessage: store.dependencies.encryptMessage,
+    fingerprintSecret: store.dependencies.fingerprintSecret,
+    submitMessage: store.dependencies.submitMessage
+  });
+  assert.equal(result.sent, 1);
+  assert.equal(result.remaining, 0);
+  assert.deepEqual(store.calls.submit, ["cipher-1"]);
+  assert.equal(store.calls.enqueue, 1);
+  assert.equal(store.records.length, 0);
 });
