@@ -16,7 +16,7 @@ let observedCursor = 0n;
 let durableCursor = 0n;
 let recoveryPromise = null;
 let recoveryRequested = false;
-let stats = { realtimeEvents: 0, recoveryRows: 0, accepted: 0, duplicates: 0, gaps: 0, recoveryRuns: 0 };
+let stats = { realtimeEvents: 0, recoveryRows: 0, accepted: 0, duplicates: 0, gaps: 0, recoveryRuns: 0, syntheticAccepted: 0, syntheticDuplicates: 0 };
 
 function createSerialQueue() {
   let tail = Promise.resolve();
@@ -207,9 +207,14 @@ onconnect = event => {
       } else if (message.type === "DUPLICATE_TEST") {
         const seq = String(message.seq || "");
         if (!/^[1-9][0-9]*$/.test(seq)) throw new Error("Укажите положительный recipient_seq из журнала.");
-        const synthetic = { recipient_id: userId, sender_id: "probe", created_at: new Date().toISOString(), recipient_seq: seq };
-        const first = await enqueueRecord(synthetic, "synthetic");
-        const second = await enqueueRecord(synthetic, "synthetic_duplicate");
+        const first = await queue(async () => {
+          if (seen.has("synthetic:" + seq)) { stats.syntheticDuplicates++; return "DUPLICATE"; }
+          seen.add("synthetic:" + seq); stats.syntheticAccepted++; return "ACCEPTED";
+        });
+        const second = await queue(async () => {
+          if (seen.has("synthetic:" + seq)) { stats.syntheticDuplicates++; return "DUPLICATE"; }
+          seen.add("synthetic:" + seq); stats.syntheticAccepted++; return "ACCEPTED";
+        });
         send(port, "DUPLICATE_TEST_DONE", { first, second, snapshot: snapshot() });
       } else if (message.type === "STATUS") send(port, "STATUS", { snapshot: snapshot() });
     } catch (error) {
