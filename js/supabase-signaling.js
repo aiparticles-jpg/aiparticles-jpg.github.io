@@ -69,7 +69,7 @@ export class SupabaseSecureSignaling {
    return true;
   }
 
-  async handleSupabaseEnvelope(record,message,contact,keySlot=null){
+  async handleSupabaseEnvelope(record,message,contact,keySlot=null,options={}){
    const routed=createSupabaseProtocolEvent(record,message,contact,this.me);
    if(!routed)throw Error("Некорректное сообщение протокола Supabase v1.");
    const {event,route}=routed;
@@ -109,8 +109,8 @@ export class SupabaseSecureSignaling {
       rememberSeen:id=>this.rememberSeen(id)
      });
      if(message.type==="text")this.onDebug("[Supabase v1] получено, сохранено и подтверждено аутентифицированное сообщение.");
-    }else await this.handle(event);
-    if(keySlot==="pending_secret"){
+    }else await this.handle(event,{payloadVerified:options.preverified===true});
+    if(keySlot==="pending_secret"&&!options.preverified){
      if(this.promotePendingKeyAfterAuthenticatedInWorker){
       const promoted=await this.promotePendingKeyAfterAuthenticatedInWorker(message.type,payload);
       if(promoted&&!promoted.ok)throw Error("SharedWorker не смог активировать pending_secret: "+String(promoted.code||"unknown")+".");
@@ -120,11 +120,11 @@ export class SupabaseSecureSignaling {
    }catch(error){this.seen.delete(eventId);throw error;}
   }
 
-async handle(event){
+async handle(event,{payloadVerified=false}={}){
   if(!this.active){
    let q;try{q=typeof event?.data==="string"?JSON.parse(event.data):event}catch{return;}
    if(!q?.message||!q?.id||this.seen.has(q.id))return;
-   const inspected=await this.inspectIncoming(q);
+   const inspected=await this.inspectIncoming(q,payloadVerified);
    if(inspected!==false)this.rememberSeen(q.id);
    this.preAnswerMessageCount++;
    return;
@@ -142,13 +142,13 @@ async handle(event){
    return;
   }
   const p=m.payload;
-  if(m.type==="cancel"){await this.processCancel(m,eventGeneration);return;}
+  if(m.type==="cancel"){await this.processCancel(m,eventGeneration,payloadVerified);return;}
   if(!["rotation_response","reject","hello","answer","data"].includes(m.type))return;
   const sidShort=value=>typeof value==="string"?value.slice(0,8):"нет";
   if(m.type==="data"){
    this.onDebug("[signaling] получено data: sid="+sidShort(p.sid)+"; ready="+this.ready+"; session="+sidShort(this.session)+"; signal="+(p.signal?.type||"нет")+"; supabaseMessageId="+String(n.id).slice(0,12));
   }
-  const verified=await this.verifySupabasePayload(m.type,p);
+  const verified=payloadVerified||await this.verifySupabasePayload(m.type,p);
   if(eventGeneration!==this.sessionGeneration){this.onDebug("[signaling] событие отброшено: сессия завершилась во время проверки payload.");return;}
   if(!verified){
    if(m.type==="data")this.onDebug("[signaling] data отклонено: AES-GCM/аутентификация или проверка отправителя не пройдена.");
@@ -597,7 +597,7 @@ async handle(event){
   }catch(error){this.onError(error);this.onDebug("[message] сообщение отправлено, но локальный статус не удалось обновить: "+(error.message||String(error)));}
   return payload;
  }
- async inspectIncoming(n){
+ async inspectIncoming(n,payloadVerified=false){
   if(!n?.message||!n?.id)return true;
   const generation=this.sessionGeneration;
   let m;try{m=JSON.parse(n.message)}catch{return true;}
@@ -611,7 +611,7 @@ async handle(event){
   if(generation!==this.sessionGeneration||this.closed)return false;
   if(m.type==="cancel"){
    this.peer=p.from;this.peerName=peerContact.name;this.peerGrantId=peerContact.grant_id||peerContact.invitation_id;this.role=this.me<p.from?"A":"B";
-   await this.processCancel(m,generation);
+   await this.processCancel(m,generation,payloadVerified);
    if(generation!==this.sessionGeneration||this.closed)return false;
    return true;
   }
@@ -646,9 +646,9 @@ async handle(event){
   this.onIncoming({peer:this.peerName||"контакт",peerId:this.peer,sid:p.sid,expiresAt,receivedAt:performance.now()});
   return true;
  }
- async processCancel(m,expectedGeneration=null){
+ async processCancel(m,expectedGeneration=null,payloadVerified=false){
   const p=m?.payload;if(m?.v!==1||!p||p.from!==this.peer||p.to!==this.me)return;
-  if(!await this.verifySupabasePayload("cancel",p))return false;
+  if(!payloadVerified&&!await this.verifySupabasePayload("cancel",p))return false;
   if(expectedGeneration!==null&&expectedGeneration!==this.sessionGeneration)return true;
   const decision=decideIncomingCancel({
    payload:p,now:Date.now(),acceptedSids:this.acceptedSids,cancelledSids:this.cancelledSids,incomingIdentity:this.incomingIdentity,
