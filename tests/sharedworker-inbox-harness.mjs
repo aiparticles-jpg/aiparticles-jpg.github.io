@@ -79,7 +79,7 @@ async function readState() {
 
 const message = {
   type: "delivered", seq: "1",
-  body: { from: SENDER, to: LOCAL_USER, grant_id: GRANT_ID, message_id: MESSAGE_ID, created_at: Date.now() }
+  body: { grant_id: GRANT_ID, message_id: MESSAGE_ID, created_at: Date.now() }
 };
 const payload = await encryptSupabaseMessage({
   sharedSecret: SECRET, senderId: SENDER, recipientId: LOCAL_USER, message
