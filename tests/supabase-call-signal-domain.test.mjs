@@ -89,3 +89,27 @@ test("ignores cancel for accepted, expired, or malformed attempts", () => {
   assert.deepEqual(decideIncomingCancel({ ...base, payload: { sid: "incoming-1", expiresAt: "bad" } }), { action: "ignore" });
   assert.deepEqual(decideIncomingCancel({ ...base, payload: { expiresAt: 120000 } }), { action: "ignore" });
 });
+
+
+import { decideIncomingAnswer, decideInactiveIncomingHello } from "../js/supabase-call-signal-domain.mjs";
+
+test("accepts an answer for the current outgoing hello based on message creation time", () => {
+  const base = { hello: { sid: "outgoing-1", expiresAt: 120000 }, helloDirection: "outgoing", ready: false, payload: { sid: "outgoing-1" }, messageTime: 120 };
+  assert.deepEqual(decideIncomingAnswer(base), { action: "accept_answer", createdAt: 120000 });
+  assert.deepEqual(decideIncomingAnswer({ ...base, messageTime: 120.001 }), { action: "ignore", reason: "invalid_creation_time", createdAt: 120001 });
+  assert.deepEqual(decideIncomingAnswer({ ...base, messageTime: "bad" }), { action: "ignore", reason: "invalid_creation_time", createdAt: NaN });
+  assert.equal(decideIncomingAnswer({ ...base, payload: { sid: "other" } }).reason, "not_current_outgoing_attempt");
+  assert.equal(decideIncomingAnswer({ ...base, ready: true }).action, "ignore");
+  assert.equal(decideIncomingAnswer({ ...base, helloDirection: "incoming" }).action, "ignore");
+});
+
+test("inactive incoming hello rejects invalid, expired, accepted, cancelled, and duplicate attempts", () => {
+  const base = { payload: { sid: "incoming-1", expiresAt: 120000 }, now: 100000, acceptedSids: new Set(), cancelledSids: new Set(), incomingSid: null };
+  assert.deepEqual(decideInactiveIncomingHello(base), { action: "accept_incoming", expiresAt: 120000 });
+  assert.deepEqual(decideInactiveIncomingHello({ ...base, now: 120001 }), { action: "ignore" });
+  assert.deepEqual(decideInactiveIncomingHello({ ...base, payload: { sid: "incoming-1", expiresAt: "bad" } }), { action: "ignore" });
+  assert.deepEqual(decideInactiveIncomingHello({ ...base, payload: { expiresAt: 120000 } }), { action: "ignore" });
+  assert.deepEqual(decideInactiveIncomingHello({ ...base, acceptedSids: new Set(["incoming-1"]) }), { action: "ignore" });
+  assert.deepEqual(decideInactiveIncomingHello({ ...base, cancelledSids: new Set(["incoming-1"]) }), { action: "ignore" });
+  assert.deepEqual(decideInactiveIncomingHello({ ...base, incomingSid: "incoming-1" }), { action: "ignore" });
+});
