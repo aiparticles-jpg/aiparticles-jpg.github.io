@@ -106,6 +106,7 @@ function connectFresh(workerName,initialData){
 }
 if(supported){
  const first=connect();
+ port=first.port;
  $("run").textContent="Проверка запустится автоматически при подключении двух вкладок.";
 }else status("Этот браузер не поддерживает SharedWorker или IndexedDB.","bad");
 </script>
