@@ -16,6 +16,7 @@ on:
       - "js/supabase-signaling.js"
       - "js/supabase-key-rotation.mjs"
       - "js/supabase-grant-validation.mjs"
+      - "js/supabase-inbox-domain.mjs"
       - "backend/scripts/test-supabase-key-rotation.mjs"
       - "backend/scripts/test-supabase-grant-validation.mjs"
       - "js/supabase-protocol.mjs"
