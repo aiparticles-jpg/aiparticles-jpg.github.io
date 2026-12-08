@@ -6,6 +6,7 @@ import { processSupabaseInboxKeyRotation, promoteSupabaseInboxPendingKey } from 
 import { decryptSupabaseInboxWithLocalKeys } from "./supabase-inbox-worker-domain.mjs?v=1";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { acceptSupabaseInboxContact } from "./supabase-inbox-contact-domain.mjs?v=1";
+import { processSupabaseHistoricalKeyRecovery } from "./supabase-inbox-history-domain.mjs?v=1";
 
 const INSTANCE_ID = crypto.randomUUID();
 const SUPABASE_URL = "https://lcmccpecmtnqknthtijl.supabase.co";
@@ -439,6 +440,39 @@ function handlePortMessage(port, message) {
       send(port, "INBOX_QUARANTINE_RESULT", { requestId: data.requestId, ok: true, result });
     }).catch(error => {
       send(port, "INBOX_QUARANTINE_RESULT", {
+        requestId: data.requestId, ok: false,
+        error: { message: String(error?.message || error).slice(0, 240) }
+      });
+    });
+  } else if (data.type === "PROCESS_HISTORICAL_KEY_RECOVERY") {
+    const payload = data.payload;
+    const peerId = String(data.peerId || "").toLowerCase();
+    processSupabaseHistoricalKeyRecovery({
+      peer: peerId,
+      localUserId: String(data.localUserId || "").toLowerCase(),
+      payload,
+      getContact,
+      verifyGrant: value => resolveSupabaseInboxSenderGrant({
+        payload: value,
+        localUserId: String(data.localUserId || "").toLowerCase(),
+        getPeerIdentity: async id => {
+          const contact = await getContact(String(id || "").toLowerCase());
+          if (!contact) throw new Error("This contact is not saved on this device.");
+          if (typeof contact.invitation_id !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(contact.invitation_id)) {
+            throw new Error("Contact has no valid shared invitation key.");
+          }
+          return { user_id: contact.user_id };
+        },
+        resolveGrant: resolveActiveInvitationGrantForUser,
+        onDebug: message => broadcast("WORKER_DEBUG", { message })
+      }),
+      fingerprintSecret: fingerprintSupabaseSharedSecret,
+      updateContact,
+      onDebug: message => broadcast("WORKER_DEBUG", { message })
+    }).then(result => {
+      send(port, "INBOX_HISTORY_RECOVERY_RESULT", { requestId: data.requestId, ok: true, result });
+    }).catch(error => {
+      send(port, "INBOX_HISTORY_RECOVERY_RESULT", {
         requestId: data.requestId, ok: false,
         error: { message: String(error?.message || error).slice(0, 240) }
       });
