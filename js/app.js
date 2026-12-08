@@ -2109,11 +2109,19 @@ async function processSupabaseInboxRecord(record,source,options={}){
    }
    debug("SharedWorker обработал chat Inbox «"+message.type+"» от «"+contact.name+"»; seq="+message.seq+" ("+source+").");
   }else{
+   let workerVerified=false;
+   if(sharedInboxTransportActive&&sharedInboxPort&&["hello","answer","reject","cancel"].includes(message.type)){
+    const signalResult=await processSupabaseSignalingInboxEventInWorker(record,message,matchedKeySlot);
+    if(!signalResult?.accepted){
+     return await quarantineSupabaseInboxRecord(record,"invalid_signaling_"+String(signalResult?.code||"payload"),contact);
+    }
+    workerVerified=true;
+   }
    if(!state.secure||state.secure.closed||state.secure.me!==state.me){
     state.secure=createSecureSignaling(state.me,contact.user_id);
    }
-   await state.secure.handleSupabaseEnvelope(record,message,contact,matchedKeySlot);
-   debug("Supabase inbox: обработано сообщение v1 «"+message.type+"» от «"+contact.name+"»; seq="+message.seq+" ("+source+").");
+   await state.secure.handleSupabaseEnvelope(record,message,contact,matchedKeySlot,{preverified:workerVerified});
+   debug((workerVerified?"SharedWorker проверил":"Supabase inbox обработал")+" входящий signaling «"+message.type+"» от «"+contact.name+"»; seq="+message.seq+" ("+source+").");
   }
  }else{
   debug("Supabase inbox: неизвестный тип «"+message.type+"» от «"+contact.name+
