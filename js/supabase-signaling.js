@@ -626,7 +626,7 @@ async handle(event,{payloadVerified=false}={}){
    this.onDebug("[incoming] hello проигнорирован: уже обрабатывается другой вызов.");return true;
   }
   this.peer=p.from;this.peerName=peerContact.name;this.peerGrantId=peerContact.grant_id||peerContact.invitation_id;this.role=this.me<p.from?"A":"B";
-  const verified=await this.verifySupabasePayload(m.type,p);
+  const verified=payloadVerified||await this.verifySupabasePayload(m.type,p);
   if(generation!==this.sessionGeneration||this.closed)return false;
   if(this.active||this.ready||(this.incomingSid&&this.incomingSid!==p.sid)||this.outgoingRequest||this.hello)return true;
   if(!verified)return true;
