@@ -1654,6 +1654,7 @@ let sharedInboxDecryptRequestCounter=0;
 const sharedInboxDecryptRequests=new Map();
 const sharedInboxGrantRequests=new Map();
 const sharedInboxRotationRequests=new Map();
+const sharedInboxSignalRequests=new Map();
 const sharedInboxSequenceRequests=new Map();
 const sharedInboxQuarantineRequests=new Map();
 const sharedInboxContactAcceptRequests=new Map();
@@ -1893,6 +1894,17 @@ async function verifySupabaseInboxGrantInWorker(payload){
   sharedInboxGrantRequests.set(requestId,{resolve,reject,timeout});
   try{sharedInboxPort.postMessage({type:"VALIDATE_INBOX_GRANT",requestId,payload,localUserId:state.supabaseUserId})}
   catch(error){clearTimeout(timeout);sharedInboxGrantRequests.delete(requestId);reject(error)}
+ });
+}
+
+async function processSupabaseSignalingInboxEventInWorker(record,message,keySlot){
+ if(!sharedInboxTransportActive||!sharedInboxPort)return null;
+ const requestId="signal-inbox-"+(++sharedInboxDecryptRequestCounter);
+ return new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>{sharedInboxSignalRequests.delete(requestId);reject(new Error("SharedWorker не ответил на проверку сигнального сообщения."));},20000);
+  sharedInboxSignalRequests.set(requestId,{resolve,reject,timeout});
+  try{sharedInboxPort.postMessage({type:"PROCESS_SIGNALING_INBOX_EVENT",requestId,record,message,keySlot,localUserId:state.supabaseUserId});}
+  catch(error){clearTimeout(timeout);sharedInboxSignalRequests.delete(requestId);reject(error);}
  });
 }
 
