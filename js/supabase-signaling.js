@@ -27,13 +27,14 @@ async function rotationKeyState(contact,localId,peerId){
 }
 
 export class SupabaseSecureSignaling {
- constructor({me,peer,verifySenderGrant,processIncomingKeyRotationInWorker,initiateKeyRotationInWorker,promotePendingKeyAfterAuthenticatedInWorker,publishMessageInWorker,onSignal,onStatus,onReady,onError,onDebug,onIncoming,onPeerMessage,onCancelIncoming,onDialing,onRejectOutgoing,onConversationEvent,onConversationEventStored,onConversationDelivery,onConversationDeliveryUpdated,onConversationSent,onConversationSentUpdated}) {
+ constructor({me,peer,verifySenderGrant,processIncomingKeyRotationInWorker,initiateKeyRotationInWorker,promotePendingKeyAfterAuthenticatedInWorker,publishMessageInWorker,isWorkerTransportActive,onSignal,onStatus,onReady,onError,onDebug,onIncoming,onPeerMessage,onCancelIncoming,onDialing,onRejectOutgoing,onConversationEvent,onConversationEventStored,onConversationDelivery,onConversationDeliveryUpdated,onConversationSent,onConversationSentUpdated}) {
   this.me=me;this.peer=peer;this.peerName="";this.peerGrantId=null;this.role=peer?(me<peer?"A":"B"):null;
   
   this.verifySenderGrant=typeof verifySenderGrant==="function"?verifySenderGrant:null;
   this.processIncomingKeyRotationInWorker=typeof processIncomingKeyRotationInWorker==="function"?processIncomingKeyRotationInWorker:null;
   this.initiateKeyRotationInWorker=typeof initiateKeyRotationInWorker==="function"?initiateKeyRotationInWorker:null;
   this.publishMessageInWorker=typeof publishMessageInWorker==="function"?publishMessageInWorker:null;
+  this.isWorkerTransportActive=typeof isWorkerTransportActive==="function"?isWorkerTransportActive:()=>false;
   this.promotePendingKeyAfterAuthenticatedInWorker=typeof promotePendingKeyAfterAuthenticatedInWorker==="function"?promotePendingKeyAfterAuthenticatedInWorker:null;
   this.onSignal=onSignal;this.onStatus=onStatus||(()=>{});this.onReady=onReady||(()=>{});this.onError=onError||(()=>{});this.onDebug=onDebug||(()=>{});this.onIncoming=onIncoming||(()=>{});this.onPeerMessage=onPeerMessage||(()=>{});this.onCancelIncoming=onCancelIncoming||(()=>{});this.onDialing=onDialing||(()=>{});this.onRejectOutgoing=onRejectOutgoing||(()=>{});this.onConversationEvent=onConversationEvent||(()=>{});this.onConversationEventStored=onConversationEventStored||(()=>{});this.onConversationDelivery=onConversationDelivery||(()=>{});this.onConversationDeliveryUpdated=onConversationDeliveryUpdated||(()=>{});this.onConversationSent=onConversationSent||(()=>{});this.onConversationSentUpdated=onConversationSentUpdated||(()=>{});
   this.active=false;this.sessionGeneration=0;this.identity=null;this.hello=null;this.helloEnvelope=null;this.readyNotified=false;this.answer=null;this.answerEnvelope=null;this.lastAnswerAt=0;this.session=null;this.ready=false;this.seen=new Set();this.preAnswerMessageCount=0;this.publishQueue=Promise.resolve();this.closed=false;this.helloAttempts=0;this.helloRetryTimer=null;this.answerAttempts=0;this.answerRetryTimer=null;this.incomingSid=null;this.incomingEventId=null;this.incomingIdentity=null;this.incomingHello=null;this.outgoingRequest=null;this.helloDirection=null;this.answeringIncoming=false;this.cancelledSids=new Set();this.pendingCancels=new Map();this.acceptedSids=new Set();this.rateLimited=false;
@@ -242,6 +243,7 @@ async handle(event){
   return updated;
  }
  async authenticated(type,payload){
+  if(this.publishMessageInWorker&&this.isWorkerTransportActive())return {type,...payload};
   const peer=payload?.to||this.peer;
   const contact=await getContact(peer);
   if(!contact?.invitation_id)throw Error("Не найден общий ключ контакта. Попросите собеседника повторно обменяться приглашениями.");
@@ -290,7 +292,6 @@ async handle(event){
   }
   if(!message||typeof message.type!=="string")throw Error("Некорректное сообщение Supabase.");
   if(!canContinue())return {cancelled:true};
-  const body={...message};delete body.type;delete body.from;delete body.to;
   let result,workerTransport=false;
   try{
    if(this.publishMessageInWorker){
@@ -299,6 +300,8 @@ async handle(event){
     if(!result)workerTransport=false;
    }
    if(!workerTransport){
+    const fallbackMessage=await this.authenticated(message.type,message);
+    const body={...fallbackMessage};delete body.type;delete body.from;delete body.to;
     if(message.type!=="key_recovery"&&contact.previous_secret&&canContinue()){
      try{await this.sendHistoricalKeyRecovery(to,contact);}
      catch(error){this.onDebug("[e2ee] HISTORICAL KEY RECOVERY SEND FAILED: peer="+to.slice(0,8)+"; "+(error.message||String(error))+".");}
