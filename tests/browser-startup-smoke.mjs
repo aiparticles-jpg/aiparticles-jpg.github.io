@@ -52,12 +52,17 @@ try {
     if (typeof NativeSharedWorker !== "function") return;
     window.__voiceLinkSharedWorkerCreated = false;
     window.__voiceLinkSharedWorkerConnected = false;
+    window.__voiceLinkSharedWorkerStatus = null;
     function TrackedSharedWorker(...args) {
       const worker = new NativeSharedWorker(...args);
       window.__voiceLinkSharedWorkerCreated = true;
       worker.port.addEventListener("message", event => {
         if (event.data?.type === "CONNECTED") {
           window.__voiceLinkSharedWorkerConnected = true;
+          // Exercise the actual page-to-Worker request/response path after handshake.
+          worker.port.postMessage({ type: "STATUS" });
+        } else if (event.data?.type === "STATUS") {
+          window.__voiceLinkSharedWorkerStatus = event.data.snapshot || null;
         }
       });
       return worker;
@@ -83,12 +88,20 @@ try {
   );
   assert.equal(await page.evaluate(() => window.__voiceLinkSharedWorkerCreated), true,
     "The app did not construct its SharedWorker");
+  await page.waitForFunction(
+    () => window.__voiceLinkSharedWorkerStatus !== null,
+    { timeout: 10000 }
+  );
+  const workerStatus = await page.evaluate(() => window.__voiceLinkSharedWorkerStatus);
+  assert.equal(workerStatus.connectedTabs, 1, "SharedWorker did not register exactly one connected page");
+  assert.equal(workerStatus.identityPresent, true, "SharedWorker did not accept the page-owned Auth identity");
+  assert.equal(workerStatus.clientPresent, true, "SharedWorker did not initialize its Supabase client");
   assert.deepEqual(pageErrors, [], "Browser reported uncaught JavaScript errors");
 
   // Give delayed startup tasks and rejected module promises a chance to surface.
   await delay(1500);
   assert.deepEqual(pageErrors, [], "Browser reported a delayed uncaught JavaScript error");
-  console.log("PASS: VoiceLink booted in Chromium; no startup-failure screen or uncaught page errors.");
+  console.log("PASS: VoiceLink booted in Chromium; SharedWorker CONNECTED and STATUS round-trip succeeded; no uncaught page errors.");
   await context.close();
 } finally {
   await browser.close();
