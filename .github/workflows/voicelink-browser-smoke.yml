@@ -8,6 +8,7 @@ on:
       - "js/**"
       - "tests/browser-startup-smoke.mjs"
       - "tests/sharedworker-inbox-*"
+      - "tests/sharedworker-supabase-client-mock.mjs"
       - ".github/workflows/voicelink-browser-smoke.yml"
   workflow_dispatch:
 
