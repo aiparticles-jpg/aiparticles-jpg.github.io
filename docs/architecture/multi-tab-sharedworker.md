@@ -378,3 +378,20 @@ Add the following to the tab/worker protocol when implementing this behavior:
 5. Confirm that no tab auto-answers and only the tab that wins the explicit Accept claim owns WebRTC/microphone/audio.
 6. Verify Reject clears the pending call globally, while local dismissal does not.
 7. Run the focus/visibility and Push-click scenarios on Firefox Android and Chrome Android independently.
+
+
+### Browser-specific incoming-call tab targeting policy — 2026-12-08
+
+Use one shared call-acceptance protocol with a browser-specific presentation strategy:
+
+- **Firefox Android:** do not attempt to force-switch to the tab that has the caller's conversation open. The observed Firefox behavior makes that redirection unreliable for this app. Keep the incoming call globally pending and present it in whichever VoiceLink tab is active/visible; that tab can explicitly accept it.
+- **Chrome Android:** when a call arrives, first look for an attached tab registered as displaying the caller's stable contact UUID. Make a best-effort request to focus that tab and present the incoming-call UI there. If no matching tab exists, the focus request fails, or the browser does not actually switch, fall back to the active-tab presentation path. Never let a failed focus attempt delay or lose the pending call.
+- **All browsers:** focus is a presentation preference, not call ownership. The SharedWorker retains the pending call and its expiry. The tab that actually receives the user's explicit Accept action must atomically claim the call; only that tab owns WebRTC and media. No automatic answer and no duplicate call sessions.
+
+Implementation note: SharedWorker itself does not directly focus a WindowClient. If a focus attempt is implemented, use the existing Service Worker as a narrow bridge to enumerate window clients and request focus of the matching registered tab; keep Push/OneSignal behavior intact. Treat the WindowClient.focus() API as best-effort because browser focus policies and user-activation requirements can prevent switching. Verify the actual behavior on the target Firefox Android and Chrome Android versions rather than inferring it from API availability.
+
+Acceptance tests:
+1. Firefox Android: with the caller's contact open in a background tab, receive a call; do not depend on tab redirection. The active VoiceLink tab must show the pending call and accept it.
+2. Chrome Android: with the caller's contact open in another tab, receive a call; verify that the app attempts to focus that matching tab and displays the call there when focus succeeds.
+3. Chrome Android fallback: if focus is denied or the matching tab is unavailable, the active tab still shows the pending call and can accept it.
+4. In both browsers, verify that only the tab that explicitly accepts wins the atomic call claim and owns the media session.
