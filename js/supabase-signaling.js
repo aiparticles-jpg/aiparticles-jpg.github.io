@@ -4,7 +4,7 @@ import { sendSupabaseMessage, flushSupabaseOutbox } from "./supabase-client.js?v
 import { createPendingKeyPromotion, createHistoricalSecretRecovery } from "./supabase-key-rotation.mjs?v=2";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { createSupabaseProtocolEvent } from "./supabase-envelope-routing.mjs?v=1";
-import { resolveCrossedCallArbitration } from "./supabase-call-signal-domain.mjs?v=1";
+import { decideActiveIncomingHello } from "./supabase-call-signal-domain.mjs?v=2";
 import { processSupabaseChatInboxEvent } from "./supabase-inbox-chat-domain.mjs?v=1";
 import { resolveSupabaseInboxSenderGrant } from "./supabase-inbox-grant-domain.mjs?v=1";
 import { persistThenNotify } from "./supabase-conversation-events.mjs?v=1";
@@ -175,26 +175,26 @@ async handle(event){
    this.onPeerMessage(this.peer);this.outgoingRequest=null;this.clearHelloRetry();this.onRejectOutgoing({peer:this.peerName||"контакт",sid:p.sid});return;
   }
   if(m.type==="hello"){
-   if(this.hello&&this.helloDirection==="outgoing"&&Date.now()>=Number(this.hello.expiresAt)){
+   const decision=decideActiveIncomingHello({
+    hello:this.hello,helloDirection:this.helloDirection,ready:this.ready,answer:this.answer,
+    lastAnswerAt:this.lastAnswerAt,now:Date.now(),localUserId:this.me,peerUserId:this.peer,
+    cancelledSids:this.cancelledSids,payload:p,messageTime:n.time
+   });
+   if(decision.resetExpiredOutgoing){
     this.onDebug("[signaling] новая входящая попытка заменяет просроченную исходящую; sid="+String(this.hello.sid).slice(0,8)+".");
     this.resetSession();
    }
-   if(this.hello&&this.helloDirection==="incoming"){
-    if(p.sid===this.hello.sid&&this.answer&&Date.now()-this.lastAnswerAt>=10000){
-     this.onDebug("[signaling] answer resend after repeated hello");
-     try{await this.sendAnswer()}catch(err){this.onError(err);if(err.retryable)this.scheduleAnswerRetry(5000);}
-    }
+   if(decision.action==="resend_answer"){
+    this.onDebug("[signaling] answer resend after repeated hello");
+    try{await this.sendAnswer()}catch(err){this.onError(err);if(err.retryable)this.scheduleAnswerRetry(5000);}
     return;
    }
-   if(this.ready)return;
-   if(this.hello&&this.helloDirection==="outgoing"){
-    const arbitration=resolveCrossedCallArbitration(this.me,this.peer);
-    if(arbitration==="keep_outgoing")return;
+   if(decision.action!=="accept_incoming")return;
+   if(decision.yieldOutgoing){
     this.cancelledSids.add(this.hello.sid);this.clearHelloRetry();this.hello=null;this.helloEnvelope=null;this.helloDirection=null;this.outgoingRequest=null;
     this.onDebug("[signaling] crossed call: уступаем hello участника с меньшим ID");
    }
-   if(!p.sid||this.cancelledSids.has(p.sid))return;
-   const expires=Number(p.expiresAt||((Number(n.time)||0)*1000+45000));if(!Number.isFinite(expires)||Date.now()>expires)return;
+   const expires=decision.expiresAt;
    await this.recordConversationEvent("hello",p,"incoming",Number(n.time)*1000||Date.now());this.onPeerMessage(this.peer);
    const pending=this.pendingCancels.get(p.sid);
    if(pending){this.pendingCancels.delete(p.sid);this.incomingSid=p.sid;this.incomingIdentity=true;await this.processCancel(pending);if(this.cancelledSids.has(p.sid))return;}
