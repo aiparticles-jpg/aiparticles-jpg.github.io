@@ -395,3 +395,21 @@ Acceptance tests:
 2. Chrome Android: with the caller's contact open in another tab, receive a call; verify that the app attempts to focus that matching tab and displays the call there when focus succeeds.
 3. Chrome Android fallback: if focus is denied or the matching tab is unavailable, the active tab still shows the pending call and can accept it.
 4. In both browsers, verify that only the tab that explicitly accepts wins the atomic call claim and owns the media session.
+
+
+## First production-code extraction — Inbox pure rules (2026-12-08)
+
+The first behavior-preserving extraction is committed:
+
+- `js/supabase-inbox-domain.mjs` contains pure functions for validating a durable Inbox row, comparing its positive `recipient_seq` against a cursor (including replay mode and BigInt-safe comparison), and returning the current decryption key candidates in the exact existing precedence: `pending_secret`, `invitation_id`, `previous_secret`, then `historical_secret_N`.
+- `js/app.js` now calls these helpers from the existing page-owned Inbox processor. Realtime subscription, decryption, contact/invitation mutations, sender-sequence updates, quarantine, protocol dispatch, and cursor writes remain in their original page-owned path. This commit does not enable multi-tab behavior and does not change the global startup lock.
+- `tests/supabase-inbox-domain.test.mjs` characterizes malformed rows, wrong recipient, duplicate and gap handling, replay behavior, large sequence values beyond Number precision, and key-slot order/filtering.
+- `.github/workflows/voicelink-syntax.yml` runs the new tests and checks the new module's syntax.
+
+CI result for commit `d151a453675609ac590872abcc7931739a4782c8`: **VoiceLink browser module syntax check passed** (run 412). The GitHub Pages deployment triggered by the same push was still queued when this note was written; do not assume the new import is live until that deployment completes.
+
+### Next extraction boundary
+
+The remaining high-risk coupling is now explicit: `processSupabaseInboxRecord()` still owns persistence and calls the page-local `state.secure.handleSupabaseEnvelope()`. That method in `js/supabase-signaling.js` routes text and delivery receipts through durable conversation inspection, but routes call-control and WebRTC data through the page's active call state machine; it can also promote a pending key after an authenticated envelope. The next extraction must split these domain effects from page callbacks without duplicating or changing the existing protocol validation, invitation-grant checks, key-rotation transitions, conversation event IDs, or receipt behavior.
+
+Do not yet create a production SharedWorker entry point or remove the global lock. First extract and test the signaling envelope routing boundary (text/delivered persistence versus call-control/media callbacks), then build a test-only worker harness against the same extracted modules.
