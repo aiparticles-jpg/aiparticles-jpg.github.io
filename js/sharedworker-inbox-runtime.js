@@ -119,7 +119,7 @@ function scheduleRecoveryRetry() {
       broadcast("WORKER_ERROR", { message: "Повтор Inbox recovery: " + String(error?.message || error).slice(0, 300) }));
   }, 5000);
 }
-function requestPageProcessing(record, source, resolution = null) {
+function requestPageProcessing(record, source, resolution = null, sequenceInspection = null) {
   if (!processorPort || !ports.has(processorPort)) {
     return Promise.reject(new Error("Нет подключённой вкладки-обработчика Inbox."));
   }
@@ -130,7 +130,7 @@ function requestPageProcessing(record, source, resolution = null) {
       reject(new Error("Вкладка не подтвердила обработку Inbox за 30 секунд."));
     }, 30000);
     pendingProcessors.set(requestId, { resolve, reject, timeout });
-    send(processorPort, "PROCESS_INBOX_RECORD", { requestId, record, source, resolution });
+    send(processorPort, "PROCESS_INBOX_RECORD", { requestId, record, source, resolution, sequenceInspection });
   });
 }
 async function processChatInboxEvent(record, message, keySlot) {
@@ -387,7 +387,20 @@ async function processContiguous(record, source) {
   let result = await processHistoricalKeyRecoveryRecord(record, source, resolution);
   if (result === null) result = await processChatInboxRecord(record, source, resolution);
   if (result === null) result = await processContactAcceptRecord(record, source, resolution);
-  if (result === null) result = await requestPageProcessing(record, source, resolution);
+  let sequenceInspection = null;
+  if (result === null && resolution?.contactFound && resolution?.message &&
+      ["hello", "answer", "cancel", "reject", "rotation_response", "data"].includes(resolution.message.type) &&
+      /^[1-9][0-9]*$/.test(String(resolution.message.seq || ""))) {
+    const state = await getSupabaseSequenceState(String(record.sender_id || "").toLowerCase());
+    const incoming = BigInt(state.incoming);
+    const target = BigInt(String(resolution.message.seq));
+    sequenceInspection = {
+      ...state,
+      status: target <= incoming ? "duplicate" : target === incoming + 1n ? "next" : "gap",
+      expected: (incoming + 1n).toString()
+    };
+  }
+  if (result === null) result = await requestPageProcessing(record, source, resolution, sequenceInspection);
   if (result !== true && result !== "QUARANTINED") {
     stats.blocked++;
     scheduleRecoveryRetry();
