@@ -14,3 +14,44 @@ test("identical or missing identities are rejected", () => {
   assert.throws(() => resolveCrossedCallArbitration("same", "same"), TypeError);
   assert.throws(() => resolveCrossedCallArbitration("", "peer"), TypeError);
 });
+
+import { decideActiveIncomingHello } from "../js/supabase-call-signal-domain.mjs";
+
+const baseHelloInput = overrides => ({
+  hello: null, helloDirection: null, ready: false, answer: null, lastAnswerAt: 0, now: 100000,
+  localUserId: "10000000-0000-0000-0000-000000000000",
+  peerUserId: "20000000-0000-0000-0000-000000000000",
+  cancelledSids: new Set(), payload: { sid: "incoming-1", expiresAt: 120000 }, messageTime: 55,
+  ...overrides
+});
+
+test("ignores hello when an incoming call is already active, except retrying answer after 10 seconds", () => {
+  const state = baseHelloInput({ hello: { sid: "incoming-1" }, helloDirection: "incoming", answer: { sid: "incoming-1" }, lastAnswerAt: 80000 });
+  assert.equal(decideActiveIncomingHello(state).action, "resend_answer");
+  assert.equal(decideActiveIncomingHello({ ...state, lastAnswerAt: 95000 }).action, "ignore");
+  assert.equal(decideActiveIncomingHello({ ...state, payload: { sid: "other" } }).action, "ignore");
+});
+
+test("ignores hello after a ready session", () => {
+  assert.equal(decideActiveIncomingHello(baseHelloInput({ ready: true })).action, "ignore");
+});
+
+test("an expired outgoing hello is reset before considering a valid incoming hello", () => {
+  const result = decideActiveIncomingHello(baseHelloInput({ hello: { sid: "old", expiresAt: 99999 }, helloDirection: "outgoing" }));
+  assert.deepEqual(result, { action: "accept_incoming", expiresAt: 120000, resetExpiredOutgoing: true, yieldOutgoing: false });
+});
+
+test("crossed calls retain smaller-ID outgoing attempt and yield larger-ID attempt", () => {
+  const hello = { sid: "outgoing", expiresAt: 150000 };
+  const base = { hello, helloDirection: "outgoing" };
+  assert.equal(decideActiveIncomingHello(baseHelloInput(base)).action, "ignore");
+  const yielding = decideActiveIncomingHello(baseHelloInput({ ...base, localUserId: "20000000-0000-0000-0000-000000000000", peerUserId: "10000000-0000-0000-0000-000000000000" }));
+  assert.equal(yielding.action, "accept_incoming");
+  assert.equal(yielding.yieldOutgoing, true);
+});
+
+test("rejects missing, cancelled, and expired incoming hello payloads", () => {
+  assert.equal(decideActiveIncomingHello(baseHelloInput({ payload: { expiresAt: 120000 } })).action, "ignore");
+  assert.equal(decideActiveIncomingHello(baseHelloInput({ cancelledSids: new Set(["incoming-1"]) })).action, "ignore");
+  assert.equal(decideActiveIncomingHello(baseHelloInput({ payload: { sid: "incoming-1", expiresAt: 99999 } })).action, "ignore");
+});
