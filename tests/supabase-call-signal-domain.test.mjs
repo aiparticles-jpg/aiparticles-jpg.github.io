@@ -165,3 +165,23 @@ test("automatic answer retries stop at three attempts", () => {
   assert.deepEqual(decideAnswerRetry({ ...base, rateLimited: true }), { action: "ignore" });
   assert.deepEqual(decideAnswerRetry({ ...base, hasAnswer: false }), { action: "ignore" });
 });
+
+
+import { decideOutgoingReject, decideOutgoingCancel } from "../js/supabase-call-signal-domain.mjs";
+
+test("outgoing reject requires an open signaling instance, incoming sid, and peer", () => {
+  assert.deepEqual(decideOutgoingReject({ closed: false, sid: "incoming-1", peer: "peer-1" }), { action: "send", sid: "incoming-1" });
+  assert.deepEqual(decideOutgoingReject({ closed: true, sid: "incoming-1", peer: "peer-1" }), { action: "ignore" });
+  assert.deepEqual(decideOutgoingReject({ closed: false, sid: "", peer: "peer-1" }), { action: "ignore" });
+  assert.deepEqual(decideOutgoingReject({ closed: false, sid: "incoming-1", peer: "" }), { action: "ignore" });
+});
+
+test("outgoing cancel requires an existing request and a supported signaling role", () => {
+  const base = { closed: false, request: { sid: "outgoing-1" }, role: "A" };
+  assert.deepEqual(decideOutgoingCancel(base), { action: "send", sid: "outgoing-1" });
+  assert.deepEqual(decideOutgoingCancel({ ...base, role: "B" }), { action: "send", sid: "outgoing-1" });
+  assert.deepEqual(decideOutgoingCancel({ ...base, role: "unknown" }), { action: "ignore" });
+  assert.deepEqual(decideOutgoingCancel({ ...base, request: null }), { action: "ignore" });
+  assert.deepEqual(decideOutgoingCancel({ ...base, request: { sid: "" } }), { action: "ignore" });
+  assert.deepEqual(decideOutgoingCancel({ ...base, closed: true }), { action: "ignore" });
+});
