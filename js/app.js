@@ -2020,7 +2020,7 @@ async function processSupabaseInboxRecord(record,source,options={}){
  }
  let contact=await getContact(record.sender_id);
  let message=null,matchedKeySlot=null;
- const resolution=await decryptSupabaseInboxRecordInWorker(record);message=resolution.message;matchedKeySlot=resolution.matchedKeySlot||null;
+ const resolution=options.workerResolution||await decryptSupabaseInboxRecordInWorker(record);message=resolution.message;matchedKeySlot=resolution.matchedKeySlot||null;
  if(resolution.contactFound){
   if(!contact)contact=await getContact(record.sender_id);
   if(!contact)throw new Error("SharedWorker обнаружил контакт, но запись не найдена в странице.");
@@ -2193,7 +2193,7 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=26",{
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=27",{
     name:"voicelink-inbox-runtime-v1",type:"module"
    });
    sharedInboxPort=sharedInboxWorker.port;
@@ -2291,7 +2291,7 @@ async function startSupabaseInbox(){
       debug("[contacts-ui] SharedWorker обновил список контактов после "+String(message.reason||"Inbox event")+".");
      }else if(message.type==="PROCESS_INBOX_RECORD"){
      let result=false;
-     try{result=await enqueueSupabaseInboxRecord(message.record,"SharedWorker "+String(message.source||"Inbox"))}
+     try{result=await enqueueSupabaseInboxRecord(message.record,"SharedWorker "+String(message.source||"Inbox"),{workerResolution:message.resolution||null})}
      catch(error){debug("[SharedWorker Inbox] обработка записи завершилась ошибкой: "+(error.message||String(error)))}
      sharedInboxPort?.postMessage({type:"PROCESS_RESULT",requestId:message.requestId,result});
     }else if(message.type==="RECOVERY_DONE"){
