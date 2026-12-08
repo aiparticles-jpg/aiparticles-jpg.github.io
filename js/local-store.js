@@ -959,10 +959,22 @@ export async function savePendingSupabaseCallCancel({ userId, peerId, sid, expir
   const key = PENDING_CALL_CANCEL_PREFIX + recipient + ":" + peer + ":" + sid;
   const tx = await openTransaction("meta", "readwrite");
   const done = transactionDone(tx);
-  tx.objectStore("meta").put({
+  const store = tx.objectStore("meta");
+  const now = Date.now();
+  const records = await requestValue(store.getAll());
+  const prefix = PENDING_CALL_CANCEL_PREFIX + recipient + ":" + peer + ":";
+  const existing = records.filter(item => typeof item?.key === "string" && item.key.startsWith(prefix));
+  for (const item of existing) {
+    if (Number(item.value?.valid_until) <= now) store.delete(item.key);
+  }
+  const retained = existing.filter(item => Number(item.value?.valid_until) > now && item.key !== key)
+    .sort((a, b) => Number(a.updated_at || 0) - Number(b.updated_at || 0));
+  while (retained.length >= 50) store.delete(retained.shift().key);
+  store.put({
     key, value: { user_id: recipient, peer_id: peer, sid,
-      expires_at: Number(expiresAt), received_at: Number(receivedAt) },
-    updated_at: Date.now()
+      expires_at: Number(expiresAt), received_at: Number(receivedAt),
+      valid_until: Number(receivedAt) + 10 * 60 * 1000 },
+    updated_at: now
   });
   await done;
   return key;
@@ -973,12 +985,15 @@ export async function getPendingSupabaseCallCancel(userId, peerId, sid) {
   const peer = validateSupabasePeerId(peerId);
   if (recipient === peer || typeof sid !== "string" || !sid || sid.length > 128) return null;
   const key = PENDING_CALL_CANCEL_PREFIX + recipient + ":" + peer + ":" + sid;
-  const tx = await openTransaction("meta", "readonly");
+  const tx = await openTransaction("meta", "readwrite");
   const done = transactionDone(tx);
-  const record = await requestValue(tx.objectStore("meta").get(key));
-  await done;
+  const store = tx.objectStore("meta");
+  const record = await requestValue(store.get(key));
   const value = record?.value;
-  if (!value || value.user_id !== recipient || value.peer_id !== peer || value.sid !== sid ||
+  if (value && Number(value.valid_until) <= Date.now()) store.delete(key);
+  await done;
+  if (!value || Number(value.valid_until) <= Date.now() ||
+      value.user_id !== recipient || value.peer_id !== peer || value.sid !== sid ||
       !Number.isFinite(Number(value.expires_at)) || !Number.isFinite(Number(value.received_at))) return null;
   return { sid, expiresAt: Number(value.expires_at), receivedAt: Number(value.received_at) };
 }
