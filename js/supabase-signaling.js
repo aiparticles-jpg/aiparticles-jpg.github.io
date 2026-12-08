@@ -200,7 +200,12 @@ async handle(event,{payloadVerified=false}={}){
    }
    if(decision.action==="resend_answer"){
     this.onDebug("[signaling] answer resend after repeated hello");
-    try{await this.sendAnswer()}catch(err){this.onError(err);if(err.retryable)this.scheduleAnswerRetry(5000);}
+    try{await this.sendAnswer()}catch(err){
+     this.onError(err);
+     // Do not acknowledge the Inbox record when a repeated answer failed.
+     // SharedWorker recovery will retry this same durable event.
+     throw err;
+    }
     return;
    }
    if(decision.action!=="accept_incoming")return;
@@ -222,7 +227,12 @@ async handle(event,{payloadVerified=false}={}){
    this.hello=p;this.helloDirection="incoming";this.incomingSid=p.sid;this.incomingIdentity=true;
    const answer={sid:p.sid,from:this.me,to:this.peer,...(this.peerGrantId?{invitation_id:this.peerGrantId}:{})};
    this.answer=answer;this.answerEnvelope=null;this.activateSession(p.sid);this.onDebug("[signaling] answer prepared; sending initial response");
-   try{await this.sendAnswer()}catch(err){this.onError(err);if(err.retryable)this.scheduleAnswerRetry(5000);}return;
+   try{await this.sendAnswer()}catch(err){
+    this.onError(err);
+    // Keep the durable Inbox cursor behind this hello until answer is sent.
+    throw err;
+   }
+   return;
   }
   if(m.type==="answer"&&!this.ready){
    const decision=decideIncomingAnswer({hello:this.hello,helloDirection:this.helloDirection,ready:this.ready,payload:p,messageTime:n.time});
