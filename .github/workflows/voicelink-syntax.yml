@@ -21,6 +21,8 @@ on:
       - "js/supabase-inbox-chat-domain.mjs"
       - "js/supabase-inbox-grant-domain.mjs"
       - "js/supabase-inbox-rotation-domain.mjs"
+      - "js/sharedworker-inbox-runtime.js"
+      - "js/app.js"
       - "tests/supabase-inbox-rotation-domain.test.mjs"
       - "tests/supabase-inbox-grant-domain.test.mjs"
       - "tests/supabase-inbox-chat-domain.test.mjs"
