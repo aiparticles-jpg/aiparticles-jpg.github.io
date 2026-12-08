@@ -7,6 +7,7 @@ on:
       - "css/**"
       - "js/**"
       - "tests/browser-startup-smoke.mjs"
+      - "tests/sharedworker-inbox-*"
       - ".github/workflows/voicelink-browser-smoke.yml"
   workflow_dispatch:
 
@@ -47,3 +48,5 @@ jobs:
           exit 1
       - name: Launch app and verify browser startup
         run: node tests/browser-startup-smoke.mjs
+      - name: Verify real SharedWorker Inbox ACK and processor failover
+        run: node tests/sharedworker-inbox-integration.mjs
