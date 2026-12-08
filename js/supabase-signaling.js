@@ -26,9 +26,10 @@ async function rotationKeyState(contact,localId,peerId){
 }
 
 export class SupabaseSecureSignaling {
- constructor({me,peer,onSignal,onStatus,onReady,onError,onDebug,onIncoming,onPeerMessage,onCancelIncoming,onDialing,onRejectOutgoing,onConversationEvent,onConversationEventStored,onConversationDelivery,onConversationDeliveryUpdated,onConversationSent,onConversationSentUpdated}) {
+ constructor({me,peer,verifySenderGrant,onSignal,onStatus,onReady,onError,onDebug,onIncoming,onPeerMessage,onCancelIncoming,onDialing,onRejectOutgoing,onConversationEvent,onConversationEventStored,onConversationDelivery,onConversationDeliveryUpdated,onConversationSent,onConversationSentUpdated}) {
   this.me=me;this.peer=peer;this.peerName="";this.peerGrantId=null;this.role=peer?(me<peer?"A":"B"):null;
   
+  this.verifySenderGrant=typeof verifySenderGrant==="function"?verifySenderGrant:null;
   this.onSignal=onSignal;this.onStatus=onStatus||(()=>{});this.onReady=onReady||(()=>{});this.onError=onError||(()=>{});this.onDebug=onDebug||(()=>{});this.onIncoming=onIncoming||(()=>{});this.onPeerMessage=onPeerMessage||(()=>{});this.onCancelIncoming=onCancelIncoming||(()=>{});this.onDialing=onDialing||(()=>{});this.onRejectOutgoing=onRejectOutgoing||(()=>{});this.onConversationEvent=onConversationEvent||(()=>{});this.onConversationEventStored=onConversationEventStored||(()=>{});this.onConversationDelivery=onConversationDelivery||(()=>{});this.onConversationDeliveryUpdated=onConversationDeliveryUpdated||(()=>{});this.onConversationSent=onConversationSent||(()=>{});this.onConversationSentUpdated=onConversationSentUpdated||(()=>{});
   this.active=false;this.identity=null;this.hello=null;this.helloEnvelope=null;this.readyNotified=false;this.answer=null;this.answerEnvelope=null;this.lastAnswerAt=0;this.session=null;this.ready=false;this.seen=new Set();this.preAnswerMessageCount=0;this.publishQueue=Promise.resolve();this.closed=false;this.helloAttempts=0;this.helloRetryTimer=null;this.answerAttempts=0;this.answerRetryTimer=null;this.incomingSid=null;this.incomingEventId=null;this.incomingIdentity=null;this.incomingHello=null;this.outgoingRequest=null;this.helloDirection=null;this.answeringIncoming=false;this.cancelledSids=new Set();this.pendingCancels=new Map();this.acceptedSids=new Set();this.rateLimited=false;
  }
@@ -635,6 +636,10 @@ async handle(event){
  }
 
  async hasCallGrant(payload){
+  if(this.verifySenderGrant){
+   const workerResult=await this.verifySenderGrant(payload);
+   if(workerResult)return workerResult;
+  }
   return resolveSupabaseInboxSenderGrant({
    payload,
    localUserId:this.me,
