@@ -20,6 +20,8 @@ on:
       - "js/supabase-envelope-routing.mjs"
       - "js/supabase-conversation-events.mjs"
       - "js/supabase-contact-activity.mjs"
+      - "js/sharedworker-local-store-probe.js"
+      - "sharedworker-local-store-probe.html"
       - "backend/scripts/test-supabase-key-rotation.mjs"
       - "backend/scripts/test-supabase-grant-validation.mjs"
       - "js/supabase-protocol.mjs"
@@ -49,7 +51,7 @@ jobs:
       - name: Check browser ES modules
         run: |
           set -eu
-          for file in js/app.js js/bootstrap.js js/contact-exchange.js js/local-identity.js js/local-store.js js/supabase-contact-migration.mjs js/supabase-client.js js/supabase-signaling.js js/supabase-protocol.mjs js/supabase-key-rotation.mjs js/supabase-grant-validation.mjs js/supabase-inbox-domain.mjs js/supabase-envelope-routing.mjs js/supabase-conversation-events.mjs js/supabase-contact-activity.mjs; do
+          for file in js/app.js js/bootstrap.js js/contact-exchange.js js/local-identity.js js/local-store.js js/supabase-contact-migration.mjs js/supabase-client.js js/supabase-signaling.js js/supabase-protocol.mjs js/supabase-key-rotation.mjs js/supabase-grant-validation.mjs js/supabase-inbox-domain.mjs js/supabase-envelope-routing.mjs js/supabase-conversation-events.mjs js/supabase-contact-activity.mjs js/sharedworker-local-store-probe.js; do
             echo "Checking $file"
             node --input-type=module --check < "$file"
           done
