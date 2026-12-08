@@ -2110,7 +2110,7 @@ async function processSupabaseInboxRecord(record,source,options={}){
    debug("SharedWorker обработал chat Inbox «"+message.type+"» от «"+contact.name+"»; seq="+message.seq+" ("+source+").");
   }else{
    let workerVerified=false;
-   if(sharedInboxTransportActive&&sharedInboxPort&&["hello","answer","reject","cancel","data"].includes(message.type)){
+   if(sharedInboxTransportActive&&sharedInboxPort&&["hello","answer","reject","cancel","data","rotation_response"].includes(message.type)){
     const signalResult=await processSupabaseSignalingInboxEventInWorker(record,message,matchedKeySlot);
     if(!signalResult?.accepted){
      return await quarantineSupabaseInboxRecord(record,"invalid_signaling_"+String(signalResult?.code||"payload"),contact);
