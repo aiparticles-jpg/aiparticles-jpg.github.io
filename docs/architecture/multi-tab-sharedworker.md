@@ -432,3 +432,20 @@ Verification:
 - GitHub Pages deployment for `47ee62749d58d685b9cc3839d52d80b4076ede0f` completed successfully (Actions run 865).
 
 This is still not a SharedWorker migration. The current page-owned Inbox processor and its single-tab startup lock remain in force. The next meaningful extraction is to separate authenticated chat/receipt domain effects from page UI callbacks, then isolate call-control signaling from WebRTC/media ownership. Do not transfer the Auth lifecycle, Inbox cursor, or production Realtime subscription until those effects have explicit worker-safe interfaces and regression coverage.
+
+
+## Third production-code extraction — durable conversation effects vs page UI (2026-12-08)
+
+The conversation persistence/UI boundary is now separated while preserving the existing page-owned transport:
+
+- `SupabaseSecureSignaling` now receives distinct callbacks for durable conversation writes and UI notifications: `onConversationEvent` / `onConversationEventStored`, `onConversationDelivery` / `onConversationDeliveryUpdated`, and `onConversationSent` / `onConversationSentUpdated`.
+- `js/app.js` keeps IndexedDB writes and read-after-write verification in the durable callbacks. DOM rendering of the currently open conversation is performed only by the corresponding UI notification callbacks.
+- `js/supabase-conversation-events.mjs` provides the worker-safe `persistThenNotify()` boundary: durable persistence is awaited first and its failure propagates; a UI notification failure is reported but cannot undo a durable write or block Inbox cursor progress.
+- `tests/supabase-conversation-events.test.mjs` verifies callback ordering, no UI notification after persistence failure, and isolation of UI/logger failures after durable success.
+- The existing message verification, delivery receipt authentication, local IndexedDB schema, and Inbox cursor rules are unchanged. No worker, new Realtime subscription, multi-tab processing, or lock removal has been enabled.
+
+Verification:
+- VoiceLink browser module syntax and all configured tests passed on commit `009aff2ffa70a0963c9e763675be79a9cfb7a197` (Actions run 47997534200).
+- GitHub Pages deployment for the same commit was running when this note was recorded; verify its final status before treating the version as live.
+
+Next: move the durable conversation write/read-after-write verification behind a Worker-safe repository interface, and separately extract contact-activity metadata updates so every tab can rebuild the same contact ordering from durable state. Only after that should the SharedWorker own the Inbox processor. Preserve the current sender/recipient sequence, quarantine, key rotation, and receipt semantics.
