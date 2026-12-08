@@ -1105,6 +1105,16 @@ export class WebRtcAudio {
     this.logVideoNegotiation("local-offer", pc);
     this.scheduleIceBatches(pc);
   }
+  async flushPendingRemoteCandidates(pc,generation){
+    while(this.pendingCandidates.length){
+      const candidate=this.pendingCandidates[0];
+      await pc.addIceCandidate(candidate);
+      if(generation!==this.lifecycleGeneration||this.pc!==pc)return false;
+      this.pendingCandidates.shift();
+    }
+    return true;
+  }
+
   async handleSignal(payload){
     const generation=this.lifecycleGeneration;
     const pc=await this.createPeerConnection();
@@ -1123,11 +1133,7 @@ export class WebRtcAudio {
         if(!bound||generation!==this.lifecycleGeneration||this.pc!==pc)return;
       }
       this.logVideoNegotiation("remote-"+description.type, pc);
-      while(this.pendingCandidates.length){
-        const candidate=this.pendingCandidates.shift();
-        await pc.addIceCandidate(candidate);
-        if(generation!==this.lifecycleGeneration||this.pc!==pc)return;
-      }
+      if(!await this.flushPendingRemoteCandidates(pc,generation))return;
       for(const candidate of candidates){
         await pc.addIceCandidate(candidate);
         if(generation!==this.lifecycleGeneration||this.pc!==pc)return;
@@ -1152,6 +1158,7 @@ export class WebRtcAudio {
       }
     }else if(candidates.length||payload.candidate||payload.endOfCandidates){
       if(this.remoteDescriptionSet){
+        if(!await this.flushPendingRemoteCandidates(pc,generation))return;
         for(const candidate of candidates){
           await pc.addIceCandidate(candidate);
           if(generation!==this.lifecycleGeneration||this.pc!==pc)return;
