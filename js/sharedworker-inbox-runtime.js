@@ -164,6 +164,9 @@ async function processChatInboxEvent(record, message, keySlot) {
   if (!contact) throw new Error("Chat Inbox contact disappeared before Worker processing.");
   const routed = createSupabaseProtocolEvent(record, message, contact, userId);
   if (!routed || routed.route !== "chat") throw new Error("Worker could not route the decrypted chat Inbox event.");
+  if (seenChatEvents.has(routed.event.id)) {
+    return { type: message.type, saved: true, duplicate: true };
+  }
   const result = await processSupabaseChatInboxEvent({
     event: routed.event,
     localUserId: userId,
