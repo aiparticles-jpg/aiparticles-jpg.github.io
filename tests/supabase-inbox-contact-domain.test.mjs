@@ -33,7 +33,7 @@ function deps(overrides = {}) {
 
 test("valid contact_accept consumes invitation and persists contact", async () => {
   const { values, calls } = deps();
-  const result = await acceptSupabaseInboxContact({ record, message, localUserId: record.recipient_id, ...values });
+  const result = await acceptSupabaseInboxContact({ record, message, expectedInvitationId: message.body.invitation_id, localUserId: record.recipient_id, ...values });
   assert.equal(result.accepted, true);
   assert.equal(result.contact.user_id, record.sender_id);
   assert.equal(result.contact.name, "Алиса");
@@ -43,7 +43,7 @@ test("valid contact_accept consumes invitation and persists contact", async () =
 
 test("issued local contact name takes precedence over display name", async () => {
   const { values } = deps({ getIssuedInvitation: async () => ({ ...issued, local_contact_name: "Мой контакт" }) });
-  const result = await acceptSupabaseInboxContact({ record, message, localUserId: record.recipient_id, ...values });
+  const result = await acceptSupabaseInboxContact({ record, message, expectedInvitationId: message.body.invitation_id, localUserId: record.recipient_id, ...values });
   assert.equal(result.contact.name, "Мой контакт");
 });
 
@@ -61,7 +61,7 @@ test("invalid recipient or sender payload has no side effects", async () => {
   const { values, calls } = deps();
   const result = await acceptSupabaseInboxContact({
     record: { ...record, recipient_id: record.sender_id }, message,
-    localUserId: record.recipient_id, ...values
+    expectedInvitationId: message.body.invitation_id, localUserId: record.recipient_id, ...values
   });
   assert.equal(result.accepted, false);
   assert.equal(calls.length, 0);
@@ -69,14 +69,14 @@ test("invalid recipient or sender payload has no side effects", async () => {
 
 test("unavailable invitation is rejected before activation or contact write", async () => {
   const { values, calls } = deps({ getIssuedInvitation: async () => null });
-  const result = await acceptSupabaseInboxContact({ record, message, localUserId: record.recipient_id, ...values });
+  const result = await acceptSupabaseInboxContact({ record, message, expectedInvitationId: message.body.invitation_id, localUserId: record.recipient_id, ...values });
   assert.equal(result.code, "INVITATION_UNAVAILABLE");
   assert.equal(calls.some(call => call[0] === "saveContact"), false);
 });
 
 test("failed invitation activation does not write a contact", async () => {
   const { values, calls } = deps({ consumeIssuedInvitation: async () => ({ accepted: false }) });
-  const result = await acceptSupabaseInboxContact({ record, message, localUserId: record.recipient_id, ...values });
+  const result = await acceptSupabaseInboxContact({ record, message, expectedInvitationId: message.body.invitation_id, localUserId: record.recipient_id, ...values });
   assert.equal(result.code, "INVITATION_ALREADY_USED");
   assert.equal(calls.some(call => call[0] === "saveContact"), false);
 });
