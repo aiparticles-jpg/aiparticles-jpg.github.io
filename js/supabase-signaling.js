@@ -211,7 +211,6 @@ async handle(event,{payloadVerified=false}={}){
    if(pending){
     const pendingMessage={v:1,type:"cancel",payload:{sid:p.sid,from:this.peer,to:this.me,expiresAt:pending.expiresAt}};
     await this.processCancel(pendingMessage,eventGeneration,true,pending.receivedAt);
-    await deletePendingSupabaseCallCancel(this.me,this.peer,p.sid);
     if(eventGeneration!==this.sessionGeneration||this.cancelledSids.has(p.sid))return;
    }
    this.hello=p;this.helloDirection="incoming";this.incomingSid=p.sid;this.incomingIdentity=true;
@@ -650,7 +649,6 @@ async handle(event,{payloadVerified=false}={}){
   if(pending){
    const pendingMessage={v:1,type:"cancel",payload:{sid:p.sid,from:this.peer,to:this.me,expiresAt:pending.expiresAt}};
    await this.processCancel(pendingMessage,generation,true,pending.receivedAt);
-   await deletePendingSupabaseCallCancel(this.me,this.peer,p.sid);
    if(generation!==this.sessionGeneration||this.closed)return false;
    if(this.cancelledSids.has(p.sid))return true;
   }
@@ -668,8 +666,12 @@ async handle(event,{payloadVerified=false}={}){
   });
   if(decision.action==="ignore")return true;
   this.onPeerMessage(this.peer);
-  if(decision.action==="hold_pending"){
+  if(decision.action==="hold_pending"||decision.action==="cancel"){
+   // Keep a short-lived durable tombstone: sender may retry hello with a new
+   // sender sequence after this page has been restarted.
    await savePendingSupabaseCallCancel({userId:this.me,peerId:this.peer,sid:p.sid,expiresAt:p.expiresAt,receivedAt:Number(receivedAt)});
+  }
+  if(decision.action==="hold_pending"){
    this.onDebug("[Supabase v1] отмена входящего вызова сохранена до получения hello: sid="+p.sid.slice(0,8)+".");
    return true;
   }
