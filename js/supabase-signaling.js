@@ -4,7 +4,7 @@ import { sendSupabaseMessage, flushSupabaseOutbox } from "./supabase-client.js?v
 import { createPendingKeyPromotion, createHistoricalSecretRecovery } from "./supabase-key-rotation.mjs?v=2";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { createSupabaseProtocolEvent } from "./supabase-envelope-routing.mjs?v=1";
-import { decideActiveIncomingHello, decideActiveReject, decideIncomingCancel, decideIncomingAnswer, decideInactiveIncomingHello, decideOutgoingHelloAttempt, decideOutgoingHelloRetry, getOutgoingHelloRetryDelay, decideAnswerSend, decideAnswerRetry, decideOutgoingReject, decideOutgoingCancel } from "./supabase-call-signal-domain.mjs?v=9";
+import { decideActiveIncomingHello, decideActiveReject, decideIncomingCancel, decideIncomingAnswer, decideInactiveIncomingHello, decideOutgoingHelloAttempt, decideOutgoingHelloRetry, getOutgoingHelloRetryDelay, decideAnswerSend, decideAnswerRetry, decideOutgoingReject, decideOutgoingCancel, decideIncomingSignalData } from "./supabase-call-signal-domain.mjs?v=10";
 import { processSupabaseChatInboxEvent } from "./supabase-inbox-chat-domain.mjs?v=1";
 import { resolveSupabaseInboxSenderGrant } from "./supabase-inbox-grant-domain.mjs?v=1";
 import { persistThenNotify } from "./supabase-conversation-events.mjs?v=1";
@@ -152,13 +152,14 @@ async handle(event){
   if(m.type==="data")this.onDebug("[signaling] data: аутентификация AES-GCM успешна.");
   if(m.type==="rotation_response")return;
   if(m.type==="data"){
-   if(!this.ready||p.sid!==this.session){
-    this.onDebug("[signaling] data отброшено: "+(!this.ready?"secure-сессия ещё не ready":"sid не совпадает")+"; incoming="+sidShort(p.sid)+"; current="+sidShort(this.session)+".");
+   const signalDecision=decideIncomingSignalData({ready:this.ready,session:this.session,payload:p});
+   if(signalDecision.action==="ignore"){
+    this.onDebug("[signaling] data отброшено: "+signalDecision.reason+"; incoming="+sidShort(p.sid)+"; current="+sidShort(this.session)+".");
     return;
    }
    this.onDebug("[signaling] data принято; вызываем onSignal.");
    this.onPeerMessage(this.peer);
-   if(p.signal.type==="signal"){
+   if(signalDecision.action==="deliver_signal"){
     try{
      await this.onSignal(p.signal.payload);
      this.onDebug("[signaling] onSignal завершился успешно.");
