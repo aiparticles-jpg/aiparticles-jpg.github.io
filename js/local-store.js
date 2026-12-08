@@ -427,6 +427,36 @@ export async function updateContact(userId, updates) {
   return updated;
 }
 
+/**
+ * Update only a contact's activity timestamp in a Worker-safe IndexedDB transaction.
+ * Keeping the read/modify/write inside this store boundary avoids routing UI state
+ * or unrelated contact fields through the caller.
+ */
+export async function touchContactActivity(userId, activityAt = new Date().toISOString()) {
+  if (typeof userId !== "string" || !USER_ID_UUID_RE.test(userId) ||
+      !Number.isFinite(Date.parse(activityAt))) {
+    throw new TypeError("A valid contact UUID and activity timestamp are required.");
+  }
+  const timestamp = new Date(activityAt).toISOString();
+  const tx = await openTransaction("contacts", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("contacts");
+  const existing = await requestValue(store.get(userId));
+  if (!existing) {
+    tx.abort();
+    try { await done; } catch {}
+    return null;
+  }
+  const updated = {
+    ...existing,
+    last_interaction_at: timestamp,
+    updated_at: new Date().toISOString()
+  };
+  store.put(updated);
+  await done;
+  return updated;
+}
+
 export async function deleteContact(userId) {
   const tx = await openTransaction(["contacts", "conversation"], "readwrite");
   const done = transactionDone(tx);
