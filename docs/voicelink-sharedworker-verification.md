@@ -41,3 +41,29 @@ Build a controlled browser integration test around the real SharedWorker runtime
 ## Result policy
 
 Record each new test, exact workflow run, commit, outcome, and limitations here. Do not mark a layer verified merely because its lower-level unit tests or startup smoke test pass.
+
+## Supabase production read-only audit (2026-12-09)
+
+Project status: `ACTIVE_HEALTHY`, PostgreSQL `17.12`.
+
+### Confirmed database controls
+
+- RLS is enabled on the inspected application tables: `public.messages`, `public.invitations`, `public.links`, `public.recipient_counters`, and `public.diagnostic_sessions`.
+- `public.messages` has only an authenticated SELECT policy scoped to `recipient_id = (select auth.uid())`. Direct table grants observed: authenticated SELECT only; no authenticated INSERT/UPDATE/DELETE.
+- `public.invitations` has RLS and no direct policies; observed table grants are postgres/service_role only.
+- `diagnostic_sessions` INSERT and SELECT policies are scoped to the current `auth.uid()`.
+- `submit_message` and `create_invitation` EXECUTE grants observed for `authenticated` and `postgres`; no `anon` or `PUBLIC` EXECUTE grant was returned. Do not grant anon.
+- Both RPCs are SECURITY DEFINER owned by postgres, with fixed `search_path = pg_catalog, public, extensions`. Their definitions explicitly require `auth.uid()`; `submit_message` also validates exactly one route, prevents self-messaging, verifies the contact link for direct messages, and atomically increments the recipient counter with message insertion.
+- `messages_recipient_seq_uidx(recipient_id, recipient_seq)` and recipient-leading read indexes exist.
+
+### Advisor findings — do not change blindly
+
+- Anonymous Access Policies warning includes `public.messages` and `diagnostic_sessions`. These policies target the `authenticated` Postgres role, which also includes Supabase anonymous Auth users; the warning alone does not establish an unintended public/anon table grant. The messages policy is recipient-UUID scoped.
+- SECURITY DEFINER RPC warnings for `submit_message` and `create_invitation` are expected to require review, not automatic removal: both are deliberate authenticated RPC entry points with explicit identity and input checks. Replacing them with SECURITY INVOKER or revoking authenticated execution would break the current protocol.
+- `public.invitations`, `links`, and `recipient_counters` have RLS enabled with no direct policies; table grants are not given to authenticated/anon in the inspected grant output, and access is mediated by the RPCs.
+- Performance notices: missing indexes on `invitations.owner_id`, `links.user_b`, and `messages.sender_id`; assess actual delete/lookup workload before adding indexes.
+- Leaked-password protection is disabled; relevant only if password-based Auth is introduced (VoiceLink currently uses anonymous Auth).
+- A separate `realtime.messages` SELECT policy named `vl_realtime_test_read` remains, scoped to one fixed test topic and anonymous JWTs. It is not used by the production inbox topic policy. Treat as a leftover test policy and review/remove only after confirming no active diagnostic depends on it.
+- Supabase migration listing returned empty. The live schema is present, so migration history is not currently represented by that listing; do not assume the live schema is reproducible from tracked migrations without a separate schema-diff/export review.
+
+All queries in this audit were read-only. No database policies, grants, functions, or indexes were changed.
