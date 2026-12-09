@@ -105,6 +105,8 @@ function connectTab() {
     events.push({ tab: tabs.indexOf(tab), ...data, at: Date.now() });
     if (data.type === "READY") {
       port.postMessage({ type: "CONNECT", userId: LOCAL_USER, accessToken: TOKEN });
+      // Reproduce the page's immediate INITIAL_SESSION callback racing CONNECT.
+      port.postMessage({ type: "SESSION_UPDATE", accessToken: TOKEN_REFRESHED });
     } else if (data.type === "CONNECTED") {
       tab.connected = true;
     }
