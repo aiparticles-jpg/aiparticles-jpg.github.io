@@ -152,3 +152,12 @@ The browser integration test verifies Worker-side token callback use and the pag
 - Fixed by queuing valid early SESSION_UPDATE tokens per connecting port and applying them before CONNECTED is sent. Disconnected ports discard queued tokens. The Worker cache version is now v=54.
 - Integration harness now sends SESSION_UPDATE immediately after CONNECT to reproduce the race and requires a successful queued acknowledgement; it also retains the post-connect refresh test.
 - Production Supabase RLS policies, grants, and database schema were not changed.
+
+
+## Long-lived Auth, Realtime reconnect, and browser restart checks — 2026-12-09
+
+- Extended the SharedWorker integration mock with a controlled Realtime disconnect/re-subscribe cycle. The reconnect callback resolves the SDK `realtime.accessToken` callback after a successful page-side `SESSION_UPDATE`; the test asserts it receives the refreshed token, not the original CONNECT token.
+- The test asserts both `CHANNEL_ERROR` and subsequent `SUBSCRIBED` status notifications are observed by the Worker.
+- The Inbox integration now runs in a persistent Chromium profile. After a complete Inbox event is ACKed and both sender sequence and recipient cursor are committed, the test closes the entire browser context and launches a new context using the same profile directory.
+- On browser restart, IndexedDB retains cursor `1`, sender sequence `1`, and delivery status `delivered`. The new SharedWorker reconnects and runs durable recovery; the already-committed row is not handed to the page or processed again.
+- These are deterministic browser/SDK-mock lifecycle tests. They validate token callback selection, status handling, local persistence and no-replay behavior, but do not simulate Supabase's actual websocket transport or a live JWT refresh grant. Live production two-device exchange was independently confirmed in the preceding section.
