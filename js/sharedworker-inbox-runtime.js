@@ -24,6 +24,7 @@ const DB_VERSION = 6;
 const AUTH_KEY = "voicelink-supabase-auth-v1";
 const ports = new Set();
 const pendingProcessors = new Map();
+const pendingSessionUpdates = new Map();
 const seenChatEvents = new Set();
 let processorPort = null;
 const connectedPorts = new Set();
@@ -801,6 +802,19 @@ async function connect(port, id, token) {
       });
   }
   const cursor = await readCursor();
+  // Auth can emit INITIAL_SESSION/TOKEN_REFRESHED immediately after the page
+  // posts CONNECT, while this async handshake is still awaiting IndexedDB.
+  // Apply every queued token before making the port eligible.
+  while (pendingSessionUpdates.has(port)) {
+    const updates = pendingSessionUpdates.get(port) || [];
+    pendingSessionUpdates.delete(port);
+    for (const update of updates) {
+      if (!ports.has(port)) throw new Error("SharedWorker port закрыт во время применения Auth update.");
+      accessToken = update.accessToken;
+      await client.realtime.setAuth();
+      send(port, "SESSION_UPDATE_RESULT", { ok: true, queued: true, realtimeStatus, identityPresent: true });
+    }
+  }
   // DISCONNECT/close may arrive while an awaited handshake step is running.
   // Never resurrect a port that has already been detached.
   if (!ports.has(port)) throw new Error("SharedWorker port закрыт до завершения CONNECT.");
@@ -817,6 +831,7 @@ function detachPort(port, reason = "MessagePort отключён.") {
   const wasProcessor = processorPort === port;
   ports.delete(port);
   connectedPorts.delete(port);
+  pendingSessionUpdates.delete(port);
   if (wasProcessor) {
     processorPort = connectedPorts.values().next().value || null;
     for (const [id, pending] of pendingProcessors) {
@@ -847,8 +862,12 @@ function handlePortMessage(port, message) {
     // update makes Realtime authorization failures indistinguishable from RLS.
     if (typeof data.accessToken !== "string" || data.accessToken.length < 20) {
       send(port, "SESSION_UPDATE_RESULT", { ok: false, reason: "INVALID_ACCESS_TOKEN" });
-    } else if (!connectedPorts.has(port) || !client || !userId) {
+    } else if (!ports.has(port)) {
       send(port, "SESSION_UPDATE_RESULT", { ok: false, reason: "PORT_NOT_CONNECTED" });
+    } else if (!connectedPorts.has(port) || !client || !userId) {
+      const queued = pendingSessionUpdates.get(port) || [];
+      queued.push({ accessToken: data.accessToken });
+      pendingSessionUpdates.set(port, queued);
     } else {
       // The callback is the source of truth for both this update and heartbeats.
       const attempt = connectTail.then(async () => {
