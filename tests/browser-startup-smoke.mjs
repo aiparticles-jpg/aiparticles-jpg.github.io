@@ -1,8 +1,31 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { setTimeout as delay } from "node:timers/promises";
+import { readFile, writeFile, rm } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 
 const baseURL = process.env.VOICELINK_BASE_URL || "http://127.0.0.1:4173/";
+const runtimeSource = await readFile(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
+const sdkImport = 'import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm";';
+if (!runtimeSource.includes(sdkImport)) throw new Error("SharedWorker Supabase SDK import marker not found");
+let testWorkerSource = runtimeSource.replace(/from "\.\//g, 'from "../js/');
+testWorkerSource = testWorkerSource.replace(sdkImport, 'import { createClient } from "./sharedworker-supabase-client-mock.mjs";');
+const fetchMock = [
+  "const __nativeFetch = globalThis.fetch.bind(globalThis);",
+  "globalThis.fetch = async (input, init = {}) => {",
+  "  const requestUrl = input instanceof Request ? input.url : input instanceof URL ? input.href : String(input);",
+  "  const url = new URL(requestUrl, self.location.href);",
+  "  if (url.origin === \"https://lcmccpecmtnqknthtijl.supabase.co\" && url.pathname === \"/rest/v1/messages\") {",
+  "    return new Response(\"[]\", { status: 200, headers: { \"content-type\": \"application/json\" } });",
+  "  }",
+  "  return __nativeFetch(input, init);",
+  "};"
+].join("\\n");
+const insertionPoint = testWorkerSource.indexOf("const INSTANCE_ID");
+if (insertionPoint < 0) throw new Error("SharedWorker runtime insertion point not found");
+testWorkerSource = testWorkerSource.slice(0, insertionPoint) + fetchMock + "\\n" + testWorkerSource.slice(insertionPoint);
+const generatedWorkerPath = fileURLToPath(new URL("./sharedworker-inbox-runtime.startup.generated.mjs", import.meta.url));
+await writeFile(generatedWorkerPath, testWorkerSource, "utf8");
 const userId = "11111111-1111-4111-8111-111111111111";
 const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
 const now = Math.floor(Date.now() / 1000);
@@ -59,7 +82,8 @@ try {
     window.__voiceLinkSharedWorkerConnected = false;
     window.__voiceLinkSharedWorkerStatus = null;
     function TrackedSharedWorker(...args) {
-      const worker = new NativeSharedWorker(...args);
+      const workerUrl = new URL("/tests/sharedworker-inbox-runtime.startup.generated.mjs", window.location.href).href;
+      const worker = new NativeSharedWorker(workerUrl, args[1] || { name: "voicelink-inbox-runtime-v1", type: "module" });
       window.__voiceLinkSharedWorkerCreated = true;
       worker.port.addEventListener("message", event => {
         if (event.data?.type === "CONNECTED") {
@@ -110,4 +134,5 @@ try {
   await context.close();
 } finally {
   await browser.close();
+  await rm(generatedWorkerPath, { force: true });
 }
