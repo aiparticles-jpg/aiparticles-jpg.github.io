@@ -63,6 +63,9 @@ try {
   await page.waitForFunction(() => window.__harnessReady === true);
   await page.evaluate(() => { window.__harness.connectTab(); });
   await page.waitForFunction(() => window.__harness.getTabState()[0]?.connected === true);
+  await page.waitForFunction(() => window.__harness.events.some(event =>
+    event.type === "SESSION_UPDATE_RESULT" && event.ok === true && event.queued === true
+  ), { timeout: 10000 });
   await page.evaluate(() => window.__harness.updateSession(0));
   await page.waitForFunction(() => window.__harness.events.some(event => event.type === "SESSION_UPDATE_RESULT" && event.ok === true), { timeout: 10000 });
   await page.evaluate(() => window.__harness.recover(0));
