@@ -20,10 +20,10 @@ const fetchMock = [
   "  }",
   "  return __nativeFetch(input, init);",
   "};"
-].join("\\n");
+].join("\n");
 const insertionPoint = testWorkerSource.indexOf("const INSTANCE_ID");
 if (insertionPoint < 0) throw new Error("SharedWorker runtime insertion point not found");
-testWorkerSource = testWorkerSource.slice(0, insertionPoint) + fetchMock + "\\n" + testWorkerSource.slice(insertionPoint);
+testWorkerSource = testWorkerSource.slice(0, insertionPoint) + fetchMock + "\n" + testWorkerSource.slice(insertionPoint);
 const generatedWorkerPath = fileURLToPath(new URL("./sharedworker-inbox-runtime.startup.generated.mjs", import.meta.url));
 await writeFile(generatedWorkerPath, testWorkerSource, "utf8");
 const userId = "11111111-1111-4111-8111-111111111111";
