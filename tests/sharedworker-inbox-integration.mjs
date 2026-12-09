@@ -70,16 +70,7 @@ try {
   ), { timeout: 10000 });
   await page.evaluate(() => window.__harness.updateSession(0));
   await page.waitForFunction(() => window.__harness.events.some(event => event.type === "SESSION_UPDATE_RESULT" && event.ok === true), { timeout: 10000 });
-  await page.evaluate(() => window.__harness.simulateRealtimeReconnect(
-    "ci-sharedworker-integration-token-refreshed".padEnd(72, "y")
-  ));
-  await page.waitForFunction(() => window.__harness.events.some(event =>
-    event.type === "RECONNECT_RESULT" && event.ok === true && event.tokenMatchesExpected === true
-  ), { timeout: 10000 });
-  await page.waitForFunction(() => {
-    const statuses = window.__harness.events.filter(event => event.type === "REALTIME_STATUS").map(event => event.status);
-    return statuses.includes("CHANNEL_ERROR") && statuses.includes("SUBSCRIBED");
-  }, { timeout: 10000 });
+
   await page.evaluate(() => window.__harness.recover(0));
   await page.waitForFunction(() => window.__harness.events.some(event => event.type === "PROCESS_INBOX_RECORD" && event.tab === 0), { timeout: 30000 }).catch(async error => {
     const events = await page.evaluate(() => window.__harness.events);
@@ -139,6 +130,18 @@ try {
   }, { timeout: 15000 });
   const finalState = await page.evaluate(() => window.__harness.readState());
   assert.deepEqual(finalState, { cursor: "1", senderSequence: "1", deliveryStatus: "delivered" });
+  // Exercise reconnect only after all page ACKs have completed; this prevents
+  // a deliberate CHANNEL_ERROR from interrupting an in-flight test ACK.
+  await page.evaluate(() => window.__harness.simulateRealtimeReconnect(
+    "ci-sharedworker-integration-token-refreshed".padEnd(72, "y")
+  ));
+  await page.waitForFunction(() => window.__harness.events.some(event =>
+    event.type === "RECONNECT_RESULT" && event.ok === true && event.tokenMatchesExpected === true
+  ), { timeout: 10000 });
+  await page.waitForFunction(() => {
+    const statuses = window.__harness.events.filter(event => event.type === "REALTIME_STATUS").map(event => event.status);
+    return statuses.includes("CHANNEL_ERROR") && statuses.includes("SUBSCRIBED");
+  }, { timeout: 10000 });
   await page.evaluate(() => window.__harness.status(1));
   await page.waitForFunction(() => window.__harness.events.some(event => event.type === "STATUS" && event.tab === 1));
   const finalStatus = await page.evaluate(() =>
