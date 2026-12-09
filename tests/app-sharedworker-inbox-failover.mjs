@@ -83,7 +83,7 @@ try {
     });
   });
   await context.route("https://lcmccpecmtnqknthtijl.supabase.co/realtime/**", route => route.abort());
-  await context.routeWebSocket("wss://lcmccpecmtnqknthtijl.supabase.co/realtime/**", socket => {
+  await context.routeWebSocket("**/*", socket => {
     socket.close({ code: 1000, reason: "CI Realtime isolated" });
   });
 
