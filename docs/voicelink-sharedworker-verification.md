@@ -141,3 +141,14 @@ Instrument/trace the Worker `SESSION_UPDATE` path and correlate each Realtime su
 ### Verification boundary
 
 The browser integration test verifies Worker-side token callback use and the page-to-Worker SESSION_UPDATE acknowledgement with a test token. It does not prove that a production user's JWT is accepted by the live Realtime service. A real-device session must produce [SharedWorker Auth] обновление JWT принято after token refresh; if the message appears but Realtime still rejects the channel, the remaining fault is on the live JWT/Realtime authorization path rather than a dropped Worker handoff.
+
+
+## Initial Auth event race — 2026-12-09
+
+- Production diagnostics from paired Chrome Android 10 (Auth UUID `31ebe68c-faa7-4c2e-8363-5003c1556b97`) and Firefox Android 15 (`67a312fc-d135-40f6-9b6c-b958c373e86b`) confirm a real bidirectional encrypted chat exchange.
+- Chrome sent text `sender_seq=119`; Firefox received it from durable recovery at `recipient_seq=183), then sent its reply `sender_seq=102`; Chrome received that reply over Realtime at `recipient_seq=102`.
+- Both sides processed delivery receipts: Firefox received Chrome's receipt (`recipient_seq=184`, sender sequence 120); Chrome received Firefox's receipt (`recipient_seq=101`, sender sequence 101). Both sides recorded local history updates. Both outgoing messages used the same `invitation_id` key fingerprint `71bd3e1df5a0e53d`.
+- The same fresh Chrome diagnostic showed the initial Auth callback could arrive before the asynchronous Worker CONNECT handshake completed, producing a misleading `PORT_NOT_CONNECTED` result even though CONNECT subsequently succeeded.
+- Fixed by queuing valid early SESSION_UPDATE tokens per connecting port and applying them before CONNECTED is sent. Disconnected ports discard queued tokens. The Worker cache version is now v=54.
+- Integration harness now sends SESSION_UPDATE immediately after CONNECT to reproduce the race and requires a successful queued acknowledgement; it also retains the post-connect refresh test.
+- Production Supabase RLS policies, grants, and database schema were not changed.
