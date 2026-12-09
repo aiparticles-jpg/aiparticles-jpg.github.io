@@ -146,7 +146,7 @@ The browser integration test verifies Worker-side token callback use and the pag
 ## Initial Auth event race — 2026-12-09
 
 - Production diagnostics from paired Chrome Android 10 (Auth UUID `31ebe68c-faa7-4c2e-8363-5003c1556b97`) and Firefox Android 15 (`67a312fc-d135-40f6-9b6c-b958c373e86b`) confirm a real bidirectional encrypted chat exchange.
-- Chrome sent text `sender_seq=119`; Firefox received it from durable recovery at `recipient_seq=183), then sent its reply `sender_seq=102`; Chrome received that reply over Realtime at `recipient_seq=102`.
+- Chrome sent text `sender_seq=119`; Firefox received it from durable recovery at `recipient_seq=183`; then sent its reply `sender_seq=102`; Chrome received that reply over Realtime at `recipient_seq=102`.
 - Both sides processed delivery receipts: Firefox received Chrome's receipt (`recipient_seq=184`, sender sequence 120); Chrome received Firefox's receipt (`recipient_seq=101`, sender sequence 101). Both sides recorded local history updates. Both outgoing messages used the same `invitation_id` key fingerprint `71bd3e1df5a0e53d`.
 - The same fresh Chrome diagnostic showed the initial Auth callback could arrive before the asynchronous Worker CONNECT handshake completed, producing a misleading `PORT_NOT_CONNECTED` result even though CONNECT subsequently succeeded.
 - Fixed by queuing valid early SESSION_UPDATE tokens per connecting port and applying them before CONNECTED is sent. Disconnected ports discard queued tokens. The Worker cache version is now v=54.
@@ -165,6 +165,6 @@ The browser integration test verifies Worker-side token callback use and the pag
 
 ## CI isolation for production Supabase Realtime — 2026-12-09
 
-- The Chromium startup test uses a deliberately unsigned CI-only JWT and must never send it to the production Realtime service.
-- Playwright `page.route()` only blocked HTTP requests, not the WebSocket handshake. Supabase Realtime logs consequently showed `JwtSignatureError` entries for the synthetic CI identity `11111111-1111-4111-8111-111111111111`; these were test traffic, not a real user's token.
-- Added explicit Playwright `routeWebSocket()` isolation in the startup and app failover browser tests. The CI-only token can no longer reach the production Realtime websocket. Production Auth, RLS, policies and grants are untouched.
+- The Chromium startup test uses a deliberately unsigned CI-only JWT. A Playwright HTTP route alone did not block the WebSocket opened inside SharedWorker; Supabase logs showed `JwtSignatureError` for synthetic CI identity `11111111-1111-4111-8111-111111111111`.
+- The startup test now generates a copy of the actual SharedWorker runtime with the SDK import replaced by the deterministic local SDK mock, and intercepts its Inbox REST read with an empty response. The app still constructs the real SharedWorker and completes its CONNECT/STATUS handshake, but the fake JWT cannot reach production Realtime or PostgREST.
+- The app failover and Inbox lifecycle tests also use local SDK/REST mocks. Playwright WebSocket routing remains as an additional guard. Production Auth, RLS, policies and grants are untouched.
