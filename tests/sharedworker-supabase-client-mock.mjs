@@ -37,7 +37,6 @@ export function createClient(_url, _key, options = {}) {
         on() { return this; },
         subscribe(callback) {
           statusCallback = callback;
-          setTimeout(() => callback("SUBSCRIBED"), 25);
           return this;
         }
       };
