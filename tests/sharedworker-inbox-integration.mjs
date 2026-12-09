@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
-import { readFile, writeFile, rm } from "node:fs/promises";
+import { readFile, writeFile, rm, mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
@@ -53,9 +54,10 @@ if (insertionPoint < 0) throw new Error("SharedWorker runtime insertion point no
 testWorkerSource = testWorkerSource.slice(0, insertionPoint) + fetchMock + "\n" + testWorkerSource.slice(insertionPoint);
 const generatedWorkerPath = path.join(testDirectory, "sharedworker-inbox-runtime.test-worker.generated.mjs");
 await writeFile(generatedWorkerPath, testWorkerSource, "utf8");
-const browser = await chromium.launch({ headless: true });
+const userDataDir = await mkdtemp(path.join(tmpdir(), "voicelink-sharedworker-ci-"));
+let context;
 try {
-  const context = await browser.newContext({ serviceWorkers: "block" });
+  context = await chromium.launchPersistentContext(userDataDir, { headless: true, serviceWorkers: "block" });
   const page = await context.newPage();
   const pageErrors = [];
   page.on("pageerror", error => pageErrors.push(error.stack || error.message));
@@ -68,6 +70,16 @@ try {
   ), { timeout: 10000 });
   await page.evaluate(() => window.__harness.updateSession(0));
   await page.waitForFunction(() => window.__harness.events.some(event => event.type === "SESSION_UPDATE_RESULT" && event.ok === true), { timeout: 10000 });
+  await page.evaluate(() => window.__harness.simulateRealtimeReconnect(
+    "ci-sharedworker-integration-token-refreshed".padEnd(72, "y")
+  ));
+  await page.waitForFunction(() => window.__harness.events.some(event =>
+    event.type === "RECONNECT_RESULT" && event.ok === true && event.tokenMatchesExpected === true
+  ), { timeout: 10000 });
+  await page.waitForFunction(() => {
+    const statuses = window.__harness.events.filter(event => event.type === "REALTIME_STATUS").map(event => event.status);
+    return statuses.includes("CHANNEL_ERROR") && statuses.includes("SUBSCRIBED");
+  }, { timeout: 10000 });
   await page.evaluate(() => window.__harness.recover(0));
   await page.waitForFunction(() => window.__harness.events.some(event => event.type === "PROCESS_INBOX_RECORD" && event.tab === 0), { timeout: 30000 }).catch(async error => {
     const events = await page.evaluate(() => window.__harness.events);
@@ -140,9 +152,35 @@ try {
     "SharedWorker emitted an error during the integration scenario"
   );
   assert.deepEqual(pageErrors, []);
-  console.log("PASS: early Auth update queued during CONNECT and applied; refreshed Auth acknowledged; SharedWorker decrypted and persisted Inbox delivery receipt; cursors stayed at 0 until replacement tab ACK; page handoff was deduplicated; failover committed exactly once.");
   await context.close();
+
+  // Simulate a complete browser restart with the same persistent profile.
+  context = await chromium.launchPersistentContext(userDataDir, { headless: true, serviceWorkers: "block" });
+  const reopenedPage = await context.newPage();
+  const reopenErrors = [];
+  reopenedPage.on("pageerror", error => reopenErrors.push(error.stack || error.message));
+  await reopenedPage.goto(new URL("tests/sharedworker-inbox-harness.html?preserve=1", baseURL).href, { waitUntil: "load" });
+  await reopenedPage.waitForFunction(() => window.__harnessReady === true);
+  const persistedBeforeReconnect = await reopenedPage.evaluate(() => window.__harness.readState());
+  assert.deepEqual(persistedBeforeReconnect, { cursor: "1", senderSequence: "1", deliveryStatus: "delivered" },
+    "IndexedDB state did not survive a full browser-context restart");
+  await reopenedPage.evaluate(() => window.__harness.connectTab());
+  await reopenedPage.waitForFunction(() => window.__harness.getTabState()[0]?.connected === true);
+  await reopenedPage.waitForFunction(() => window.__harness.events.some(event => event.type === "RECOVERY_DONE"), { timeout: 15000 });
+  await reopenedPage.evaluate(() => window.__harness.status(0));
+  await reopenedPage.waitForFunction(() => window.__harness.events.some(event => event.type === "STATUS" && event.tab === 0));
+  const reopened = await reopenedPage.evaluate(() => ({
+    state: window.__harness.readState(),
+    processed: window.__harness.events.findLast(event => event.type === "STATUS" && event.tab === 0).snapshot.stats.processed,
+    deliveredRecords: window.__harness.events.filter(event => event.type === "PROCESS_INBOX_RECORD").length
+  }));
+  assert.deepEqual(reopened.state, persistedBeforeReconnect);
+  assert.equal(reopened.processed, 0, "Previously committed Inbox row was processed again after browser restart");
+  assert.equal(reopened.deliveredRecords, 0, "Durable recovery replayed an already committed Inbox row after browser restart");
+  assert.deepEqual(reopenErrors, []);
+  console.log("PASS: early Auth update queued during CONNECT; refreshed JWT used after simulated Realtime reconnect; channel error/re-subscribe observed; encrypted Inbox ACK/failover committed once; full browser-context restart preserved IndexedDB cursor and prevented replay.");
 } finally {
-  await browser.close();
+  await context?.close();
   await rm(generatedWorkerPath, { force: true });
+  await rm(userDataDir, { recursive: true, force: true });
 }
