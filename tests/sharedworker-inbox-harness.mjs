@@ -90,10 +90,13 @@ window.__inboxFixture = {
   recipient_id: LOCAL_USER, recipient_seq: "1", sender_id: SENDER,
   payload, created_at: CREATED_AT
 };
-await seed();
+const preserveState = new URLSearchParams(location.search).has("preserve");
+if (!preserveState) await seed();
 
 const tabs = [];
 const events = [];
+const realtimeControl = new BroadcastChannel("voicelink-ci-realtime-control");
+realtimeControl.addEventListener("message", event => events.push({ tab: -1, ...event.data, at: Date.now() }));
 function connectTab() {
   const worker = new SharedWorker("./sharedworker-inbox-runtime.test-worker.generated.mjs", {
     name: "voicelink-inbox-runtime-v1", type: "module"
@@ -128,6 +131,7 @@ window.__harness = {
     tabs[tabIndex].port.postMessage({ type: "PROCESS_RESULT", requestId, result });
   },
   updateSession(tabIndex) { tabs[tabIndex].port.postMessage({ type: "SESSION_UPDATE", accessToken: TOKEN_REFRESHED }); },
+  simulateRealtimeReconnect(expectedToken) { realtimeControl.postMessage({ type: "RECONNECT", expectedToken }); },
   recover(tabIndex) { tabs[tabIndex].port.postMessage({ type: "RECOVER" }); },
   status(tabIndex) { tabs[tabIndex].port.postMessage({ type: "STATUS" }); },
   close(tabIndex) { tabs[tabIndex].port.postMessage({ type: "DISCONNECT" }); tabs[tabIndex].port.close(); },
