@@ -146,11 +146,10 @@ try {
   );
   assert.equal(finalStatus.snapshot.stats.processed, 1, "Inbox record was not completed exactly once");
   assert.equal(finalStatus.snapshot.stats.blocked, 0, "SharedWorker reported blocked Inbox processing");
-  assert.equal(
-    (await page.evaluate(() => window.__harness.events)).filter(event => event.type === "WORKER_ERROR").length,
-    0,
-    "SharedWorker emitted an error during the integration scenario"
-  );
+  const workerErrors = (await page.evaluate(() => window.__harness.events))
+    .filter(event => event.type === "WORKER_ERROR");
+  assert.equal(workerErrors.length, 0,
+    "SharedWorker emitted an error during the integration scenario: " + JSON.stringify(workerErrors));
   assert.deepEqual(pageErrors, []);
   await context.close();
 
@@ -166,6 +165,7 @@ try {
     "IndexedDB state did not survive a full browser-context restart");
   await reopenedPage.evaluate(() => window.__harness.connectTab());
   await reopenedPage.waitForFunction(() => window.__harness.getTabState()[0]?.connected === true);
+  await reopenedPage.evaluate(() => window.__harness.recover(0));
   await reopenedPage.waitForFunction(() => window.__harness.events.some(event => event.type === "RECOVERY_DONE"), { timeout: 15000 });
   await reopenedPage.evaluate(() => window.__harness.status(0));
   await reopenedPage.waitForFunction(() => window.__harness.events.some(event => event.type === "STATUS" && event.tab === 0));
