@@ -1640,6 +1640,16 @@ let supabaseRecoveryScheduled=false;
 let supabaseRecoveryRunning=false;
 let supabaseRecoveryRequested=false;
 
+function requestSupabaseInboxRecovery(reason){
+ if(sharedInboxTransportActive&&sharedInboxPort){
+  debug("[SharedWorker Inbox] запрос durable recovery: "+String(reason||"возврат приложения")+".");
+  try{sharedInboxPort.postMessage({type:"RECOVER"})}
+  catch(error){debug("[SharedWorker Inbox] не удалось запросить recovery: "+(error.message||String(error)));}
+  return;
+ }
+ scheduleSupabaseInboxRecovery();
+}
+
 function scheduleSupabaseInboxRecovery(){
  if(sharedInboxTransportActive)return;
  if(!state.supabaseUserId)return;
@@ -3430,12 +3440,14 @@ document.addEventListener("visibilitychange",()=>{
  if(!document.hidden){
   syncContactScreenOpenClass();
   reconcileOutgoingCallExpiry();
+  requestSupabaseInboxRecovery("visibilitychange: приложение снова видно");
  }
 });
 window.addEventListener("pageshow",event=>{
  debug("Событие pageshow: "+JSON.stringify({persisted:event.persisted,visibilityState:document.visibilityState,hasFocus:document.hasFocus()}));
  syncContactScreenOpenClass();
  reconcileOutgoingCallExpiry();
+ if(document.visibilityState==="visible")requestSupabaseInboxRecovery("pageshow: страница восстановлена");
 });
 window.addEventListener("focus",()=>{
  debug("Окно получило focus: "+JSON.stringify({visibilityState:document.visibilityState,hasFocus:document.hasFocus()}));
