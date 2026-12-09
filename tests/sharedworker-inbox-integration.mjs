@@ -172,7 +172,7 @@ try {
   await reopenedPage.waitForFunction(() => window.__harness.events.some(event => event.type === "RECOVERY_DONE"), { timeout: 15000 });
   await reopenedPage.evaluate(() => window.__harness.status(0));
   await reopenedPage.waitForFunction(() => window.__harness.events.some(event => event.type === "STATUS" && event.tab === 0));
-  const reopened = await reopenedPage.evaluate(() => ({
+  const reopened = await reopenedPage.evaluate(async () => ({
     state: await window.__harness.readState(),
     processed: window.__harness.events.findLast(event => event.type === "STATUS" && event.tab === 0).snapshot.stats.processed,
     deliveredRecords: window.__harness.events.filter(event => event.type === "PROCESS_INBOX_RECORD").length
