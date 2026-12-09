@@ -140,7 +140,7 @@ try {
     "SharedWorker emitted an error during the integration scenario"
   );
   assert.deepEqual(pageErrors, []);
-  console.log("PASS: real SharedWorker decrypted and persisted Inbox delivery receipt; cursors stayed at 0 until replacement tab ACK; page handoff was deduplicated; failover committed exactly once.");
+  console.log("PASS: early Auth update queued during CONNECT and applied; refreshed Auth acknowledged; SharedWorker decrypted and persisted Inbox delivery receipt; cursors stayed at 0 until replacement tab ACK; page handoff was deduplicated; failover committed exactly once.");
   await context.close();
 } finally {
   await browser.close();
