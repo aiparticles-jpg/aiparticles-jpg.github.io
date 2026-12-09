@@ -17,6 +17,11 @@ try {
     permissions: [],
     serviceWorkers: "block"
   });
+  // Do not let the CI-only unsigned JWT reach the production Supabase Realtime
+  // websocket. page.route() does not intercept WebSocket handshakes.
+  await context.routeWebSocket("wss://lcmccpecmtnqknthtijl.supabase.co/realtime/**", socket => {
+    socket.close({ code: 1000, reason: "CI Realtime isolated" });
+  });
   const page = await context.newPage();
   const pageErrors = [];
   page.on("pageerror", error => pageErrors.push(error.stack || error.message));
