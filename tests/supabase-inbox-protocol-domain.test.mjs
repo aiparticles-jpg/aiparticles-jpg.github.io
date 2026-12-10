@@ -16,6 +16,8 @@ test("validates text and delivery receipt payloads", () => {
 test("validates call and data payload shapes", () => {
   assert.equal(validate("hello", { ...BASE, sid: UUID, expiresAt: NOW + 1000 }, NOW), true);
   assert.equal(validate("answer", { ...BASE, sid: UUID }, NOW), true);
+  assert.equal(validate("hangup", { ...BASE, sid: UUID }, NOW), true);
+  assert.equal(validate("hangup", { ...BASE, sid: "bad" }, NOW), false);
   assert.equal(validate("cancel", { ...BASE, sid: UUID, expiresAt: NOW + 1000 }, NOW), true);
   assert.equal(validate("reject", { ...BASE, sid: UUID, expiresAt: NOW + 1000 }, NOW), true);
   assert.equal(validate("data", { ...BASE, sid: UUID, signal: { type: "signal" } }, NOW), true);

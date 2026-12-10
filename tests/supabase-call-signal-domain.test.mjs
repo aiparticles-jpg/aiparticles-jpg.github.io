@@ -254,3 +254,22 @@ test("SharedWorker path keeps the smaller-ID outgoing attempt and still rejects 
   })).action, "ignore");
   assert.equal(decideSharedWorkerIncomingHello(workerHelloBase({ ready: true })).action, "ignore");
 });
+
+
+import { decideIncomingSecureHangup } from "../js/supabase-call-signal-domain.mjs";
+
+test("secure hangup releases only the matching ready session when P2P DataChannel never opened", () => {
+  const payload = { sid: "accepted-call-1" };
+  assert.deepEqual(
+    decideIncomingSecureHangup({ ready: true, session: "accepted-call-1", payload }),
+    { action: "hangup" }
+  );
+  assert.deepEqual(
+    decideIncomingSecureHangup({ ready: true, session: "different-call", payload }),
+    { action: "ignore" }
+  );
+  assert.deepEqual(
+    decideIncomingSecureHangup({ ready: false, session: "accepted-call-1", payload }),
+    { action: "ignore" }
+  );
+});

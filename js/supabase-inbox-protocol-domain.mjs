@@ -24,7 +24,7 @@ export function validateSupabaseProtocolPayload(type, payload, now = Date.now())
   }
   if (type === "delivered") return uuid(payload.message_id) && timestamp(payload.created_at);
   if (type === "hello") return uuid(payload.sid) && Number.isFinite(Number(payload.expiresAt));
-  if (type === "answer") return uuid(payload.sid);
+  if (type === "answer" || type === "hangup") return uuid(payload.sid);
   if (type === "cancel" || type === "reject") {
     return uuid(payload.sid) && Number.isFinite(Number(payload.expiresAt));
   }
