@@ -20,3 +20,12 @@ test("SharedWorker routes hangup through the authenticated signaling processor",
   const types = readTypes(match, "the signaling processor allowlist");
   assert.ok(types.includes("hangup"), "hangup must pass processSignalingInboxRecord type validation");
 });
+
+test("SharedWorker authenticates and sequence-checks hangup before page delivery", () => {
+  const checks = [...runtime.matchAll(/\[([^\]]+)\]\.includes\(resolution\?\.message\.type\)/g)];
+  assert.equal(checks.length, 2, "both signaling verification and sender-sequence checks must remain present");
+  for (const [index, match] of checks.entries()) {
+    const types = readTypes(match, `signaling processing check ${index + 1}`);
+    assert.ok(types.includes("hangup"), `hangup must pass signaling processing check ${index + 1}`);
+  }
+});
