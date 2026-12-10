@@ -8,7 +8,7 @@ import { decideActiveIncomingHello, decideActiveReject, decideIncomingCancel, de
 import { processSupabaseChatInboxEvent } from "./supabase-inbox-chat-domain.mjs?v=1";
 import { resolveSupabaseInboxSenderGrant } from "./supabase-inbox-grant-domain.mjs?v=1";
 import { persistThenNotify } from "./supabase-conversation-events.mjs?v=1";
-import { validateSupabaseProtocolPayload } from "./supabase-inbox-protocol-domain.mjs?v=1";
+import { validateSupabaseProtocolPayload } from "./supabase-inbox-protocol-domain.mjs?v=2";
 const bytes=b=>b instanceof Uint8Array?b:new Uint8Array(b);
 const isRetryableTransportError=error=>!!error&&(error.retryable===true||["NetworkError","AbortError","TimeoutError"].includes(error.name)||(error.name==="TypeError"&&/fetch|network|load failed/i.test(error.message||""))||[408,429].includes(Number(error.status))||Number(error.status)>=500);
 const b64u=b=>{let s="";for(const x of bytes(b))s+=String.fromCharCode(x);return btoa(s).replaceAll("+","-").replaceAll("/","_").replace(/=+$/g,"")};
