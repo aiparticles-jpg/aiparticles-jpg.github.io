@@ -4,7 +4,7 @@ import { sendSupabaseMessage, flushSupabaseOutbox } from "./supabase-client.js?v
 import { createPendingKeyPromotion, createHistoricalSecretRecovery } from "./supabase-key-rotation.mjs?v=2";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { createSupabaseProtocolEvent } from "./supabase-envelope-routing.mjs?v=1";
-import { decideActiveIncomingHello, decideActiveReject, decideIncomingCancel, decideIncomingAnswer, decideInactiveIncomingHello, decideOutgoingHelloAttempt, decideOutgoingHelloRetry, getOutgoingHelloRetryDelay, decideAnswerSend, decideAnswerRetry, decideOutgoingReject, decideOutgoingCancel, decideIncomingSignalData, decideSharedWorkerIncomingHello } from "./supabase-call-signal-domain.mjs?v=11";
+import { decideActiveIncomingHello, decideActiveReject, decideIncomingCancel, decideIncomingAnswer, decideInactiveIncomingHello, decideOutgoingHelloAttempt, decideOutgoingHelloRetry, getOutgoingHelloRetryDelay, decideAnswerSend, decideAnswerRetry, decideOutgoingReject, decideOutgoingCancel, decideIncomingSignalData, decideSharedWorkerIncomingHello, decideIncomingSecureHangup } from "./supabase-call-signal-domain.mjs?v=12";
 import { processSupabaseChatInboxEvent } from "./supabase-inbox-chat-domain.mjs?v=1";
 import { resolveSupabaseInboxSenderGrant } from "./supabase-inbox-grant-domain.mjs?v=1";
 import { persistThenNotify } from "./supabase-conversation-events.mjs?v=1";
@@ -27,7 +27,7 @@ async function rotationKeyState(contact,localId,peerId){
 }
 
 export class SupabaseSecureSignaling {
- constructor({me,peer,verifySenderGrant,processIncomingKeyRotationInWorker,initiateKeyRotationInWorker,promotePendingKeyAfterAuthenticatedInWorker,publishMessageInWorker,isWorkerTransportActive,onSignal,onStatus,onReady,onError,onDebug,onIncoming,onPeerMessage,onCancelIncoming,onDialing,onRejectOutgoing,onConversationEvent,onConversationEventStored,onConversationDelivery,onConversationDeliveryUpdated,onConversationSent,onConversationSentUpdated}) {
+ constructor({me,peer,verifySenderGrant,processIncomingKeyRotationInWorker,initiateKeyRotationInWorker,promotePendingKeyAfterAuthenticatedInWorker,publishMessageInWorker,isWorkerTransportActive,onSignal,onStatus,onReady,onError,onDebug,onIncoming,onPeerMessage,onCancelIncoming,onHangup,onDialing,onRejectOutgoing,onConversationEvent,onConversationEventStored,onConversationDelivery,onConversationDeliveryUpdated,onConversationSent,onConversationSentUpdated}) {
   this.me=me;this.peer=peer;this.peerName="";this.peerGrantId=null;this.role=peer?(me<peer?"A":"B"):null;
   
   this.verifySenderGrant=typeof verifySenderGrant==="function"?verifySenderGrant:null;
@@ -36,7 +36,7 @@ export class SupabaseSecureSignaling {
   this.publishMessageInWorker=typeof publishMessageInWorker==="function"?publishMessageInWorker:null;
   this.isWorkerTransportActive=typeof isWorkerTransportActive==="function"?isWorkerTransportActive:()=>false;
   this.promotePendingKeyAfterAuthenticatedInWorker=typeof promotePendingKeyAfterAuthenticatedInWorker==="function"?promotePendingKeyAfterAuthenticatedInWorker:null;
-  this.onSignal=onSignal;this.onStatus=onStatus||(()=>{});this.onReady=onReady||(()=>{});this.onError=onError||(()=>{});this.onDebug=onDebug||(()=>{});this.onIncoming=onIncoming||(()=>{});this.onPeerMessage=onPeerMessage||(()=>{});this.onCancelIncoming=onCancelIncoming||(()=>{});this.onDialing=onDialing||(()=>{});this.onRejectOutgoing=onRejectOutgoing||(()=>{});this.onConversationEvent=onConversationEvent||(()=>{});this.onConversationEventStored=onConversationEventStored||(()=>{});this.onConversationDelivery=onConversationDelivery||(()=>{});this.onConversationDeliveryUpdated=onConversationDeliveryUpdated||(()=>{});this.onConversationSent=onConversationSent||(()=>{});this.onConversationSentUpdated=onConversationSentUpdated||(()=>{});
+  this.onSignal=onSignal;this.onStatus=onStatus||(()=>{});this.onReady=onReady||(()=>{});this.onError=onError||(()=>{});this.onDebug=onDebug||(()=>{});this.onIncoming=onIncoming||(()=>{});this.onPeerMessage=onPeerMessage||(()=>{});this.onCancelIncoming=onCancelIncoming||(()=>{});this.onHangup=onHangup||(()=>{});this.onDialing=onDialing||(()=>{});this.onRejectOutgoing=onRejectOutgoing||(()=>{});this.onConversationEvent=onConversationEvent||(()=>{});this.onConversationEventStored=onConversationEventStored||(()=>{});this.onConversationDelivery=onConversationDelivery||(()=>{});this.onConversationDeliveryUpdated=onConversationDeliveryUpdated||(()=>{});this.onConversationSent=onConversationSent||(()=>{});this.onConversationSentUpdated=onConversationSentUpdated||(()=>{});
   this.active=false;this.sessionGeneration=0;this.identity=null;this.hello=null;this.helloEnvelope=null;this.readyNotified=false;this.answer=null;this.answerEnvelope=null;this.lastAnswerAt=0;this.session=null;this.ready=false;this.seen=new Set();this.preAnswerMessageCount=0;this.publishQueue=Promise.resolve();this.closed=false;this.helloAttempts=0;this.helloRetryTimer=null;this.answerAttempts=0;this.answerRetryTimer=null;this.incomingSid=null;this.incomingEventId=null;this.incomingIdentity=null;this.incomingHello=null;this.outgoingRequest=null;this.helloDirection=null;this.answeringIncoming=false;this.cancelledSids=new Set();this.acceptedSids=new Set();this.rateLimited=false;
   this.callStateHistory=[];
   this.traceCallState("constructed");
@@ -158,7 +158,7 @@ async handle(event,{payloadVerified=false,callDecisionPersisted=false}={}){
   }
   const p=m.payload;
   if(m.type==="cancel"){await this.processCancel(m,eventGeneration,payloadVerified,Date.now(),callDecisionPersisted);return;}
-  if(!["rotation_response","reject","hello","answer","data"].includes(m.type))return;
+  if(!["rotation_response","reject","hello","answer","data","hangup"].includes(m.type))return;
   const sidShort=value=>typeof value==="string"?value.slice(0,8):"нет";
   if(m.type==="data"){
    this.onDebug("[signaling] получено data: sid="+sidShort(p.sid)+"; ready="+this.ready+"; session="+sidShort(this.session)+"; signal="+(p.signal?.type||"нет")+"; supabaseMessageId="+String(n.id).slice(0,12));
@@ -171,6 +171,13 @@ async handle(event,{payloadVerified=false,callDecisionPersisted=false}={}){
   }
   if(m.type==="data")this.onDebug("[signaling] data: аутентификация AES-GCM успешна.");
   if(m.type==="rotation_response")return;
+  if(m.type==="hangup"){
+   const decision=decideIncomingSecureHangup({ready:this.ready,session:this.session,payload:p});
+   if(decision.action!=="hangup"){this.onDebug("[signaling] secure hangup ignored: no matching ready session; sid="+String(p.sid).slice(0,8)+".");return;}
+   this.onDebug("[signaling] authenticated secure hangup accepted; sid="+String(p.sid).slice(0,8)+".");
+   await this.onHangup({sid:p.sid,peer:this.peer});
+   return;
+  }
   if(m.type==="data"){
    const signalDecision=decideIncomingSignalData({ready:this.ready,session:this.session,payload:p});
    if(signalDecision.action==="ignore"){
@@ -657,6 +664,17 @@ async handle(event,{payloadVerified=false,callDecisionPersisted=false}={}){
    if(generation!==this.sessionGeneration||this.closed)return false;
    return true;
   }
+  if(m.type==="hangup"){
+   this.peer=p.from;this.peerName=peerContact.name;this.peerGrantId=peerContact.grant_id||peerContact.invitation_id;this.role=this.me<p.from?"A":"B";
+   const verified=payloadVerified||await this.verifySupabasePayload("hangup",p);
+   if(generation!==this.sessionGeneration||this.closed)return false;
+   if(!verified)return true;
+   const decision=decideIncomingSecureHangup({ready:this.ready,session:this.session,payload:p});
+   if(decision.action!=="hangup"){this.onDebug("[incoming] secure hangup ignored: no matching ready session; sid="+String(p.sid).slice(0,8)+".");return true;}
+   this.onDebug("[incoming] authenticated secure hangup accepted; sid="+String(p.sid).slice(0,8)+".");
+   await this.onHangup({sid:p.sid,peer:this.peer});
+   return true;
+  }
   if(m.type!=="hello")return true;
   this.traceCallState("incoming-hello:before-authentication");
   this.onDebug("[incoming] hello guard snapshot="+JSON.stringify(this.callStateSnapshot())+"; history="+JSON.stringify(this.callStateHistory.slice(-8))+".");
@@ -860,6 +878,16 @@ async handle(event,{payloadVerified=false,callDecisionPersisted=false}={}){
   });
  }
  activateSession(sid){this.session=sid;this.ready=true;this.clearHelloRetry();this.traceCallState("activate-session");}
+ async sendSecureHangup(){
+  if(this.closed||!this.ready||!this.session||!this.peer)return false;
+  const generation=this.sessionGeneration,sid=this.session;
+  const payload={sid,from:this.me,to:this.peer};
+  const envelope=await this.authenticated("hangup",payload);
+  if(generation!==this.sessionGeneration||this.closed||!this.ready||this.session!==sid)return false;
+  await this.publish(this.peer,envelope,{shouldContinue:()=>generation===this.sessionGeneration&&!this.closed&&this.ready&&this.session===sid});
+  this.onDebug("[signaling] authenticated secure hangup sent; sid="+sid.slice(0,8)+".");
+  return true;
+ }
  async sendSignal(payload){
   if(!this.ready||!this.session)throw Error("Защищённый канал ещё не установлен.");
   const generation=this.sessionGeneration,sid=this.session;
