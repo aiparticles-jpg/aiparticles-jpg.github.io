@@ -176,3 +176,13 @@ export function decideSharedWorkerIncomingHello(input) {
   const direction = helloDirection || (outgoingRequest ? "outgoing" : null);
   return decideActiveIncomingHello({ ...input, hello: currentHello, helloDirection: direction });
 }
+
+
+// A secure hangup is valid only for the currently established call. Unlike
+// cancel, it must also work after answer when the P2P DataChannel is unavailable.
+export function decideIncomingSecureHangup({ ready, session, payload }) {
+  if (!ready || typeof session !== "string" || !session || payload?.sid !== session) {
+    return { action: "ignore" };
+  }
+  return { action: "hangup" };
+}
