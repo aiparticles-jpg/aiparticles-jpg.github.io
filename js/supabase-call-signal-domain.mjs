@@ -162,3 +162,17 @@ export function decideIncomingSignalData({ ready, session, payload }) {
   if (payload?.signal?.type === "signal") return { action: "deliver_signal" };
   return { action: "accept_non_signal" };
 }
+
+
+// SharedWorker inbox path: subscription activity is not call activity. Only a
+// ready session or a different pending incoming SID blocks this hello; an
+// outgoing attempt must go through the same expiry/crossed-call arbitration.
+export function decideSharedWorkerIncomingHello(input) {
+  const { ready, incomingSid, payload, hello, helloDirection, outgoingRequest } = input;
+  if (ready || (incomingSid && incomingSid !== payload?.sid)) {
+    return { action: "ignore", reason: ready ? "session_ready" : "different_incoming_sid" };
+  }
+  const currentHello = hello || outgoingRequest || null;
+  const direction = helloDirection || (outgoingRequest ? "outgoing" : null);
+  return decideActiveIncomingHello({ ...input, hello: currentHello, helloDirection: direction });
+}
