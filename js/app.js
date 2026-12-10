@@ -937,6 +937,10 @@ function createSecureSignaling(me,peer=""){
   onConversationSentUpdated:async event=>{
    if(els.peer.value===event.contact_user_id)await renderConversation(event.contact_user_id);
   },
+  onHangup:info=>{
+   debug("Получен аутентифицированный HANGUP через Supabase; sid="+String(info.sid||"").slice(0,8)+".");
+   hangup({notifyPeer:false,remote:true}).catch(error=>showError(error.message||String(error)));
+  },
   onCancelIncoming:info=>{
    if(state.incomingCall){
     clearIncomingAttemptTimer(info.sid);
@@ -1198,12 +1202,19 @@ async function hangup({notifyPeer=true,remote=false,failure=false}={}){
   try{const sent=await state.secure.cancelCall();debug(sent?"Отмена исходящего вызова отправлена через Supabase.":"У исходящего вызова не найден активный запрос для отмены.");}
   catch(error){debug("Не удалось отправить отмену через Supabase: "+(error.message||String(error)));}
  }
- if(notifyPeer&&state.peerPresent&&state.webrtc?.isControlOpen()){
-  setStatus("Завершаем звонок","Отправляем собеседнику P2P-уведомление и ждём подтверждение.","wait");
-  const acknowledged=await state.webrtc.sendHangup(1200);
-  debug(acknowledged?"P2P HANGUP подтверждён собеседником.":"Подтверждение HANGUP не получено за 1,2 секунды; закрываем локально.");
- }else if(notifyPeer&&state.peerPresent){
-  debug("P2P DataChannel ещё не открыт; завершение выполняется локально без отдельного POST.");
+ if(notifyPeer&&state.peerPresent){
+  let acknowledged=false;
+  if(state.webrtc?.isControlOpen()){
+   setStatus("Завершаем звонок","Отправляем собеседнику P2P-уведомление и ждём подтверждение.","wait");
+   acknowledged=await state.webrtc.sendHangup(1200);
+   debug(acknowledged?"P2P HANGUP подтверждён собеседником.":"P2P HANGUP не подтверждён; используем защищённую сигнализацию.");
+  }else debug("P2P DataChannel ещё не открыт; отправляем HANGUP через защищённую сигнализацию.");
+  if(!acknowledged){
+   try{
+    const sent=await state.secure?.sendSecureHangup();
+    debug(sent?"Аутентифицированный HANGUP отправлен через Supabase.":"Защищённая сессия недоступна для отправки HANGUP.");
+   }catch(error){debug("Не удалось отправить HANGUP через Supabase: "+(error.message||String(error)));}
+  }
  }
  stopOutgoingCall();stopRemoteAudioDiagnostics();if(state.incomingCall)state.secure?.dismissIncoming();clearIncomingUi();stopRinging();
  if(state.disconnectTimer){clearTimeout(state.disconnectTimer);state.disconnectTimer=null}
