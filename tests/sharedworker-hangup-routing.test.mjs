@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 const runtime = readFileSync(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
 
 function readTypes(match, description) {
-  assert.ok(match, \`SharedWorker runtime must declare \${description}\`);
+  assert.ok(match, "SharedWorker runtime must declare " + description);
   return [...match[1].matchAll(/"([^"]+)"/g)].map((item) => item[1]);
 }
 
@@ -25,7 +25,7 @@ test("SharedWorker authenticates and sequence-checks hangup before page delivery
   const checks = [...runtime.matchAll(/\[([^\]]+)\]\.includes\(resolution\.message\.type\)/g)].filter((match) => match[1].includes("\"hello\""));
   assert.equal(checks.length, 2, "both signaling verification and sender-sequence checks must remain present");
   for (const [index, match] of checks.entries()) {
-    const types = readTypes(match, \`signaling processing check \${index + 1}\`);
-    assert.ok(types.includes("hangup"), \`hangup must pass signaling processing check \${index + 1}\`);
+    const types = readTypes(match, "signaling processing check " + (index + 1));
+    assert.ok(types.includes("hangup"), "hangup must pass signaling processing check " + (index + 1));
   }
 });
