@@ -369,7 +369,7 @@ async function processSignalingInboxRecord(record, message, keySlot) {
   const contact = await getContact(String(record?.sender_id || "").toLowerCase());
   const routed = createSupabaseProtocolEvent(record, message, contact, userId);
   if (!routed || routed.route !== "signaling" ||
-      !["hello", "answer", "reject", "cancel", "data", "rotation_response"].includes(message?.type)) {
+      !["hello", "answer", "reject", "cancel", "data", "rotation_response", "hangup"].includes(message?.type)) {
     return { accepted: false, code: "INVALID_SIGNALING_EVENT" };
   }
   const payload = JSON.parse(routed.event.message).payload;
@@ -412,7 +412,7 @@ async function processSignalingInboxRecord(record, message, keySlot) {
 async function processSignalingShapeRecord(record, resolution) {
   if (!resolution?.contactFound || !resolution?.message) return null;
   const message = resolution.message;
-  const signalingTypes = ["hello", "answer", "cancel", "reject", "rotation_response", "data"];
+  const signalingTypes = ["hello", "answer", "cancel", "reject", "rotation_response", "data", "hangup"];
   if (!signalingTypes.includes(message.type)) {
     await persistInboxQuarantine(record, "unknown_message_type");
     broadcast("WORKER_DEBUG", { message: "[Supabase inbox] Неизвестный тип протокола помещён в карантин в SharedWorker: type=" + String(message.type || "missing") + "; recipient_seq=" + String(record.recipient_seq) + "." });
@@ -485,7 +485,7 @@ async function processContiguous(record, source, options = {}) {
     }
   }
   if (result === null && resolution?.contactFound && resolution?.message &&
-      ["hello", "answer", "cancel", "reject", "rotation_response", "data"].includes(resolution.message.type)) {
+      ["hello", "answer", "cancel", "reject", "rotation_response", "data", "hangup"].includes(resolution.message.type)) {
     const verification = await processSignalingInboxRecord(record, resolution.message, resolution.matchedKeySlot || null);
     if (!verification?.accepted) {
       await persistInboxQuarantine(record, "invalid_signaling_" + String(verification?.code || "payload"));
@@ -497,7 +497,7 @@ async function processContiguous(record, source, options = {}) {
     }
   }
   if (result === null && resolution?.contactFound && resolution?.message &&
-      ["hello", "answer", "cancel", "reject", "rotation_response", "data"].includes(resolution.message.type)) {
+      ["hello", "answer", "cancel", "reject", "rotation_response", "data", "hangup"].includes(resolution.message.type)) {
     const state = await getSupabaseSequenceState(String(record.sender_id || "").toLowerCase());
     const incoming = BigInt(state.incoming);
     const target = BigInt(String(resolution.message.seq));
