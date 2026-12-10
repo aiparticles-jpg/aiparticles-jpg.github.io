@@ -1,0 +1,16 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+test("every call termination records its initiating source", async () => {
+  const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+
+  assert.match(app, /async function hangup\(\{[^}]*reason\s*=\s*"unknown"/);
+  assert.match(app, /\[call-end\] source=/);
+  assert.match(app, /els\.hangup\.addEventListener\("click",\s*\(\)\s*=>\s*hangup\(\{\s*reason:\s*"user-button"/);
+  assert.match(app, /reason:\s*"incoming-timeout"/);
+  assert.match(app, /reason:\s*"ice-failed"/);
+  assert.match(app, /reason:\s*"connection-disconnected-timeout"/);
+  assert.match(app, /reason:\s*"remote-supabase-hangup"/);
+  assert.match(app, /reason:\s*"remote-p2p-hangup"/);
+});
