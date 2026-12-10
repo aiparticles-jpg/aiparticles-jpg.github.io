@@ -22,7 +22,7 @@ test("SharedWorker routes hangup through the authenticated signaling processor",
 });
 
 test("SharedWorker authenticates and sequence-checks hangup before page delivery", () => {
-  const checks = [...runtime.matchAll(/\[([^\]]+)\]\.includes\(resolution\.message\.type\)/g)];
+  const checks = [...runtime.matchAll(/\[([^\]]+)\]\.includes\(resolution\.message\.type\)/g)].filter((match) => match[1].includes("\"hello\""));
   assert.equal(checks.length, 2, "both signaling verification and sender-sequence checks must remain present");
   for (const [index, match] of checks.entries()) {
     const types = readTypes(match, `signaling processing check ${index + 1}`);
