@@ -675,7 +675,7 @@ function startIncomingAttemptTimer(sid,receivedAt=performance.now()){
   if(state.secure?.hello?.sid!==sid&&state.secure?.incomingHello?.sid!==sid){clearIncomingAttemptTimer(sid);return}
   debug("Истёк локальный 45-секундный срок входящего вызова; sid="+sid+".");
   if(state.incomingCall)dismissIncoming(true);
-  else if(state.answeringCall)hangup({notifyPeer:false,failure:true});
+  else if(state.answeringCall)hangup({notifyPeer:false,failure:true,reason:"incoming-timeout"});
   else clearIncomingAttemptTimer(sid);
  },remaining);
 }
@@ -867,7 +867,7 @@ function createWebRtcInstance(diagnosticPilot=els.pilot.checked,diagnosticCamera
    else if(event==="connection-failed"||event==="ice-failed"){
     if(state.disconnectTimer){clearTimeout(state.disconnectTimer);state.disconnectTimer=null}
     els.transport.textContent="WebRTC: соединение не установлено";setStatus("P2P не получилось","Сигнализация работает, но прямой аудиоканал не установился. TURN-сервер пока не настроен.","error");
-    if(state.peerPresent&&!state.hangingUp)hangup({notifyPeer:false,failure:true})
+    if(state.peerPresent&&!state.hangingUp)hangup({notifyPeer:false,failure:true,reason:"ice-failed"})
    }
    else if(event==="connection-connecting"||event==="ice-checking"||event==="ice-connected"||event==="ice-completed"){
     if((event==="ice-connected"||event==="ice-completed")&&state.disconnectTimer){clearTimeout(state.disconnectTimer);state.disconnectTimer=null}
@@ -877,7 +877,7 @@ function createWebRtcInstance(diagnosticPilot=els.pilot.checked,diagnosticCamera
     setStatus("Связь прервалась","Даём WebRTC время восстановить соединение (15 секунд).","wait");
     if(!state.disconnectTimer)state.disconnectTimer=setTimeout(()=>{
      state.disconnectTimer=null;
-     if(state.webrtc?.pc?.connectionState==="disconnected"&&!state.hangingUp)hangup({notifyPeer:false,failure:true});
+     if(state.webrtc?.pc?.connectionState==="disconnected"&&!state.hangingUp)hangup({notifyPeer:false,failure:true,reason:"connection-disconnected-timeout"});
     },15000)
    }
    else if(event==="control-open"){debug("P2P управляющий канал готов (RTCDataChannel).")}
@@ -939,7 +939,7 @@ function createSecureSignaling(me,peer=""){
   },
   onHangup:info=>{
    debug("Получен аутентифицированный HANGUP через Supabase; sid="+String(info.sid||"").slice(0,8)+".");
-   hangup({notifyPeer:false,remote:true}).catch(error=>showError(error.message||String(error)));
+   hangup({notifyPeer:false,remote:true,reason:"remote-supabase-hangup"}).catch(error=>showError(error.message||String(error)));
   },
   onCancelIncoming:info=>{
    if(state.incomingCall){
@@ -1193,7 +1193,8 @@ async function connect(){
  }
  finally{setBusy(false);els.pilot.disabled=!!state.webrtc}
 }
-async function hangup({notifyPeer=true,remote=false,failure=false}={}){
+async function hangup({notifyPeer=true,remote=false,failure=false,reason="unknown"}={}){
+ debug("[call-end] source="+reason+"; notifyPeer="+notifyPeer+"; remote="+remote+"; failure="+failure+"; peerPresent="+state.peerPresent+"; pcState="+(state.webrtc?.pc?.connectionState||"none")+"; accepted="+(!state.hangingUp));
  if(state.hangingUp)return;
  clearIncomingAttemptTimer();
  state.hangingUp=true;updateCallButtons();
@@ -1231,7 +1232,7 @@ async function hangup({notifyPeer=true,remote=false,failure=false}={}){
 function handleRemoteHangup(){
  if(state.hangingUp)return;
  debug("Собеседник завершил звонок: получено HANGUP по RTCDataChannel.");
- hangup({notifyPeer:false,remote:true});
+ hangup({notifyPeer:false,remote:true,reason:"remote-p2p-hangup"});
 }
 
 function contactInitials(name){
@@ -3469,7 +3470,7 @@ window.addEventListener("blur",()=>{
  debug("Окно потеряло focus: "+JSON.stringify({visibilityState:document.visibilityState,hasFocus:document.hasFocus()}));
 });
 
-els.hangup.addEventListener("click",hangup);
+els.hangup.addEventListener("click",()=>hangup({reason:"user-button"}));
 els.cameraToggle.addEventListener("click",async()=>{
  if(!state.webrtc||state.hangingUp||!state.peerPresent||state.outgoingCall)return;
  try{
