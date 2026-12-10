@@ -3447,24 +3447,50 @@ els.peer.addEventListener("change",()=>{
 
 });
 
+let microphoneRecoveryInProgress=false;
+let microphoneRecoveryLastAttempt=0;
+async function retryCallMicrophoneAfterReturn(reason){
+ const webrtc=state.webrtc;
+ if(microphoneRecoveryInProgress||Date.now()-microphoneRecoveryLastAttempt<3000||
+    state.hangingUp||!state.peerPresent||!state.secure?.ready||!webrtc)return;
+ microphoneRecoveryInProgress=true;
+ microphoneRecoveryLastAttempt=Date.now();
+ try{
+  const recovered=await webrtc.retryMicrophone();
+  if(recovered&&state.webrtc===webrtc&&!state.hangingUp){
+   clearError();
+   updateCallButtons();
+   debug("Микрофон повторно получен после возвращения приложения: "+reason+".");
+  }
+ }catch(error){
+  if(state.webrtc===webrtc&&!state.hangingUp){
+   debug("Не удалось повторно получить микрофон после возвращения приложения: "+(error.name||"Error")+": "+(error.message||String(error)));
+  }
+ }finally{microphoneRecoveryInProgress=false}
+}
 document.addEventListener("visibilitychange",()=>{
  debug("Изменение visibilityState: "+JSON.stringify({visibilityState:document.visibilityState,hidden:document.hidden,hasFocus:document.hasFocus()}));
  if(!document.hidden){
   syncContactScreenOpenClass();
   reconcileOutgoingCallExpiry();
   requestSupabaseInboxRecovery("visibilitychange: приложение снова видно");
+  retryCallMicrophoneAfterReturn("visibilitychange");
  }
 });
 window.addEventListener("pageshow",event=>{
  debug("Событие pageshow: "+JSON.stringify({persisted:event.persisted,visibilityState:document.visibilityState,hasFocus:document.hasFocus()}));
  syncContactScreenOpenClass();
  reconcileOutgoingCallExpiry();
- if(document.visibilityState==="visible")requestSupabaseInboxRecovery("pageshow: страница восстановлена");
+ if(document.visibilityState==="visible"){
+  requestSupabaseInboxRecovery("pageshow: страница восстановлена");
+  retryCallMicrophoneAfterReturn("pageshow");
+ }
 });
 window.addEventListener("focus",()=>{
  debug("Окно получило focus: "+JSON.stringify({visibilityState:document.visibilityState,hasFocus:document.hasFocus()}));
  syncContactScreenOpenClass();
  reconcileOutgoingCallExpiry();
+ if(document.visibilityState==="visible")retryCallMicrophoneAfterReturn("focus");
 });
 window.addEventListener("blur",()=>{
  debug("Окно потеряло focus: "+JSON.stringify({visibilityState:document.visibilityState,hasFocus:document.hasFocus()}));
