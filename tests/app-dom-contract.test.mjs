@@ -20,3 +20,18 @@ test("foreground and restored pages request durable Inbox recovery", async () =>
   assert.match(app, /if\(document\.visibilityState==="visible"\)requestSupabaseInboxRecovery\("pageshow: страница восстановлена"\)/);
   assert.match(app, /sharedInboxPort\.postMessage\(\{type:"RECOVER"\}\)/);
 });
+
+
+test("an accepted call retries a missing microphone when the page returns to foreground", async () => {
+  const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+  const webrtc = await readFile(new URL("../js/webrtc.js", import.meta.url), "utf8");
+
+  assert.match(webrtc, /async retryMicrophone\(\)/);
+  assert.match(webrtc, /if \(!this\.callAccepted\) return false/);
+  assert.match(webrtc, /this\.callAccepted = true;[\s\S]{0,160}this\.setMicEnabled\(true\)/);
+  assert.match(app, /async function retryCallMicrophoneAfterReturn\(reason\)/);
+  assert.match(app, /webrtc\.retryMicrophone\(\)/);
+  assert.match(app, /retryCallMicrophoneAfterReturn\("visibilitychange"\)/);
+  assert.match(app, /retryCallMicrophoneAfterReturn\("pageshow"\)/);
+  assert.match(app, /retryCallMicrophoneAfterReturn\("focus"\)/);
+});
