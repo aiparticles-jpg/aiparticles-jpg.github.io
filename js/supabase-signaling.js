@@ -4,7 +4,7 @@ import { sendSupabaseMessage, flushSupabaseOutbox } from "./supabase-client.js?v
 import { createPendingKeyPromotion, createHistoricalSecretRecovery } from "./supabase-key-rotation.mjs?v=2";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { createSupabaseProtocolEvent } from "./supabase-envelope-routing.mjs?v=1";
-import { decideActiveIncomingHello, decideActiveReject, decideIncomingCancel, decideIncomingAnswer, decideInactiveIncomingHello, decideOutgoingHelloAttempt, decideOutgoingHelloRetry, getOutgoingHelloRetryDelay, decideAnswerSend, decideAnswerRetry, decideOutgoingReject, decideOutgoingCancel, decideIncomingSignalData } from "./supabase-call-signal-domain.mjs?v=10";
+import { decideActiveIncomingHello, decideActiveReject, decideIncomingCancel, decideIncomingAnswer, decideInactiveIncomingHello, decideOutgoingHelloAttempt, decideOutgoingHelloRetry, getOutgoingHelloRetryDelay, decideAnswerSend, decideAnswerRetry, decideOutgoingReject, decideOutgoingCancel, decideIncomingSignalData, decideSharedWorkerIncomingHello } from "./supabase-call-signal-domain.mjs?v=11";
 import { processSupabaseChatInboxEvent } from "./supabase-inbox-chat-domain.mjs?v=1";
 import { resolveSupabaseInboxSenderGrant } from "./supabase-inbox-grant-domain.mjs?v=1";
 import { persistThenNotify } from "./supabase-conversation-events.mjs?v=1";
@@ -37,7 +37,22 @@ export class SupabaseSecureSignaling {
   this.isWorkerTransportActive=typeof isWorkerTransportActive==="function"?isWorkerTransportActive:()=>false;
   this.promotePendingKeyAfterAuthenticatedInWorker=typeof promotePendingKeyAfterAuthenticatedInWorker==="function"?promotePendingKeyAfterAuthenticatedInWorker:null;
   this.onSignal=onSignal;this.onStatus=onStatus||(()=>{});this.onReady=onReady||(()=>{});this.onError=onError||(()=>{});this.onDebug=onDebug||(()=>{});this.onIncoming=onIncoming||(()=>{});this.onPeerMessage=onPeerMessage||(()=>{});this.onCancelIncoming=onCancelIncoming||(()=>{});this.onDialing=onDialing||(()=>{});this.onRejectOutgoing=onRejectOutgoing||(()=>{});this.onConversationEvent=onConversationEvent||(()=>{});this.onConversationEventStored=onConversationEventStored||(()=>{});this.onConversationDelivery=onConversationDelivery||(()=>{});this.onConversationDeliveryUpdated=onConversationDeliveryUpdated||(()=>{});this.onConversationSent=onConversationSent||(()=>{});this.onConversationSentUpdated=onConversationSentUpdated||(()=>{});
-  this.active=false;this.sessionGeneration=0;this.identity=null;this.hello=null;this.helloEnvelope=null;this.readyNotified=false;this.answer=null;this.answerEnvelope=null;this.lastAnswerAt=0;this.session=null;this.ready=false;this.seen=new Set();this.preAnswerMessageCount=0;this.publishQueue=Promise.resolve();this.closed=false;this.helloAttempts=0;this.helloRetryTimer=null;this.answerAttempts=0;this.answerRetryTimer=null;this.incomingSid=null;this.incomingEventId=null;this.incomingIdentity=null;this.incomingHello=null;this.outgoingRequest=null;this.helloDirection=null;this.answeringIncoming=false;this.cancelledSids=new Set();this.acceptedSids=new Set();this.rateLimited=false;
+  this.active=false;this.sessionGeneration=0;this.identity=null;this.hello=null;this.helloEnvelope=null;this.readyNotified=false;this.answer=null;this.answerEnvelope=null;this.lastAnswerAt=0;this.session=null;this.ready=false;this.seen=new Set();this.preAnswerMessageCount=0;this.publishQueue=Promise.resolve();this.closed=false;this.helloAttempts=0;this.helloRetryTimer=null;this.answerAttempts=0;this.answerRetryTimer=null;this.incomingSid=null;this.incomingEventId=null;this.incomingIdentity=null;this.incomingHello=null;this.traceCallState("dismiss-incoming");this.outgoingRequest=null;this.helloDirection=null;this.answeringIncoming=false;this.cancelledSids=new Set();this.acceptedSids=new Set();this.rateLimited=false;
+  this.callStateHistory=[];
+  this.traceCallState("constructed");
+ }
+ callStateSnapshot(){
+  const short=value=>typeof value==="string"&&value?value.slice(0,8):null;
+  const attempt=value=>value?{sid:short(value.sid),expiresAt:Number(value.expiresAt)||null}:null;
+  return {active:this.active,ready:this.ready,closed:this.closed,generation:this.sessionGeneration,
+   peer:short(this.peer),session:short(this.session),hello:attempt(this.hello),helloDirection:this.helloDirection,
+   outgoingRequest:attempt(this.outgoingRequest),incomingSid:short(this.incomingSid),incomingHello:attempt(this.incomingHello),
+   answer:attempt(this.answer),answeringIncoming:this.answeringIncoming};
+ }
+ traceCallState(reason){
+  const entry={at:Date.now(),reason,state:this.callStateSnapshot()};
+  this.callStateHistory.push(entry);if(this.callStateHistory.length>20)this.callStateHistory.shift();
+  this.onDebug("[call-state] "+JSON.stringify(entry));return entry;
  }
  static validUserId(s){return isUserId(s)}
  validDecryptedPayload(type,p){
@@ -371,7 +386,7 @@ async handle(event,{payloadVerified=false,callDecisionPersisted=false}={}){
   if(generation!==this.sessionGeneration||this.closed||this.peer!==peer)return false;
   this.peerName=peerContact.name;
   this.peerGrantId=peerContact.grant_id||peerContact.invitation_id;
-  this.active=true;
+  this.active=true;this.traceCallState("start:subscription-active");
   if(this.answeringIncoming&&this.helloDirection==="incoming"&&this.hello&&!this.answer){
    const p=this.hello;
    this.answer={sid:p.sid,from:this.me,to:this.peer,...(this.peerGrantId?{invitation_id:this.peerGrantId}:{})};
@@ -391,14 +406,14 @@ async handle(event,{payloadVerified=false,callDecisionPersisted=false}={}){
   if(peer!==""&&(!isUserId(peer)||peer===this.me))throw Error("Выберите корректный локальный контакт.");
   if(peer===this.peer)return;
   if(this.active)throw Error("Нельзя менять контакт во время активного вызова.");
-  this.resetSession();this.peer=peer;this.peerName="";this.peerGrantId=null;this.role=peer?(this.me<peer?"A":"B"):null;
+  this.resetSession();this.peer=peer;this.peerName="";this.peerGrantId=null;this.role=peer?(this.me<peer?"A":"B"):null;this.traceCallState("set-peer");
  }
  acceptIncoming(){
   const sid=this.incomingSid;
   if(sid){this.acceptedSids.add(sid);if(this.acceptedSids.size>100)this.acceptedSids.delete(this.acceptedSids.values().next().value);}
   this.answeringIncoming=true;
   if(this.incomingHello&&this.incomingHello.sid===sid){this.hello=this.incomingHello;this.helloDirection="incoming";}
-  this.incomingHello=null;this.incomingSid=null;this.incomingEventId=null;this.incomingIdentity=null;
+  this.incomingHello=null;this.incomingSid=null;this.incomingEventId=null;this.incomingIdentity=null;this.traceCallState("accept-incoming:transferred-to-answering");
  }
  dismissIncoming(){
   if(this.incomingEventId)this.rememberSeen(this.incomingEventId);
@@ -620,7 +635,7 @@ async handle(event,{payloadVerified=false,callDecisionPersisted=false}={}){
  }
  async inspectIncoming(n,payloadVerified=false,callDecisionPersisted=false){
   if(!n?.message||!n?.id)return true;
-  const generation=this.sessionGeneration;
+  let generation=this.sessionGeneration;
   let m;try{m=JSON.parse(n.message)}catch{return true;}
   if(m.v!==1||!m.payload||typeof m.type!=="string")return true;
   const p=m.payload;
@@ -643,30 +658,51 @@ async handle(event,{payloadVerified=false,callDecisionPersisted=false}={}){
    return true;
   }
   if(m.type!=="hello")return true;
-  if(this.active||this.ready||(this.incomingSid&&this.incomingSid!==p.sid)||this.outgoingRequest||this.hello){
-   this.onDebug("[incoming] hello проигнорирован: уже обрабатывается другой вызов.");return true;
-  }
+  this.traceCallState("incoming-hello:before-authentication");
+  this.onDebug("[incoming] hello guard snapshot="+JSON.stringify(this.callStateSnapshot())+"; history="+JSON.stringify(this.callStateHistory.slice(-8))+".");
   this.peer=p.from;this.peerName=peerContact.name;this.peerGrantId=peerContact.grant_id||peerContact.invitation_id;this.role=this.me<p.from?"A":"B";
   const verified=payloadVerified||await this.verifySupabasePayload(m.type,p);
   if(generation!==this.sessionGeneration||this.closed)return false;
-  if(this.active||this.ready||(this.incomingSid&&this.incomingSid!==p.sid)||this.outgoingRequest||this.hello)return true;
-  if(!verified)return true;
+  if(!verified){this.onDebug("[incoming] hello ignored: authentication failed.");return true;}
   const priorDecision=await getPendingSupabaseCallCancel(this.me,this.peer,p.sid);
   if(priorDecision&&priorDecision.kind==="reject"){
    this.cancelledSids.add(p.sid);
    this.onDebug("[incoming] повторный hello проигнорирован: ранее отклонённый вызов.");
    return true;
   }
-  const incomingDecision=decideInactiveIncomingHello({
-   payload:p,now:Date.now(),acceptedSids:this.acceptedSids,cancelledSids:this.cancelledSids,incomingSid:this.incomingSid
+  const incomingDecision=decideSharedWorkerIncomingHello({
+   transportActive:this.active,ready:this.ready,incomingSid:this.incomingSid,
+   hello:this.hello,helloDirection:this.helloDirection,outgoingRequest:this.outgoingRequest,
+   answer:this.answer,lastAnswerAt:this.lastAnswerAt,now:Date.now(),
+   localUserId:this.me,peerUserId:this.peer,cancelledSids:this.cancelledSids,
+   payload:p,messageTime:n.time
   });
-  if(incomingDecision.action!=="accept_incoming")return;
+  this.onDebug("[incoming] hello arbitration="+JSON.stringify(incomingDecision)+"; state="+JSON.stringify(this.callStateSnapshot())+".");
+  if(incomingDecision.resetExpiredOutgoing){
+   this.onDebug("[incoming] replacing expired outgoing attempt: sid="+String(this.hello?.sid||this.outgoingRequest?.sid||"").slice(0,8)+".");
+   this.resetSession();generation=this.sessionGeneration;
+  }
+  if(incomingDecision.action==="resend_answer"){
+   this.onDebug("[incoming] repeated hello: resend existing answer.");
+   try{await this.sendAnswer()}catch(error){this.onError(error);throw error;}
+   return true;
+  }
+  if(incomingDecision.action!=="accept_incoming"){
+   this.onDebug("[incoming] hello ignored by arbitration: reason="+String(incomingDecision.reason||"active_call_or_invalid_attempt")+".");
+   return true;
+  }
+  if(incomingDecision.yieldOutgoing){
+   const outgoingSid=this.hello?.sid||this.outgoingRequest?.sid;
+   if(outgoingSid)this.cancelledSids.add(outgoingSid);
+   this.clearHelloRetry();this.hello=null;this.helloEnvelope=null;this.helloDirection=null;this.outgoingRequest=null;
+   this.traceCallState("incoming-hello:yield-outgoing");
+  }
   const expiresAt=incomingDecision.expiresAt;
   const saved=await this.recordConversationEvent("hello",p,"incoming",Number(n.time)*1000||Date.now());
   if(generation!==this.sessionGeneration||this.closed)return false;
   if(!saved)throw Error("Не удалось сохранить входящий hello в локальную историю.");
   if(n?.id)this.rememberSeen(n.id);
-  this.onPeerMessage(p.from);this.incomingSid=p.sid;this.incomingEventId=n.id;this.incomingIdentity=true;this.incomingHello=p;
+  this.onPeerMessage(p.from);this.incomingSid=p.sid;this.incomingEventId=n.id;this.incomingIdentity=true;this.incomingHello=p;this.traceCallState("incoming-hello:accepted");
   const pending=await getPendingSupabaseCallCancel(this.me,this.peer,p.sid);
   if(pending){
    const pendingMessage={v:1,type:"cancel",payload:{sid:p.sid,from:this.peer,to:this.me,expiresAt:pending.expiresAt}};
@@ -700,7 +736,7 @@ async handle(event,{payloadVerified=false,callDecisionPersisted=false}={}){
   this.cancelledSids.add(p.sid);if(this.cancelledSids.size>100)this.cancelledSids.delete(this.cancelledSids.values().next().value);
   if(decision.notifyIncoming){
    this.onDebug("[Supabase v1] получена аутентифицированная отмена входящего вызова до ответа.");
-   this.incomingSid=null;this.incomingEventId=null;this.incomingIdentity=null;this.onCancelIncoming({peer:this.peerName||"контакт",sid:p.sid});
+   this.incomingSid=null;this.incomingEventId=null;this.incomingIdentity=null;this.traceCallState("process-cancel:incoming-cleared");this.onCancelIncoming({peer:this.peerName||"контакт",sid:p.sid});
   }
   return true;
  }
@@ -709,7 +745,7 @@ async handle(event,{payloadVerified=false,callDecisionPersisted=false}={}){
   this.sessionGeneration++;
   this.active=false;this.answeringIncoming=false;this.clearHelloRetry();this.clearAnswerRetry();
   this.hello=null;this.helloEnvelope=null;this.helloDirection=null;this.readyNotified=false;this.answer=null;this.answerEnvelope=null;this.lastAnswerAt=0;this.session=null;this.ready=false;this.incomingHello=null;
-  this.incomingSid=null;this.incomingEventId=null;this.incomingIdentity=null;this.outgoingRequest=null;this.helloAttempts=0;this.answerAttempts=0;
+  this.incomingSid=null;this.incomingEventId=null;this.incomingIdentity=null;this.outgoingRequest=null;this.helloAttempts=0;this.answerAttempts=0;this.traceCallState("reset-session");
  }
  async rejectIncoming(){
   const decision=decideOutgoingReject({closed:this.closed,sid:this.incomingSid,peer:this.peer});
@@ -743,7 +779,7 @@ async handle(event,{payloadVerified=false,callDecisionPersisted=false}={}){
    closed:this.closed,ready:this.ready,rateLimited:this.rateLimited,helloDirection:this.helloDirection,attempts:this.helloAttempts
   });
   if(attempt.action!=="send")return;
-  if(!this.hello){this.hello={sid:crypto.randomUUID(),from:this.me,to:this.peer,...(this.peerGrantId?{invitation_id:this.peerGrantId}:{}),expiresAt:Date.now()+45000};this.helloEnvelope=null;this.helloDirection="outgoing";}
+  if(!this.hello){this.hello={sid:crypto.randomUUID(),from:this.me,to:this.peer,...(this.peerGrantId?{invitation_id:this.peerGrantId}:{}),expiresAt:Date.now()+45000};this.helloEnvelope=null;this.helloDirection="outgoing";this.traceCallState("send-hello:outgoing-created");}
   const generation=this.sessionGeneration,sid=this.hello.sid;
   const isCurrent=()=>generation===this.sessionGeneration&&!this.closed&&this.hello?.sid===sid&&this.helloDirection==="outgoing"&&!this.ready;
   this.helloAttempts=attempt.attempt;this.onDebug("[Supabase v1] hello attempt "+this.helloAttempts+"/3");
@@ -823,7 +859,7 @@ async handle(event,{payloadVerified=false,callDecisionPersisted=false}={}){
    onDebug:this.onDebug
   });
  }
- activateSession(sid){this.session=sid;this.ready=true;this.clearHelloRetry();}
+ activateSession(sid){this.session=sid;this.ready=true;this.clearHelloRetry();this.traceCallState("activate-session");}
  async sendSignal(payload){
   if(!this.ready||!this.session)throw Error("Защищённый канал ещё не установлен.");
   const generation=this.sessionGeneration,sid=this.session;
@@ -831,5 +867,5 @@ async handle(event,{payloadVerified=false,callDecisionPersisted=false}={}){
   if(generation!==this.sessionGeneration||this.closed||!this.ready||this.session!==sid)return;
   await this.publish(this.peer,envelope,{shouldContinue:()=>generation===this.sessionGeneration&&!this.closed&&this.ready&&this.session===sid});
  }
- close(){this.sessionGeneration++;this.closed=true;this.active=false;this.clearHelloRetry();this.clearAnswerRetry();this.onDebug("[Supabase] локальная сигнальная сессия закрыта.");}
+ close(){this.sessionGeneration++;this.closed=true;this.active=false;this.clearHelloRetry();this.clearAnswerRetry();this.traceCallState("close");this.onDebug("[Supabase] локальная сигнальная сессия закрыта.");}
 }
