@@ -415,3 +415,60 @@ test("concurrent media acquisition requests share one microphone stream", async 
     else delete globalThis.navigator;
   }
 });
+
+
+test("returning to an accepted call retries a microphone request that previously failed", async () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  let requests = 0;
+  const attached = [];
+  const track = {
+    kind: "audio", enabled: false, readyState: "live",
+    stop() { this.readyState = "ended"; }
+  };
+  const stream = {
+    getTracks: () => [track],
+    getAudioTracks: () => [track]
+  };
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: { mediaDevices: { getUserMedia: async () => {
+      requests++;
+      if (requests === 1) throw new Error("Permission denied");
+      return stream;
+    } } }
+  });
+  const audio = makeAudio();
+  audio.audioSender = { replaceTrack: async value => { attached.push(value); } };
+  audio.setCallAccepted(true);
+  try {
+    await assert.rejects(audio.ensureMedia(), /Permission denied/);
+    assert.equal(audio.localStream, null);
+    const recovered = await audio.retryMicrophone();
+    assert.equal(recovered, true);
+    assert.equal(requests, 2);
+    assert.equal(audio.localStream, stream);
+    assert.deepEqual(attached, [track]);
+    assert.equal(track.enabled, true);
+    await audio.close({ stopTracks: true });
+  } finally {
+    if (original) Object.defineProperty(globalThis, "navigator", original);
+    else delete globalThis.navigator;
+  }
+});
+
+test("microphone recovery does not request capture before the call is accepted", async () => {
+  let requests = 0;
+  const original = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: { mediaDevices: { getUserMedia: async () => { requests++; throw new Error("unexpected"); } } }
+  });
+  const audio = makeAudio();
+  try {
+    assert.equal(await audio.retryMicrophone(), false);
+    assert.equal(requests, 0);
+  } finally {
+    if (original) Object.defineProperty(globalThis, "navigator", original);
+    else delete globalThis.navigator;
+  }
+});

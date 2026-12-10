@@ -432,6 +432,38 @@ export class WebRtcAudio {
     }
   }
 
+  async retryMicrophone() {
+    if (!this.callAccepted) return false;
+    const currentTrack = this.localStream?.getAudioTracks?.().find(track => track.readyState === "live");
+    if (currentTrack) return false;
+    if (this.microphoneRecoveryPromise) return this.microphoneRecoveryPromise;
+
+    const pending = (async () => {
+      if (this.localStream) {
+        this.localStream.getTracks?.().forEach(track => track.stop());
+        this.localStream = null;
+        this.outgoingStream = null;
+      }
+      this.setMicEnabled(true);
+      try {
+        const stream = await this.ensureMedia();
+        const track = stream?.getAudioTracks?.().find(item => item.readyState === "live");
+        if (!track) throw new Error("Браузер не вернул рабочий аудиотрек микрофона.");
+        this.onState("Микрофон восстановлен повторным запросом.");
+        return true;
+      } catch (error) {
+        this.setMicEnabled(false);
+        throw error;
+      }
+    })();
+    this.microphoneRecoveryPromise = pending;
+    try {
+      return await pending;
+    } finally {
+      if (this.microphoneRecoveryPromise === pending) this.microphoneRecoveryPromise = null;
+    }
+  }
+
   setMicEnabled(enabled) {
     this.micEnabled = !!enabled;
     if (this.diagnosticPilot) {
@@ -998,6 +1030,7 @@ export class WebRtcAudio {
 
     if (message.type === "ACCEPTED") {
       const generation = this.lifecycleGeneration;
+      this.callAccepted = true;
       this.setMicEnabled(true);
       this.onState("Собеседник ответил; запрашиваем микрофон.");
       this.ensureMedia()
