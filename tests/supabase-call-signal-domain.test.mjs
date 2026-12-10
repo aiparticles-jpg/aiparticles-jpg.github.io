@@ -202,3 +202,55 @@ test("incoming WebRTC signal data must match the ready secure session", () => {
   assert.deepEqual(decideIncomingSignalData({ ready: true, session: "session-1", payload: { sid: "session-1", signal: { type: "other" } } }), { action: "accept_non_signal" });
   assert.deepEqual(decideIncomingSignalData({ ready: true, session: "session-1", payload: { sid: "session-1" } }), { action: "accept_non_signal" });
 });
+
+
+import { decideSharedWorkerIncomingHello } from "../js/supabase-call-signal-domain.mjs";
+
+const workerHelloBase = overrides => ({
+  transportActive: true,
+  ready: false,
+  incomingSid: null,
+  hello: null,
+  helloDirection: null,
+  outgoingRequest: null,
+  answer: null,
+  lastAnswerAt: 0,
+  now: 100000,
+  localUserId: "20000000-0000-0000-0000-000000000000",
+  peerUserId: "10000000-0000-0000-0000-000000000000",
+  cancelledSids: new Set(),
+  payload: { sid: "incoming-2", expiresAt: 120000 },
+  messageTime: 99,
+  ...overrides
+});
+
+test("SharedWorker path arbitrates an incoming hello instead of rejecting an existing outgoing attempt early", () => {
+  const expired = decideSharedWorkerIncomingHello(workerHelloBase({
+    hello: { sid: "old-outgoing", expiresAt: 99999 },
+    helloDirection: "outgoing"
+  }));
+  assert.equal(expired.action, "accept_incoming");
+  assert.equal(expired.resetExpiredOutgoing, true);
+
+  const crossed = decideSharedWorkerIncomingHello(workerHelloBase({
+    hello: { sid: "live-outgoing", expiresAt: 150000 },
+    helloDirection: "outgoing"
+  }));
+  assert.equal(crossed.action, "accept_incoming");
+  assert.equal(crossed.yieldOutgoing, true);
+});
+
+test("SharedWorker path keeps the smaller-ID outgoing attempt and still rejects a different active incoming sid", () => {
+  const keepOutgoing = decideSharedWorkerIncomingHello(workerHelloBase({
+    hello: { sid: "live-outgoing", expiresAt: 150000 },
+    helloDirection: "outgoing",
+    localUserId: "10000000-0000-0000-0000-000000000000",
+    peerUserId: "20000000-0000-0000-0000-000000000000"
+  }));
+  assert.equal(keepOutgoing.action, "ignore");
+
+  assert.equal(decideSharedWorkerIncomingHello(workerHelloBase({
+    incomingSid: "another-incoming"
+  })).action, "ignore");
+  assert.equal(decideSharedWorkerIncomingHello(workerHelloBase({ ready: true })).action, "ignore");
+});
