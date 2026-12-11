@@ -29,3 +29,11 @@ test("SharedWorker authenticates and sequence-checks hangup before page delivery
     assert.ok(types.includes("hangup"), "hangup must pass signaling processing check " + (index + 1));
   }
 });
+
+test("page processor accepts authenticated hangup handoff from SharedWorker", () => {
+  const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
+  const match = app.match(/workerSignalingVerified===true\)\{[\s\S]*?!resolution\?\.contactFound\|\|!message\|\|!\[([^\]]+)\]\.includes\(message\.type\)/);
+  assert.ok(match, "page processor must validate the decrypted SharedWorker signaling event");
+  const types = readTypes(match, "the page processor signaling allowlist");
+  assert.ok(types.includes("hangup"), "hangup must reach handleSupabaseEnvelope instead of throwing before page ACK");
+});
