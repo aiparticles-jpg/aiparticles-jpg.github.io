@@ -9,7 +9,7 @@ import { decryptSupabaseInboxWithLocalKeys } from "./supabase-inbox-worker-domai
 import { acceptSupabaseInboxContact } from "./supabase-inbox-contact-domain.mjs?v=1";
 import { processSupabaseHistoricalKeyRecovery } from "./supabase-inbox-history-domain.mjs?v=1";
 import { processSupabaseChatInboxEvent } from "./supabase-inbox-chat-domain.mjs?v=1";
-import { createSupabaseProtocolEvent } from "./supabase-envelope-routing.mjs?v=1";
+import { createSupabaseProtocolEvent } from "./supabase-envelope-routing.mjs?v=2";
 import { persistIncomingSupabaseCallCancellation } from "./supabase-call-signal-worker-domain.mjs?v=1";
 import { isAuthorizedInboxProcessorAck } from "./supabase-inbox-ack-domain.mjs?v=1";
 import { inspectSupabaseSenderSequence } from "./supabase-inbox-sequence-domain.mjs?v=1";
