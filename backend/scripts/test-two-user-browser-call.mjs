@@ -345,6 +345,7 @@ try {
   const baselineMessage = "CI sequence baseline " + crypto.randomUUID();
   await userA.page.locator("#chat-message").fill(baselineMessage);
   await userA.page.locator("#send-chat-message").click();
+  await userA.page.waitForFunction(() => document.querySelector("#chat-message")?.value === "", null, { timeout: 15000 });
   await userB.page.waitForFunction(text => (document.querySelector("#chat-events")?.textContent || "").includes(text), baselineMessage, { timeout: 45000 });
 
   // Cause a genuine sender_seq gap while keeping the encrypted message and Supabase row real.
