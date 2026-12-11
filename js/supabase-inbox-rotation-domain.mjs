@@ -1,4 +1,4 @@
-import { resolveSupabaseInboxSenderGrant } from "./supabase-inbox-grant-domain.mjs";
+import { resolveSupabaseInboxSenderGrant } from "./supabase-inbox-grant-domain.mjs?v=2";
 import { validateSupabaseProtocolPayload } from "./supabase-inbox-protocol-domain.mjs";
 import { createPendingKeyPromotion } from "./supabase-key-rotation.mjs";
 
