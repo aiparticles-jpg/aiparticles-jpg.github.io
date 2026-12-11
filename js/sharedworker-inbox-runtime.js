@@ -728,6 +728,7 @@ async function retryInboxQuarantine() {
         const retryAlreadyAttempted = quarantineValidationRetryAttempted.has(retryKey);
         const validationRetry = validationFailure && !retryAlreadyAttempted;
         const unknownTypeRetry = unknownMessageType && !retryAlreadyAttempted;
+        const invalidBodyRetry = item.reason === "invalid_message_body" && !retryAlreadyAttempted;
         const aesRetry = aesFailure && Number(item.attempts || 0) <= 1;
         const eligible = shouldRetrySupabaseInboxQuarantine({
           reason: item.reason, retryAlreadyAttempted, keySetChanged, attempts: item.attempts
@@ -738,6 +739,7 @@ async function retryInboxQuarantine() {
           attempts: Number(item.attempts || 0), stored_fingerprints: stored, current_fingerprints: current,
           action: sequenceGap ? "retry_sequence_gap" :
             unknownTypeRetry ? "retry_newly_supported_message_type_once" :
+            invalidBodyRetry ? "retry_legacy_message_body_once" :
             validationRetry ? "retry_validation_once" :
             aesRetry ? "retry_aes_decrypt_once" :
             keySetChanged ? "retry_key_change" :
@@ -745,7 +747,7 @@ async function retryInboxQuarantine() {
             validationFailure ? "skip_validation_already_attempted" : "skip_unchanged_fingerprints"
         });
         if (!eligible) continue;
-        if (validationRetry || unknownTypeRetry) quarantineValidationRetryAttempted.add(retryKey);
+        if (validationRetry || unknownTypeRetry || invalidBodyRetry) quarantineValidationRetryAttempted.add(retryKey);
         eligibleCount++;
         const result = await processContiguous(item.record, "повтор карантина", { quarantineReplay: true });
         if (result === true) {
