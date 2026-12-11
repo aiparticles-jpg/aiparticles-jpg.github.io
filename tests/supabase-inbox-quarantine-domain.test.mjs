@@ -61,6 +61,8 @@ test("SharedWorker normalizes rotation responses before publishing them", () => 
 
 test("page creates a new SharedWorker identity and Worker imports the updated routing module", () => {
   const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
-  assert.match(app, /sharedworker-inbox-runtime\.js\?v=57/);
+  assert.match(app, /sharedworker-inbox-runtime\.js\?v=58/);
   assert.match(runtime, /supabase-envelope-routing\.mjs\?v=2/);
+  assert.match(runtime, /senderSequenceBackfill === true/);
+  assert.match(runtime, /return "DUPLICATE"/);
 });
