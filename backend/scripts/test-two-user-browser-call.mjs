@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import { Client } from "pg";
 import { chromium } from "playwright";
-import { setTimeout as delay } from "node:timers/promises";
 
 const PROJECT_REF = "lcmccpecmtnqknthtijl";
 const SUPABASE_ORIGIN = `https://${PROJECT_REF}.supabase.co`;
-const BASE_URL = process.env.VOICELINK_BASE_URL || "http://127.0.0.1:4173/";
+const BASE_URL = process.env.VOICELINK_BASE_URL || "https://localhost:4173/";
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY;
 const SUPABASE_DB_URL = process.env.SUPABASE_DB_URL;
@@ -45,7 +44,7 @@ async function bootUser(context, label, failures) {
     try { return !!JSON.parse(raw || "null")?.user?.id; } catch { return false; }
   }, { timeout: 45000 });
   const userId = await authUserId(page);
-  assert.match(userId || "", /^[0-9a-f]{8}-[0-9a-f-]{27}$/i, label + " did not receive an anonymous Supabase Auth UUID.");
+  assert.match(userId || "", /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, label + " did not receive an anonymous Supabase Auth UUID.");
   assert.equal(await page.locator("#vl-startup-failure").isVisible(), false, label + " showed startup failure.");
   console.log(`PASS: ${label} booted with independent Supabase Auth user ${userId.slice(0, 8)}…`);
   return { page, userId };
@@ -147,7 +146,7 @@ try {
   });
 
   async function createIndependentContext(label) {
-    const context = await browser.newContext();
+    const context = await browser.newContext({ ignoreHTTPSErrors: true });
     await context.grantPermissions(["microphone", "notifications"], { origin: new URL(BASE_URL).origin });
     await context.addInitScript(({ label }) => {
       // Keep the real application and real Supabase SDK. Only OneSignal is stubbed:
