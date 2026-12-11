@@ -15,6 +15,6 @@ test("historical key recovery declares the decrypted sequence before comparing i
 });
 
 test("bootstrap loads the cache-busted app module in both launch paths", () => {
-  assert.equal((bootstrap.match(/\.\/app\.js\?v=374/g) || []).length, 2);
+  assert.equal((bootstrap.match(/\.\/app\.js\?v=375/g) || []).length, 2);
   assert.doesNotMatch(bootstrap, /\.\/app\.js\?v=373/);
 });
