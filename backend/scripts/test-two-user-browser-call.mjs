@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { Client } from "pg";
 import { chromium } from "playwright";
 
-// End-to-end test uses two isolated browser contexts and real production services.
+// End-to-end test uses two isolated browser contexts and real production services.\n// Production-origin run separates worker module failures from local TLS/static-server behavior.
 const PROJECT_REF = "lcmccpecmtnqknthtijl";
 const SUPABASE_ORIGIN = `https://${PROJECT_REF}.supabase.co`;
 const BASE_URL = process.env.VOICELINK_BASE_URL || "https://aiparticles-jpg.github.io/";
@@ -174,8 +174,22 @@ try {
     const context = await browser.newContext({ ignoreHTTPSErrors: true });
     await context.grantPermissions(["microphone", "notifications"], { origin: new URL(BASE_URL).origin });
     context.on("weberror", webError => {
-      const error = webError.error();
-      pageErrors.push(label + " worker/page webError: " + (error?.stack || error?.message || String(error)));
+      let detail = String(webError);
+      try {
+        const error = webError.error();
+        detail = error?.stack || error?.message || detail;
+      } catch {}
+      pageErrors.push(label + " worker/page webError: " + detail);
+    });
+    context.on("requestfailed", request => {
+      if (/sharedworker|conversation-repository|supabase\\.co|jsdelivr\\.net/.test(request.url())) {
+        pageErrors.push(label + " context requestfailed: " + request.url() + " :: " + (request.failure()?.errorText || "unknown"));
+      }
+    });
+    context.on("response", response => {
+      if (/sharedworker|conversation-repository|local-store|supabase-inbox/.test(response.url()) && !response.ok()) {
+        pageErrors.push(label + " context worker module HTTP " + response.status() + ": " + response.url());
+      }
     });
     await context.addInitScript(({ label }) => {
       // Keep the real application and real Supabase SDK. Only OneSignal is stubbed:
