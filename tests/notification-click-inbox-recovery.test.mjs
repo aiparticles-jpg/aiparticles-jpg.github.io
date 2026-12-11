@@ -8,5 +8,5 @@ test("opening a call notification triggers durable inbox recovery", () => {
   const match = app.match(/const notificationEvent=event\.data\.data\?\.event;([\s\S]*?)if\(event\.data\.data\?\.event==="new_message"\)/);
   assert.ok(match, "notification click handler must route call events before returning");
   assert.match(match[1], /\["incoming_call","call_answered","call_cancelled","call_ignored","call_ended"\]\.includes\(notificationEvent\)/);
-  assert.match(match[1], /scheduleSupabaseInboxRecovery\(\)/);
+  assert.match(match[1], /requestSupabaseInboxRecovery\("notificationclick: "\+notificationEvent\)/);
 });
