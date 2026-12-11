@@ -1035,7 +1035,9 @@ if("serviceWorker" in navigator){
    const notificationEvent=event.data.data?.event;
    if(["incoming_call","call_answered","call_cancelled","call_ignored","call_ended"].includes(notificationEvent)){
     debug("[push] пользователь открыл уведомление о событии звонка ("+notificationEvent+"); восстанавливаем durable inbox.");
-    scheduleSupabaseInboxRecovery();
+    // Notification clicks must explicitly reach the SharedWorker even when
+    // Firefox leaves this tab hidden and therefore emits no visibilitychange.
+    requestSupabaseInboxRecovery("notificationclick: "+notificationEvent);
    }
    if(event.data.data?.event==="new_message"){
     openChatFromNotification(event.data.data.sender_id).catch(error=>debug("Не удалось открыть переписку из уведомления: "+(error.message||String(error))));
