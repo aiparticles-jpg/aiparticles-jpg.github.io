@@ -13,7 +13,8 @@ import { createSupabaseProtocolEvent } from "./supabase-envelope-routing.mjs?v=2
 import { persistIncomingSupabaseCallCancellation } from "./supabase-call-signal-worker-domain.mjs?v=1";
 import { isAuthorizedInboxProcessorAck } from "./supabase-inbox-ack-domain.mjs?v=1";
 import { inspectSupabaseSenderSequence } from "./supabase-inbox-sequence-domain.mjs?v=1";
-import { awaitInboxProcessorAckAndCommit } from "./supabase-inbox-processing-coordinator.mjs?v=1";
+import { replaySupabaseSenderSequenceBackfill } from "./supabase-inbox-sequence-backfill.mjs?v=1";
+import { awaitInboxProcessorAckAndCommit } from "./supabase-inbox-processing-coordinator.mjs?v=2";
 import { createInboxRecoveryRetryScheduler, runInboxRecoveryPass } from "./supabase-inbox-recovery-retry.mjs?v=1";
 import { shouldRetrySupabaseInboxQuarantine } from "./supabase-inbox-quarantine-domain.mjs?v=1";
 
@@ -599,6 +600,57 @@ async function fetchRows(after, limit = 500) {
   if (!Array.isArray(rows)) throw new Error("Inbox recovery вернул некорректный формат.");
   return rows;
 }
+async function fetchSenderRowsBefore(senderId, recipientSequence, limit = 500) {
+  if (!accessToken) throw new Error("Нет актуального access token для sender sequence backfill.");
+  const url = new URL(SUPABASE_URL + "/rest/v1/messages");
+  url.searchParams.set("select", "recipient_seq,sender_id,recipient_id,payload,created_at");
+  url.searchParams.set("recipient_id", "eq." + userId);
+  url.searchParams.set("sender_id", "eq." + senderId);
+  url.searchParams.set("recipient_seq", "lt." + recipientSequence);
+  url.searchParams.set("order", "recipient_seq.asc");
+  url.searchParams.set("limit", String(limit));
+  const response = await fetch(url, {
+    method: "GET",
+    headers: {
+      apikey: SUPABASE_PUBLISHABLE_KEY,
+      Authorization: "Bearer " + accessToken,
+      Accept: "application/json"
+    },
+    cache: "no-store"
+  });
+  if (!response.ok) {
+    const detail = (await response.text()).slice(0, 300);
+    throw new Error("Sender sequence backfill HTTP " + response.status + (detail ? ": " + detail : ""));
+  }
+  const rows = await response.json();
+  if (!Array.isArray(rows)) throw new Error("Sender sequence backfill вернул некорректный формат.");
+  return rows;
+}
+async function backfillSenderSequenceGap(item) {
+  const senderId = String(item?.sender_id || "").toLowerCase();
+  const resolution = await decryptSupabaseInboxWithLocalKeys(item.record, {
+    getContact, listIssuedInvitations, decrypt: decryptSupabaseInboxEnvelope,
+    fingerprint: (secret, row) => fingerprintSupabaseSharedSecret({
+      sharedSecret: secret, senderId: row.sender_id, recipientId: row.recipient_id
+    })
+  });
+  const targetSequence = String(resolution?.message?.seq || "");
+  if (!/^[1-9][0-9]*$/.test(targetSequence)) {
+    return { ready: false, reason: "target-sequence-unavailable", before: "unknown", after: "unknown", attempted: 0, advanced: 0 };
+  }
+  const rows = await fetchSenderRowsBefore(senderId, String(item.recipient_seq));
+  const result = await replaySupabaseSenderSequenceBackfill({
+    rows, senderId, targetSequence,
+    readIncomingSequence: async peer => (await getSupabaseSequenceState(peer)).incoming,
+    processRecord: row => processContiguous(row, "durable sender-sequence backfill", { quarantineReplay: true })
+  });
+  broadcast("WORKER_DEBUG", { message: "[Supabase inbox] SENDER SEQUENCE BACKFILL: sender=" +
+    senderId.slice(0, 8) + "; target=" + targetSequence + "; before=" + result.before +
+    "; after=" + result.after + "; rows=" + rows.length + "; attempted=" + result.attempted +
+    "; advanced=" + result.advanced + "; ready=" + (result.ready ? "yes" : "no") + "." });
+  return result;
+}
+
 async function recoverRows(targetSequence = null) {
   if (recoveryRunning) {
     recoveryRequested = true;
@@ -754,6 +806,10 @@ async function retryInboxQuarantine() {
         if (!eligible) continue;
         if (validationRetry || unknownTypeRetry || invalidBodyRetry) quarantineValidationRetryAttempted.add(retryKey);
         eligibleCount++;
+        if (sequenceGap) {
+          const backfill = await backfillSenderSequenceGap(item);
+          if (!backfill.ready) continue;
+        }
         const result = await processContiguous(item.record, "повтор карантина", { quarantineReplay: true });
         if (result === true) {
           await deleteSupabaseInboxQuarantine(userId, item.recipient_seq);
