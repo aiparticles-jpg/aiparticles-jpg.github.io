@@ -35,3 +35,18 @@ The existing-window focus issue is related but distinct: `WindowClient.focus()` 
 https://aiparticles-jpg.github.io/notification-openwindow-test/
 
 The test uses its own nested Service Worker scope and its own IndexedDB journal. Its results are not shown in the main VoiceLink diagnostic log.
+
+
+## 2026-12-11 follow-up: SharedWorker recovery and Firefox focus
+
+A separate application-level recovery defect was found while continuing the Firefox notification investigation:
+
+- The app's `VL_NOTIFICATION_CLICKED` handler called the legacy `scheduleSupabaseInboxRecovery()` function.
+- That scheduler intentionally returns immediately when the SharedWorker Inbox transport is active, so a notification click could be received by the page without actually asking the SharedWorker to replay quarantined Inbox rows.
+- A new two-user Supabase E2E delivered the same `VL_NOTIFICATION_CLICKED` message used by the production Service Worker and initially failed because no SharedWorker recovery request was sent.
+- The handler now calls `requestSupabaseInboxRecovery("notificationclick: " + notificationEvent)`, which sends `RECOVER` to the active SharedWorker. The E2E now passes the quarantine → notification-click → replay/clear → incoming-call → bidirectional WebRTC audio flow.
+- This change improves message/call state recovery when Firefox leaves the VoiceLink tab hidden. It does **not** make Firefox foreground or focus that tab.
+
+Firefox Android's tab-focus behavior remains a browser-level limitation. Mozilla Bugzilla [2030040](https://bugzilla.mozilla.org/show_bug.cgi?id=2030040) tracks the matching symptom: tapping a web notification opens Firefox but does not focus the relevant tab. The issue page currently shows status NEW. In our isolated test, `Clients.openWindow()` rejected with `TypeError: Unable to open window`; `WindowClient.focus()` could resolve without making the tab visible/focused, and a delayed focus attempt rejected with `InvalidAccessError`. The Android `intent://` experiment did not work either.
+
+Do not claim that the Firefox foregrounding problem is fixed by the application change. Keep the working Chrome path unchanged and avoid production workarounds that have not been demonstrated on the user's Firefox Android device.
