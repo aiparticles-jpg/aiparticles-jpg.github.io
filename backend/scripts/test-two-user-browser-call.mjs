@@ -382,13 +382,20 @@ try {
   if (!quarantined.some(item => item.reason === "sender_sequence_gap" && item.record?.sender_id === userA.userId)) throw new Error("Real encrypted chat event was not persisted in sender_sequence_gap quarantine.");
   console.log("PASS: real encrypted chat event was durably quarantined for sender_seq gap.");
 
-  // Restore the expected sequence and issue the same RECOVER request as visibility return.
+  // Restore the expected sequence and simulate the exact Service Worker
+  // message delivered by OneSignalSDKWorker.js after notificationclick.
+  // Do not dispatch visibilitychange: Firefox may leave the app tab hidden.
   await setPeerIncomingSequence(userB.page, userA.userId, sequenceA.outgoing);
   const subscribedCountBeforeRecover = await userB.page.evaluate(() =>
     (window.__vlSharedWorkerEvents || []).filter(event => event.type === "REALTIME_STATUS" && event.status === "SUBSCRIBED").length);
-  await userB.page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await userB.page.evaluate(() => navigator.serviceWorker.dispatchEvent(new MessageEvent("message", {
+    data: { type: "VL_NOTIFICATION_CLICKED", data: { event: "incoming_call", sender_id: "e2e-notification-click" } }
+  })));
   await userB.page.waitForFunction(() =>
-    (document.querySelector("#debug-log")?.textContent || "").includes("запрос durable recovery: visibilitychange"),
+    (document.querySelector("#debug-log")?.textContent || "").includes("Получено сообщение VL_NOTIFICATION_CLICKED"),
+    null, { timeout: 10000 });
+  await userB.page.waitForFunction(() =>
+    (document.querySelector("#debug-log")?.textContent || "").includes("запрос durable recovery: notificationclick"),
     null, { timeout: 10000 });
   await userB.page.waitForFunction(() =>
     (document.querySelector("#debug-log")?.textContent || "").includes("Карантинная запись восстановлена:"),
