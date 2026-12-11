@@ -4,7 +4,7 @@ import { chromium } from "playwright";
 
 const PROJECT_REF = "lcmccpecmtnqknthtijl";
 const SUPABASE_ORIGIN = `https://${PROJECT_REF}.supabase.co`;
-const BASE_URL = process.env.VOICELINK_BASE_URL || "https://localhost:4173/";
+const BASE_URL = process.env.VOICELINK_BASE_URL || "https://127.0.0.1:4173/";
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY;
 const SUPABASE_DB_URL = process.env.SUPABASE_DB_URL;
@@ -167,6 +167,7 @@ try {
       };
 
       localStorage.setItem("vl.debugMode.v1", "1");
+      Object.defineProperty(navigator, "share", { configurable: true, value: undefined });
 
       // Observe native RTCPeerConnections without replacing their implementation.
       const NativePeerConnection = window.RTCPeerConnection;
