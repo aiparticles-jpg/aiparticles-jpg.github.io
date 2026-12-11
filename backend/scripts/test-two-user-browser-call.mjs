@@ -32,8 +32,9 @@ function authUserId(page) {
   });
 }
 
-async function bootUser(context, label, failures) {
+async function bootUser(context, label, failures, pages, temporaryUserIds) {
   const page = await context.newPage();
+  pages.push([label, page]);
   page.on("pageerror", error => failures.push(label + " pageerror: " + (error.stack || error.message)));
   page.on("console", message => {
     if (message.type() === "error") failures.push(label + " console: " + message.text());
@@ -59,6 +60,7 @@ async function bootUser(context, label, failures) {
     { timeout: 20000 }
   );
   const userId = await authUserId(page);
+  if (userId) temporaryUserIds.push(userId);
   assert.match(userId || "", /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, label + " did not receive an anonymous Supabase Auth UUID.");
   assert.equal(await page.locator("#vl-startup-failure").isVisible(), false, label + " showed startup failure.");
   console.log(`PASS: ${label} booted with independent Supabase Auth user ${userId.slice(0, 8)}…`);
@@ -248,10 +250,8 @@ try {
 
   const contextA = await createIndependentContext("A");
   const contextB = await createIndependentContext("B");
-  const userA = await bootUser(contextA, "User A", pageErrors);
-  const userB = await bootUser(contextB, "User B", pageErrors);
-  pages.push(["User A", userA.page], ["User B", userB.page]);
-  temporaryUserIds.push(userA.userId, userB.userId);
+  const userA = await bootUser(contextA, "User A", pageErrors, pages, temporaryUserIds);
+  const userB = await bootUser(contextB, "User B", pageErrors, pages, temporaryUserIds);
   assert.notEqual(userA.userId, userB.userId,
     "The two browser contexts unexpectedly share one Supabase Auth identity.");
 
