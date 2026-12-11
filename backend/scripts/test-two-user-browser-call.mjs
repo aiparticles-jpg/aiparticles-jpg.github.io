@@ -357,8 +357,13 @@ try {
   console.log("Sequence-gap setup:", JSON.stringify({ sender: sequenceA, recipient: verifiedForcedState, forcedIncoming }));
   if (verifiedForcedState.incoming !== forcedIncoming) throw new Error("Failed to set recipient incoming sender sequence; expected " + forcedIncoming + ", got " + verifiedForcedState.incoming);
   await userA.page.locator("#chat-message").fill(gapMessage);
+  await userA.page.waitForFunction(() => {
+    const button = document.querySelector("#send-chat-message");
+    return !!button && !button.disabled && document.querySelector("#chat-message")?.value.trim().length > 0;
+  }, null, { timeout: 10000 });
   await userA.page.locator("#send-chat-message").click();
-  await userB.page.waitForFunction(() => (document.querySelector("#debug-log")?.textContent || "").includes("помещено в карантин из-за пропуска sender_seq"), null, { timeout: 45000 });
+  await userA.page.waitForFunction(() => document.querySelector("#chat-message")?.value === "", null, { timeout: 15000 });
+  await userA.page.waitForFunction(() => (document.querySelector("#debug-log")?.textContent || "").includes("помещено в карантин из-за пропуска sender_seq"), null, { timeout: 45000 });
   const quarantined = await readPeerQuarantine(userB.page, userB.userId);
   if (!quarantined.some(item => item.reason === "sender_sequence_gap" && item.record?.sender_id === userA.userId)) throw new Error("Real encrypted chat event was not persisted in sender_sequence_gap quarantine.");
   console.log("PASS: real encrypted chat event was durably quarantined for sender_seq gap.");
