@@ -382,10 +382,15 @@ try {
   if (!quarantined.some(item => item.reason === "sender_sequence_gap" && item.record?.sender_id === userA.userId)) throw new Error("Real encrypted chat event was not persisted in sender_sequence_gap quarantine.");
   console.log("PASS: real encrypted chat event was durably quarantined for sender_seq gap.");
 
-  // Restore the expected sequence and simulate the exact Service Worker
-  // message delivered by OneSignalSDKWorker.js after notificationclick.
-  // Do not dispatch visibilitychange: Firefox may leave the app tab hidden.
-  await setPeerIncomingSequence(userB.page, userA.userId, sequenceA.outgoing);
+  // Keep the sender sequence genuinely behind. RECOVER must backfill the
+  // missing baseline event from durable Supabase Inbox history itself.
+  const preRecoverState = await readPeerSequenceState(userB.page, userA.userId);
+  if (preRecoverState.incoming !== forcedIncoming) {
+    throw new Error("Sender sequence gap was repaired before explicit recovery: " + JSON.stringify({ forcedIncoming, preRecoverState }));
+  }
+  // Simulate the exact Service Worker message delivered by OneSignalSDKWorker.js
+  // after notificationclick. Do not dispatch visibilitychange: Firefox may leave
+  // the app tab hidden.
   const subscribedCountBeforeRecover = await userB.page.evaluate(() =>
     (window.__vlSharedWorkerEvents || []).filter(event => event.type === "REALTIME_STATUS" && event.status === "SUBSCRIBED").length);
   await userB.page.evaluate(() => navigator.serviceWorker.dispatchEvent(new MessageEvent("message", {
@@ -404,6 +409,16 @@ try {
     (window.__vlSharedWorkerEvents || []).filter(event => event.type === "REALTIME_STATUS" && event.status === "SUBSCRIBED").length);
   if (subscribedCountAfterRecover !== subscribedCountBeforeRecover) throw new Error("Realtime re-subscribed during the RECOVER assertion; recovery was not isolated to the explicit request.");
   await userB.page.waitForFunction(text => (document.querySelector("#chat-events")?.textContent || "").includes(text), gapMessage, { timeout: 45000 });
+  const expectedRecoveredIncoming = (BigInt(sequenceA.outgoing) + 1n).toString();
+  await userB.page.waitForFunction(async ({ peer, expected }) => {
+    const db = await new Promise((resolve, reject) => { const r=indexedDB.open("voicelink-local"); r.onsuccess=()=>resolve(r.result); r.onerror=()=>reject(r.error); });
+    try { return await new Promise((resolve, reject) => { const tx=db.transaction("meta","readonly"), r=tx.objectStore("meta").get("supabase_sequence:"+peer); r.onsuccess=()=>resolve(String(r.result?.incoming||"0")===expected); r.onerror=()=>reject(r.error); }); }
+    finally { db.close(); }
+  }, { peer: userA.userId, expected: expectedRecoveredIncoming }, { timeout: 15000 });
+  const recoveredSequenceState = await readPeerSequenceState(userB.page, userA.userId);
+  if (recoveredSequenceState.incoming !== expectedRecoveredIncoming) {
+    throw new Error("RECOVER did not backfill the missing sender sequence before delivering the quarantined message: " + JSON.stringify({ expectedRecoveredIncoming, recoveredSequenceState }));
+  }
   await userB.page.waitForFunction(async () => {
     const db=await new Promise((resolve,reject)=>{const r=indexedDB.open("voicelink-local");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
     try{return await new Promise((resolve,reject)=>{const tx=db.transaction("supabase_inbox_quarantine","readonly"),r=tx.objectStore("supabase_inbox_quarantine").getAll();r.onsuccess=()=>resolve(!(r.result||[]).some(item=>item.reason==="sender_sequence_gap"));r.onerror=()=>reject(r.error);});}
