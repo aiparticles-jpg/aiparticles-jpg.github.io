@@ -257,3 +257,17 @@ test("outbound preparation preserves an existing request and surfaces initiation
     initiateKeyRotation: async () => ({ ok: false, code: "CONTACT_UPDATE_FAILED" })
   }), /CONTACT_UPDATE_FAILED/);
 });
+
+
+test("rotation response outbound preparation removes routing fields from the encrypted body", async () => {
+  const prepared = await prepareSupabaseOutboundMessage({
+    contact, type: "rotation_response",
+    body: { from: sender, to: peer, rotation_id: "33333333-3333-4333-8333-333333333333",
+      encrypted_key: "encrypted-key" }, now
+  });
+  assert.equal(prepared.from, undefined);
+  assert.equal(prepared.to, undefined);
+  assert.equal(prepared.rotation_id, "33333333-3333-4333-8333-333333333333");
+  assert.equal(prepared.encrypted_key, "encrypted-key");
+  assert.equal(prepared.grant_id, grantId);
+});
