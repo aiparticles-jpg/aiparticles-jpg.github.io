@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { Client } from "pg";
 import { chromium } from "playwright";
 
-// End-to-end test uses two isolated browser contexts and real production services.\n// Production-origin run separates worker module failures from local TLS/static-server behavior.
+// End-to-end test uses two isolated browser contexts and real production services.
+// Production-origin run separates worker module failures from local TLS/static-server behavior.
 const PROJECT_REF = "lcmccpecmtnqknthtijl";
 const SUPABASE_ORIGIN = `https://${PROJECT_REF}.supabase.co`;
 const BASE_URL = process.env.VOICELINK_BASE_URL || "https://aiparticles-jpg.github.io/";
@@ -182,7 +183,7 @@ try {
       pageErrors.push(label + " worker/page webError: " + detail);
     });
     context.on("requestfailed", request => {
-      if (/sharedworker|conversation-repository|supabase\\.co|jsdelivr\\.net/.test(request.url())) {
+      if (/sharedworker|conversation-repository|supabase\.co|jsdelivr\\.net/.test(request.url())) {
         pageErrors.push(label + " context requestfailed: " + request.url() + " :: " + (request.failure()?.errorText || "unknown"));
       }
     });
