@@ -1212,7 +1212,13 @@ function handlePortMessage(port, message) {
       pending.resolve(data.result);
     }
   } else if (data.type === "RECOVER") {
-    enqueue(() => recoverRows()).catch(error =>
+    enqueue(async () => {
+      // Visibility/notification recovery must retry durable quarantine as well as
+      // fetch rows beyond the recipient cursor. Quarantined rows may already be
+      // behind that cursor, so recoverRows() alone can never replay them.
+      await retryInboxQuarantine();
+      await recoverRows();
+    }).catch(error =>
       send(port, "WORKER_ERROR", { message: "Inbox recovery: " + String(error?.message || error).slice(0, 300) }));
   } else if (data.type === "STATUS") {
     send(port, "STATUS", { snapshot: snapshot() });
