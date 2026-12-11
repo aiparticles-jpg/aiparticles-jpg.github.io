@@ -333,39 +333,52 @@ try {
   console.log("PASS: both real RTCPeerConnections reached connectionState=connected.");
 
   // Require actual bidirectional audio RTP, not merely a successful SDP exchange.
-  async function waitForBidirectionalAudio(page) {
-    const handle = await page.waitForFunction(async () => {
-      const pc = window.__vlPeerConnections.find(item => item.connectionState === "connected");
-      if (!pc) return false;
-      const stats = await pc.getStats();
-      const reports = Array.from(stats.values());
-      const inbound = reports.find(item =>
-        item.type === "inbound-rtp" && (item.kind === "audio" || item.mediaType === "audio") && item.packetsReceived > 0);
-      const outbound = reports.find(item =>
-        item.type === "outbound-rtp" && (item.kind === "audio" || item.mediaType === "audio") && item.packetsSent > 0);
-      const localTrack = pc.getSenders().map(sender => sender.track)
-        .find(track => track?.kind === "audio" && track.readyState === "live");
-      const remoteTrack = pc.getReceivers().map(receiver => receiver.track)
-        .find(track => track?.kind === "audio" && track.readyState === "live");
-      if (!inbound || !outbound || !localTrack || !remoteTrack) return false;
-      return {
-        connectionState: pc.connectionState,
-        iceConnectionState: pc.iceConnectionState,
-        inboundPackets: inbound.packetsReceived,
-        inboundBytes: inbound.bytesReceived,
-        outboundPackets: outbound.packetsSent,
-        outboundBytes: outbound.bytesSent,
-        localTrackEnabled: localTrack.enabled,
-        remoteTrackEnabled: remoteTrack.enabled
-      };
-    }, null, { timeout: 45000 });
-    try { return await handle.jsonValue(); }
-    finally { await handle.dispose(); }
+  async function waitForBidirectionalAudio(page, label) {
+    const deadline = Date.now() + 45000;
+    let last = null;
+    while (Date.now() < deadline) {
+      last = await page.evaluate(async () => {
+        const pc = (window.__vlPeerConnections || []).find(item => item.connectionState === "connected");
+        if (!pc) return null;
+        try {
+          const reports = Array.from((await pc.getStats()).values());
+          const inbound = reports.find(item =>
+            item.type === "inbound-rtp" && (item.kind === "audio" || item.mediaType === "audio"));
+          const outbound = reports.find(item =>
+            item.type === "outbound-rtp" && (item.kind === "audio" || item.mediaType === "audio"));
+          const localTrack = pc.getSenders().map(sender => sender.track)
+            .find(track => track?.kind === "audio");
+          const remoteTrack = pc.getReceivers().map(receiver => receiver.track)
+            .find(track => track?.kind === "audio");
+          return {
+            connectionState: pc.connectionState,
+            iceConnectionState: pc.iceConnectionState,
+            inboundPackets: Number(inbound?.packetsReceived || 0),
+            inboundBytes: Number(inbound?.bytesReceived || 0),
+            outboundPackets: Number(outbound?.packetsSent || 0),
+            outboundBytes: Number(outbound?.bytesSent || 0),
+            localTrackReadyState: localTrack?.readyState || "absent",
+            localTrackEnabled: localTrack?.enabled ?? false,
+            remoteTrackReadyState: remoteTrack?.readyState || "absent",
+            remoteTrackEnabled: remoteTrack?.enabled ?? false
+          };
+        } catch (error) {
+          return { error: String(error?.stack || error) };
+        }
+      });
+      if (last?.connectionState === "connected" &&
+          last.inboundPackets > 0 && last.outboundPackets > 0 &&
+          last.localTrackReadyState === "live" && last.remoteTrackReadyState === "live") {
+        return last;
+      }
+      await page.waitForTimeout(250);
+    }
+    throw new Error(label + " did not produce bidirectional audio RTP within 45s; last snapshot=" + JSON.stringify(last));
   }
 
   const [rtpA, rtpB] = await Promise.all([
-    waitForBidirectionalAudio(userA.page).then(snapshot => (rtpSnapshots.A = snapshot)),
-    waitForBidirectionalAudio(userB.page).then(snapshot => (rtpSnapshots.B = snapshot))
+    waitForBidirectionalAudio(userA.page, "User A").then(snapshot => (rtpSnapshots.A = snapshot)),
+    waitForBidirectionalAudio(userB.page, "User B").then(snapshot => (rtpSnapshots.B = snapshot))
   ]);
   console.log("PASS: bidirectional audio RTP is flowing on both peers:", JSON.stringify({ A: rtpA, B: rtpB }));
 
