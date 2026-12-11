@@ -1032,8 +1032,9 @@ if("serviceWorker" in navigator){
  navigator.serviceWorker.addEventListener("message",event=>{
   if(event.data?.type==="VL_NOTIFICATION_CLICKED"){
    debug("Получено сообщение VL_NOTIFICATION_CLICKED: "+JSON.stringify({event:event.data.data?.event||null,senderId:event.data.data?.sender_id||null,sourceClientId:event.source?.id||null,visibilityState:document.visibilityState,hasFocus:document.hasFocus(),url:location.href}));
-   if(event.data.data?.event==="call_answered"){
-    debug("[push] пользователь открыл уведомление об ответе; восстанавливаем durable inbox без дополнительного signaling-сообщения.");
+   const notificationEvent=event.data.data?.event;
+   if(["incoming_call","call_answered","call_cancelled","call_ignored","call_ended"].includes(notificationEvent)){
+    debug("[push] пользователь открыл уведомление о событии звонка ("+notificationEvent+"); восстанавливаем durable inbox.");
     scheduleSupabaseInboxRecovery();
    }
    if(event.data.data?.event==="new_message"){
