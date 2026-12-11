@@ -35,10 +35,6 @@ jobs:
         with:
           node-version: "22"
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.x"
-
       - name: Install Playwright and Chromium
         run: |
           npm install --no-save --no-package-lock playwright
@@ -47,26 +43,15 @@ jobs:
       - name: Install PostgreSQL cleanup dependency
         run: npm install --prefix backend --no-package-lock --no-audit --no-fund
 
-      - name: Serve the real VoiceLink app
-        run: |
-          openssl req -x509 -newkey rsa:2048 -keyout /tmp/voicelink-key.pem -out /tmp/voicelink-cert.pem -days 1 -nodes -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
-          python3 -c 'import http.server,ssl; server=http.server.ThreadingHTTPServer(("127.0.0.1",4173),http.server.SimpleHTTPRequestHandler); context=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); context.load_cert_chain("/tmp/voicelink-cert.pem","/tmp/voicelink-key.pem"); server.socket=context.wrap_socket(server.socket,server_side=True); server.serve_forever()' > /tmp/voicelink-http.log 2>&1 &
-          echo $! > /tmp/voicelink-http.pid
-          for attempt in $(seq 1 30); do
-            if curl --insecure --fail --silent https://127.0.0.1:4173/ > /dev/null; then
-              exit 0
-            fi
-            sleep 1
-          done
-          cat /tmp/voicelink-http.log
-          exit 1
+      - name: Verify production app is reachable
+        run: curl --fail --silent --show-error https://aiparticles-jpg.github.io/ > /dev/null
 
       - name: Run two independent users through invitation, call, bidirectional audio and hangup
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-          VOICELINK_BASE_URL: https://127.0.0.1:4173/
+          VOICELINK_BASE_URL: https://aiparticles-jpg.github.io/
         run: |
           test -n "$SUPABASE_URL" || (echo "Missing GitHub Actions secret: SUPABASE_URL" && exit 1)
           test -n "$SUPABASE_PUBLISHABLE_KEY" || (echo "Missing GitHub Actions secret: SUPABASE_PUBLISHABLE_KEY" && exit 1)
