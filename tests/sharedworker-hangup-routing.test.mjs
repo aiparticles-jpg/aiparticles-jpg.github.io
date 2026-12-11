@@ -44,6 +44,6 @@ test("bootstrap cache-busts the updated page processor module", () => {
 });
 test("index cache-busts bootstrap after its app import changes", async () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  assert.ok(html.includes("bootstrap.js?v=31"));
-  assert.ok(!html.includes("bootstrap.js?v=30"));
+  assert.ok(html.includes("bootstrap.js?v=32"));
+  assert.ok(!html.includes("bootstrap.js?v=31"));
 });
