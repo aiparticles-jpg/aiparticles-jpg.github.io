@@ -1,0 +1,73 @@
+name: VoiceLink two independent users WebRTC end-to-end
+
+on:
+  pull_request:
+    paths:
+      - "backend/scripts/test-two-user-browser-call.mjs"
+      - ".github/workflows/voicelink-two-user-e2e.yml"
+      - "index.html"
+      - "js/**"
+  push:
+    branches: [main]
+    paths:
+      - "backend/scripts/test-two-user-browser-call.mjs"
+      - ".github/workflows/voicelink-two-user-e2e.yml"
+      - "index.html"
+      - "js/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: voicelink-two-user-e2e
+  cancel-in-progress: false
+
+jobs:
+  two-user-webrtc:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install --with-deps chromium
+
+      - name: Install PostgreSQL cleanup dependency
+        run: npm install --prefix backend --no-package-lock --no-audit --no-fund
+
+      - name: Serve the real VoiceLink app
+        run: |
+          python3 -m http.server 4173 --bind 127.0.0.1 > /tmp/voicelink-http.log 2>&1 &
+          echo $! > /tmp/voicelink-http.pid
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4173/ > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/voicelink-http.log
+          exit 1
+
+      - name: Run two independent users through invitation, call, bidirectional audio and hangup
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          VOICELINK_BASE_URL: http://127.0.0.1:4173/
+        run: |
+          test -n "$SUPABASE_URL" || (echo "Missing GitHub Actions secret: SUPABASE_URL" && exit 1)
+          test -n "$SUPABASE_PUBLISHABLE_KEY" || (echo "Missing GitHub Actions secret: SUPABASE_PUBLISHABLE_KEY" && exit 1)
+          test -n "$SUPABASE_DB_URL" || (echo "Missing GitHub Actions secret: SUPABASE_DB_URL" && exit 1)
+          node backend/scripts/test-two-user-browser-call.mjs
