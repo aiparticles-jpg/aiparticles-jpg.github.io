@@ -26,12 +26,10 @@ export async function resolveSupabaseInboxSenderGrant({
     return { ok: false, code: "IDENTITY_NOT_FOUND", detail: error?.message || String(error), peer };
   }
 
-  // Incoming messages must present a grant issued by this device to this peer.
-  const receivedId = payload.grant_id ?? payload.invitation_id;
-  if (typeof receivedId !== "string" || !receivedId) {
-    return { ok: false, code: "GRANT_ID_MISSING", peer };
-  }
-
+  // Older authenticated envelopes may omit the claimed ID. The local resolver
+  // may recover it only when exactly one locally issued invitation is active
+  // for this sender; zero or multiple matches remain rejected.
+  const receivedId = payload.grant_id ?? payload.invitation_id ?? null;
   let resolved;
   try {
     resolved = await resolveGrant(payload.from, receivedId);
@@ -39,11 +37,16 @@ export async function resolveSupabaseInboxSenderGrant({
     return { ok: false, code: "INVITATION_CHECK_FAILED", detail: error?.message || String(error), peer };
   }
   if (!resolved?.ok) {
-    return { ok: false, code: resolved?.code || "INVITATION_CHECK_FAILED", grant_id: receivedId.slice(0, 12), peer };
+    return {
+      ok: false,
+      code: resolved?.code || "INVITATION_CHECK_FAILED",
+      ...(typeof receivedId === "string" && receivedId ? { grant_id: receivedId.slice(0, 12) } : {}),
+      peer
+    };
   }
   if (resolved.source === "local_lookup") {
     onDebug("[Supabase v1] grant_id восстановлен по локальному приглашению: peer=" + peer +
-      "; claimed_grant_id=" + receivedId.slice(0, 12) +
+      "; claimed_grant_id=" + (typeof receivedId === "string" && receivedId ? receivedId.slice(0, 12) : "missing") +
       "; resolved_grant_id=" + String(resolved.grant_id || "").slice(0, 12) +
       "; source=locally_issued_and_activated_invitation.");
   }

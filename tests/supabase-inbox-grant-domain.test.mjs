@@ -36,11 +36,35 @@ test("supports the legacy invitation_id wire field", async () => {
   assert.equal(calls[1][2], grantId);
 });
 
-test("rejects missing grant without looking up a grant", async () => {
-  const { args, calls } = deps({ payload: { from: peer, to: me } });
+test("recovers a missing claimed grant only through the local unique-active-grant resolver", async () => {
+  const { args, calls } = deps({
+    payload: { from: peer, to: me },
+    resolveGrant: async (id, claimed) => {
+      calls.push(["grant", id, claimed]);
+      return { ok: true, code: "GRANT_ID_RECOVERED_FROM_LOCAL_INVITATION", grant_id: grantId, source: "local_lookup" };
+    }
+  });
   const result = await resolveSupabaseInboxSenderGrant(args);
-  assert.equal(result.code, "GRANT_ID_MISSING");
-  assert.equal(calls.length, 1);
+  assert.equal(result.ok, true);
+  assert.equal(result.grant_id, grantId.slice(0, 12));
+  assert.deepEqual(calls.slice(0, 2), [["identity", peer], ["grant", peer, null]]);
+  assert.match(calls[2][1], /claimed_grant_id=missing/);
+});
+
+test("rejects missing claimed grants when local invitation lookup is ambiguous or inactive", async () => {
+  for (const code of ["AMBIGUOUS_ACTIVE_GRANTS", "SENDER_NOT_ACTIVATED"]) {
+    const { args, calls } = deps({
+      payload: { from: peer, to: me },
+      resolveGrant: async (id, claimed) => {
+        calls.push(["grant", id, claimed]);
+        return { ok: false, code };
+      }
+    });
+    const result = await resolveSupabaseInboxSenderGrant(args);
+    assert.equal(result.ok, false);
+    assert.equal(result.code, code);
+    assert.deepEqual(calls, [["identity", peer], ["grant", peer, null]]);
+  }
 });
 
 test("rejects identity lookup failures", async () => {
