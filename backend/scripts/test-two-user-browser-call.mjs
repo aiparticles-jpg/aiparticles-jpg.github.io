@@ -26,6 +26,29 @@ function requireConfig() {
   assert.equal(db.port, "5432", "SUPABASE_DB_URL must use port 5432.");
 }
 
+
+async function readPeerSequenceState(page, peerId) {
+  return page.evaluate(async peer => {
+    const db = await new Promise((resolve, reject) => { const r=indexedDB.open("voicelink-local"); r.onsuccess=()=>resolve(r.result); r.onerror=()=>reject(r.error); });
+    try { return await new Promise((resolve,reject)=>{ const tx=db.transaction("meta","readonly"); const r=tx.objectStore("meta").get("supabase_sequence:"+peer); r.onsuccess=()=>resolve({outgoing:String(r.result?.outgoing||"0"),incoming:String(r.result?.incoming||"0")}); r.onerror=()=>reject(r.error); }); }
+    finally { db.close(); }
+  }, peerId);
+}
+async function setPeerIncomingSequence(page, peerId, incoming) {
+  await page.evaluate(async ({peer,value}) => {
+    const db=await new Promise((resolve,reject)=>{const r=indexedDB.open("voicelink-local");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+    try { await new Promise((resolve,reject)=>{const tx=db.transaction("meta","readwrite"),s=tx.objectStore("meta"),r=s.get("supabase_sequence:"+peer);r.onsuccess=()=>{const v=r.result||{key:"supabase_sequence:"+peer,outgoing:"0",incoming:"0"};v.incoming=value;s.put(v);};tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error("Sequence transaction aborted."));}); }
+    finally {db.close();}
+  },{peer:peerId,value:String(incoming)});
+}
+async function readPeerQuarantine(page, recipientId) {
+  return page.evaluate(async recipient => {
+    const db=await new Promise((resolve,reject)=>{const r=indexedDB.open("voicelink-local");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+    try {return await new Promise((resolve,reject)=>{const tx=db.transaction("supabase_inbox_quarantine","readonly"),r=tx.objectStore("supabase_inbox_quarantine").index("recipient_id").getAll(recipient);r.onsuccess=()=>resolve(r.result||[]);r.onerror=()=>reject(r.error);});}
+    finally {db.close();}
+  },recipientId);
+}
+
 function authUserId(page) {
   return page.evaluate(() => {
     const raw = localStorage.getItem("voicelink-supabase-auth-v1");
@@ -317,6 +340,70 @@ try {
   await userA.page.locator("#profile-screen-back").click();
   await userA.page.locator(`.contact-list-item[data-peer="${userB.userId}"]`).click();
   await userB.page.locator("#contact-screen").waitFor({ state: "visible" });
+
+  // Establish a real first sender sequence through the ordinary chat UI.
+  const baselineMessage = "CI sequence baseline " + crypto.randomUUID();
+  await userA.page.locator("#chat-message").fill(baselineMessage);
+  await userA.page.locator("#send-chat-message").click();
+  await userA.page.waitForFunction(() => document.querySelector("#chat-message")?.value === "", null, { timeout: 15000 });
+  await userB.page.waitForFunction(text => (document.querySelector("#chat-events")?.textContent || "").includes(text), baselineMessage, { timeout: 45000 });
+
+  // Cause a genuine sender_seq gap while keeping the encrypted message and Supabase row real.
+  const sequenceA = await readPeerSequenceState(userA.page, userB.userId);
+  if (BigInt(sequenceA.outgoing) <= 0n) throw new Error("User A has no established outgoing sender sequence after baseline message.");
+  // Wait for the recipient's durable ACK of the baseline before changing its counter;
+  // otherwise the baseline processor can legitimately commit over the test mutation.
+  await userB.page.waitForFunction(async ({ peer, expected }) => {
+    const db = await new Promise((resolve, reject) => { const r=indexedDB.open("voicelink-local"); r.onsuccess=()=>resolve(r.result); r.onerror=()=>reject(r.error); });
+    try { return await new Promise((resolve,reject) => { const tx=db.transaction("meta","readonly"), r=tx.objectStore("meta").get("supabase_sequence:"+peer); r.onsuccess=()=>resolve(String(r.result?.incoming||"0")===expected); r.onerror=()=>reject(r.error); }); }
+    finally { db.close(); }
+  }, { peer: userA.userId, expected: sequenceA.outgoing }, { timeout: 15000 });
+  await userB.page.waitForTimeout(1200);
+  const settledBaselineState = await readPeerSequenceState(userB.page, userA.userId);
+  if (settledBaselineState.incoming !== sequenceA.outgoing) throw new Error("Recipient sequence did not settle at the baseline: " + JSON.stringify({ sequenceA, settledBaselineState }));
+  const gapMessage = "CI quarantine recovery " + crypto.randomUUID();
+  const forcedIncoming = (BigInt(sequenceA.outgoing) - 1n).toString();
+  await setPeerIncomingSequence(userB.page, userA.userId, forcedIncoming);
+  const verifiedForcedState = await readPeerSequenceState(userB.page, userA.userId);
+  console.log("Sequence-gap setup:", JSON.stringify({ sender: sequenceA, recipient: verifiedForcedState, forcedIncoming }));
+  if (verifiedForcedState.incoming !== forcedIncoming) throw new Error("Failed to set recipient incoming sender sequence; expected " + forcedIncoming + ", got " + verifiedForcedState.incoming);
+  await userB.page.waitForTimeout(1000);
+  const stableForcedState = await readPeerSequenceState(userB.page, userA.userId);
+  if (stableForcedState.incoming !== forcedIncoming) throw new Error("A delayed Inbox processor overwrote the forced gap before send: " + JSON.stringify(stableForcedState));
+  await userA.page.locator("#chat-message").fill(gapMessage);
+  await userA.page.waitForFunction(() => {
+    const button = document.querySelector("#send-chat-message");
+    return !!button && !button.disabled && document.querySelector("#chat-message")?.value.trim().length > 0;
+  }, null, { timeout: 10000 });
+  await userA.page.locator("#send-chat-message").click();
+  await userA.page.waitForFunction(() => document.querySelector("#chat-message")?.value === "", null, { timeout: 15000 });
+  await userB.page.waitForFunction(() => (document.querySelector("#debug-log")?.textContent || "").includes("помещено в карантин из-за пропуска sender_seq"), null, { timeout: 45000 });
+  const quarantined = await readPeerQuarantine(userB.page, userB.userId);
+  if (!quarantined.some(item => item.reason === "sender_sequence_gap" && item.record?.sender_id === userA.userId)) throw new Error("Real encrypted chat event was not persisted in sender_sequence_gap quarantine.");
+  console.log("PASS: real encrypted chat event was durably quarantined for sender_seq gap.");
+
+  // Restore the expected sequence and issue the same RECOVER request as visibility return.
+  await setPeerIncomingSequence(userB.page, userA.userId, sequenceA.outgoing);
+  const subscribedCountBeforeRecover = await userB.page.evaluate(() =>
+    (window.__vlSharedWorkerEvents || []).filter(event => event.type === "REALTIME_STATUS" && event.status === "SUBSCRIBED").length);
+  await userB.page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await userB.page.waitForFunction(() =>
+    (document.querySelector("#debug-log")?.textContent || "").includes("запрос durable recovery: visibilitychange"),
+    null, { timeout: 10000 });
+  await userB.page.waitForFunction(() =>
+    (document.querySelector("#debug-log")?.textContent || "").includes("Карантинная запись восстановлена:"),
+    null, { timeout: 15000 });
+  const subscribedCountAfterRecover = await userB.page.evaluate(() =>
+    (window.__vlSharedWorkerEvents || []).filter(event => event.type === "REALTIME_STATUS" && event.status === "SUBSCRIBED").length);
+  if (subscribedCountAfterRecover !== subscribedCountBeforeRecover) throw new Error("Realtime re-subscribed during the RECOVER assertion; recovery was not isolated to the explicit request.");
+  await userB.page.waitForFunction(text => (document.querySelector("#chat-events")?.textContent || "").includes(text), gapMessage, { timeout: 45000 });
+  await userB.page.waitForFunction(async () => {
+    const db=await new Promise((resolve,reject)=>{const r=indexedDB.open("voicelink-local");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+    try{return await new Promise((resolve,reject)=>{const tx=db.transaction("supabase_inbox_quarantine","readonly"),r=tx.objectStore("supabase_inbox_quarantine").getAll();r.onsuccess=()=>resolve(!(r.result||[]).some(item=>item.reason==="sender_sequence_gap"));r.onerror=()=>reject(r.error);});}
+    finally{db.close();}
+  }, null, { timeout: 45000 });
+  console.log("PASS: RECOVER replayed the quarantined message and cleared sender_seq quarantine.");
+
   await userA.page.locator("#contact-screen-call").click();
 
   // The callee must receive the real durable Inbox hello before accepting.
