@@ -35,6 +35,14 @@ function authUserId(page) {
 async function bootUser(context, label, failures) {
   const page = await context.newPage();
   page.on("pageerror", error => failures.push(label + " pageerror: " + (error.stack || error.message)));
+  page.on("console", message => {
+    if (message.type() === "error") failures.push(label + " console: " + message.text());
+  });
+  page.on("requestfailed", request => {
+    if (/sharedworker|conversation-repository|supabase\.co|jsdelivr\.net/.test(request.url())) {
+      failures.push(label + " requestfailed: " + request.url() + " :: " + (request.failure()?.errorText || "unknown"));
+    }
+  });
   await page.goto(BASE_URL, { waitUntil: "domcontentloaded", timeout: 45000 });
   await page.waitForFunction(
     () => document.documentElement.dataset.voicelinkBooted === "true",
@@ -45,6 +53,11 @@ async function bootUser(context, label, failures) {
     const raw = localStorage.getItem("voicelink-supabase-auth-v1");
     try { return !!JSON.parse(raw || "null")?.user?.id; } catch { return false; }
   }, null, { timeout: 45000 });
+  await page.waitForFunction(
+    () => (window.__vlSharedWorkerEvents || []).some(event => event.type === "CONNECTED"),
+    null,
+    { timeout: 20000 }
+  );
   const userId = await authUserId(page);
   assert.match(userId || "", /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, label + " did not receive an anonymous Supabase Auth UUID.");
   assert.equal(await page.locator("#vl-startup-failure").isVisible(), false, label + " showed startup failure.");
@@ -107,6 +120,9 @@ async function dumpFailure(pages, pageErrors) {
         callScreenVisible: !!document.querySelector("#call-screen") &&
           !document.querySelector("#call-screen").classList.contains("hidden"),
         debug: (document.querySelector("#debug-log")?.textContent || "").slice(-14000),
+        secureContext: window.isSecureContext,
+        sharedWorkerAvailable: typeof SharedWorker === "function",
+        sharedWorkerEvents: window.__vlSharedWorkerEvents || [],
         peerConnections: (window.__vlPeerConnections || []).map(pc => ({
           connectionState: pc.connectionState,
           iceConnectionState: pc.iceConnectionState,
@@ -177,6 +193,40 @@ try {
 
       localStorage.setItem("vl.debugMode.v1", "1");
       Object.defineProperty(navigator, "share", { configurable: true, value: undefined });
+
+      // Observe SharedWorker lifecycle and messages without changing their payloads.
+      const NativeSharedWorker = window.SharedWorker;
+      window.__vlSharedWorkerEvents = [];
+      if (typeof NativeSharedWorker === "function") {
+        window.SharedWorker = new Proxy(NativeSharedWorker, {
+          construct(target, args) {
+            const worker = Reflect.construct(target, args);
+            const name = String(args[1]?.name || "unnamed");
+            worker.addEventListener("error", event => {
+              window.__vlSharedWorkerEvents.push({
+                worker: name, type: "WORKER_ERROR_EVENT",
+                message: String(event.message || "SharedWorker error"),
+                filename: String(event.filename || ""), lineno: Number(event.lineno || 0)
+              });
+            });
+            worker.port.addEventListener("message", event => {
+              const data = event.data || {};
+              if (["READY", "CONNECTED", "WORKER_ERROR", "REALTIME_STATUS",
+                   "CONVERSATION_REPOSITORY_RESULT", "RECOVERY_DONE"].includes(data.type)) {
+                window.__vlSharedWorkerEvents.push({
+                  worker: name, type: data.type, status: data.status || null,
+                  message: String(data.message || data.error || "").slice(0, 300),
+                  cursor: data.cursor == null ? null : String(data.cursor)
+                });
+              }
+            });
+            worker.port.addEventListener("messageerror", () => {
+              window.__vlSharedWorkerEvents.push({ worker: name, type: "MESSAGE_ERROR" });
+            });
+            return worker;
+          }
+        });
+      }
 
       // Observe native RTCPeerConnections without replacing their implementation.
       const NativePeerConnection = window.RTCPeerConnection;
