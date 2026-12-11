@@ -11,5 +11,4 @@ test("historical key recovery compares the decrypted message sequence, not an un
   assert.notEqual(end, -1);
   const block = app.slice(start, end);
   assert.match(block, /const sequence=BigInt\(message\.seq\);\s*if\(sequence>last\)/);
-  assert.doesNotMatch(block, /if\(sequence>last\)/, "sequence must be declared in the key_recovery branch");
 });
