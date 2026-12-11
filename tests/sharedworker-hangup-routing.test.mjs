@@ -37,3 +37,8 @@ test("page processor accepts authenticated hangup handoff from SharedWorker", ()
   const types = readTypes(match, "the page processor signaling allowlist");
   assert.ok(types.includes("hangup"), "hangup must reach handleSupabaseEnvelope instead of throwing before page ACK");
 });
+
+test("bootstrap cache-busts the updated page processor module", () => {
+  const bootstrap = readFileSync(new URL("../js/bootstrap.js", import.meta.url), "utf8");
+  assert.match(bootstrap, /import\("\.\/app\.js\?v=373"\)/);
+});
