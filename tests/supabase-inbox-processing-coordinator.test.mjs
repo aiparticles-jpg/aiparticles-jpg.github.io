@@ -76,9 +76,16 @@ test("sender sequence failure stops recipient cursor commit", async () => {
   assert.equal(f.writes.length,1);
   assert.equal(f.cursor,"40");
 });
-test("quarantine replay never rewrites recipient cursor", async () => {
+test("quarantine replay that is still blocked is not reported as restored", async () => {
   const f=fixture();
   const result=await f.run({result:"QUARANTINED",quarantineReplay:true});
+  assert.deepEqual(result,{ok:false,reason:"still-quarantined"});
+  assert.deepEqual(f.writes,[]);
+  assert.equal(f.cursor,"40");
+});
+test("successfully replayed quarantine record is accepted without rewriting recipient cursor", async () => {
+  const f=fixture();
+  const result=await f.run({result:true,quarantineReplay:true});
   assert.equal(result.ok,true);
   assert.deepEqual(f.writes,[]);
   assert.equal(f.cursor,"40");
