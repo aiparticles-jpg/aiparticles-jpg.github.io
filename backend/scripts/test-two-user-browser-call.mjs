@@ -4,6 +4,7 @@ import { chromium } from "playwright";
 
 // End-to-end test uses two isolated browser contexts and real production services.
 // Production-origin run separates worker module failures from local TLS/static-server behavior.
+// Browser contexts remain isolated while Supabase is shared.
 const PROJECT_REF = "lcmccpecmtnqknthtijl";
 const SUPABASE_ORIGIN = `https://${PROJECT_REF}.supabase.co`;
 const BASE_URL = process.env.VOICELINK_BASE_URL || "https://aiparticles-jpg.github.io/";
