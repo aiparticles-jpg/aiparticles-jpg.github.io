@@ -269,5 +269,5 @@ test("rotation response outbound preparation removes routing fields from the enc
   assert.equal(prepared.to, undefined);
   assert.equal(prepared.rotation_id, "33333333-3333-4333-8333-333333333333");
   assert.equal(prepared.encrypted_key, "encrypted-key");
-  assert.equal(prepared.grant_id, grantId);
+  assert.equal(prepared.grant_id, secret);
 });
