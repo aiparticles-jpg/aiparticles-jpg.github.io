@@ -2006,7 +2006,7 @@ async function processSupabaseInboxRecord(record,source,options={}){
  if(sharedInboxTransportActive&&sharedInboxPort&&options.workerSignalingVerified===true){
   const resolution=options.workerResolution;
   const message=resolution?.message;
-  if(!resolution?.contactFound||!message||!["hello","answer","reject","cancel","data","rotation_response"].includes(message.type)){
+  if(!resolution?.contactFound||!message||!["hello","answer","reject","cancel","data","rotation_response","hangup"].includes(message.type)){
    throw new Error("SharedWorker подтвердил signaling без ожидаемого расшифрованного события.");
   }
   const contact=await getContact(record.sender_id);
