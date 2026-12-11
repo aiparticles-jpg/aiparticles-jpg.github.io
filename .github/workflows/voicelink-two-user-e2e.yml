@@ -11,7 +11,6 @@ on:
     branches: [main]
     paths:
       - "backend/scripts/test-two-user-browser-call.mjs"
-      - ".github/workflows/voicelink-two-user-e2e.yml"
       - "index.html"
       - "js/**"
   workflow_dispatch:
