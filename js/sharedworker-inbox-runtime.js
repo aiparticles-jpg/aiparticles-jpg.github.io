@@ -422,8 +422,15 @@ async function processSignalingShapeRecord(record, resolution) {
     broadcast("WORKER_DEBUG", { message: "[Supabase inbox] Неизвестный тип протокола помещён в карантин в SharedWorker: type=" + String(message.type || "missing") + "; recipient_seq=" + String(record.recipient_seq) + "." });
     return "QUARANTINED";
   }
+  const hasRoutingFields = !!message.body &&
+    (Object.hasOwn(message.body, "from") || Object.hasOwn(message.body, "to"));
+  const legacyRotationRoutingFieldsValid = message.type === "rotation_response" &&
+    (!Object.hasOwn(message.body || {}, "from") ||
+      (typeof message.body.from === "string" && message.body.from.toLowerCase() === String(record.sender_id || "").toLowerCase())) &&
+    (!Object.hasOwn(message.body || {}, "to") ||
+      (typeof message.body.to === "string" && message.body.to.toLowerCase() === userId));
   if (!message.body || typeof message.body !== "object" || Array.isArray(message.body) ||
-      Object.hasOwn(message.body, "from") || Object.hasOwn(message.body, "to")) {
+      (hasRoutingFields && !legacyRotationRoutingFieldsValid)) {
     await persistInboxQuarantine(record, "invalid_message_body");
     broadcast("WORKER_DEBUG", { message: "[Supabase inbox] Некорректный signaling body помещён в карантин в SharedWorker: type=" + message.type + "; recipient_seq=" + String(record.recipient_seq) + "." });
     return "QUARANTINED";
