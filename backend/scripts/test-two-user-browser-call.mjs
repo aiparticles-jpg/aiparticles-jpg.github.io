@@ -384,7 +384,18 @@ try {
 
   // Restore the expected sequence and issue the same RECOVER request as visibility return.
   await setPeerIncomingSequence(userB.page, userA.userId, sequenceA.outgoing);
+  const subscribedCountBeforeRecover = await userB.page.evaluate(() =>
+    (window.__vlSharedWorkerEvents || []).filter(event => event.type === "REALTIME_STATUS" && event.status === "SUBSCRIBED").length);
   await userB.page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await userB.page.waitForFunction(() =>
+    (document.querySelector("#debug-log")?.textContent || "").includes("запрос durable recovery: visibilitychange"),
+    null, { timeout: 10000 });
+  await userB.page.waitForFunction(() =>
+    (document.querySelector("#debug-log")?.textContent || "").includes("Карантинная запись восстановлена:"),
+    null, { timeout: 15000 });
+  const subscribedCountAfterRecover = await userB.page.evaluate(() =>
+    (window.__vlSharedWorkerEvents || []).filter(event => event.type === "REALTIME_STATUS" && event.status === "SUBSCRIBED").length);
+  if (subscribedCountAfterRecover !== subscribedCountBeforeRecover) throw new Error("Realtime re-subscribed during the RECOVER assertion; recovery was not isolated to the explicit request.");
   await userB.page.waitForFunction(text => (document.querySelector("#chat-events")?.textContent || "").includes(text), gapMessage, { timeout: 45000 });
   await userB.page.waitForFunction(async () => {
     const db=await new Promise((resolve,reject)=>{const r=indexedDB.open("voicelink-local");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
