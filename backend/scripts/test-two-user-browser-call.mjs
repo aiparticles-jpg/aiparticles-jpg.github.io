@@ -339,8 +339,7 @@ try {
   await userA.page.locator("#invitation-screen-back").click();
   await userA.page.locator("#profile-screen-back").click();
   await userA.page.locator(`.contact-list-item[data-peer="${userB.userId}"]`).click();
-  await userB.page.locator(`.contact-list-item[data-peer="${userA.userId}"]`).click();
-  await Promise.all([userA.page.locator("#contact-screen").waitFor({ state: "visible" }),userB.page.locator("#contact-screen").waitFor({ state: "visible" })]);
+  await userB.page.locator("#contact-screen").waitFor({ state: "visible" });
 
   // Cause a genuine sender_seq gap while keeping the encrypted message and Supabase row real.
   const sequenceA = await readPeerSequenceState(userA.page, userB.userId);
