@@ -13,7 +13,7 @@ import { createSupabaseProtocolEvent } from "./supabase-envelope-routing.mjs?v=2
 import { persistIncomingSupabaseCallCancellation } from "./supabase-call-signal-worker-domain.mjs?v=1";
 import { isAuthorizedInboxProcessorAck } from "./supabase-inbox-ack-domain.mjs?v=1";
 import { inspectSupabaseSenderSequence } from "./supabase-inbox-sequence-domain.mjs?v=1";
-import { replaySupabaseSenderSequenceBackfill } from "./supabase-inbox-sequence-backfill.mjs?v=1";
+import { replaySupabaseSenderSequenceBackfill } from "./supabase-inbox-sequence-backfill.mjs?v=2";
 import { awaitInboxProcessorAckAndCommit } from "./supabase-inbox-processing-coordinator.mjs?v=2";
 import { createInboxRecoveryRetryScheduler, runInboxRecoveryPass } from "./supabase-inbox-recovery-retry.mjs?v=1";
 import { shouldRetrySupabaseInboxQuarantine } from "./supabase-inbox-quarantine-domain.mjs?v=1";
@@ -657,7 +657,7 @@ async function backfillSenderSequenceGap(item) {
   broadcast("WORKER_DEBUG", { message: "[Supabase inbox] SENDER SEQUENCE BACKFILL: sender=" +
     senderId.slice(0, 8) + "; target=" + targetSequence + "; before=" + result.before +
     "; after=" + result.after + "; rows=" + rows.length + "; attempted=" + result.attempted +
-    "; advanced=" + result.advanced + "; ready=" + (result.ready ? "yes" : "no") + "." });
+    "; skipped_duplicates=" + result.skippedDuplicates + "; advanced=" + result.advanced + "; ready=" + (result.ready ? "yes" : "no") + "." });
   return result;
 }
 
