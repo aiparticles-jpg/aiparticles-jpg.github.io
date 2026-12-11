@@ -220,7 +220,9 @@ try {
         window.Notification.requestPermission = async () => "granted";
       }
 
-      localStorage.setItem("vl.debugMode.v1", "1");
+      if (window.top === window) {
+        try { localStorage.setItem("vl.debugMode.v1", "1"); } catch {}
+      }
       Object.defineProperty(navigator, "share", { configurable: true, value: undefined });
 
       // Observe SharedWorker lifecycle and messages without changing their payloads.
@@ -367,7 +369,7 @@ try {
         }
       });
       if (last?.connectionState === "connected" &&
-          last.inboundPackets > 0 && last.outboundPackets > 0 &&
+          last.inboundPackets >= 5 && last.outboundPackets >= 5 &&
           last.localTrackReadyState === "live" && last.remoteTrackReadyState === "live") {
         return last;
       }
