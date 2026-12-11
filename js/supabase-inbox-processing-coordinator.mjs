@@ -24,6 +24,12 @@ export async function awaitInboxProcessorAckAndCommit({
     : initialResult === true || initialResult === null
       ? await requestPageProcessing()
       : initialResult;
+  // A replay that still fails domain validation is NOT a successful restore.
+  // In particular, QUARANTINED must remain durable so a sender-sequence gap
+  // cannot silently delete the only copy of the blocked Inbox record.
+  if (quarantineReplay && result === "QUARANTINED") {
+    return { ok: false, reason: "still-quarantined" };
+  }
   if (!isAcceptedInboxProcessingResult(result)) return { ok: false, reason: "not-accepted" };
 
   let senderSequenceAdvanced = false;
