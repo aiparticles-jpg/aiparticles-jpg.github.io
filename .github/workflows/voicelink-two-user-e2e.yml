@@ -53,7 +53,7 @@ jobs:
           python3 -c 'import http.server,ssl; server=http.server.ThreadingHTTPServer(("127.0.0.1",4173),http.server.SimpleHTTPRequestHandler); context=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); context.load_cert_chain("/tmp/voicelink-cert.pem","/tmp/voicelink-key.pem"); server.socket=context.wrap_socket(server.socket,server_side=True); server.serve_forever()' > /tmp/voicelink-http.log 2>&1 &
           echo $! > /tmp/voicelink-http.pid
           for attempt in $(seq 1 30); do
-            if curl --insecure --fail --silent https://localhost:4173/ > /dev/null; then
+            if curl --insecure --fail --silent https://127.0.0.1:4173/ > /dev/null; then
               exit 0
             fi
             sleep 1
