@@ -15,11 +15,13 @@ export async function replaySupabaseSenderSequenceBackfill({
   const before = incoming.toString();
   let attempted = 0;
   let advanced = 0;
+  let skippedDuplicates = 0;
   for (const row of rows) {
     if (incoming + 1n >= target) break;
     if (String(row?.sender_id || "").toLowerCase() !== senderId.toLowerCase()) continue;
     attempted++;
-    await processRecord(row);
+    const outcome = await processRecord(row);
+    if (outcome === "DUPLICATE") skippedDuplicates++;
     const next = BigInt(await readIncomingSequence(senderId));
     if (next > incoming) advanced++;
     incoming = next;
@@ -28,6 +30,7 @@ export async function replaySupabaseSenderSequenceBackfill({
     before,
     after: incoming.toString(),
     attempted,
+    skippedDuplicates,
     advanced,
     ready: incoming + 1n === target
   };
