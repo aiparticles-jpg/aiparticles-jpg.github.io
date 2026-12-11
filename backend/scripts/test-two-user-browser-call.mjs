@@ -341,9 +341,15 @@ try {
   await userA.page.locator(`.contact-list-item[data-peer="${userB.userId}"]`).click();
   await userB.page.locator("#contact-screen").waitFor({ state: "visible" });
 
+  // Establish a real first sender sequence through the ordinary chat UI.
+  const baselineMessage = "CI sequence baseline " + crypto.randomUUID();
+  await userA.page.locator("#chat-message").fill(baselineMessage);
+  await userA.page.locator("#send-chat-message").click();
+  await userB.page.waitForFunction(text => (document.querySelector("#chat-events")?.textContent || "").includes(text), baselineMessage, { timeout: 45000 });
+
   // Cause a genuine sender_seq gap while keeping the encrypted message and Supabase row real.
   const sequenceA = await readPeerSequenceState(userA.page, userB.userId);
-  if (BigInt(sequenceA.outgoing) <= 0n) throw new Error("User A has no established outgoing sender sequence.");
+  if (BigInt(sequenceA.outgoing) <= 0n) throw new Error("User A has no established outgoing sender sequence after baseline message.");
   const gapMessage = "CI quarantine recovery " + crypto.randomUUID();
   await setPeerIncomingSequence(userB.page, userA.userId, (BigInt(sequenceA.outgoing) - 1n).toString());
   await userA.page.locator("#chat-message").fill(gapMessage);
