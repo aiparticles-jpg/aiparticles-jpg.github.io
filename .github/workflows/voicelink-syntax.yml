@@ -33,6 +33,7 @@ on:
       - "tests/supabase-inbox-grant-domain.test.mjs"
       - "tests/supabase-inbox-chat-domain.test.mjs"
       - "js/supabase-envelope-routing.mjs"
+      - "tests/supabase-envelope-routing.test.mjs"
       - "js/supabase-call-signal-domain.mjs"
       - "tests/supabase-call-signal-domain.test.mjs"
       - "js/supabase-inbox-ack-domain.mjs"
