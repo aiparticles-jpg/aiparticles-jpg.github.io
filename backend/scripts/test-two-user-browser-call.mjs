@@ -377,7 +377,7 @@ try {
   }, null, { timeout: 10000 });
   await userA.page.locator("#send-chat-message").click();
   await userA.page.waitForFunction(() => document.querySelector("#chat-message")?.value === "", null, { timeout: 15000 });
-  await userA.page.waitForFunction(() => (document.querySelector("#debug-log")?.textContent || "").includes("помещено в карантин из-за пропуска sender_seq"), null, { timeout: 45000 });
+  await userB.page.waitForFunction(() => (document.querySelector("#debug-log")?.textContent || "").includes("помещено в карантин из-за пропуска sender_seq"), null, { timeout: 45000 });
   const quarantined = await readPeerQuarantine(userB.page, userB.userId);
   if (!quarantined.some(item => item.reason === "sender_sequence_gap" && item.record?.sender_id === userA.userId)) throw new Error("Real encrypted chat event was not persisted in sender_sequence_gap quarantine.");
   console.log("PASS: real encrypted chat event was durably quarantined for sender_seq gap.");
