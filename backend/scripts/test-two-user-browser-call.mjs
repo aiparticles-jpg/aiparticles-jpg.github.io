@@ -38,12 +38,13 @@ async function bootUser(context, label, failures) {
   await page.goto(BASE_URL, { waitUntil: "domcontentloaded", timeout: 45000 });
   await page.waitForFunction(
     () => document.documentElement.dataset.voicelinkBooted === "true",
+    null,
     { timeout: 60000 }
   );
   await page.waitForFunction(() => {
     const raw = localStorage.getItem("voicelink-supabase-auth-v1");
     try { return !!JSON.parse(raw || "null")?.user?.id; } catch { return false; }
-  }, { timeout: 45000 });
+  }, null, { timeout: 45000 });
   const userId = await authUserId(page);
   assert.match(userId || "", /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, label + " did not receive an anonymous Supabase Auth UUID.");
   assert.equal(await page.locator("#vl-startup-failure").isVisible(), false, label + " showed startup failure.");
@@ -166,6 +167,13 @@ try {
       window.OneSignalDeferred = {
         push(callback) { queueMicrotask(() => callback(oneSignal)); }
       };
+      if (window.Notification) {
+        Object.defineProperty(window.Notification, "permission", {
+          configurable: true,
+          get: () => "granted"
+        });
+        window.Notification.requestPermission = async () => "granted";
+      }
 
       localStorage.setItem("vl.debugMode.v1", "1");
       Object.defineProperty(navigator, "share", { configurable: true, value: undefined });
@@ -206,7 +214,7 @@ try {
     const value = document.querySelector("#invite-url")?.textContent?.trim() || "";
     return !document.querySelector("#invitation-screen")?.classList.contains("hidden") &&
       value.startsWith("https://") && value.includes("#contact=");
-  }, { timeout: 45000 });
+  }, null, { timeout: 45000 });
   const invitationUrl = (await userA.page.locator("#invite-url").textContent()).trim();
   assert.ok(invitationUrl.startsWith(BASE_URL.replace(/\/$/, "")) || invitationUrl.startsWith("https://"),
     "User A invitation URL is malformed.");
@@ -238,12 +246,12 @@ try {
   // Both pages must construct real RTCPeerConnections and exchange SDP/ICE
   // over the actual encrypted Supabase Inbox signaling path.
   await Promise.all([
-    userA.page.waitForFunction(() => (window.__vlPeerConnections || []).length > 0, { timeout: 45000 }),
-    userB.page.waitForFunction(() => (window.__vlPeerConnections || []).length > 0, { timeout: 45000 })
+    userA.page.waitForFunction(() => (window.__vlPeerConnections || []).length > 0, null, { timeout: 45000 }),
+    userB.page.waitForFunction(() => (window.__vlPeerConnections || []).length > 0, null, { timeout: 45000 })
   ]);
   await Promise.all([
-    userA.page.waitForFunction(() => window.__vlPeerConnections.some(pc => pc.connectionState === "connected"), { timeout: 90000 }),
-    userB.page.waitForFunction(() => window.__vlPeerConnections.some(pc => pc.connectionState === "connected"), { timeout: 90000 })
+    userA.page.waitForFunction(() => window.__vlPeerConnections.some(pc => pc.connectionState === "connected"), null, { timeout: 90000 }),
+    userB.page.waitForFunction(() => window.__vlPeerConnections.some(pc => pc.connectionState === "connected"), null, { timeout: 90000 })
   ]);
   console.log("PASS: both real RTCPeerConnections reached connectionState=connected.");
 
@@ -260,7 +268,7 @@ try {
       return !!inbound && !!outbound &&
         pc.getReceivers().some(receiver => receiver.track?.kind === "audio" && receiver.track.readyState === "live") &&
         pc.getSenders().some(sender => sender.track?.kind === "audio" && sender.track.readyState === "live");
-    }, { timeout: 45000 }),
+    }, null, { timeout: 45000 }),
     userB.page.waitForFunction(async () => {
       const pc = window.__vlPeerConnections.find(item => item.connectionState === "connected");
       if (!pc) return false;
@@ -272,7 +280,7 @@ try {
       return !!inbound && !!outbound &&
         pc.getReceivers().some(receiver => receiver.track?.kind === "audio" && receiver.track.readyState === "live") &&
         pc.getSenders().some(sender => sender.track?.kind === "audio" && sender.track.readyState === "live");
-    }, { timeout: 45000 })
+    }, null, { timeout: 45000 })
   ]);
 
   const [statsA, statsB] = await Promise.all([
@@ -297,8 +305,8 @@ try {
   // End the call through the app UI and confirm both pages close the peer session.
   await userA.page.locator("#hangup").click();
   await Promise.all([
-    userA.page.waitForFunction(() => (window.__vlPeerConnections || []).every(pc => pc.connectionState === "closed"), { timeout: 15000 }),
-    userB.page.waitForFunction(() => (window.__vlPeerConnections || []).every(pc => pc.connectionState === "closed"), { timeout: 20000 })
+    userA.page.waitForFunction(() => (window.__vlPeerConnections || []).every(pc => pc.connectionState === "closed"), null, { timeout: 15000 }),
+    userB.page.waitForFunction(() => (window.__vlPeerConnections || []).every(pc => pc.connectionState === "closed"), null, { timeout: 20000 })
   ]);
   console.log("PASS: hangup propagated and both PeerConnections closed.");
   console.log("ALL TWO-USER VOICELINK CALL E2E CHECKS PASSED.");
