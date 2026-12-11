@@ -478,6 +478,16 @@ async function processContiguous(record, source, options = {}) {
       sharedSecret: secret, senderId: row.sender_id, recipientId: row.recipient_id
     })
   });
+  // Backfill scans durable history that may contain many already-processed
+  // events. Decrypt only to inspect sender_seq, then skip duplicates before
+  // chat/signaling handlers can emit logs or repeat side effects.
+  if (options.senderSequenceBackfill === true && resolution?.message) {
+    const senderSequence = String(resolution.message.seq || "");
+    if (/^[1-9][0-9]*$/.test(senderSequence)) {
+      const state = await getSupabaseSequenceState(String(record.sender_id || "").toLowerCase());
+      if (BigInt(senderSequence) <= BigInt(state.incoming)) return "DUPLICATE";
+    }
+  }
   let result = await processHistoricalKeyRecoveryRecord(record, source, resolution);
   if (result === null) result = await processChatInboxRecord(record, source, resolution);
   if (result === null) result = await processContactAcceptRecord(record, source, resolution);
@@ -642,7 +652,7 @@ async function backfillSenderSequenceGap(item) {
   const result = await replaySupabaseSenderSequenceBackfill({
     rows, senderId, targetSequence,
     readIncomingSequence: async peer => (await getSupabaseSequenceState(peer)).incoming,
-    processRecord: row => processContiguous(row, "durable sender-sequence backfill", { quarantineReplay: true })
+    processRecord: row => processContiguous(row, "durable sender-sequence backfill", { quarantineReplay: true, senderSequenceBackfill: true })
   });
   broadcast("WORKER_DEBUG", { message: "[Supabase inbox] SENDER SEQUENCE BACKFILL: sender=" +
     senderId.slice(0, 8) + "; target=" + targetSequence + "; before=" + result.before +
