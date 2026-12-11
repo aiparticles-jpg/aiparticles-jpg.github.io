@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { Client } from "pg";
 import { chromium } from "playwright";
 
-// End-to-end test uses two isolated browser contexts and real production services.\nconst PROJECT_REF = "lcmccpecmtnqknthtijl";
+// End-to-end test uses two isolated browser contexts and real production services.
+const PROJECT_REF = "lcmccpecmtnqknthtijl";
 const SUPABASE_ORIGIN = `https://${PROJECT_REF}.supabase.co`;
 const BASE_URL = process.env.VOICELINK_BASE_URL || "https://127.0.0.1:4173/";
 const SUPABASE_URL = process.env.SUPABASE_URL;
