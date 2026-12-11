@@ -20,6 +20,10 @@ test("does not retry unrelated permanent quarantine reasons just because the Wor
   assert.equal(shouldRetrySupabaseInboxQuarantine({
     reason: "invalid_message_body", retryAlreadyAttempted: false,
     keySetChanged: false, attempts: 1
+  }), true);
+  assert.equal(shouldRetrySupabaseInboxQuarantine({
+    reason: "invalid_message_body", retryAlreadyAttempted: true,
+    keySetChanged: false, attempts: 2
   }), false);
   assert.equal(shouldRetrySupabaseInboxQuarantine({
     reason: "sender_sequence_gap", retryAlreadyAttempted: false,
