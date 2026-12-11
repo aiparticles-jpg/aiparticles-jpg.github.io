@@ -67,3 +67,17 @@ test("does not mutate the decrypted message body", () => {
   createSupabaseProtocolEvent(record, message("text", body), contact, LOCAL);
   assert.deepEqual(body, before);
 });
+
+
+test("accepts legacy rotation-response routing fields only when they match the authenticated envelope", () => {
+  const legacyBody = { from: SENDER, to: LOCAL, rotation_id: "rotation-id", encrypted_key: "ciphertext" };
+  const result = createSupabaseProtocolEvent(record, message("rotation_response", legacyBody), contact, LOCAL);
+  assert.equal(result.route, "signaling");
+  assert.deepEqual(JSON.parse(result.event.message).payload, {
+    from: contact.user_id, to: LOCAL, rotation_id: "rotation-id", encrypted_key: "ciphertext"
+  });
+  assert.equal(createSupabaseProtocolEvent(record,
+    message("rotation_response", { ...legacyBody, from: LOCAL }), contact, LOCAL), null);
+  assert.equal(createSupabaseProtocolEvent(record,
+    message("hello", { from: SENDER, to: LOCAL }), contact, LOCAL), null);
+});
