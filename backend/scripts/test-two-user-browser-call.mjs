@@ -1,0 +1,326 @@
+import assert from "node:assert/strict";
+import { Client } from "pg";
+import { chromium } from "playwright";
+import { setTimeout as delay } from "node:timers/promises";
+
+const PROJECT_REF = "lcmccpecmtnqknthtijl";
+const SUPABASE_ORIGIN = `https://${PROJECT_REF}.supabase.co`;
+const BASE_URL = process.env.VOICELINK_BASE_URL || "http://127.0.0.1:4173/";
+const SUPABASE_URL = process.env.SUPABASE_URL;
+const SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY;
+const SUPABASE_DB_URL = process.env.SUPABASE_DB_URL;
+
+function requireConfig() {
+  assert.equal(new URL(SUPABASE_URL || "https://invalid.example").origin, SUPABASE_ORIGIN,
+    "SUPABASE_URL must point to the VoiceLink production project.");
+  assert.ok(SUPABASE_PUBLISHABLE_KEY?.startsWith("sb_publishable_"),
+    "SUPABASE_PUBLISHABLE_KEY is missing or is not a publishable key.");
+  const db = new URL(SUPABASE_DB_URL || "postgres://invalid");
+  assert.ok(["postgres:", "postgresql:"].includes(db.protocol), "SUPABASE_DB_URL is invalid.");
+  assert.ok(db.hostname.endsWith(".pooler.supabase.com"), "SUPABASE_DB_URL must use the Supabase session pooler.");
+  assert.equal(decodeURIComponent(db.username), "postgres." + PROJECT_REF,
+    "SUPABASE_DB_URL points to a different Supabase project.");
+  assert.equal(db.port, "5432", "SUPABASE_DB_URL must use port 5432.");
+}
+
+function authUserId(page) {
+  return page.evaluate(() => {
+    const raw = localStorage.getItem("voicelink-supabase-auth-v1");
+    if (!raw) return null;
+    try { return JSON.parse(raw)?.user?.id?.toLowerCase() || null; }
+    catch { return null; }
+  });
+}
+
+async function bootUser(context, label, failures) {
+  const page = await context.newPage();
+  page.on("pageerror", error => failures.push(label + " pageerror: " + (error.stack || error.message)));
+  await page.goto(BASE_URL, { waitUntil: "domcontentloaded", timeout: 45000 });
+  await page.waitForFunction(
+    () => document.documentElement.dataset.voicelinkBooted === "true",
+    { timeout: 60000 }
+  );
+  await page.waitForFunction(() => {
+    const raw = localStorage.getItem("voicelink-supabase-auth-v1");
+    try { return !!JSON.parse(raw || "null")?.user?.id; } catch { return false; }
+  }, { timeout: 45000 });
+  const userId = await authUserId(page);
+  assert.match(userId || "", /^[0-9a-f]{8}-[0-9a-f-]{27}$/i, label + " did not receive an anonymous Supabase Auth UUID.");
+  assert.equal(await page.locator("#vl-startup-failure").isVisible(), false, label + " showed startup failure.");
+  console.log(`PASS: ${label} booted with independent Supabase Auth user ${userId.slice(0, 8)}…`);
+  return { page, userId };
+}
+
+async function waitForContact(page, peerId, label) {
+  await page.waitForFunction(id =>
+    !!document.querySelector(`.contact-list-item[data-peer="${id}"]`),
+    peerId,
+    { timeout: 90000 }
+  );
+  console.log(`PASS: ${label} saved the other user as a contact.`);
+}
+
+async function callDiagnostics(page) {
+  return page.evaluate(async () => {
+    const pcs = window.__vlPeerConnections || [];
+    const result = [];
+    for (const pc of pcs) {
+      let audioStats = [];
+      try {
+        const stats = await pc.getStats();
+        audioStats = Array.from(stats.values())
+          .filter(item => item.type === "inbound-rtp" || item.type === "outbound-rtp")
+          .filter(item => item.kind === "audio" || item.mediaType === "audio")
+          .map(item => ({
+            type: item.type,
+            packets: item.type === "inbound-rtp" ? item.packetsReceived : item.packetsSent,
+            bytes: item.type === "inbound-rtp" ? item.bytesReceived : item.bytesSent
+          }));
+      } catch {}
+      result.push({
+        connectionState: pc.connectionState,
+        iceConnectionState: pc.iceConnectionState,
+        signalingState: pc.signalingState,
+        localAudioTracks: pc.getSenders().map(sender => sender.track)
+          .filter(track => track?.kind === "audio")
+          .map(track => ({ readyState: track.readyState, enabled: track.enabled })),
+        remoteAudioTracks: pc.getReceivers().map(receiver => receiver.track)
+          .filter(track => track?.kind === "audio")
+          .map(track => ({ readyState: track.readyState, enabled: track.enabled })),
+        audioStats
+      });
+    }
+    return result;
+  });
+}
+
+async function dumpFailure(pages, pageErrors) {
+  for (const [label, page] of pages) {
+    try {
+      const details = await page.evaluate(() => ({
+        booted: document.documentElement.dataset.voicelinkBooted,
+        appNotice: document.querySelector("#app-notice")?.textContent || "",
+        callError: document.querySelector("#call-error-message")?.textContent || "",
+        incomingVisible: !!document.querySelector("#answer-incoming") &&
+          !document.querySelector("#answer-incoming").classList.contains("hidden"),
+        callScreenVisible: !!document.querySelector("#call-screen") &&
+          !document.querySelector("#call-screen").classList.contains("hidden"),
+        debug: (document.querySelector("#debug-log")?.textContent || "").slice(-14000),
+        peerConnections: (window.__vlPeerConnections || []).map(pc => ({
+          connectionState: pc.connectionState,
+          iceConnectionState: pc.iceConnectionState,
+          signalingState: pc.signalingState
+        }))
+      }));
+      console.error(`--- ${label} diagnostics ---\n` + JSON.stringify(details, null, 2));
+    } catch (error) {
+      console.error(label + " diagnostics unavailable: " + error.message);
+    }
+  }
+  if (pageErrors.length) console.error("Uncaught browser errors:\n" + pageErrors.join("\n"));
+}
+
+requireConfig();
+const db = new Client({
+  connectionString: SUPABASE_DB_URL,
+  ssl: { rejectUnauthorized: false },
+  connectionTimeoutMillis: 15000
+});
+const temporaryUserIds = [];
+const pages = [];
+const pageErrors = [];
+let browser;
+
+try {
+  await db.connect();
+  const identity = await db.query("select current_database() as db, current_setting('server_version') as version");
+  console.log("Connected to VoiceLink Supabase:", identity.rows[0].db, "| PostgreSQL", identity.rows[0].version);
+
+  browser = await chromium.launch({
+    headless: true,
+    args: [
+      "--use-fake-device-for-media-stream",
+      "--use-fake-ui-for-media-stream",
+      "--autoplay-policy=no-user-gesture-required",
+      "--disable-features=WebRtcHideLocalIpsWithMdns"
+    ]
+  });
+
+  async function createIndependentContext(label) {
+    const context = await browser.newContext();
+    await context.grantPermissions(["microphone", "notifications"], { origin: new URL(BASE_URL).origin });
+    await context.addInitScript(({ label }) => {
+      // Keep the real application and real Supabase SDK. Only OneSignal is stubbed:
+      // push delivery is not the call transport under test.
+      const pushSubscription = {
+        id: "voicelink-ci-" + label + "-" + crypto.randomUUID(),
+        optedIn: true,
+        optIn: async () => {}
+      };
+      const oneSignal = {
+        init: async () => {},
+        Notifications: { requestPermission: async () => {} },
+        User: { PushSubscription: pushSubscription }
+      };
+      window.OneSignal = oneSignal;
+      window.OneSignalDeferred = {
+        push(callback) { queueMicrotask(() => callback(oneSignal)); }
+      };
+
+      localStorage.setItem("vl.debugMode.v1", "1");
+
+      // Observe native RTCPeerConnections without replacing their implementation.
+      const NativePeerConnection = window.RTCPeerConnection;
+      window.__vlPeerConnections = [];
+      if (typeof NativePeerConnection === "function") {
+        window.RTCPeerConnection = new Proxy(NativePeerConnection, {
+          construct(target, args) {
+            const pc = Reflect.construct(target, args);
+            window.__vlPeerConnections.push(pc);
+            return pc;
+          }
+        });
+      }
+    }, { label });
+    await context.route("https://signal-backend-9tai.onrender.com/**", route =>
+      route.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true}' }));
+    return context;
+  }
+
+  const contextA = await createIndependentContext("A");
+  const contextB = await createIndependentContext("B");
+  const userA = await bootUser(contextA, "User A", pageErrors);
+  const userB = await bootUser(contextB, "User B", pageErrors);
+  pages.push(["User A", userA.page], ["User B", userB.page]);
+  temporaryUserIds.push(userA.userId, userB.userId);
+  assert.notEqual(userA.userId, userB.userId,
+    "The two browser contexts unexpectedly share one Supabase Auth identity.");
+
+  // User A creates a real one-time invitation through the production UI and RPC.
+  await userA.page.locator("#profile-dock-button").click();
+  await userA.page.locator("#profile-screen").waitFor({ state: "visible" });
+  await userA.page.locator("#invite-contact-name").fill("CI User B");
+  await userA.page.locator("#create-invite").click();
+  await userA.page.waitForFunction(() => {
+    const value = document.querySelector("#invite-url")?.textContent?.trim() || "";
+    return !document.querySelector("#invitation-screen")?.classList.contains("hidden") &&
+      value.startsWith("https://") && value.includes("#contact=");
+  }, { timeout: 45000 });
+  const invitationUrl = (await userA.page.locator("#invite-url").textContent()).trim();
+  assert.ok(invitationUrl.startsWith(BASE_URL.replace(/\/$/, "")) || invitationUrl.startsWith("https://"),
+    "User A invitation URL is malformed.");
+  console.log("PASS: User A created a one-time invitation through the real app and Supabase RPC.");
+
+  // User B imports the exact invitation through the production UI. This redeems
+  // the invitation and sends the encrypted first contact_accept Inbox message.
+  await userB.page.locator("#add-contact-fab").click();
+  await userB.page.locator("#contact-package").fill(invitationUrl);
+  await userB.page.locator("#contact-invitation-details").waitFor({ state: "visible", timeout: 45000 });
+  await userB.page.locator("#contact-name").fill("CI User A");
+  await userB.page.locator("#import-contact").click();
+  await waitForContact(userB.page, userA.userId, "User B");
+  await waitForContact(userA.page, userB.userId, "User A");
+  console.log("PASS: invitation redemption and encrypted contact acceptance completed in both independent contexts.");
+
+  // Leave the invitation screen and open the actual contact cards.
+  await userA.page.locator("#invitation-screen-back").click();
+  await userA.page.locator("#profile-screen-back").click();
+  await userA.page.locator(`.contact-list-item[data-peer="${userB.userId}"]`).click();
+  await userB.page.locator("#contact-screen").waitFor({ state: "visible" });
+  await userA.page.locator("#contact-screen-call").click();
+
+  // The callee must receive the real durable Inbox hello before accepting.
+  await userB.page.locator("#answer-incoming").waitFor({ state: "visible", timeout: 90000 });
+  console.log("PASS: User B received User A's authenticated incoming-call event.");
+  await userB.page.locator("#answer-incoming").click();
+
+  // Both pages must construct real RTCPeerConnections and exchange SDP/ICE
+  // over the actual encrypted Supabase Inbox signaling path.
+  await Promise.all([
+    userA.page.waitForFunction(() => (window.__vlPeerConnections || []).length > 0, { timeout: 45000 }),
+    userB.page.waitForFunction(() => (window.__vlPeerConnections || []).length > 0, { timeout: 45000 })
+  ]);
+  await Promise.all([
+    userA.page.waitForFunction(() => window.__vlPeerConnections.some(pc => pc.connectionState === "connected"), { timeout: 90000 }),
+    userB.page.waitForFunction(() => window.__vlPeerConnections.some(pc => pc.connectionState === "connected"), { timeout: 90000 })
+  ]);
+  console.log("PASS: both real RTCPeerConnections reached connectionState=connected.");
+
+  // Require actual bidirectional audio RTP, not merely a successful SDP exchange.
+  await Promise.all([
+    userA.page.waitForFunction(async () => {
+      const pc = window.__vlPeerConnections.find(item => item.connectionState === "connected");
+      if (!pc) return false;
+      const stats = await pc.getStats();
+      const inbound = Array.from(stats.values()).find(item =>
+        item.type === "inbound-rtp" && (item.kind === "audio" || item.mediaType === "audio") && item.packetsReceived > 0);
+      const outbound = Array.from(stats.values()).find(item =>
+        item.type === "outbound-rtp" && (item.kind === "audio" || item.mediaType === "audio") && item.packetsSent > 0);
+      return !!inbound && !!outbound &&
+        pc.getReceivers().some(receiver => receiver.track?.kind === "audio" && receiver.track.readyState === "live") &&
+        pc.getSenders().some(sender => sender.track?.kind === "audio" && sender.track.readyState === "live");
+    }, { timeout: 45000 }),
+    userB.page.waitForFunction(async () => {
+      const pc = window.__vlPeerConnections.find(item => item.connectionState === "connected");
+      if (!pc) return false;
+      const stats = await pc.getStats();
+      const inbound = Array.from(stats.values()).find(item =>
+        item.type === "inbound-rtp" && (item.kind === "audio" || item.mediaType === "audio") && item.packetsReceived > 0);
+      const outbound = Array.from(stats.values()).find(item =>
+        item.type === "outbound-rtp" && (item.kind === "audio" || item.mediaType === "audio") && item.packetsSent > 0);
+      return !!inbound && !!outbound &&
+        pc.getReceivers().some(receiver => receiver.track?.kind === "audio" && receiver.track.readyState === "live") &&
+        pc.getSenders().some(sender => sender.track?.kind === "audio" && sender.track.readyState === "live");
+    }, { timeout: 45000 })
+  ]);
+
+  const [statsA, statsB] = await Promise.all([
+    callDiagnostics(userA.page),
+    callDiagnostics(userB.page)
+  ]);
+  for (const [label, stats] of [["User A", statsA], ["User B", statsB]]) {
+    const connected = stats.find(item => item.connectionState === "connected");
+    assert.ok(connected, label + " has no connected PeerConnection.");
+    assert.ok(connected.localAudioTracks.some(track => track.readyState === "live"),
+      label + " has no live local audio track.");
+    assert.ok(connected.remoteAudioTracks.some(track => track.readyState === "live"),
+      label + " has no live remote audio track.");
+    assert.ok(connected.audioStats.some(item => item.type === "outbound-rtp" && item.packets > 0),
+      label + " has no outbound audio RTP packets.");
+    assert.ok(connected.audioStats.some(item => item.type === "inbound-rtp" && item.packets > 0),
+      label + " has no inbound audio RTP packets.");
+  }
+  console.log("PASS: bidirectional audio RTP is flowing; both users have live local and remote audio tracks.");
+  assert.deepEqual(pageErrors, [], "One or both browser contexts reported uncaught JavaScript errors.");
+
+  // End the call through the app UI and confirm both pages close the peer session.
+  await userA.page.locator("#hangup").click();
+  await Promise.all([
+    userA.page.waitForFunction(() => (window.__vlPeerConnections || []).every(pc => pc.connectionState === "closed"), { timeout: 15000 }),
+    userB.page.waitForFunction(() => (window.__vlPeerConnections || []).every(pc => pc.connectionState === "closed"), { timeout: 20000 })
+  ]);
+  console.log("PASS: hangup propagated and both PeerConnections closed.");
+  console.log("ALL TWO-USER VOICELINK CALL E2E CHECKS PASSED.");
+} catch (error) {
+  await dumpFailure(pages, pageErrors);
+  throw error;
+} finally {
+  for (const [, page] of pages) {
+    try { await page.context().close(); } catch {}
+  }
+  if (browser) await browser.close();
+
+  if (temporaryUserIds.length) {
+    try {
+      const cleanup = await db.query(
+        "delete from auth.users where id = any($1::uuid[])",
+        [temporaryUserIds]
+      );
+      console.log("Cleanup: deleted", cleanup.rowCount, "temporary anonymous Auth users.");
+    } catch (error) {
+      console.error("WARNING: failed to clean up temporary Auth users:", error.message);
+      throw error;
+    }
+  }
+  await db.end().catch(() => {});
+}
