@@ -54,13 +54,13 @@ async function bootUser(context, label, failures, pages, temporaryUserIds) {
     const raw = localStorage.getItem("voicelink-supabase-auth-v1");
     try { return !!JSON.parse(raw || "null")?.user?.id; } catch { return false; }
   }, null, { timeout: 45000 });
+  const userId = await authUserId(page);
+  if (userId) temporaryUserIds.push(userId);
   await page.waitForFunction(
     () => (window.__vlSharedWorkerEvents || []).some(event => event.type === "CONNECTED"),
     null,
     { timeout: 20000 }
   );
-  const userId = await authUserId(page);
-  if (userId) temporaryUserIds.push(userId);
   assert.match(userId || "", /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, label + " did not receive an anonymous Supabase Auth UUID.");
   assert.equal(await page.locator("#vl-startup-failure").isVisible(), false, label + " showed startup failure.");
   console.log(`PASS: ${label} booted with independent Supabase Auth user ${userId.slice(0, 8)}…`);
