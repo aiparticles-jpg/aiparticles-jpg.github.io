@@ -118,7 +118,7 @@ async function callDiagnostics(page) {
   });
 }
 
-async function dumpFailure(pages, pageErrors) {
+async function dumpFailure(pages, pageErrors, rtpSnapshots) {
   for (const [label, page] of pages) {
     try {
       const details = await page.evaluate(() => ({
@@ -156,6 +156,7 @@ const db = new Client({
 const temporaryUserIds = [];
 const pages = [];
 const pageErrors = [];
+const rtpSnapshots = { A: null, B: null };
 let browser;
 
 try {
@@ -198,7 +199,7 @@ try {
       // Keep the real application and real Supabase SDK. Only OneSignal is stubbed:
       // push delivery is not the call transport under test.
       const pushSubscription = {
-        id: "voicelink-ci-" + label + "-" + crypto.randomUUID(),
+        id: "voicelink-ci-" + label + "-subscription",
         optedIn: true,
         optIn: async () => {}
       };
@@ -332,32 +333,41 @@ try {
   console.log("PASS: both real RTCPeerConnections reached connectionState=connected.");
 
   // Require actual bidirectional audio RTP, not merely a successful SDP exchange.
-  await Promise.all([
-    userA.page.waitForFunction(async () => {
+  async function waitForBidirectionalAudio(page) {
+    const handle = await page.waitForFunction(async () => {
       const pc = window.__vlPeerConnections.find(item => item.connectionState === "connected");
       if (!pc) return false;
       const stats = await pc.getStats();
-      const inbound = Array.from(stats.values()).find(item =>
+      const reports = Array.from(stats.values());
+      const inbound = reports.find(item =>
         item.type === "inbound-rtp" && (item.kind === "audio" || item.mediaType === "audio") && item.packetsReceived > 0);
-      const outbound = Array.from(stats.values()).find(item =>
+      const outbound = reports.find(item =>
         item.type === "outbound-rtp" && (item.kind === "audio" || item.mediaType === "audio") && item.packetsSent > 0);
-      return !!inbound && !!outbound &&
-        pc.getReceivers().some(receiver => receiver.track?.kind === "audio" && receiver.track.readyState === "live") &&
-        pc.getSenders().some(sender => sender.track?.kind === "audio" && sender.track.readyState === "live");
-    }, null, { timeout: 45000 }),
-    userB.page.waitForFunction(async () => {
-      const pc = window.__vlPeerConnections.find(item => item.connectionState === "connected");
-      if (!pc) return false;
-      const stats = await pc.getStats();
-      const inbound = Array.from(stats.values()).find(item =>
-        item.type === "inbound-rtp" && (item.kind === "audio" || item.mediaType === "audio") && item.packetsReceived > 0);
-      const outbound = Array.from(stats.values()).find(item =>
-        item.type === "outbound-rtp" && (item.kind === "audio" || item.mediaType === "audio") && item.packetsSent > 0);
-      return !!inbound && !!outbound &&
-        pc.getReceivers().some(receiver => receiver.track?.kind === "audio" && receiver.track.readyState === "live") &&
-        pc.getSenders().some(sender => sender.track?.kind === "audio" && sender.track.readyState === "live");
-    }, null, { timeout: 45000 })
+      const localTrack = pc.getSenders().map(sender => sender.track)
+        .find(track => track?.kind === "audio" && track.readyState === "live");
+      const remoteTrack = pc.getReceivers().map(receiver => receiver.track)
+        .find(track => track?.kind === "audio" && track.readyState === "live");
+      if (!inbound || !outbound || !localTrack || !remoteTrack) return false;
+      return {
+        connectionState: pc.connectionState,
+        iceConnectionState: pc.iceConnectionState,
+        inboundPackets: inbound.packetsReceived,
+        inboundBytes: inbound.bytesReceived,
+        outboundPackets: outbound.packetsSent,
+        outboundBytes: outbound.bytesSent,
+        localTrackEnabled: localTrack.enabled,
+        remoteTrackEnabled: remoteTrack.enabled
+      };
+    }, null, { timeout: 45000 });
+    try { return await handle.jsonValue(); }
+    finally { await handle.dispose(); }
+  }
+
+  const [rtpA, rtpB] = await Promise.all([
+    waitForBidirectionalAudio(userA.page).then(snapshot => (rtpSnapshots.A = snapshot)),
+    waitForBidirectionalAudio(userB.page).then(snapshot => (rtpSnapshots.B = snapshot))
   ]);
+  console.log("PASS: bidirectional audio RTP is flowing on both peers:", JSON.stringify({ A: rtpA, B: rtpB }));
 
   const [statsA, statsB] = await Promise.all([
     callDiagnostics(userA.page),
@@ -370,10 +380,9 @@ try {
       label + " has no live local audio track.");
     assert.ok(connected.remoteAudioTracks.some(track => track.readyState === "live"),
       label + " has no live remote audio track.");
-    assert.ok(connected.audioStats.some(item => item.type === "outbound-rtp" && item.packets > 0),
-      label + " has no outbound audio RTP packets.");
-    assert.ok(connected.audioStats.some(item => item.type === "inbound-rtp" && item.packets > 0),
-      label + " has no inbound audio RTP packets.");
+    const snapshot = label === "User A" ? rtpA : rtpB;
+    assert.ok(snapshot.outboundPackets > 0 && snapshot.inboundPackets > 0,
+      label + " has no bidirectional audio RTP packets.");
   }
   console.log("PASS: bidirectional audio RTP is flowing; both users have live local and remote audio tracks.");
   assert.deepEqual(pageErrors, [], "One or both browser contexts reported uncaught JavaScript errors.");
@@ -387,7 +396,7 @@ try {
   console.log("PASS: hangup propagated and both PeerConnections closed.");
   console.log("ALL TWO-USER VOICELINK CALL E2E CHECKS PASSED.");
 } catch (error) {
-  await dumpFailure(pages, pageErrors);
+  await dumpFailure(pages, pageErrors, rtpSnapshots);
   throw error;
 } finally {
   for (const [, page] of pages) {
