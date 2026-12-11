@@ -40,7 +40,7 @@ test("page processor accepts authenticated hangup handoff from SharedWorker", ()
 
 test("bootstrap cache-busts the updated page processor module", () => {
   const bootstrap = readFileSync(new URL("../js/bootstrap.js", import.meta.url), "utf8");
-  assert.match(bootstrap, /import\("\.\/app\\.js\\?v=374"\)/);
+  assert.equal((bootstrap.match(/import\("\.\/app\.js\?v=374"\)/g) || []).length, 2);
 });
 test("index cache-busts bootstrap after its app import changes", async () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
