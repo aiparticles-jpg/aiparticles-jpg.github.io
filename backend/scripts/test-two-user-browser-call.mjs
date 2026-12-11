@@ -358,12 +358,18 @@ try {
     try { return await new Promise((resolve,reject) => { const tx=db.transaction("meta","readonly"), r=tx.objectStore("meta").get("supabase_sequence:"+peer); r.onsuccess=()=>resolve(String(r.result?.incoming||"0")===expected); r.onerror=()=>reject(r.error); }); }
     finally { db.close(); }
   }, { peer: userA.userId, expected: sequenceA.outgoing }, { timeout: 15000 });
+  await userB.page.waitForTimeout(1200);
+  const settledBaselineState = await readPeerSequenceState(userB.page, userA.userId);
+  if (settledBaselineState.incoming !== sequenceA.outgoing) throw new Error("Recipient sequence did not settle at the baseline: " + JSON.stringify({ sequenceA, settledBaselineState }));
   const gapMessage = "CI quarantine recovery " + crypto.randomUUID();
   const forcedIncoming = (BigInt(sequenceA.outgoing) - 1n).toString();
   await setPeerIncomingSequence(userB.page, userA.userId, forcedIncoming);
   const verifiedForcedState = await readPeerSequenceState(userB.page, userA.userId);
   console.log("Sequence-gap setup:", JSON.stringify({ sender: sequenceA, recipient: verifiedForcedState, forcedIncoming }));
   if (verifiedForcedState.incoming !== forcedIncoming) throw new Error("Failed to set recipient incoming sender sequence; expected " + forcedIncoming + ", got " + verifiedForcedState.incoming);
+  await userB.page.waitForTimeout(1000);
+  const stableForcedState = await readPeerSequenceState(userB.page, userA.userId);
+  if (stableForcedState.incoming !== forcedIncoming) throw new Error("A delayed Inbox processor overwrote the forced gap before send: " + JSON.stringify(stableForcedState));
   await userA.page.locator("#chat-message").fill(gapMessage);
   await userA.page.waitForFunction(() => {
     const button = document.querySelector("#send-chat-message");
