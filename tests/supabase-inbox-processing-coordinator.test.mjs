@@ -85,7 +85,7 @@ test("quarantine replay that is still blocked is not reported as restored", asyn
 });
 test("successfully replayed quarantine record is accepted without rewriting recipient cursor", async () => {
   const f=fixture();
-  const result=await f.run({result:true,quarantineReplay:true});
+  const result=await f.run({result:true,quarantineReplay:true,requestPageProcessing:async()=>true});
   assert.equal(result.ok,true);
   assert.deepEqual(f.writes,[]);
   assert.equal(f.cursor,"40");
