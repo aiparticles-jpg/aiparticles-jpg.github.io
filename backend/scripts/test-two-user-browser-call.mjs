@@ -5,7 +5,7 @@ import { chromium } from "playwright";
 // End-to-end test uses two isolated browser contexts and real production services.
 const PROJECT_REF = "lcmccpecmtnqknthtijl";
 const SUPABASE_ORIGIN = `https://${PROJECT_REF}.supabase.co`;
-const BASE_URL = process.env.VOICELINK_BASE_URL || "https://127.0.0.1:4173/";
+const BASE_URL = process.env.VOICELINK_BASE_URL || "https://aiparticles-jpg.github.io/";
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY;
 const SUPABASE_DB_URL = process.env.SUPABASE_DB_URL;
@@ -42,6 +42,11 @@ async function bootUser(context, label, failures, pages, temporaryUserIds) {
   page.on("requestfailed", request => {
     if (/sharedworker|conversation-repository|supabase\.co|jsdelivr\.net/.test(request.url())) {
       failures.push(label + " requestfailed: " + request.url() + " :: " + (request.failure()?.errorText || "unknown"));
+    }
+  });
+  page.on("response", response => {
+    if (/sharedworker|conversation-repository|local-store|supabase-inbox/.test(response.url()) && !response.ok()) {
+      failures.push(label + " worker module HTTP " + response.status() + ": " + response.url());
     }
   });
   await page.goto(BASE_URL, { waitUntil: "domcontentloaded", timeout: 45000 });
@@ -168,6 +173,10 @@ try {
   async function createIndependentContext(label) {
     const context = await browser.newContext({ ignoreHTTPSErrors: true });
     await context.grantPermissions(["microphone", "notifications"], { origin: new URL(BASE_URL).origin });
+    context.on("weberror", webError => {
+      const error = webError.error();
+      pageErrors.push(label + " worker/page webError: " + (error?.stack || error?.message || String(error)));
+    });
     await context.addInitScript(({ label }) => {
       // Keep the real application and real Supabase SDK. Only OneSignal is stubbed:
       // push delivery is not the call transport under test.
