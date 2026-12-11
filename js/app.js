@@ -2070,7 +2070,8 @@ async function processSupabaseInboxRecord(record,source,options={}){
   if(!recoveryResult?.accepted)return await quarantineSupabaseInboxRecord(record,"invalid_key_recovery",contact);
   if(!sharedInboxTransportActive||!sharedInboxPort){
    let sequenceResult="duplicate";
-   if(sequence>last){
+   const sequence=BigInt(message.seq);
+  if(sequence>last){
     if(sequence===last+1n)sequenceResult=await processSupabaseInboxSequenceInWorker("advance",record.sender_id,message.seq);
     else{
      sequenceResult=await processSupabaseInboxSequenceInWorker("mark_out_of_order",record.sender_id,message.seq);

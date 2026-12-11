@@ -122,6 +122,7 @@ jobs:
           node --test tests/supabase-inbox-ack-domain.test.mjs
           node --test tests/supabase-inbox-processing-coordinator.test.mjs
           node --test tests/supabase-inbox-recovery-retry.test.mjs
+          node --test tests/historical-key-recovery-sequence.test.mjs
           node --test tests/supabase-inbox-quarantine-domain.test.mjs
           node --test tests/webrtc-lifecycle.test.mjs
           node --test tests/supabase-conversation-events.test.mjs
