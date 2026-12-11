@@ -13,7 +13,7 @@ import { createSupabaseProtocolEvent } from "./supabase-envelope-routing.mjs?v=2
 import { persistIncomingSupabaseCallCancellation } from "./supabase-call-signal-worker-domain.mjs?v=1";
 import { isAuthorizedInboxProcessorAck } from "./supabase-inbox-ack-domain.mjs?v=1";
 import { inspectSupabaseSenderSequence } from "./supabase-inbox-sequence-domain.mjs?v=1";
-import { awaitInboxProcessorAckAndCommit } from "./supabase-inbox-processing-coordinator.mjs?v=1";
+import { awaitInboxProcessorAckAndCommit } from "./supabase-inbox-processing-coordinator.mjs?v=2";
 import { createInboxRecoveryRetryScheduler, runInboxRecoveryPass } from "./supabase-inbox-recovery-retry.mjs?v=1";
 import { shouldRetrySupabaseInboxQuarantine } from "./supabase-inbox-quarantine-domain.mjs?v=1";
 
