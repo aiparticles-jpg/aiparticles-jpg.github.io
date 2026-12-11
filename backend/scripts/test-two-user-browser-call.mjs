@@ -351,7 +351,11 @@ try {
   const sequenceA = await readPeerSequenceState(userA.page, userB.userId);
   if (BigInt(sequenceA.outgoing) <= 0n) throw new Error("User A has no established outgoing sender sequence after baseline message.");
   const gapMessage = "CI quarantine recovery " + crypto.randomUUID();
-  await setPeerIncomingSequence(userB.page, userA.userId, (BigInt(sequenceA.outgoing) - 1n).toString());
+  const forcedIncoming = (BigInt(sequenceA.outgoing) - 1n).toString();
+  await setPeerIncomingSequence(userB.page, userA.userId, forcedIncoming);
+  const verifiedForcedState = await readPeerSequenceState(userB.page, userA.userId);
+  console.log("Sequence-gap setup:", JSON.stringify({ sender: sequenceA, recipient: verifiedForcedState, forcedIncoming }));
+  if (verifiedForcedState.incoming !== forcedIncoming) throw new Error("Failed to set recipient incoming sender sequence; expected " + forcedIncoming + ", got " + verifiedForcedState.incoming);
   await userA.page.locator("#chat-message").fill(gapMessage);
   await userA.page.locator("#send-chat-message").click();
   await userB.page.waitForFunction(() => (document.querySelector("#debug-log")?.textContent || "").includes("помещено в карантин из-за пропуска sender_seq"), null, { timeout: 45000 });
