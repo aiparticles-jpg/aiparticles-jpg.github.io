@@ -49,10 +49,11 @@ jobs:
 
       - name: Serve the real VoiceLink app
         run: |
-          python3 -m http.server 4173 --bind 127.0.0.1 > /tmp/voicelink-http.log 2>&1 &
+          openssl req -x509 -newkey rsa:2048 -keyout /tmp/voicelink-key.pem -out /tmp/voicelink-cert.pem -days 1 -nodes -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
+          python3 -c 'import http.server,ssl; server=http.server.ThreadingHTTPServer(("127.0.0.1",4173),http.server.SimpleHTTPRequestHandler); context=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); context.load_cert_chain("/tmp/voicelink-cert.pem","/tmp/voicelink-key.pem"); server.socket=context.wrap_socket(server.socket,server_side=True); server.serve_forever()' > /tmp/voicelink-http.log 2>&1 &
           echo $! > /tmp/voicelink-http.pid
           for attempt in $(seq 1 30); do
-            if curl --fail --silent http://127.0.0.1:4173/ > /dev/null; then
+            if curl --insecure --fail --silent https://localhost:4173/ > /dev/null; then
               exit 0
             fi
             sleep 1
@@ -65,7 +66,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-          VOICELINK_BASE_URL: http://127.0.0.1:4173/
+          VOICELINK_BASE_URL: https://localhost:4173/
         run: |
           test -n "$SUPABASE_URL" || (echo "Missing GitHub Actions secret: SUPABASE_URL" && exit 1)
           test -n "$SUPABASE_PUBLISHABLE_KEY" || (echo "Missing GitHub Actions secret: SUPABASE_PUBLISHABLE_KEY" && exit 1)
