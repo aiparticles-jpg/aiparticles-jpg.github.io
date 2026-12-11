@@ -138,7 +138,12 @@ async function commitCursor(recipientSeq) {
 }
 const recoveryRetryScheduler = createInboxRecoveryRetryScheduler({
   enqueue,
-  recover: () => recoverRows(),
+  // A processor may become available after SUBSCRIBED already fired. Every
+  // scheduled startup recovery must therefore replay durable quarantine first.
+  recover: async () => {
+    await retryInboxQuarantine();
+    await recoverRows();
+  },
   onError: error => broadcast("WORKER_ERROR", {
     message: "Повтор Inbox recovery: " + String(error?.message || error).slice(0, 300)
   }),
