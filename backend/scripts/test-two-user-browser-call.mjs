@@ -170,6 +170,8 @@ try {
       "--use-fake-device-for-media-stream",
       "--use-fake-ui-for-media-stream",
       "--autoplay-policy=no-user-gesture-required",
+      "--ignore-certificate-errors",
+      "--allow-insecure-localhost",
       "--disable-features=WebRtcHideLocalIpsWithMdns"
     ]
   });
