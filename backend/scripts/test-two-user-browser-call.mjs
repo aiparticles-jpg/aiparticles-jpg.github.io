@@ -350,6 +350,13 @@ try {
   // Cause a genuine sender_seq gap while keeping the encrypted message and Supabase row real.
   const sequenceA = await readPeerSequenceState(userA.page, userB.userId);
   if (BigInt(sequenceA.outgoing) <= 0n) throw new Error("User A has no established outgoing sender sequence after baseline message.");
+  // Wait for the recipient's durable ACK of the baseline before changing its counter;
+  // otherwise the baseline processor can legitimately commit over the test mutation.
+  await userB.page.waitForFunction(async ({ peer, expected }) => {
+    const db = await new Promise((resolve, reject) => { const r=indexedDB.open("voicelink-local"); r.onsuccess=()=>resolve(r.result); r.onerror=()=>reject(r.error); });
+    try { return await new Promise((resolve,reject) => { const tx=db.transaction("meta","readonly"), r=tx.objectStore("meta").get("supabase_sequence:"+peer); r.onsuccess=()=>resolve(String(r.result?.incoming||"0")===expected); r.onerror=()=>reject(r.error); }); }
+    finally { db.close(); }
+  }, { peer: userA.userId, expected: sequenceA.outgoing }, { timeout: 15000 });
   const gapMessage = "CI quarantine recovery " + crypto.randomUUID();
   const forcedIncoming = (BigInt(sequenceA.outgoing) - 1n).toString();
   await setPeerIncomingSequence(userB.page, userA.userId, forcedIncoming);
