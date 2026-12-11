@@ -3,11 +3,18 @@
  * Keep validation and routing semantics aligned with SupabaseSecureSignaling.
  */
 export function createSupabaseProtocolEvent(record, message, contact, localUserId) {
+  const legacyRotationRoutingFieldsValid = message?.type === "rotation_response" &&
+    (!Object.hasOwn(message.body || {}, "from") ||
+      (typeof message.body.from === "string" && message.body.from.toLowerCase() === String(record?.sender_id || "").toLowerCase())) &&
+    (!Object.hasOwn(message.body || {}, "to") ||
+      (typeof message.body.to === "string" && message.body.to.toLowerCase() === String(localUserId || "").toLowerCase()));
+  const hasRoutingFields = !!message?.body &&
+    (Object.hasOwn(message.body, "from") || Object.hasOwn(message.body, "to"));
   if (!record || typeof record.sender_id !== "string" || !contact ||
       contact.user_id?.toLowerCase() !== record.sender_id.toLowerCase() ||
       !message || message.seq == null || typeof message.type !== "string" ||
       !message.body || typeof message.body !== "object" || Array.isArray(message.body) ||
-      Object.hasOwn(message.body, "from") || Object.hasOwn(message.body, "to") ||
+      (hasRoutingFields && !legacyRotationRoutingFieldsValid) ||
       typeof record.created_at !== "string") {
     return null;
   }
