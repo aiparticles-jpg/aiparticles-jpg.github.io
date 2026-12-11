@@ -40,7 +40,9 @@ on:
       - "js/supabase-inbox-processing-coordinator.mjs"
       - "tests/supabase-inbox-processing-coordinator.test.mjs"
       - "js/supabase-inbox-recovery-retry.mjs"
+      - "js/supabase-inbox-quarantine-domain.mjs"
       - "tests/supabase-inbox-recovery-retry.test.mjs"
+      - "tests/supabase-inbox-quarantine-domain.test.mjs"
       - "js/supabase-conversation-events.mjs"
       - "js/supabase-conversation-repository.mjs"
       - "js/supabase-contact-activity.mjs"
@@ -119,6 +121,7 @@ jobs:
           node --test tests/supabase-inbox-ack-domain.test.mjs
           node --test tests/supabase-inbox-processing-coordinator.test.mjs
           node --test tests/supabase-inbox-recovery-retry.test.mjs
+          node --test tests/supabase-inbox-quarantine-domain.test.mjs
           node --test tests/webrtc-lifecycle.test.mjs
           node --test tests/supabase-conversation-events.test.mjs
           node --test tests/supabase-conversation-repository.test.mjs
