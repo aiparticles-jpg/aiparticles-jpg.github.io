@@ -15,6 +15,7 @@ import { isAuthorizedInboxProcessorAck } from "./supabase-inbox-ack-domain.mjs?v
 import { inspectSupabaseSenderSequence } from "./supabase-inbox-sequence-domain.mjs?v=1";
 import { awaitInboxProcessorAckAndCommit } from "./supabase-inbox-processing-coordinator.mjs?v=1";
 import { createInboxRecoveryRetryScheduler, runInboxRecoveryPass } from "./supabase-inbox-recovery-retry.mjs?v=1";
+import { shouldRetrySupabaseInboxQuarantine } from "./supabase-inbox-quarantine-domain.mjs?v=1";
 
 const INSTANCE_ID = crypto.randomUUID();
 const SUPABASE_URL = "https://lcmccpecmtnqknthtijl.supabase.co";
@@ -379,8 +380,11 @@ async function processSignalingInboxRecord(record, message, keySlot) {
     onDebug: message => broadcast("WORKER_DEBUG", { message }),
     publishRotationResponse: async ({ peerId, response }) => {
       const currentContact = await getContact(peerId);
+      const outboundBody = await prepareSupabaseOutboundMessage({
+        contact: currentContact, type: "rotation_response", body: response
+      });
       return sendSupabaseOutboxMessage({
-        contact: currentContact, senderId: userId, type: "rotation_response", body: response,
+        contact: currentContact, senderId: userId, type: "rotation_response", body: outboundBody,
         enqueueMessage: enqueueSupabaseOutboxMessage,
         listMessages: listSupabaseOutboxMessages,
         saveEnvelope: saveSupabaseOutboxEnvelope,
@@ -711,16 +715,22 @@ async function retryInboxQuarantine() {
         const keySetChanged = JSON.stringify(stored) !== JSON.stringify(current);
         const sequenceGap = item.reason === "sender_sequence_gap";
         const validationFailure = item.reason === "invalid_key_recovery";
+        const unknownMessageType = item.reason === "unknown_message_type";
         const aesFailure = item.reason === "aes_gcm_decrypt_failed";
         const retryKey = senderId + ":" + String(item.recipient_seq);
-        const validationRetry = validationFailure && !quarantineValidationRetryAttempted.has(retryKey);
+        const retryAlreadyAttempted = quarantineValidationRetryAttempted.has(retryKey);
+        const validationRetry = validationFailure && !retryAlreadyAttempted;
+        const unknownTypeRetry = unknownMessageType && !retryAlreadyAttempted;
         const aesRetry = aesFailure && Number(item.attempts || 0) <= 1;
-        const eligible = sequenceGap || validationRetry || aesRetry || keySetChanged;
+        const eligible = shouldRetrySupabaseInboxQuarantine({
+          reason: item.reason, retryAlreadyAttempted, keySetChanged, attempts: item.attempts
+        });
         if (!eligible) skipped++;
         inventory.push({
           recipient_seq: String(item.recipient_seq), reason: String(item.reason || "unknown"),
           attempts: Number(item.attempts || 0), stored_fingerprints: stored, current_fingerprints: current,
           action: sequenceGap ? "retry_sequence_gap" :
+            unknownTypeRetry ? "retry_newly_supported_message_type_once" :
             validationRetry ? "retry_validation_once" :
             aesRetry ? "retry_aes_decrypt_once" :
             keySetChanged ? "retry_key_change" :
@@ -728,7 +738,7 @@ async function retryInboxQuarantine() {
             validationFailure ? "skip_validation_already_attempted" : "skip_unchanged_fingerprints"
         });
         if (!eligible) continue;
-        if (validationRetry) quarantineValidationRetryAttempted.add(retryKey);
+        if (validationRetry || unknownTypeRetry) quarantineValidationRetryAttempted.add(retryKey);
         eligibleCount++;
         const result = await processContiguous(item.record, "повтор карантина", { quarantineReplay: true });
         if (result === true) {
