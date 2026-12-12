@@ -1,10 +1,28 @@
-# VoiceLink — Invitation package redesign (provisional)
+# VoiceLink — Invitation package and private push routing redesign
 
-**Status:** предварительно зафиксированная схема; реализация не начиналась.  
-**Scope:** содержимое invitation package, создание invitation ID и передача OneSignal Subscription ID через redemption.  
-**Important:** подтверждение принадлежности Subscription ID пользователю остаётся открытым вопросом и намеренно не решено этим документом.
+**Status:** архитектура согласована на концептуальном уровне; реализация не начиналась.  
+**Scope:** формат invitation package, серверная регистрация OneSignal Subscription ID, попарные суррогатные идентификаторы и автономные push-разрешения для Render.  
+**Important:** этот документ фиксирует согласованную модель и оставшиеся вопросы реализации. Он не утверждает, что соответствующие изменения уже внесены в приложение, Supabase или Render.
 
-## 1. Version format
+## 1. Goals and trust model
+
+The redesign has two related goals:
+
+1. Contacts must not learn each other's real Supabase `user_id` or OneSignal Subscription ID.
+2. Render must be able to authorize and deliver a push notification without querying Supabase or any database during the push request.
+
+The design assumes normal operation of the trusted components:
+
+- Supabase and Render are trusted.
+- HTTPS works correctly.
+- User browsers and devices are not compromised.
+- A user's real `user_id` is treated as a secret identifier and is not disclosed to other contacts.
+- A user's OneSignal Subscription ID is not disclosed to other users.
+- The design is not intended to protect a user whose own browser/device is already compromised, or to survive compromise of Supabase or Render.
+
+Do not add protocol complexity solely for scenarios excluded by these assumptions.
+
+## 2. Invitation package version
 
 The invitation package version identifies a schema revision, not an individual invitation.
 
@@ -13,83 +31,171 @@ The invitation package version identifies a schema revision, not an individual i
 - No suffix is added merely because multiple invitations are created on the same day.
 - Individual invitations are distinguished by `invitation_id`.
 
-## 2. Provisional invitation package
+## 3. Invitation package contents
 
 The package should contain only:
 
 - `version` — schema revision in the format above.
-- `invitation_id` — one-time random invitation capability.
+- `invitation_id` — one-time, server-generated invitation identifier.
 - `display_name` — optional display name.
 
-The package should no longer contain:
+The package must not contain:
 
 - `user_id`
-- `push_subscription_id` (OneSignal Subscription ID)
+- OneSignal `subscription_id`
+- A push-routing permission/token
+- Any other stable identifier that allows contacts to correlate the inviter across different relationships.
 
-The server-side redemption flow must identify the inviter from the registered invitation record and authenticated Supabase context; the package itself does not carry a user identity field.
+Supabase identifies the inviter from the server-side invitation record and the authenticated/registered context. The package itself does not disclose the inviter's real identity.
 
-## 3. Invitation ID generation
+## 4. User and OneSignal device registration
 
-**Preferred direction, not yet implemented:** generate `invitation_id` on the Supabase side inside the invitation-creation RPC.
+Each browser/device is registered for its own user. The intended flow is:
+
+1. The user registers in Supabase and receives their own real `user_id`.
+2. The browser/device registers with OneSignal through the Render registration flow and obtains its own OneSignal Subscription ID.
+3. The registration flow supplies the user's own `user_id` to Render.
+4. Render associates that `user_id` with the Subscription ID returned by OneSignal and issues a Render-authenticated proof/attestation of that binding.
+5. The browser supplies that attestation when registering the device/creating an invitation with Supabase.
+6. Supabase verifies the Render attestation and records the Subscription ID as belonging to that user.
+
+The purpose of the attestation is to let Supabase verify that the `user_id ↔ subscription_id` binding was issued by Render, rather than trusting an arbitrary pair supplied by a browser.
+
+This is the agreed ownership-binding mechanism at the architecture level. The exact attestation format, signature algorithm, key distribution, OneSignal registration calls, and verification endpoint are implementation details still to be specified. Do not add a separate, unrelated ownership-verification mechanism unless implementation research demonstrates a concrete gap in this flow.
+
+A user's own real `user_id` and Subscription ID may be used by that user's browser and the trusted services. They must not be disclosed to other contacts.
+
+## 5. Invitation ID generation
+
+**Agreed target direction; not yet implemented:** generate `invitation_id` on the Supabase side inside the invitation-creation RPC.
 
 Expected flow:
 
-1. Browser requests creation of an invitation.
-2. Supabase generates a cryptographically random 256-bit identifier.
-3. Supabase stores only its SHA-256 digest.
-4. Supabase returns the raw identifier once to the browser.
-5. Browser places it in the invitation package.
+1. Browser requests invitation creation and supplies its own real `user_id` plus the Render-issued device-binding attestation.
+2. Supabase verifies the attestation and confirms the registered device binding.
+3. Supabase generates a cryptographically random 256-bit invitation identifier.
+4. Supabase stores only its SHA-256 digest in the invitation record, along with the inviter's server-side identity and routing association.
+5. Supabase returns the raw invitation identifier once to the browser.
+6. Browser places it in the invitation package.
 
 Current implementation differs: the browser currently generates the 32-byte value and Supabase registers its hash. This must not be described as already migrated.
 
-## 4. OneSignal Subscription ID handoff
+## 6. Pairwise surrogate contact identifiers
 
-The push provider is **OneSignal**.
+A browser must know its own real Supabase `user_id`, but must not receive another user's real `user_id`.
 
-Provisional target flow:
+For each directed viewer/subject relationship, Supabase provides a stable surrogate identifier:
 
-### Invitation creation
+- A sees C as `surrogate_C_for_A`.
+- B sees C as `surrogate_C_for_B`.
+- These values are different and must not allow A and B to correlate C by identifier.
+- The same viewer must receive the same surrogate for the same contact across sessions, unless the relationship is deleted and recreated under an explicitly defined new-identity policy.
 
-1. Browser obtains its current OneSignal Subscription ID.
-2. Browser submits that value to Supabase as part of invitation registration.
-3. Supabase stores it with the invitation record.
-4. The Subscription ID is not embedded in the invitation package or URL.
+A suitable derivation is a server-side HMAC with a secret held only by trusted server components:
 
-### Invitation redemption
+`surrogate(viewer, subject) = HMAC(K, version || viewer_id || subject_id)`
 
-1. Recipient browser redeems `invitation_id`.
-2. Supabase atomically redeems the invitation and returns the inviter's stored OneSignal Subscription ID to the recipient browser as part of the redemption result.
-3. Recipient browser explicitly passes that Subscription ID to the Render push backend.
-4. Recipient browser also persists the Subscription ID locally, preserving the existing local-use model.
-5. Render uses the explicitly supplied Subscription ID for the push operation. **Render must not query Supabase or otherwise access the database to retrieve this value.**
+Use canonical UUID bytes or unambiguous length-prefixed encoding and domain separation/versioning. The HMAC key must never be delivered to browsers.
 
-The exact request/response shape, validation, persistence, and retry behavior remain to be specified during implementation.
+Supabase retains the real contact relationships and the mapping/derivation inputs. Browser-side contact records use the viewer-specific surrogate rather than the other person's real UUID.
 
-## 5. Subscription ID authenticity — OPEN DECISION
+Surrogate IDs provide identifier unlinkability between contacts; they do not hide information separately disclosed through display names, avatars, message content, or other metadata.
 
-Not decided.
+## 7. Invitation redemption and directional push permissions
 
-The design must prevent an invitation creator from registering another person's OneSignal Subscription ID and causing notifications to be routed to that other person's device.
+When B redeems A's invitation:
 
-Questions still open:
+1. Supabase validates and atomically redeems the one-time invitation.
+2. Supabase creates the A–B contact relationship.
+3. Supabase creates/derives the appropriate pairwise surrogate IDs: B receives a surrogate for A, and A receives a different surrogate for B.
+4. Supabase obtains each user's already-registered device Subscription ID from its own server-side records.
+5. Supabase creates a separate directional push permission for each direction.
 
-- How can the system establish that the Subscription ID submitted by the browser belongs to the inviter?
-- Can OneSignal Identity Verification or another OneSignal-supported mechanism provide a suitable proof?
-- What proof, if any, should Supabase issue at redemption for Render to verify locally?
-- Can this be done without Render querying Supabase?
+For the permission allowing B to send a push to A, the protected payload contains at least:
 
-**No encryption decision has been made.** Encrypting the Subscription ID alone does not prove ownership or prevent a malicious client from submitting somebody else's ID. Do not treat encryption as the solution to the authenticity problem.
+- `allowed_sender_user_id`: B's real user ID.
+- `recipient_subscription_id`: A's OneSignal Subscription ID.
+- A purpose/context marker identifying this as a push-routing permission.
 
-This issue must be researched and agreed before implementing the new Subscription ID handoff.
+The reverse permission contains A's real user ID and B's Subscription ID.
 
-## 6. Explicit constraints
+Each browser receives only the permission it needs to send to its contact. The permission is opaque to the browser: it must not reveal the recipient's real user ID or Subscription ID.
 
-- Do not put `user_id` or OneSignal Subscription ID in the invitation package.
-- Do not make Render query Supabase for Subscription ID or other recipient-routing data.
-- Browser explicitly supplies the Subscription ID to Render after redemption.
-- Keep Subscription ID locally in the browser after redemption, as in the existing flow.
-- Do not implement the redesign until the open authenticity question and the remaining protocol details are agreed.
+The redemption response must not return the other user's raw Subscription ID or real `user_id`.
 
-## 7. Implementation status
+## 8. Encryption of push permissions for Render
 
-Documentation only. No application code, Supabase schema/RPC, Render backend, or OneSignal configuration has been changed by this plan.
+Supabase and Render are two trusted services exchanging data. An asymmetric public/private key arrangement is not a requirement for this service-to-service channel.
+
+A symmetric authenticated-encryption scheme may be used, provided the encryption key is securely provisioned and held only by Supabase and Render. For example, an AEAD construction such as AES-256-GCM can provide:
+
+- confidentiality: the browser cannot read the sender/recipient binding or Subscription ID;
+- integrity/authentication: a party without the shared key cannot create or modify a valid encrypted permission.
+
+The key is shared by the two services: Supabase uses it to encrypt; Render uses it to decrypt. It must not be delivered to browsers or other clients.
+
+Under this agreed trust model, a separate digital signature on each encrypted permission is not required. The AEAD authentication tag proves that the ciphertext was created by a party possessing the shared service key (within the two-service trust boundary). Do not add a second signature layer unless a concrete implementation requirement establishes that the shared-key AEAD design is insufficient.
+
+Bind protocol version, purpose, and relevant context as authenticated associated data where appropriate. Define key rotation and key-version handling during implementation.
+
+## 9. Push delivery — no Supabase lookup
+
+When B sends a push to A, B's browser sends Render:
+
+- B's own real `user_id`;
+- the opaque encrypted permission for B → A;
+- the notification payload.
+
+Render:
+
+1. Decrypts and authenticates the permission using the shared service key.
+2. Reads `allowed_sender_user_id` and `recipient_subscription_id`.
+3. Compares the supplied sender `user_id` with `allowed_sender_user_id`.
+4. Rejects the request if they do not match.
+5. If they match, sends the notification to the Subscription ID inside the permission using OneSignal.
+
+Render does not query Supabase or a database to resolve the recipient, validate the contact relationship, or retrieve the Subscription ID during this push request.
+
+This comparison relies on the agreed trust assumption that each user's real `user_id` remains secret from other users and is supplied only by that user. Do not silently replace this agreed mechanism with a JWT requirement; any proposed change must identify a concrete attack path within the stated trust model and be discussed separately.
+
+## 10. Supabase data responsibilities
+
+Supabase remains the source of truth for:
+
+- real user identities;
+- each user's registered OneSignal Subscription ID and its Render-issued binding attestation;
+- invitation records and one-time redemption state;
+- contact relationships and permissions;
+- pairwise surrogate identity derivation/mapping;
+- issuance of directional encrypted push permissions.
+
+Render holds the service encryption key and OneSignal credentials and performs push delivery. It does not need the contact graph or a database lookup for each push.
+
+## 11. Explicit constraints
+
+- Never include another user's real `user_id` or OneSignal Subscription ID in an invitation package or expose them to contacts.
+- Never return the inviter's raw Subscription ID to the invitee browser during redemption.
+- Use stable, viewer-specific surrogate IDs for contacts.
+- Keep the real contact graph and routing associations in Supabase.
+- Use a service-to-service symmetric AEAD key for push permissions if selected during implementation; only Supabase and Render may possess it.
+- A separate signature on each encrypted push permission is not required under the agreed shared-key AEAD trust model.
+- Render must authorize the sender by comparing the supplied sender ID with the sender ID inside the decrypted permission.
+- Render must not query Supabase or a database during push delivery.
+- Do not introduce JWT-based sender authentication or additional ownership checks as assumed requirements without first identifying and explaining a concrete attack path compatible with the stated trust model.
+
+## 12. Remaining design questions before implementation
+
+The high-level architecture is agreed, but these details still need specification and codebase validation:
+
+1. Exact Render registration flow and the Render-issued attestation format used by Supabase to verify `user_id ↔ subscription_id`.
+2. Exact Supabase schema/RPC changes for device registration, invitations, contact relationships, surrogate IDs, and permission issuance.
+3. Exact permission envelope format, AEAD nonce/tag handling, associated data, key storage, key rotation, and versioning.
+4. Permission lifetime and revocation behavior. A fully offline Render check cannot learn immediately that a contact relationship was revoked; the desired trade-off must be chosen (for example, expiring permissions refreshed through Supabase).
+5. Multiple devices per user and whether each contact relationship receives one permission per recipient device.
+6. Whether the push permission is long-lived or periodically reissued, and how it is refreshed without exposing its contents to the browser.
+
+These are implementation/design details, not reasons to reintroduce raw identifiers into invitations or contact records.
+
+## 13. Implementation status
+
+Documentation only. No application code, Supabase schema/RPC, Render backend, OneSignal configuration, or cryptographic key configuration has been changed by this plan.
