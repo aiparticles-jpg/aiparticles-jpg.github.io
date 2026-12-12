@@ -349,6 +349,15 @@ body.contact-screen-open{overflow:hidden;overscroll-behavior:none}
 .contact-screen-back{padding:0;line-height:0;-webkit-tap-highlight-color:transparent}
 .contact-screen-back:disabled{color:var(--muted);opacity:.42;cursor:not-allowed}
 .contact-screen-back svg{display:block;width:22px;height:22px;flex:0 0 22px}
+.contact-screen-edit-trigger{
+ display:flex;align-items:center;gap:12px;flex:1 1 auto;min-width:0;
+ padding:0;border:0;background:transparent;color:inherit;text-align:left;
+ cursor:pointer;-webkit-tap-highlight-color:transparent;
+}
+.contact-screen-edit-trigger:focus-visible{
+ outline:2px solid var(--accent);outline-offset:4px;border-radius:8px;
+}
+.contact-screen-edit-trigger:active{opacity:.78}
 .contact-screen-avatar{
  display:grid;place-items:center;flex:0 0 40px;width:40px;height:40px;
  border-radius:50%;color:white;font-size:14px;font-weight:700;
