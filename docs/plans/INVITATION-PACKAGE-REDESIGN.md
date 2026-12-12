@@ -89,7 +89,7 @@ For each directed viewer/subject relationship, Supabase provides a stable surrog
 - A sees C as `surrogate_C_for_A`.
 - B sees C as `surrogate_C_for_B`.
 - These values are different and must not allow A and B to correlate C by identifier.
-- The same viewer must receive the same surrogate for the same contact across sessions, unless the relationship is deleted and recreated under an explicitly defined new-identity policy.
+- The same viewer must receive the same surrogate for the same contact across sessions, including after that contact is deleted and later added again. Reusing the stable surrogate is intentional: it lets a still-valid permanent push permission work again without a new relationship-generation mechanism.
 
 A suitable derivation is a server-side HMAC with a secret held only by trusted server components:
 
@@ -120,6 +120,21 @@ For the permission allowing B to send a push to A, the protected payload contain
 The reverse permission contains A's real user ID and B's Subscription ID.
 
 Each browser receives only the permission it needs to send to its contact. The permission is opaque to the browser: it must not reveal the recipient's real user ID or Subscription ID.
+
+### 7.1 Permission lifetime and contact deletion
+
+**Agreed behavior:** directional push permissions are permanent: no expiry timestamp, periodic refresh, or reissuance mechanism is required.
+
+Contact removal is handled by the recipient browser's local notification filter, not by revoking the sender's already-issued permission:
+
+- The Service Worker checks whether the sender is currently present in the recipient browser's active local contacts before displaying any notification.
+- The lookup uses the recipient-specific surrogate sender ID carried in the push metadata, not another user's real Supabase UUID.
+- If the sender is absent, the Service Worker silently discards the notification and must not call `showNotification()`.
+- This check must cover every notification path, including error/fallback paths, so a failure in normal notification processing cannot display a notification for a deleted/unknown contact.
+- Removing a contact from the local active contacts makes future pushes from that sender silent on that browser, even though the sender may still hold the permanent encrypted push permission. Push delivery can still wake the Service Worker; this is a display/sound filter, not server-side delivery revocation.
+- If the same contact is added again, the stable pairwise surrogate is reused. The existing permanent permission can therefore work again; no new permission, relationship generation, or revocation token is needed for this behavior.
+
+This is deliberately the simplest policy. Each browser is an independent identity and maintains its own contact list and notification filter. Multiple browsers/devices belonging to one person are out of scope for this design.
 
 The redemption response must not return the other user's raw Subscription ID or real `user_id`.
 
@@ -175,7 +190,8 @@ Render holds the service encryption key and OneSignal credentials and performs p
 
 - Never include another user's real `user_id` or OneSignal Subscription ID in an invitation package or expose them to contacts.
 - Never return the inviter's raw Subscription ID to the invitee browser during redemption.
-- Use stable, viewer-specific surrogate IDs for contacts.
+- Use stable, viewer-specific surrogate IDs for contacts; reuse the same surrogate when a deleted contact is added again.
+- Keep directional push permissions permanent. Contact removal suppresses notification display locally in the recipient Service Worker; it does not revoke or expire the sender's permission.
 - Keep the real contact graph and routing associations in Supabase.
 - Use a service-to-service symmetric AEAD key for push permissions if selected during implementation; only Supabase and Render may possess it.
 - A separate signature on each encrypted push permission is not required under the agreed shared-key AEAD trust model.
@@ -190,9 +206,9 @@ The high-level architecture is agreed, but these details still need specificatio
 1. Exact Render registration flow and the Render-issued attestation format used by Supabase to verify `user_id ↔ subscription_id`.
 2. Exact Supabase schema/RPC changes for device registration, invitations, contact relationships, surrogate IDs, and permission issuance.
 3. Exact permission envelope format, AEAD nonce/tag handling, associated data, key storage, key rotation, and versioning.
-4. Permission lifetime and revocation behavior. A fully offline Render check cannot learn immediately that a contact relationship was revoked; the desired trade-off must be chosen (for example, expiring permissions refreshed through Supabase).
-5. Multiple devices per user and whether each contact relationship receives one permission per recipient device.
-6. Whether the push permission is long-lived or periodically reissued, and how it is refreshed without exposing its contents to the browser.
+4. Service Worker implementation of the active-contact filter: verify that the sender's recipient-specific surrogate is present in the local active contacts before every `showNotification()` call, including fallback/error paths. The current worker must be changed; its existing contact-name lookup only changes the displayed name and does not suppress unknown senders.
+5. Ensure contact deletion updates the local active contact record used by the Service Worker, and that re-adding the same contact restores notification display using the stable surrogate. No relationship-generation or permission-revocation mechanism is required.
+6. Multiple browsers/devices belonging to one person are explicitly out of scope. Each browser is treated as a separate identity with its own registration, contacts, and notification filter.
 
 These are implementation/design details, not reasons to reintroduce raw identifiers into invitations or contact records.
 
