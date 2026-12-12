@@ -1201,7 +1201,7 @@ async function hangup({notifyPeer=true,remote=false,failure=false,reason="unknow
  if(state.hangingUp)return;
  clearIncomingAttemptTimer();
  state.hangingUp=true;updateCallButtons();
- if(notifyPeer&&state.outgoingCall&&state.secure?.role==="B"){
+ if(notifyPeer&&state.outgoingCall&&state.secure){
   setStatus("Отменяем вызов","Уведомляем собеседника через Supabase.","wait");
   try{const sent=await state.secure.cancelCall();debug(sent?"Отмена исходящего вызова отправлена через Supabase.":"У исходящего вызова не найден активный запрос для отмены.");}
   catch(error){debug("Не удалось отправить отмену через Supabase: "+(error.message||String(error)));}
