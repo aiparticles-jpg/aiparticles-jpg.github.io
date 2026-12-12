@@ -35,3 +35,16 @@ test("an accepted call retries a missing microphone when the page returns to for
   assert.match(app, /retryCallMicrophoneAfterReturn\("pageshow"\)/);
   assert.match(app, /retryCallMicrophoneAfterReturn\("focus"\)/);
 });
+
+
+test("contact menu places edit before delete and header identity opens the same editor", async () => {
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+  const menuStart = html.indexOf('id="contact-screen-menu"');
+  const editItem = html.indexOf('id="open-contact-edit"', menuStart);
+  const deleteItem = html.indexOf('id="open-contact-delete"', menuStart);
+  assert.ok(menuStart >= 0 && editItem > menuStart && deleteItem > editItem,
+    "Редактировать контакт must appear before Удалить контакт in the menu");
+  assert.match(html, /<button id="contact-screen-edit-trigger"[^>]*aria-label="Редактировать контакт"[\s\S]*?id="contact-screen-avatar"[\s\S]*?id="contact-screen-name"/);
+  assert.match(app, /els\.openContactEdit\.addEventListener\("click",openContactEditScreen\);\s*els\.contactScreenEditTrigger\.addEventListener\("click",openContactEditScreen\);/);
+});
