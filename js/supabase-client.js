@@ -79,10 +79,11 @@ export async function submitSupabaseDiagnosticSnapshot(snapshot) {
 }
 
 /**
- * Creates the server-side one-time route for a future first message. The raw
- * ID is returned only to the caller for inclusion in an invitation; PostgreSQL
- * stores SHA-256(raw ID). This helper is introduced separately from the live
- * ntfy exchange so the current contact handshake is not switched prematurely.
+ * Creates a server-side one-time invitation route. The raw 256-bit ID is
+ * returned to the caller for inclusion in the invitation package; PostgreSQL
+ * stores only its SHA-256 digest. The recipient redeems it through
+ * submitSupabaseInvitationAcceptance(), which creates the contact link and
+ * enqueues the first encrypted Supabase inbox message.
  */
 export async function createSupabaseInvitation(invitationId) {
   if (typeof invitationId !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(invitationId) ||
