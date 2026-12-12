@@ -14,3 +14,11 @@ test("every call termination records its initiating source", async () => {
   assert.match(app, /reason:\s*"remote-supabase-hangup"/);
   assert.match(app, /reason:\s*"remote-p2p-hangup"/);
 });
+
+
+test("pre-answer outgoing cancellation is invoked for both supported signaling roles", async () => {
+  const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+
+  assert.match(app, /if\(notifyPeer&&state\.outgoingCall&&state\.secure\)\{[\s\S]{0,260}state\.secure\.cancelCall\(\)/);
+  assert.doesNotMatch(app, /if\(notifyPeer&&state\.outgoingCall&&state\.secure\?\.role==="B"\)/);
+});
