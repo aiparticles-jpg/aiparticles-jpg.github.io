@@ -45,6 +45,9 @@ test("contact menu places edit before delete and header identity opens the same 
   const deleteItem = html.indexOf('id="open-contact-delete"', menuStart);
   assert.ok(menuStart >= 0 && editItem > menuStart && deleteItem > editItem,
     "Редактировать контакт must appear before Удалить контакт in the menu");
-  assert.match(html, /<button id="contact-screen-edit-trigger"[^>]*aria-label="Редактировать контакт"[\s\S]*?id="contact-screen-avatar"[\s\S]*?id="contact-screen-name"/);
-  assert.match(app, /els\.openContactEdit\.addEventListener\("click",openContactEditScreen\);\s*els\.contactScreenEditTrigger\.addEventListener\("click",openContactEditScreen\);/);
+  assert.match(html, /<span id="contact-screen-avatar" class="contact-screen-avatar" role="button" tabindex="0"/);
+  assert.match(html, /<span id="contact-screen-name" class="contact-screen-name" role="button" tabindex="0"/);
+  assert.doesNotMatch(html, /contact-screen-edit-trigger/);
+  assert.match(app, /for\(const trigger of \[els\.contactScreenAvatar,els\.contactScreenName\]\)[\s\S]*?trigger\.addEventListener\("click",openContactEditScreen\)/);
+  assert.match(app, /trigger\.addEventListener\("keydown",event=>\{if\(event\.key==="Enter"\|\|event\.key===" "\)/);
 });
