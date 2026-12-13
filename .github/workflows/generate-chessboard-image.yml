@@ -1,0 +1,58 @@
+name: Generate chessboard image
+
+on:
+  push:
+    paths:
+      - "tools/chessboard/GENERATE_IMAGE"
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create chessboard PNG
+        run: |
+          python -m pip install --quiet pillow
+          python - <<'PY'
+          from PIL import Image, ImageDraw, ImageFont
+
+          S = 1024
+          margin = 64
+          board = 896
+          cell = board // 8
+          img = Image.new("RGB", (S, S), "#f4f0e8")
+          draw = ImageDraw.Draw(img)
+          x0 = y0 = margin
+          light, dark = "#f0d9b5", "#b58863"
+
+          for row in range(8):
+              for col in range(8):
+                  x1, y1 = x0 + col * cell, y0 + row * cell
+                  draw.rectangle((x1, y1, x1 + cell - 1, y1 + cell - 1),
+                                 fill=light if (row + col) % 2 == 0 else dark)
+
+          try:
+              font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 22)
+          except OSError:
+              font = ImageFont.load_default()
+
+          for row in range(8):
+              label = str(8 - row)
+              draw.text((margin - 34, y0 + row * cell + cell // 2),
+                        label, fill="#333333", font=font, anchor="mm")
+          for col in range(8):
+              label = "abcdefgh"[col]
+              draw.text((x0 + col * cell + cell // 2, margin + board + 28),
+                        label, fill="#333333", font=font, anchor="mm")
+
+          img.save("chessboard.png", format="PNG", optimize=True)
+          PY
+      - name: Upload generated image
+        uses: actions/upload-artifact@v4
+        with:
+          name: chessboard-image
+          path: chessboard.png
+          if-no-files-found: error
+          retention-days: 7
