@@ -33,5 +33,5 @@ test("re-adding a deleted contact uses the same identity key", () => {
   const remove = functionSource("deleteContact", "addConversationEvent");
   assert.match(save, /keyPath:\s*"user_id"|objectStore\("contacts"\)\.put\(record\)/);
   assert.match(remove, /delete\(userId\)/);
-  assert.match(save, /typeof contact\.user_id === "string"/);
+  assert.match(save, /typeof contact\.user_id !== "string"/);
 });
