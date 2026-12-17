@@ -82,7 +82,7 @@ test("registration derives the user from the validated JWT and confirms the OneS
     nonce,
     fetchImpl: async (url, options) => {
       requests.push({ url, options });
-      if (url.endsWith("/auth/v1/user")) return response(200, { id: userId });
+      if (url.endsWith("/auth/v1/user")) return response(200, { id: userId, is_anonymous: true });
       return response(200, { identity: { external_id: userId } });
     }
   });
@@ -131,7 +131,7 @@ test("registration rejects a OneSignal subscription linked to another Supabase u
     subscriptionId,
     config,
     fetchImpl: async url => {
-      if (url.endsWith("/auth/v1/user")) return response(200, { id: userId });
+      if (url.endsWith("/auth/v1/user")) return response(200, { id: userId, is_anonymous: true });
       oneSignalCalled = true;
       return response(200, { identity: { external_id: "31ebe68c-faa7-4c2e-8363-5003c1556b97" } });
     }
@@ -162,7 +162,7 @@ test("registration fails closed when OneSignal identity is absent or subscriptio
       accessToken: "a-valid-test-access-token-long-enough",
       subscriptionId,
       config,
-      fetchImpl: async url => url.endsWith("/auth/v1/user") ? response(200, { id: userId }) : identityResponse
+      fetchImpl: async url => url.endsWith("/auth/v1/user") ? response(200, { id: userId, is_anonymous: true }) : identityResponse
     }), error => error.status === 403);
   }
 });
