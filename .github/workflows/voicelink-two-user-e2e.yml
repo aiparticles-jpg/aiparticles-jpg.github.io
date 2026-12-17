@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - "backend/scripts/test-two-user-browser-call.mjs"
+      - "tests/pairwise-local-store-browser.mjs"
+      - "tests/pairwise-local-store-harness.html"
       - ".github/workflows/voicelink-two-user-e2e.yml"
       - "index.html"
       - "js/**"
@@ -56,6 +58,9 @@ jobs:
           done
           cat /tmp/voicelink-http.log
           exit 1
+
+      - name: Test pairwise IndexedDB v6-to-v7 upgrade and isolation
+        run: node tests/pairwise-local-store-browser.mjs
 
       - name: Run two independent users through invitation, call, bidirectional audio and hangup
         env:
