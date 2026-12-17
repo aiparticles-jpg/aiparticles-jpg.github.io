@@ -286,3 +286,10 @@ This section records the repository/database audit; it does not mark the redesig
 - A newly created invitation is not produced if device ownership verification or the Supabase registration RPC fails. The invitation package format and existing push route are not yet changed.
 - Added browser-client tests for request shape, bearer session, anonymous-session checks, malformed subscription IDs, backend owner mismatch, and RPC rejection; CI now runs these tests.
 - Next validation: confirm live OneSignal alias on a real browser, complete one-user registration and two-user invitation/message/call/push flows, then design pairwise surrogate migration. Legacy UUID routing remains the compatibility baseline until those tests pass.
+
+## 12.5 Registration verification and fixes
+
+- Render CORS now explicitly allows the Authorization header required by the browser bearer-token request. The updated backend deployment is live (deploy dep-dchvhu3ncjis73f6gmug).
+- The first direct RPC verification exposed that this PostgreSQL project does not provide jsonb_object_length(jsonb). The function was corrected to require all seven expected keys and reject any extra key via jsonb_object_keys; migration 20261217150201_fix_device_registration_attestation_jsonb_keys is applied and mirrored in the repository.
+- A synthetic HMAC attestation was generated inside a rolled-back SQL transaction using the Vault secret and an existing Auth user claim. The authenticated RPC accepted it; the transaction was rolled back and the private registration and nonce tables were confirmed empty afterward.
+- The browser integration and cache-busting updates are in the current Pages candidate. CI is being rerun after updating legacy tests that assert the previous bootstrap cache version. Do not yet claim a real browser registration or OneSignal ownership check has passed.
