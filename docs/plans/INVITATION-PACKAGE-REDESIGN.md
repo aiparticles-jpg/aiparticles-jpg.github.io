@@ -377,3 +377,18 @@ Implement directional push-permission issuance and storage. The permission must 
 ### Next block
 
 Integrate the new issuance flow into the app's invitation/redeem lifecycle without switching message/call routing yet: after redemption, call `issue-push-permissions`, fetch `get_my_push_permissions_v1()`, and persist the caller's opaque token by contact surrogate. Add a two-user browser test that proves both directions are stored and retrievable. Then migrate the push sender to `/v2/push` and the Service Worker notification filter to recipient-specific surrogate IDs as one release. E2EE envelope v2 and inbox/call routing remain a separate coordinated migration.
+
+
+## 12.11 Pairwise client adapter prepared — 2026-12-17
+
+- Added `js/pairwise-identity-client.mjs` with isolated client methods for server invitation creation, invitation parsing, one-time redemption, Edge Function permission issuance, and loading the caller's own encrypted permission records.
+- Invitation package parsing is strict: only `version`, `invitation_id`, and optional `display_name` are accepted. It rejects raw UUID, Subscription ID, or extra fields.
+- Redemption returns only `contact_surrogate` and `conversation_context`. Permission loading returns only each contact surrogate and opaque ciphertext.
+- Added `tests/pairwise-identity-client.test.mjs` and wired it into the VoiceLink syntax workflow. The complete workflow passed on commit `83ba93a19db5ec5b4a519413b6023ba56aa4f08c` (run 50089368535).
+- The existing two-independent-user invitation/call/bidirectional-audio/hangup E2E also passed on the same development sequence (run 50089337338). That E2E still exercises the legacy UUID protocol; it is not evidence of pairwise invitation or permission E2E.
+- Render's environment update was followed by a live deploy `dep-dci00ot9fdbs73e49ir0`, so the AES-GCM key is now active in the running service. The deploy is healthy; `/health` returned HTTP 200.
+- The adapter is intentionally not imported into the active app yet. The current contact package, IndexedDB identity key, E2EE envelope, message routing, calls, and Service Worker still depend on UUIDs. Switching invitation redemption alone would strand the new surrogate identity from those existing paths.
+
+### Next implementation step
+
+Add a separate, versioned pairwise local persistence store keyed by `contact_surrogate` for the new contact identity, pair context, and opaque push permission. Then build a two-browser test page/flow that exercises server-issued invitation → redemption → Edge Function permission issuance → each side's permission readback → Render `/v2/push` → recipient Service Worker suppression by surrogate. Keep it isolated from active UUID contacts until this full path passes; then plan the atomic migration of E2EE envelope v2, inbox, calls, and IndexedDB.
