@@ -7,7 +7,7 @@ import { INVITATION_FORMAT_VERSION, verifyContactPackage } from "./contact-excha
 import { isSupabaseContactActive } from "./supabase-contact-migration.mjs?v=1";
 import { loginOneSignalUser, enableOneSignalPush, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics } from "./onesignal.js?v=9";
 import { sendPushEventToContact } from "./push-api.js?v=7";
-import { getSupabaseIdentity, getSupabaseClient, createSupabaseInvitation, submitSupabaseInvitationAcceptance, submitSupabaseDiagnosticSnapshot, subscribeSupabaseInbox, fetchSupabaseInbox, decryptSupabaseInboxRecord, flushSupabaseOutbox } from "./supabase-client.js?v=17";
+import { getSupabaseIdentity, getSupabaseClient, registerOneSignalDevice, createSupabaseInvitation, submitSupabaseInvitationAcceptance, submitSupabaseDiagnosticSnapshot, subscribeSupabaseInbox, fetchSupabaseInbox, decryptSupabaseInboxRecord, flushSupabaseOutbox } from "./supabase-client.js?v=17";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { createSerialTaskQueue } from "./supabase-inbox-queue.mjs?v=1";
 import { decryptSupabaseInboxWithLocalKeys } from "./supabase-inbox-worker-domain.mjs?v=3";
@@ -1468,6 +1468,9 @@ async function createContactInvitationNow({expectedRevision=null}={}){
  try{
   const subscriptionId=await enableOneSignalPush();
   const identity=await getCurrentSignalingIdentity();
+  await loginOneSignalUser(identity.user_id);
+  const deviceRegistration=await registerOneSignalDevice(subscriptionId);
+  debug("OneSignal device registration verified by Render and stored in Supabase; expires_at="+new Date(deviceRegistration.expires_at).toISOString()+".");
   const isCurrentRevision=()=>profileRevision===profileInviteRevision&&
    displayName===getProfileDisplayName()&&inviteContactName===getInviteContactName()&&
    (expectedRevision===null||expectedRevision===profileInviteRevision);
@@ -3621,6 +3624,17 @@ async function initializeApp(){
    debug("OneSignal Web Push SDK и серверная идентичность Supabase связаны через OneSignal.login.");
    
    const pushDiagnostics=await getOneSignalPushDiagnostics();
+   if(pushDiagnostics.permission==="granted"&&pushDiagnostics.idAvailable){
+    const subscriptionId=await getOptionalOneSignalSubscriptionId();
+    if(subscriptionId){
+     try{
+      const registration=await registerOneSignalDevice(subscriptionId);
+      debug("[OneSignal registration] verified and stored; expires_at="+new Date(registration.expires_at).toISOString()+".");
+     }catch(error){
+      debug("[OneSignal registration] not completed: "+(error.message||String(error)));
+     }
+    }
+   }
    debug("[OneSignal subscription] permission="+pushDiagnostics.permission+
     "; supported="+pushDiagnostics.supported+
     "; optedIn="+(pushDiagnostics.optedIn===null?"unknown":pushDiagnostics.optedIn)+
