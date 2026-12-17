@@ -5,8 +5,8 @@ import { resolveSupabaseInboxSenderGrant } from "./supabase-inbox-grant-domain.m
 import { processSupabaseInboxKeyRotation, promoteSupabaseInboxPendingKey, initiateSupabaseInboxKeyRotation } from "./supabase-inbox-rotation-domain.mjs?v=4";
 import { sendSupabaseOutboxMessage, flushSupabaseOutboxQueue, sendSupabaseHistoricalKeyRecovery, prepareSupabaseOutboundMessage } from "./supabase-outbox-domain.mjs?v=2";
 import { encryptSupabaseMessage, fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
-import { decryptSupabaseInboxWithLocalKeys } from "./supabase-inbox-worker-domain.mjs?v=2";
-import { acceptSupabaseInboxContact } from "./supabase-inbox-contact-domain.mjs?v=1";
+import { decryptSupabaseInboxWithLocalKeys } from "./supabase-inbox-worker-domain.mjs?v=3";
+import { acceptSupabaseInboxContact } from "./supabase-inbox-contact-domain.mjs?v=2";
 import { processSupabaseHistoricalKeyRecovery } from "./supabase-inbox-history-domain.mjs?v=1";
 import { processSupabaseChatInboxEvent } from "./supabase-inbox-chat-domain.mjs?v=1";
 import { createSupabaseProtocolEvent } from "./supabase-envelope-routing.mjs?v=2";
