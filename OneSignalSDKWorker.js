@@ -181,8 +181,8 @@ function vlParsePushData(parsed){
  }
  return {};
 }
-async function vlFindContactName(userId){
- if(!vlIsContactUserId(userId))return "";
+async function vlFindActiveContact(userId){
+ if(!vlIsContactUserId(userId))return null;
  let db;
  try{
   db=await new Promise((resolve,reject)=>{
@@ -190,14 +190,21 @@ async function vlFindContactName(userId){
    request.onsuccess=()=>resolve(request.result);
    request.onerror=()=>reject(request.error||new Error("IndexedDB open failed"));
   });
-  if(!db.objectStoreNames.contains("contacts"))return "";
+  if(!db.objectStoreNames.contains("contacts"))return null;
   return await new Promise((resolve,reject)=>{
    const tx=db.transaction("contacts","readonly");
    const request=tx.objectStore("contacts").get(userId);
-   request.onsuccess=()=>resolve(typeof request.result?.name==="string"?request.result.name.trim():"");
+   request.onsuccess=()=>{
+    const contact=request.result;
+    // Match the app's isSupabaseContactActive() rule. A row must still be
+    // a verified Supabase contact, not merely a stale or partial record.
+    const active=!!contact&&contact.user_id===userId&&
+     typeof contact.invitation_id==="string"&&/^[A-Za-z0-9_-]{43}$/.test(contact.invitation_id);
+    resolve(active?contact:null);
+   };
    request.onerror=()=>reject(request.error||new Error("Contact lookup failed"));
   });
- }catch{return ""}finally{db?.close()}
+ }catch{return null}finally{db?.close()}
 }
 async function vlFindInvitationName(invitationId){
  if(typeof invitationId!=="string"||!/^[0-9a-f-]{36}$/i.test(invitationId))return "";
@@ -250,7 +257,7 @@ async function vlShouldSuppressNotification(data,windows){
  const results=await Promise.all(checks);
  return results.some(Boolean);
 }
-async function vlShowCustomNotification(data){
+async function vlShowCustomNotification(data,activeContact=null){
  if(data.event==="contact_request"){
   const claimed=await vlClaimContactRequestNotification(data.invitation_id);
   if(!claimed){
@@ -260,7 +267,7 @@ async function vlShowCustomNotification(data){
  }
  const localInvitationName=data.event==="contact_request"?await vlFindInvitationName(data.invitation_id):"";
  const senderName=data.event==="contact_request"&&typeof data.sender_name==="string"?data.sender_name.trim().slice(0,40):"";
- const name=data.event==="contact_request"?(localInvitationName||senderName):await vlFindContactName(data.sender_id);
+ const name=data.event==="contact_request"?(localInvitationName||senderName):String(activeContact?.name||"").trim();
  await vlWriteLog("contact_lookup",{event:data.event,found:!!name,name:name||null});
  const options={
   body:vlNotificationBody(data,name),
@@ -296,14 +303,32 @@ async function vlHandlePush(event){
    }
    return;
   }
+  // Contact-originated app events are displayable only while the sender
+  // exists in this browser's active local address book. This gate is outside
+  // the notification try/catch so no fallback path can bypass it.
+  let activeContact=null;
+  if(data.event!=="contact_request"){
+   activeContact=await vlFindActiveContact(data.sender_id);
+   if(!activeContact){
+    await vlWriteLog("notification_suppressed_unknown_contact",{
+     event:data.event,
+     senderIdSuffix:typeof data.sender_id==="string"?data.sender_id.slice(-8):null
+    });
+    return;
+   }
+  }
   try{
    const suppressed=await vlShouldSuppressNotification(data,windows);
    if(suppressed){await vlWriteLog("notification_suppressed",{event:data.event});return;}
-   await vlShowCustomNotification(data);
+   await vlShowCustomNotification(data,activeContact);
   }catch(error){
    await vlWriteLog("notification_error",{event:data.event,error:String(error?.message||error)});
+   // The active-contact gate above has already succeeded for contact events.
    // Keep app events out of OneSignal's generic notification path.
-   try{await self.registration.showNotification(vlNotificationTitle(data,""),{body:vlNotificationBody(data,""),tag:data.event==="contact_request"&&typeof data.invitation_id==="string"?"voicelink-contact-request-"+data.invitation_id:"voicelink-event-"+String(data.event||"unknown")})}catch{}
+   try{await self.registration.showNotification(vlNotificationTitle(data,activeContact?.name||""),{
+    body:vlNotificationBody(data,activeContact?.name||""),
+    tag:data.event==="contact_request"&&typeof data.invitation_id==="string"?"voicelink-contact-request-"+data.invitation_id:"voicelink-event-"+String(data.event||"unknown")
+   })}catch{}
   }
  })());
 }
@@ -414,7 +439,7 @@ self.addEventListener("message",event=>{
   return;
  }
  if(event.data?.type==="VL_GET_SW_STATUS"){
-  event.source?.postMessage({type:"VL_SW_STATUS",requestRole:event.data.role||"unknown",workerBuild:"2026-11-30-notification-click-journal-3",scriptURL:self.location.href,scope:self.registration.scope});
+  event.source?.postMessage({type:"VL_SW_STATUS",requestRole:event.data.role||"unknown",workerBuild:"2026-12-17-active-contact-notification-filter-1",scriptURL:self.location.href,scope:self.registration.scope});
   return;
  }
  if(event.data?.type==="VL_GET_SW_LOG"){event.waitUntil(vlReadLog().then(logs=>event.source?.postMessage({type:"VL_SW_LOG",logs})).catch(()=>event.source?.postMessage({type:"VL_SW_LOG",logs:[]})));return;}
@@ -433,7 +458,7 @@ self.addEventListener("message",event=>{
 // an installed worker can remain waiting and the previous push handler keeps running.
 self.addEventListener("install",event=>{
  event.waitUntil((async()=>{
-  await vlWriteLog("install_skip_waiting_requested",{build:"2026-11-30-notification-click-journal-3"});
+  await vlWriteLog("install_skip_waiting_requested",{build:"2026-12-17-active-contact-notification-filter-1"});
   await self.skipWaiting();
  })());
 });
@@ -441,7 +466,7 @@ self.addEventListener("install",event=>{
 self.addEventListener("activate",event=>{
  event.waitUntil((async()=>{
   await self.clients.claim();
-  await vlWriteLog("worker_activated",{build:"2026-11-30-notification-click-journal-3"});
+  await vlWriteLog("worker_activated",{build:"2026-12-17-active-contact-notification-filter-1"});
  })());
 });
 
