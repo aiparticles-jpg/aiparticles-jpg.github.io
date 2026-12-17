@@ -253,3 +253,13 @@ This section records the repository/database audit; it does not mark the redesig
 - The project already uses OneSignal Web SDK v16. The v16 SDK supports `OneSignal.login(externalId)`; after login, Render can verify a claimed Subscription ID through OneSignal's `GET /apps/{app_id}/subscriptions/{subscription_id}/user/identity` endpoint and require the returned `identity.external_id` to equal the authenticated Supabase user's UUID. Render must independently validate the Supabase access token first; a browser-supplied UUID alone is not proof of ownership.
 - Reference implementation documentation: [OneSignal Website SDK v16 migration guide](https://github.com/OneSignal/OneSignal-Website-SDK/blob/main/MIGRATION_GUIDE.md) and [OneSignal View User Identity by Subscription](https://www.withone.ai/knowledge/onesignal/conn_mod_def%3A%3AGLK-NcnThVA%3A%3AMwtl25IsSXmi30IYbJEz_A).
 - Supabase Vault is enabled on the current project. Use it for the HMAC attestation/surrogate derivation secret; do not place these keys in browser code. The shared AES-GCM permission key must be provisioned separately to trusted Supabase-side code and Render, never to the browser.
+
+
+## 12.2 OneSignal identity binding — implemented
+
+- The browser already uses OneSignal Web SDK v16 and obtains the current Push Subscription ID, but the prior runtime did not call `OneSignal.login()`.
+- Added a small validated identity adapter. It accepts only a UUID-shaped Supabase Auth identity, lowercases it, and calls the SDK's `login(externalId)`. Missing SDK capability or malformed identity fails closed.
+- App startup performs this association using the already-created anonymous Supabase Auth UUID before reading push diagnostics. Existing push delivery still targets the same Subscription ID; the legacy push endpoint and invitation package are unchanged.
+- Added unit coverage for successful binding, UUID normalization, malformed/missing identities, and missing SDK support.
+- Verification: VoiceLink syntax workflow passed on commit `71868e238c2d49f7a695a685198db3b946012d27`; two-independent-users WebRTC E2E passed on `78162ee80d9d9f5b40415ee33b8b2d95307598b4`; GitHub Pages deployment for the latest commit completed successfully.
+- This is only the identity-alias prerequisite. It is **not** device attestation or a new push authorization path. Render still has no `DEVICE_ATTESTATION_SECRET`; no registration endpoint, Vault secret, registration RPC, surrogate mapping, or new permission tables have been deployed. The existing protocol remains active until the full migration E2E passes.
