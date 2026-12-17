@@ -65,6 +65,9 @@ on:
       - "backend/scripts/test-supabase-grant-validation.mjs"
       - "js/supabase-protocol.mjs"
       - "backend/scripts/apply-supabase-recipient-sequence-migration.js"
+      - "backend/server.js"
+      - "backend/device-registration.js"
+      - "backend/scripts/test-device-registration.js"
       - "backend/scripts/test-supabase-envelope.mjs"
       - "backend/scripts/test-supabase-flow.js"
       - "backend/scripts/test-supabase-realtime.js"
@@ -100,6 +103,9 @@ jobs:
             echo "Checking $file"
             node --check "$file"
           done
+          node --check backend/server.js
+          node --check backend/device-registration.js
+          node backend/scripts/test-device-registration.js
           node backend/scripts/test-supabase-envelope.mjs
           node --test tests/app-dom-contract.test.mjs
           node --test tests/call-end-source-diagnostics.test.mjs
