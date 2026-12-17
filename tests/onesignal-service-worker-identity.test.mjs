@@ -27,7 +27,7 @@ test("pairwise notification identity validator accepts only 256-bit surrogate ID
 test("pairwise notification lookup uses the surrogate-keyed local store and validates pair context", () => {
   assert.ok(source.includes('const storeName=isPairwise?"pairwise_contacts":"contacts";'));
   assert.ok(source.includes('request=tx.objectStore(storeName).get(userId)'));
-  assert.ok(source.includes('contact?.contact_surrogate===userId'));
+  assert.ok(source.includes('resolve(vlIsActivePairwiseContactRecord(userId,contact)'));
   assert.ok(source.includes('contact.conversation_context==="string"'));
   assert.ok(source.includes('{name:typeof contact.display_name==="string"?contact.display_name.trim():"",pairwise:true}'));
 });
