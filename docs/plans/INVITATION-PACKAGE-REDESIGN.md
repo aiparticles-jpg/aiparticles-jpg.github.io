@@ -1,8 +1,8 @@
 # VoiceLink — Invitation package and private push routing redesign
 
-**Status:** device registration and real OneSignal ownership verification are live and confirmed on a real Firefox/Android session; pairwise surrogate routing and the coordinated protocol migration remain pending.  
+**Status:** production device registration is confirmed; pairwise surrogate derivation, server-issued invitation/redemption RPCs, directional push-permission storage, Supabase issuance Edge Function, and Render `/v2/push` infrastructure are deployed. Browser integration and the coordinated E2E protocol migration remain pending.  
 **Scope:** формат invitation package, серверная регистрация OneSignal Subscription ID, попарные суррогатные идентификаторы и автономные push-разрешения для Render.  
-**Important:** этот документ фиксирует согласованную модель и оставшиеся вопросы реализации. Он не утверждает, что соответствующие изменения уже внесены в приложение, Supabase или Render.
+**Important:** этот документ фиксирует архитектуру, фактически развёрнутые серверные компоненты, результаты проверок и оставшиеся этапы. Серверная инфраструктура уже частично реализована; клиентский протокол пока не переключён.
 
 ## 1. Goals and trust model
 
@@ -214,7 +214,7 @@ These are implementation/design details, not reasons to reintroduce raw identifi
 
 ## 13. Implementation status
 
-Implementation is in progress. Production device attestation and registration are live. The additive Supabase pairwise-surrogate derivation foundation and authenticated contact-list RPC are now deployed and verified; the active browser protocol still uses UUIDs until the coordinated E2E migration is complete.
+Implementation is in progress. Production device attestation/registration, pairwise-surrogate derivation, server-issued invitation/redemption RPCs, directional push-permission storage, the issuance Edge Function, and Render `/v2/push` infrastructure are deployed. The active browser protocol still uses UUIDs until the coordinated E2E migration is complete.
 
 ## 12. Implementation checkpoint — 2026-12-17
 
