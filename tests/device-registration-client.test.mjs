@@ -43,7 +43,7 @@ test("browser submits only subscription ID, then stores the signed attestation v
 test("registration rejects missing or non-anonymous Supabase sessions", async () => {
   for (const invalidSession of [null, { ...session, access_token: "" }, { ...session, user: { ...session.user, is_anonymous: false } }]) {
     const supabase = mockSupabase({ auth: { getSession: async () => ({ data: { session: invalidSession }, error: null }) } });
-    await assert.rejects(registerDeviceWithAttestation({ supabase, subscriptionId }), /анонимной Supabase session/);
+    await assert.rejects(registerDeviceWithAttestation({ supabase, subscriptionId }), /анонимная Supabase session/);
   }
 });
 
