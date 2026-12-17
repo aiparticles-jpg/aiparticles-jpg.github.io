@@ -1,6 +1,6 @@
 # VoiceLink — Invitation package and private push routing redesign
 
-**Status:** архитектура согласована на концептуальном уровне; реализация не начиналась.  
+**Status:** частичная реализация. OneSignal identity binding, Render device-attestation endpoint и Supabase attestation RPC готовы; общий секрет ещё нужно вручную синхронизировать в Render. Клиентская регистрация, pairwise surrogate routing и полный переход протокола не завершены.  
 **Scope:** формат invitation package, серверная регистрация OneSignal Subscription ID, попарные суррогатные идентификаторы и автономные push-разрешения для Render.  
 **Important:** этот документ фиксирует согласованную модель и оставшиеся вопросы реализации. Он не утверждает, что соответствующие изменения уже внесены в приложение, Supabase или Render.
 
