@@ -10,7 +10,26 @@ export async function decryptSupabaseInboxWithLocalKeys(record,{getContact,listI
    try{return {contactFound:true,message:await decrypt(record,secret),matchedKeySlot:slot,keyFingerprints,candidateCount:candidates.length}}
    catch(error){lastError=error;if(error?.name!=="OperationError")throw error}
   }
-  return {contactFound:true,message:null,matchedKeySlot:null,keyFingerprints,candidateCount:candidates.length,failure:candidates.length?"aes_gcm_decrypt_failed":"no_shared_key",lastError:lastError?{name:String(lastError.name||"Error"),message:String(lastError.message||lastError).slice(0,180)}:null};
+  // A stale contact row can remain when the same person is re-added.
+  // If its old keys do not decrypt this first contact_accept, also try the
+  // still-issued invitation keys. Only a matching invitation_id is accepted.
+  const issued=await listIssuedInvitations();let attempts=0,failures=0;
+  for(const invitation of issued){
+   if(!invitation||invitation.revoked||typeof invitation.secret!=="string")continue;
+   attempts++;
+   try{
+    const invitationMessage=await decrypt(record,invitation.secret);
+    if(invitationMessage?.type==="contact_accept"&&invitationMessage?.seq==="1"&&
+       invitationMessage?.body&&typeof invitationMessage.body==="object"&&
+       invitationMessage.body.invitation_id===invitation.id){
+     return {contactFound:false,message:invitationMessage,invitationId:invitation.id,invitationAttempts:attempts,invitationAuthFailures:failures,staleContactKeyFallback:true};
+    }
+   }catch(error){if(error?.name==="OperationError"){failures++;continue}throw error}
+  }
+  return {contactFound:true,message:null,matchedKeySlot:null,keyFingerprints,candidateCount:candidates.length,
+   failure:candidates.length?"aes_gcm_decrypt_failed":"no_shared_key",
+   lastError:lastError?{name:String(lastError.name||"Error"),message:String(lastError.message||lastError).slice(0,180)}:null,
+   invitationAttempts:attempts,invitationAuthFailures:failures};
  }
  const issued=await listIssuedInvitations();let attempts=0,failures=0;
  for(const invitation of issued){if(!invitation||invitation.revoked||typeof invitation.secret!=="string")continue;attempts++;
