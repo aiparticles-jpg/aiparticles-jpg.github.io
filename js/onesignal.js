@@ -1,3 +1,5 @@
+import { loginOneSignalIdentity } from "./onesignal-identity.mjs?v=1";
+
 const APP_ID = "6eba7e51-55f4-4230-b78b-70c6dd293054";
 const SDK_URL = "https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js";
 let initialization;
@@ -165,4 +167,10 @@ export async function getOneSignalPushDiagnostics() {
   }
 
   return result;
+}
+
+
+export async function loginOneSignalUser(userId) {
+  const OneSignal = await initializeOneSignal();
+  return loginOneSignalIdentity(OneSignal, userId);
 }
