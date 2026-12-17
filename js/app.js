@@ -1691,7 +1691,7 @@ async function getInboxKeyFingerprintSnapshot(contact,record){
   ?[contact.pending_secret,contact.invitation_id,contact.previous_secret,
     ...(Array.isArray(contact.historical_secrets)?contact.historical_secrets.map(item=>item?.secret):[])]
     .filter((value,index,all)=>typeof value==="string"&&!!value&&all.indexOf(value)===index)
-  :(await listIssuedInvitations()).filter(item=>item&&!item.revoked&&typeof item.secret==="string").map(item=>item.secret);
+  :(await listIssuedInvitations()).filter(item=>item&&!item.revoked).map(item=>typeof item.secret==="string"&&/^[A-Za-z0-9_-]{43}$/.test(item.secret)?item.secret:typeof item.id==="string"&&/^[A-Za-z0-9_-]{43}$/.test(item.id)?item.id:null).filter(Boolean);
  const fingerprints=[];
  for(const secret of secrets){
   try{fingerprints.push(await fingerprintSupabaseSharedSecret({sharedSecret:secret,senderId:record.sender_id,recipientId:record.recipient_id}))}
