@@ -58,3 +58,19 @@ test("notification click never opens a duplicate tab when a VoiceLink tab exists
   assert.doesNotMatch(existingPath, /clients\.openWindow\(/,
     "openWindow must only be reachable when no VoiceLink tab exists");
 });
+
+const activeRecordStart = source.indexOf("function vlIsActiveContactRecord(userId,contact)");
+const activeRecordEnd = source.indexOf("\n}", activeRecordStart) + 2;
+assert.ok(activeRecordStart >= 0 && activeRecordEnd > activeRecordStart,
+  "Service Worker must expose the pure active-contact predicate");
+const isActiveContactRecord = vm.runInNewContext("(" + source.slice(activeRecordStart, activeRecordEnd) + ")");
+
+test("deleted contact is suppressed and re-adding the same identity restores eligibility", () => {
+  const userId = "67a312fc-d135-40f6-9b6c-b958c373e86b";
+  const restoredContact = { user_id: userId, invitation_id: "a".repeat(43), name: "Контакт" };
+  assert.equal(isActiveContactRecord(userId, restoredContact), true);
+  assert.equal(isActiveContactRecord(userId, undefined), false);
+  assert.equal(isActiveContactRecord(userId, null), false);
+  assert.equal(isActiveContactRecord(userId, { ...restoredContact, user_id: "31ebe68c-faa7-4c2e-8363-5003c1556b97" }), false);
+  assert.equal(isActiveContactRecord(userId, { ...restoredContact, invitation_id: "" }), false);
+});
