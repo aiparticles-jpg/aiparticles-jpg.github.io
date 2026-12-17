@@ -50,3 +50,24 @@ test("stale contact fallback rejects invitation payloads with a mismatched invit
  assert.equal(result.message,null);
  assert.equal(result.failure,"aes_gcm_decrypt_failed");
 });
+
+
+test("legacy issued invitation with id-only key decrypts stale-contact contact_accept",async()=>{
+ const stale="S".repeat(43),fresh="F".repeat(43),attempted=[];
+ const result=await decryptSupabaseInboxWithLocalKeys(record,{
+  getContact:async()=>({pending_secret:stale,invitation_id:stale,previous_secret:""}),
+  // Older local-store rows predate the explicit secret property. In this
+  // protocol the raw 256-bit invitation id is also the shared secret.
+  listIssuedInvitations:async()=>[{id:fresh,revoked:false}],
+  decrypt:async(_record,secret)=>{
+   attempted.push(secret);
+   if(secret!==fresh)throw Object.assign(Error("authentication failed"),{name:"OperationError"});
+   return {type:"contact_accept",seq:"1",body:{invitation_id:fresh}};
+  }
+ });
+ assert.deepEqual(attempted,[stale,fresh]);
+ assert.equal(result.contactFound,false);
+ assert.equal(result.invitationId,fresh);
+ assert.equal(result.staleContactKeyFallback,true);
+ assert.equal(JSON.stringify(result).includes(fresh),false);
+});
