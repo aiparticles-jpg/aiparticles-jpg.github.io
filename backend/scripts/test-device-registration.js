@@ -6,7 +6,8 @@ const {
   isUuidV4,
   signDeviceAttestation,
   verifyDeviceAttestation,
-  MAX_AGE_MS
+  MAX_AGE_MS,
+  issueDeviceAttestation
 } = require("../device-registration");
 
 const secret = "test-only-secret-with-at-least-32-bytes";
@@ -56,4 +57,103 @@ test("attestation enforces five-minute lifetime and bounded future clock skew", 
 test("signing rejects short secrets and non-v4 identities", () => {
   assert.throws(() => signDeviceAttestation({ userId, subscriptionId, secret: "short", now: 1, nonce }), /at least 32 bytes/);
   assert.throws(() => signDeviceAttestation({ userId: "not-a-uuid", subscriptionId, secret, now: 1, nonce }), /UUID v4/);
+});
+
+
+const config = {
+  supabaseUrl: "https://example-project.supabase.co",
+  supabasePublishableKey: "sb_publishable_test",
+  oneSignalRestApiKey: "test-onesignal-rest-key",
+  oneSignalAppId: "6eba7e51-55f4-4230-b78b-70c6dd293054",
+  attestationSecret: secret
+};
+
+function response(status, body) {
+  return { status, ok: status >= 200 && status < 300, json: async () => body };
+}
+
+test("registration derives the user from the validated JWT and confirms the OneSignal alias", async () => {
+  const requests = [];
+  const result = await issueDeviceAttestation({
+    accessToken: "a-valid-test-access-token-long-enough",
+    subscriptionId,
+    config,
+    now: 1_800_000_000_000,
+    nonce,
+    fetchImpl: async (url, options) => {
+      requests.push({ url, options });
+      if (url.endsWith("/auth/v1/user")) return response(200, { id: userId });
+      return response(200, { identity: { external_id: userId } });
+    }
+  });
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].url, "https://example-project.supabase.co/auth/v1/user");
+  assert.equal(requests[0].options.headers.Authorization, "Bearer a-valid-test-access-token-long-enough");
+  assert.equal(requests[1].url, "https://api.onesignal.com/apps/" + config.oneSignalAppId + "/subscriptions/" + subscriptionId + "/user/identity");
+  assert.equal(requests[1].options.headers.Authorization, "Key " + config.oneSignalRestApiKey);
+  const verified = verifyDeviceAttestation(result.attestation, secret, { now: 1_800_000_000_001 });
+  assert.equal(verified.user_id, userId);
+  assert.equal(verified.subscription_id, subscriptionId);
+  assert.equal(result.expires_at - result.issued_at, MAX_AGE_MS);
+});
+
+test("registration rejects a OneSignal subscription linked to another Supabase user", async () => {
+  let oneSignalCalled = false;
+  await assert.rejects(issueDeviceAttestation({
+    accessToken: "a-valid-test-access-token-long-enough",
+    subscriptionId,
+    config,
+    fetchImpl: async url => {
+      if (url.endsWith("/auth/v1/user")) return response(200, { id: userId });
+      oneSignalCalled = true;
+      return response(200, { identity: { external_id: "31ebe68c-faa7-4c2e-8363-5003c1556b97" } });
+    }
+  }), error => error.status === 403 && error.code === "subscription_owner_mismatch");
+  assert.equal(oneSignalCalled, true);
+});
+
+test("registration rejects invalid Supabase tokens before querying OneSignal", async () => {
+  let calls = 0;
+  await assert.rejects(issueDeviceAttestation({
+    accessToken: "a-valid-test-access-token-long-enough",
+    subscriptionId,
+    config,
+    fetchImpl: async () => {
+      calls += 1;
+      return response(401, { message: "invalid token" });
+    }
+  }), error => error.status === 401 && error.code === "invalid_access_token");
+  assert.equal(calls, 1);
+});
+
+test("registration fails closed when OneSignal identity is absent or subscription is unknown", async () => {
+  for (const identityResponse of [
+    response(200, { identity: { onesignal_id: "31ebe68c-faa7-4c2e-8363-5003c1556b97" } }),
+    response(404, { errors: [{ code: "not_found" }] })
+  ]) {
+    await assert.rejects(issueDeviceAttestation({
+      accessToken: "a-valid-test-access-token-long-enough",
+      subscriptionId,
+      config,
+      fetchImpl: async url => url.endsWith("/auth/v1/user") ? response(200, { id: userId }) : identityResponse
+    }), error => error.status === 403);
+  }
+});
+
+test("registration rejects missing secrets, malformed subscription IDs, and unsafe Supabase URLs", async () => {
+  await assert.rejects(issueDeviceAttestation({
+    accessToken: "a-valid-test-access-token-long-enough",
+    subscriptionId,
+    config: { ...config, attestationSecret: "" }
+  }), error => error.status === 503);
+  await assert.rejects(issueDeviceAttestation({
+    accessToken: "a-valid-test-access-token-long-enough",
+    subscriptionId: "not-a-uuid",
+    config
+  }), error => error.status === 400);
+  await assert.rejects(issueDeviceAttestation({
+    accessToken: "a-valid-test-access-token-long-enough",
+    subscriptionId,
+    config: { ...config, supabaseUrl: "http://example-project.supabase.co" }
+  }), error => error.status === 503);
 });
