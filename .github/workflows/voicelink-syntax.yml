@@ -69,6 +69,9 @@ on:
       - "backend/scripts/apply-supabase-recipient-sequence-migration.js"
       - "backend/server.js"
       - "backend/device-registration.js"
+      - "backend/push-permission.js"
+      - "backend/scripts/test-push-permission.js"
+      - "supabase/functions/issue-push-permissions/index.ts"
       - "backend/scripts/test-device-registration.js"
       - "backend/scripts/test-supabase-envelope.mjs"
       - "backend/scripts/test-supabase-flow.js"
@@ -107,6 +110,8 @@ jobs:
           done
           node --check backend/server.js
           node --check backend/device-registration.js
+          node --check backend/push-permission.js
+          node backend/scripts/test-push-permission.js
           node backend/scripts/test-device-registration.js
           node backend/scripts/test-supabase-envelope.mjs
           node --test tests/app-dom-contract.test.mjs
