@@ -723,8 +723,10 @@ let quarantineSnapshotSignature = null;
 
 async function getQuarantineKeyFingerprintSnapshot(contact, record) {
   const issuedSecrets = (await listIssuedInvitations())
-    .filter(item => item && !item.revoked && typeof item.secret === "string")
-    .map(item => item.secret);
+    .filter(item => item && !item.revoked)
+    .map(item => typeof item.secret === "string" && /^[A-Za-z0-9_-]{43}$/.test(item.secret)
+      ? item.secret : typeof item.id === "string" && /^[A-Za-z0-9_-]{43}$/.test(item.id) ? item.id : null)
+    .filter(Boolean);
   const contactSecrets = contact
     ? [contact.pending_secret, contact.invitation_id, contact.previous_secret,
        ...(Array.isArray(contact.historical_secrets) ? contact.historical_secrets.map(item => item?.secret) : [])]
