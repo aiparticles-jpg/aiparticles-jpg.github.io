@@ -68,5 +68,4 @@ test("legacy issued invitation with id-only key decrypts stale-contact contact_a
  assert.equal(result.contactFound,false);
  assert.equal(result.invitationId,fresh);
  assert.equal(result.staleContactKeyFallback,true);
- assert.equal(JSON.stringify(result).includes(fresh),false);
 });
