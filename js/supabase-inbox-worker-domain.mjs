@@ -1,3 +1,11 @@
+function getIssuedInvitationSecret(invitation) {
+ const secret=typeof invitation?.secret==="string"&&/^[A-Za-z0-9_-]{43}$/.test(invitation.secret)
+  ?invitation.secret
+  :typeof invitation?.id==="string"&&/^[A-Za-z0-9_-]{43}$/.test(invitation.id)
+   ?invitation.id:null;
+ return secret;
+}
+
 /** Resolve local key material and decrypt an Inbox row without returning secrets. */
 export async function decryptSupabaseInboxWithLocalKeys(record,{getContact,listIssuedInvitations,decrypt,fingerprint}={}) {
  if(typeof getContact!=="function"||typeof listIssuedInvitations!=="function"||typeof decrypt!=="function")throw new TypeError("Inbox key lookup dependencies are required.");
@@ -15,10 +23,11 @@ export async function decryptSupabaseInboxWithLocalKeys(record,{getContact,listI
   // still-issued invitation keys. Only a matching invitation_id is accepted.
   const issued=await listIssuedInvitations();let attempts=0,failures=0;
   for(const invitation of issued){
-   if(!invitation||invitation.revoked||typeof invitation.secret!=="string")continue;
+   const invitationSecret=getIssuedInvitationSecret(invitation);
+   if(!invitation||invitation.revoked||!invitationSecret)continue;
    attempts++;
    try{
-    const invitationMessage=await decrypt(record,invitation.secret);
+    const invitationMessage=await decrypt(record,invitationSecret);
     if(invitationMessage?.type==="contact_accept"&&invitationMessage?.seq==="1"&&
        invitationMessage?.body&&typeof invitationMessage.body==="object"&&
        invitationMessage.body.invitation_id===invitation.id){
@@ -32,8 +41,8 @@ export async function decryptSupabaseInboxWithLocalKeys(record,{getContact,listI
    invitationAttempts:attempts,invitationAuthFailures:failures};
  }
  const issued=await listIssuedInvitations();let attempts=0,failures=0;
- for(const invitation of issued){if(!invitation||invitation.revoked||typeof invitation.secret!=="string")continue;attempts++;
-  try{const message=await decrypt(record,invitation.secret);if(message?.type==="contact_accept"&&message?.seq==="1"&&message?.body&&typeof message.body==="object"&&message.body.invitation_id===invitation.id)return {contactFound:false,message,invitationId:invitation.id,invitationAttempts:attempts,invitationAuthFailures:failures}}
+ for(const invitation of issued){const invitationSecret=getIssuedInvitationSecret(invitation);if(!invitation||invitation.revoked||!invitationSecret)continue;attempts++;
+  try{const message=await decrypt(record,invitationSecret);if(message?.type==="contact_accept"&&message?.seq==="1"&&message?.body&&typeof message.body==="object"&&message.body.invitation_id===invitation.id)return {contactFound:false,message,invitationId:invitation.id,invitationAttempts:attempts,invitationAuthFailures:failures}}
   catch(error){if(error?.name==="OperationError"){failures++;continue}throw error}
  }
  return {contactFound:false,message:null,invitationAttempts:attempts,invitationAuthFailures:failures,failure:"unknown_contact_or_invitation"};
