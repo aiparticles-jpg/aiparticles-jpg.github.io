@@ -10,6 +10,28 @@ assert.ok(start >= 0 && end > start, "Service Worker must define the shared cont
 const helper = source.slice(start, end);
 const isContactUserId = vm.runInNewContext("(" + helper + ")");
 
+const pairwiseHelperStart = source.indexOf("function vlIsPairwiseSurrogate(value)");
+const pairwiseHelperEnd = source.indexOf("\n}", pairwiseHelperStart) + 2;
+assert.ok(pairwiseHelperStart >= 0 && pairwiseHelperEnd > pairwiseHelperStart,
+  "Service Worker must define the pairwise surrogate validator");
+const isPairwiseSurrogate = vm.runInNewContext("(" + source.slice(pairwiseHelperStart, pairwiseHelperEnd) + ")");
+
+test("pairwise notification identity validator accepts only 256-bit surrogate IDs", () => {
+  assert.equal(isPairwiseSurrogate("a".repeat(64)), true);
+  assert.equal(isPairwiseSurrogate("A".repeat(64)), false);
+  assert.equal(isPairwiseSurrogate("67a312fc-d135-40f6-9b6c-b958c373e86b"), false);
+  assert.equal(isPairwiseSurrogate("a".repeat(63)), false);
+  assert.equal(isPairwiseSurrogate(null), false);
+});
+
+test("pairwise notification lookup uses the surrogate-keyed local store and validates pair context", () => {
+  assert.ok(source.includes('const storeName=isPairwise?"pairwise_contacts":"contacts";'));
+  assert.ok(source.includes('request=tx.objectStore(storeName).get(userId)'));
+  assert.ok(source.includes('contact?.contact_surrogate===userId'));
+  assert.ok(source.includes('contact.conversation_context==="string"'));
+  assert.ok(source.includes('{name:typeof contact.display_name==="string"?contact.display_name.trim():"",pairwise:true}'));
+});
+
 test("contact identity validator accepts Supabase Auth UUIDs", () => {
   assert.equal(isContactUserId("67a312fc-d135-40f6-9b6c-b958c373e86b"), true);
   assert.equal(isContactUserId("31ebe68c-faa7-4c2e-8363-5003c1556b97"), true);
@@ -24,7 +46,7 @@ test("contact identity validator rejects legacy hashes and malformed IDs", () =>
 
 test("active-contact lookup requires a verified local Supabase contact record", () => {
   assert.ok(source.includes("async function vlFindActiveContact(userId)"));
-  assert.ok(source.includes("if(!vlIsContactUserId(userId))return null;"));
+  assert.ok(source.includes("if(!isPairwise&&!vlIsContactUserId(userId))return null;"));
   assert.ok(source.includes("contact.user_id===userId"));
   assert.ok(source.includes('/^[A-Za-z0-9_-]{43}$/.test(contact.invitation_id)'));
   assert.ok(source.includes("resolve(vlIsActiveContactRecord(userId,contact)?contact:null)"));
