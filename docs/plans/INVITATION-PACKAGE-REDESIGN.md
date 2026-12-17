@@ -277,3 +277,12 @@ This section records the repository/database audit; it does not mark the redesig
 - The browser has not yet been switched to call this endpoint or the Supabase RPC. Invitation creation, package contents, push permissions, surrogate IDs, and Service Worker routing remain on the existing protocol. Do not describe the new registration path as end-to-end active until client integration and two-user registration/push tests pass.
 - Verification: GitHub workflow 50079017892 passed on commit 4df9272d4489fadfbd11068d37df66cd261b92ab; Pages deploy 50079017918 succeeded. Render deploy is live. Database RPC grants were checked directly.
 
+
+
+## 12.4 Browser registration flow — integrated, awaiting live two-user validation
+
+- Added a browser ESM client that reads the current anonymous Supabase session, sends only the OneSignal Subscription ID plus its bearer access token to Render, and submits the returned attestation to the authenticated Supabase RPC. The browser never receives the HMAC secret and never supplies a user UUID to the registration endpoint.
+- VoiceLink now retries OneSignal.login with the current Supabase UUID immediately before creating an invitation, then requires server verification and Supabase registration before packaging the invitation. Existing devices with notification permission are also registered after OneSignal identity binding during startup; startup registration failure is logged without blocking ordinary app use.
+- A newly created invitation is not produced if device ownership verification or the Supabase registration RPC fails. The invitation package format and existing push route are not yet changed.
+- Added browser-client tests for request shape, bearer session, anonymous-session checks, malformed subscription IDs, backend owner mismatch, and RPC rejection; CI now runs these tests.
+- Next validation: confirm live OneSignal alias on a real browser, complete one-user registration and two-user invitation/message/call/push flows, then design pairwise surrogate migration. Legacy UUID routing remains the compatibility baseline until those tests pass.
