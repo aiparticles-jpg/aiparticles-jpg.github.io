@@ -66,7 +66,7 @@ app.use((req, res, next) => {
     res.setHeader("Access-Control-Allow-Origin", ALLOWED_ORIGIN);
     res.setHeader("Vary", "Origin");
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-VoiceLink-Diagnostic");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-VoiceLink-Diagnostic");
     res.setHeader("Access-Control-Expose-Headers", "X-VL-Request-Id, X-VL-Instance-Id, X-VL-Uptime-Ms, X-VL-Boot-Time");
   }
   if (req.method === "OPTIONS") return res.sendStatus(origin === ALLOWED_ORIGIN ? 204 : 403);
