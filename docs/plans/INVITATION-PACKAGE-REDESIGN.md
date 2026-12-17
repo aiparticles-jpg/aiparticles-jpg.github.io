@@ -1,6 +1,6 @@
 # VoiceLink — Invitation package and private push routing redesign
 
-**Status:** production device registration is confirmed; pairwise surrogate derivation, server-issued invitation/redemption RPCs, directional push-permission storage, Supabase issuance Edge Function, and Render `/v2/push` infrastructure are deployed. Browser integration and the coordinated E2E protocol migration remain pending.  
+**Status:** production device registration is confirmed; pairwise surrogate derivation, server-issued invitation/redemption RPCs, directional push-permission storage, Supabase issuance Edge Function, Render `/v2/push`, IndexedDB v7 storage, Service Worker surrogate filtering, and an isolated two-device test page are deployed. Integration into the active app and live pairwise two-device E2E remain pending.  
 **Scope:** формат invitation package, серверная регистрация OneSignal Subscription ID, попарные суррогатные идентификаторы и автономные push-разрешения для Render.  
 **Important:** этот документ фиксирует архитектуру, фактически развёрнутые серверные компоненты, результаты проверок и оставшиеся этапы. Серверная инфраструктура уже частично реализована; клиентский протокол пока не переключён.
 
