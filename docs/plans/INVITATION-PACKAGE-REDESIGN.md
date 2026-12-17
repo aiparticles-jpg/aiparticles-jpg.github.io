@@ -214,7 +214,7 @@ These are implementation/design details, not reasons to reintroduce raw identifi
 
 ## 13. Implementation status
 
-Documentation only. No application code, Supabase schema/RPC, Render backend, OneSignal configuration, or cryptographic key configuration has been changed by this plan.
+Implementation is in progress. Production device attestation and registration are live. The additive Supabase pairwise-surrogate derivation foundation and authenticated contact-list RPC are now deployed and verified; the active browser protocol still uses UUIDs until the coordinated E2E migration is complete.
 
 ## 12. Implementation checkpoint — 2026-12-17
 
@@ -223,11 +223,11 @@ This section records the repository/database audit; it does not mark the redesig
 ### Verified current state
 
 - The current contact package implementation in `js/contact-exchange.js` still requires and returns `user_id` and accepts `push_subscription_id`. This conflicts with sections 3 and 7 above. Do not remove these fields in isolation: the redemption, relationship, E2EE key routing, and push flows must be migrated together.
-- Local contacts in `js/local-store.js` are keyed by the other party's real Supabase UUID (`contacts`, keyPath `user_id`). The Service Worker also looks up `contacts.get(sender_id)` by that real UUID. Pairwise surrogate IDs are not implemented.
+- Local contacts in `js/local-store.js` are still keyed by the other party's real Supabase UUID (`contacts`, keyPath `user_id`). The Service Worker still looks up `contacts.get(sender_id)` by that real UUID. Pairwise surrogate derivation now exists server-side, but the browser and Service Worker do not consume it yet.
 - The current Service Worker active-contact filter is present and suppresses notifications when no verified local contact row exists, but its lookup still uses the real UUID. It is an interim filter, not the final surrogate-based design.
 - The current Render push endpoint in `backend/server.js` accepts `user_id` and `recipient_subscription_id` from the browser request and forwards them to OneSignal. It does not yet accept/decrypt a server-issued AEAD permission.
-- The current Supabase public schema contains `invitations`, `links`, `messages`, `recipient_counters`, and `diagnostic_sessions`. The `invitations` table stores a hash and owner UUID; `links` stores both real UUIDs; there are no device-registration, attestation, pairwise-surrogate, or push-permission tables yet.
-- Current invitation creation still receives a browser-generated 256-bit invitation ID and stores its SHA-256 hash. Server-side invitation-ID generation and Render device attestation are not implemented.
+- The current Supabase public schema contains `invitations`, `links`, `messages`, `recipient_counters`, and `diagnostic_sessions`. The `invitations` table stores a hash and owner UUID; `links` stores both real UUIDs. Private device-registration/nonce tables and a Vault-backed pairwise HMAC derivation layer now exist. No pairwise mapping table is needed because the derivation is deterministic; directional push-permission storage/RPCs are not yet implemented.
+- Current invitation creation still receives a browser-generated 256-bit invitation ID and stores its SHA-256 hash. Render device attestation is implemented and production-confirmed; server-side invitation-ID generation is still pending.
 - Local contact deletion removes the contact row and its conversation events. It does not revoke server-side relationships or permanent push permissions. Re-adding the same real UUID overwrites the same IndexedDB contact key, but the final stable-surrogate behavior is not yet implemented.
 
 ### Agreed implementation order
@@ -329,3 +329,17 @@ Before changing any live contact identifiers, the following coupling was confirm
 - Only then migrate the SharedWorker, inbox processing, call routing, Service Worker, and IndexedDB in one coordinated app release. Keep v1/UUID compatibility until the full two-user E2E suite passes.
 
 **No production contact or message schema has been changed for surrogate IDs yet.** This audit is a dependency map, not a partial protocol migration.
+
+
+## 12.8 Pairwise surrogate identity foundation deployed — 2026-12-17
+
+- Applied Supabase migration `20261217152355_pairwise_surrogate_identity_v1` and committed the identical SQL file at `supabase/migrations/20261217152355_pairwise_surrogate_identity_v1.sql`.
+- Supabase Vault now contains a separately generated 256-bit HMAC key named `voicelink-pairwise-surrogate-hmac-v1`. The secret value is never returned by the migration, SQL verification, RPC, or browser.
+- Added private server-only deterministic functions:
+  - `private.derive_pairwise_surrogate_v1(viewer, subject)`: HMAC-SHA256 with domain separation, yielding a 256-bit hex surrogate unique to the viewer/contact direction.
+  - `private.derive_conversation_context_v1(user_a, user_b)`: HMAC-SHA256 with separate domain separation and canonical UUID ordering, yielding one stable pair-scoped context shared only by the two members of that pair.
+- Added authenticated RPC `public.get_pairwise_contacts_v1()`. It requires an anonymous Supabase Auth user and returns only `contact_surrogate` and `conversation_context`; it never returns peer UUIDs. Private derivation functions are not executable by `anon` or `authenticated`.
+- Live SQL verification passed: same viewer/contact is deterministic; different viewers get different surrogates for the same subject; different contacts differ; pair context is symmetric for the two members but differs across pairs; both outputs are 256-bit hex; RPC returns the expected number of existing contacts without exposing peer UUIDs; non-anonymous sessions are rejected; privilege boundaries are correct.
+- The existing UUID tables, RPCs, client contact store, message envelope, call routing, push endpoint, and Service Worker were not migrated or modified. The deployed application remains on the existing protocol.
+- Supabase security advisor still flags the intentional authenticated SECURITY DEFINER API RPC, as it does for the existing invitation/message/registration RPCs. The new RPC has an explicit anonymous-session check, empty search_path, no caller-supplied peer UUID, and returns only derived opaque values. Other advisor findings predate this migration (RLS-without-policy on intentionally inaccessible tables, anonymous-access warnings for existing own-inbox/diagnostics policies, and leaked-password protection setting).
+- Next: add server-issued invitation IDs and a redemption RPC that returns the invitee's own surrogate/context plus directional opaque push permissions; then migrate the E2EE envelope and all consumers together. Do not change the current client protocol yet.
