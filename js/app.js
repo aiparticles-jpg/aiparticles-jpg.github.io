@@ -5,7 +5,7 @@ import { getCurrentSignalingIdentity } from "./local-identity.js?v=3";
 import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, touchContactActivity, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, getSupabaseInboxCursor, setSupabaseInboxCursor, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity } from "./local-store.js?v=34";
 import { INVITATION_FORMAT_VERSION, verifyContactPackage } from "./contact-exchange.js?v=18";
 import { isSupabaseContactActive } from "./supabase-contact-migration.mjs?v=1";
-import { initializeOneSignal, enableOneSignalPush, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics } from "./onesignal.js?v=8";
+import { loginOneSignalUser, enableOneSignalPush, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics } from "./onesignal.js?v=9";
 import { sendPushEventToContact } from "./push-api.js?v=7";
 import { getSupabaseIdentity, getSupabaseClient, createSupabaseInvitation, submitSupabaseInvitationAcceptance, submitSupabaseDiagnosticSnapshot, subscribeSupabaseInbox, fetchSupabaseInbox, decryptSupabaseInboxRecord, flushSupabaseOutbox } from "./supabase-client.js?v=17";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
@@ -397,8 +397,7 @@ function updateCallButtons(){
  const active=!!(state.connecting||state.peerPresent||state.outgoingCall||
   (state.secure?.active&&!expiredOutgoingAwaitingAnswer)||state.callStarted||state.answeringCall);
 
- els.connect.classList.toggle("hidden",active);
- els.connect.disabled=active||state.connecting;
+ els.connect.classList.toggle("hidden",active); els.connect.disabled=active||state.connecting;
  els.connect.textContent=state.connecting?"Подключаемся…":state.incomingCall?"Ответить":"Подключиться";
  els.hangup.classList.toggle("hidden",!active);
  els.hangup.disabled=!active||state.hangingUp;
@@ -797,8 +796,7 @@ function logRemoteAudioPlayback(){
   "; playbackRate="+audio.playbackRate+
   "; visibility="+document.visibilityState+
   "; track="+(track?("readyState="+track.readyState+",enabled="+track.enabled+",muted="+track.muted):"none")+
-  "; error="+(audio.error?.code||"none"));
-}
+  "; error="+(audio.error?.code||"none"));}
 function createWebRtcInstance(diagnosticPilot=els.pilot.checked,diagnosticCamera=els.cameraPilot.checked){
  const me=state.me,peer=state.callPeer||state.secure?.peer||els.peer.value;
  const audioDiagnostics=els.debugMode.checked||diagnosticPilot||diagnosticCamera;
@@ -1197,8 +1195,7 @@ async function connect(){
  finally{setBusy(false);els.pilot.disabled=!!state.webrtc}
 }
 async function hangup({notifyPeer=true,remote=false,failure=false,reason="unknown"}={}){
- debug("[call-end] source="+reason+"; notifyPeer="+notifyPeer+"; remote="+remote+"; failure="+failure+"; peerPresent="+state.peerPresent+"; pcState="+(state.webrtc?.pc?.connectionState||"none")+"; accepted="+(!state.hangingUp));
- if(state.hangingUp)return;
+ debug("[call-end] source="+reason+"; notifyPeer="+notifyPeer+"; remote="+remote+"; failure="+failure+"; peerPresent="+state.peerPresent+"; pcState="+(state.webrtc?.pc?.connectionState||"none")+"; accepted="+(!state.hangingUp)); if(state.hangingUp)return;
  clearIncomingAttemptTimer();
  state.hangingUp=true;updateCallButtons();
  if(notifyPeer&&state.outgoingCall&&state.secure){
@@ -1597,8 +1594,7 @@ async function pasteContactInvitation(event){
  }catch(error){
   setInlineStatus(els.qrStatus,"Не удалось прочитать буфер обмена. Разрешите доступ браузеру или вставьте ссылку в поле вручную.",true);
   debug("Не удалось вставить приглашение из буфера обмена: "+(error.message||String(error)));
- }
-}
+ }}
 
 /**
  * One-shot migration of imported contacts to their Supabase route.
@@ -1997,8 +1993,7 @@ async function decryptSupabaseInboxRecordInWorker(record){
    sharedInboxDecryptRequests.delete(requestId);
    reject(new Error("SharedWorker не ответил на запрос AES-GCM расшифровки."));
   },30000);
-  sharedInboxDecryptRequests.set(requestId,{resolve,reject,timeout});
-  try{sharedInboxPort.postMessage({type:"DECRYPT_INBOX_RECORD",requestId,record})}
+  sharedInboxDecryptRequests.set(requestId,{resolve,reject,timeout});  try{sharedInboxPort.postMessage({type:"DECRYPT_INBOX_RECORD",requestId,record})}
   catch(error){clearTimeout(timeout);sharedInboxDecryptRequests.delete(requestId);reject(error)}
  });
 }
@@ -2397,8 +2392,7 @@ async function startSupabaseInbox(){
  // single-tab Realtime/recovery implementation and bootstrap lock.
  supabaseInboxChannel=subscribeSupabaseInbox(state.supabaseUserId,
   record=>{
-   const meta="recipient_seq="+String(record?.recipient_seq??"нет")+"; sender="+String(record?.sender_id||"нет").slice(0,8)+"; created_at="+String(record?.created_at||"нет");
-   debug("[Supabase Realtime] запись передана в приложение: "+meta+".");
+   const meta="recipient_seq="+String(record?.recipient_seq??"нет")+"; sender="+String(record?.sender_id||"нет").slice(0,8)+"; created_at="+String(record?.created_at||"нет");   debug("[Supabase Realtime] запись передана в приложение: "+meta+".");
    const task=enqueueSupabaseInboxRecord(record,"Realtime");
    return task.then(processed=>{
     debug("[Supabase Realtime] результат обработки: "+meta+"; result="+(processed===true?"SUCCESS":processed==="QUARANTINED"?"QUARANTINED":processed===false?"NOT_PROCESSED":"UNKNOWN")+".");
@@ -2798,7 +2792,6 @@ els.contactPackage.addEventListener("input",()=>{
 els.contactPackage.addEventListener("paste",()=>{setTimeout(()=>validateContactInvitation(els.contactPackage.value,"Вставленная ссылка"),0);});
 els.pasteContact.addEventListener("click",pasteContactInvitation);
 updatePasteContactButton();
-
 els.contactName.addEventListener("input",updateImportContactButton);
 let responseDisplayNameWasPresent=false;
 function updateSaveResponseDisplayNameOption(){const hasName=!!els.responseDisplayName.value.trim();els.saveResponseDisplayNameLabel.classList.toggle("hidden",!hasName);els.saveResponseDisplayName.disabled=!hasName;if(hasName&&!responseDisplayNameWasPresent)els.saveResponseDisplayName.checked=true;if(!hasName)els.saveResponseDisplayName.checked=false;responseDisplayNameWasPresent=hasName;}
@@ -3197,8 +3190,7 @@ function conversationEventLabel(event){
  if(event.type==="answer")return event.direction==="outgoing"?"Вы ответили на звонок":"Собеседник ответил на звонок";
  if(event.type==="reject")return event.direction==="outgoing"?"Вы отклонили вызов":"Собеседник отклонил вызов";
  return "Событие";
-}
-async function renderConversation(contactUserId){
+}async function renderConversation(contactUserId){
  if(!els.chatEvents||!SupabaseSecureSignaling.validUserId(contactUserId))return;
  const events=await conversationRepository.listEvents(contactUserId);
  if(els.peer.value!==contactUserId)return;
@@ -3597,8 +3589,7 @@ async function initializeApp(){
   debug("Локальная адресная книга проверена для Supabase Auth UUID: записей="+migration.total_contacts+
    "; перенесено="+migration.migrated_contacts+
    "; требуют повторного приглашения="+migration.unresolved_contacts.length+".");
-  if(migration.unresolved_contacts.length){
-   debug("Старые контакты сохранены без изменений и временно исключены из звонков: "+
+  if(migration.unresolved_contacts.length){   debug("Старые контакты сохранены без изменений и временно исключены из звонков: "+
     migration.unresolved_contacts.map(contact=>contact.name+" ("+contact.reason+")").join("; ")+".");
   }
   await redeemPendingSupabaseInvitations();
@@ -3626,8 +3617,8 @@ async function initializeApp(){
   updateWebPushStatus();
    checkServiceWorkerAvailability();
    checkPushBackendAvailability();
-   const oneSignalReady=initializeOneSignal().then(async()=>{
-   debug("OneSignal Web Push SDK инициализирован.");
+   const oneSignalReady=loginOneSignalUser(state.supabaseUserId).then(async()=>{
+   debug("OneSignal Web Push SDK и серверная идентичность Supabase связаны через OneSignal.login.");
    
    const pushDiagnostics=await getOneSignalPushDiagnostics();
    debug("[OneSignal subscription] permission="+pushDiagnostics.permission+
@@ -3661,4 +3652,3 @@ els.pilot.addEventListener("change",()=>{try{localStorage.setItem("vl.simulateMi
 els.cameraPilot.addEventListener("change",()=>{try{localStorage.setItem("vl.simulateCamera.v1",els.cameraPilot.checked?"1":"0")}catch{}});
 els.dismissIncoming.classList.add("hidden");
 initializeApp();
-
