@@ -358,3 +358,22 @@ Before changing any live contact identifiers, the following coupling was confirm
 ### Next coherent block
 
 Implement directional push-permission issuance and storage. The permission must be AEAD-encrypted for Render, bound to the authorized sender, and carry the recipient's Subscription ID only inside ciphertext. Provisioning must keep the shared key exclusively in Supabase/Render trusted environments. After that, define envelope v2 and migrate inbox, SharedWorker, call routing, Service Worker, and IndexedDB together.
+
+
+## 12.10 Directional push-permission issuance infrastructure deployed — 2026-12-17
+
+- Applied Supabase migration `20261217152713_directional_push_permission_storage_v1`; identical migration committed at `supabase/migrations/20261217152713_directional_push_permission_storage_v1.sql`.
+- Created private `private.push_permissions`, keyed by directed sender/recipient, with permanent opaque ciphertexts. RLS is enabled and direct client table access is revoked.
+- Provisioned an independent random 256-bit AES-256-GCM key in Supabase Vault as `voicelink-push-permission-aes256gcm-v1`. The same key was transferred directly from Vault into Render's `PUSH_PERMISSION_AES256GCM_KEY` environment variable without printing it. Render saved the value and the latest backend deploy is live.
+- Added service-role-only RPCs to retrieve the key, resolve a viewer-specific surrogate to trusted routing material, and store both directions atomically. Authenticated clients cannot execute these service RPCs or read the private permission table.
+- Added browser-facing `public.get_my_push_permissions_v1()`: it requires an anonymous Supabase Auth session and returns only the caller's own contact surrogate plus opaque permission ciphertext.
+- Deployed Supabase Edge Function `issue-push-permissions` (ACTIVE, JWT verification enabled). It validates the user context and anonymous claim, resolves both devices server-side, creates two AES-256-GCM permissions with purpose/audience AAD, includes the recipient-specific sender surrogate, and stores both directions. The browser receives only an `ok/stored` result, not the real peer UUID or Subscription ID.
+- Added Render `POST /v2/push`. It accepts the caller's user UUID plus encrypted permission and notification metadata, never a recipient Subscription ID. It decrypts locally, checks the allowed sender, and forwards the Subscription ID held inside the authenticated ciphertext to OneSignal. Push metadata uses the recipient-specific sender surrogate. Legacy `/v1/push` remains available for the current client until coordinated migration.
+- Added `backend/push-permission.js` and `backend/scripts/test-push-permission.js`; CI verifies AES-256-GCM decrypt, tamper rejection, sender binding, exact payload shape, and rejection of browser-selected recipient Subscription IDs. VoiceLink syntax workflow passed on commit `05d1c154a3f4479974e60b2160fb9dff21cc0ef7`.
+- Live transactional SQL verification passed for pair material resolution, both directional rows, each user's own permission readback, and service-only privilege boundaries. The test transaction was rolled back. Repeatable script: `supabase/tests/directional_push_permission_storage_v1.sql`.
+- **Not yet production-E2E verified:** the Edge Function has been deployed and the key provisioned, but the browser does not call it yet; no real encrypted permission has yet been issued/stored by the function and exercised through Render `/v2/push`. Do not switch the app to `/v2/push` until that path and the Service Worker surrogate filter are verified.
+- No current browser, SharedWorker, E2EE envelope, call-signal, or Service Worker protocol was changed. UUID-based `/v1/push` remains the active compatibility path.
+
+### Next block
+
+Integrate the new issuance flow into the app's invitation/redeem lifecycle without switching message/call routing yet: after redemption, call `issue-push-permissions`, fetch `get_my_push_permissions_v1()`, and persist the caller's opaque token by contact surrogate. Add a two-user browser test that proves both directions are stored and retrievable. Then migrate the push sender to `/v2/push` and the Service Worker notification filter to recipient-specific surrogate IDs as one release. E2EE envelope v2 and inbox/call routing remain a separate coordinated migration.
