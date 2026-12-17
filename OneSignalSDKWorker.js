@@ -181,6 +181,10 @@ function vlParsePushData(parsed){
  }
  return {};
 }
+function vlIsActiveContactRecord(userId,contact){
+ return vlIsContactUserId(userId)&&!!contact&&contact.user_id===userId&&
+  typeof contact.invitation_id==="string"&&/^[A-Za-z0-9_-]{43}$/.test(contact.invitation_id);
+}
 async function vlFindActiveContact(userId){
  if(!vlIsContactUserId(userId))return null;
  let db;
@@ -198,9 +202,7 @@ async function vlFindActiveContact(userId){
     const contact=request.result;
     // Match the app's isSupabaseContactActive() rule. A row must still be
     // a verified Supabase contact, not merely a stale or partial record.
-    const active=!!contact&&contact.user_id===userId&&
-     typeof contact.invitation_id==="string"&&/^[A-Za-z0-9_-]{43}$/.test(contact.invitation_id);
-    resolve(active?contact:null);
+    resolve(vlIsActiveContactRecord(userId,contact)?contact:null);
    };
    request.onerror=()=>reject(request.error||new Error("Contact lookup failed"));
   });
