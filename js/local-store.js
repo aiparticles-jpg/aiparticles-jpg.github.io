@@ -359,7 +359,7 @@ export async function migrateContactsToSupabaseIdentity(currentUserId) {
 }
 
 const PAIRWISE_SURROGATE_RE = /^[0-9a-f]{64}$/;
-const PAIRWISE_PERMISSION_RE = /^v1\\.[A-Za-z0-9_-]{16}\\.[A-Za-z0-9_-]{22,4096}$/;
+const PAIRWISE_PERMISSION_RE = /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}$/;
 
 export async function savePairwiseContact(contact) {
   if (!contact || typeof contact !== "object" || Array.isArray(contact)) throw new TypeError("A pairwise contact object is required.");
@@ -371,7 +371,7 @@ export async function savePairwiseContact(contact) {
   }
   if (contact.display_name !== undefined && contact.display_name !== null &&
       (typeof contact.display_name !== "string" || contact.display_name.length > 40 ||
-       contact.display_name.trim() !== contact.display_name || /[\\u0000-\\u001f\\u007f]/.test(contact.display_name))) {
+       contact.display_name.trim() !== contact.display_name || /[\u0000-\u001f\u007f]/.test(contact.display_name))) {
     throw new TypeError("Pairwise display name is invalid.");
   }
   if (contact.permission_ciphertext !== undefined && contact.permission_ciphertext !== null &&
