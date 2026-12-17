@@ -5,6 +5,7 @@ on:
     paths:
       - "tests/**"
       - "index.html"
+      - "OneSignalSDKWorker.js"
       - "js/app.js"
       - "js/bootstrap.js"
       - "js/contact-exchange.js"
