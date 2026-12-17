@@ -1,7 +1,7 @@
 import { partitionContactsForSupabaseMigration } from "./supabase-contact-migration.mjs";
 import { isActiveInvitationGrant, resolveActiveInvitationGrant as resolveActiveInvitationGrantRecord } from "./supabase-grant-validation.mjs";
 const DB_NAME = "voicelink-local";
-const DB_VERSION = 6;
+const DB_VERSION = 7;
 const HISTORY_LIMIT = 10;
 const USER_ID_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const INVITATION_ID_RE = /^(?:[A-Za-z0-9_-]{43}|[0-9a-f-]{36})$/i;
@@ -40,6 +40,10 @@ function openDatabase() {
         const quarantine = db.createObjectStore("supabase_inbox_quarantine", { keyPath: "id" });
         quarantine.createIndex("sender_id", "sender_id");
         quarantine.createIndex("recipient_id", "recipient_id");
+      }      // Additive pairwise identity store. Legacy UUID-keyed stores are untouched.
+      if (!db.objectStoreNames.contains("pairwise_contacts")) {
+        const pairwise = db.createObjectStore("pairwise_contacts", { keyPath: "contact_surrogate" });
+        pairwise.createIndex("updated_at", "updated_at");
       }
     };
 
@@ -354,6 +358,85 @@ export async function migrateContactsToSupabaseIdentity(currentUserId) {
   };
 }
 
+const PAIRWISE_SURROGATE_RE = /^[0-9a-f]{64}$/;
+const PAIRWISE_PERMISSION_RE = /^v1\\.[A-Za-z0-9_-]{16}\\.[A-Za-z0-9_-]{22,4096}$/;
+
+export async function savePairwiseContact(contact) {
+  if (!contact || typeof contact !== "object" || Array.isArray(contact)) throw new TypeError("A pairwise contact object is required.");
+  const allowedKeys = new Set(["contact_surrogate", "conversation_context", "display_name", "permission_ciphertext"]);
+  if (Object.keys(contact).some(key => !allowedKeys.has(key)) ||
+      typeof contact.contact_surrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(contact.contact_surrogate) ||
+      typeof contact.conversation_context !== "string" || !PAIRWISE_SURROGATE_RE.test(contact.conversation_context)) {
+    throw new TypeError("A pairwise contact requires only a 256-bit contact surrogate and conversation context.");
+  }
+  if (contact.display_name !== undefined && contact.display_name !== null &&
+      (typeof contact.display_name !== "string" || contact.display_name.length > 40 ||
+       contact.display_name.trim() !== contact.display_name || /[\\u0000-\\u001f\\u007f]/.test(contact.display_name))) {
+    throw new TypeError("Pairwise display name is invalid.");
+  }
+  if (contact.permission_ciphertext !== undefined && contact.permission_ciphertext !== null &&
+      (typeof contact.permission_ciphertext !== "string" || !PAIRWISE_PERMISSION_RE.test(contact.permission_ciphertext))) {
+    throw new TypeError("Encrypted directional push permission is invalid.");
+  }
+
+  const tx = await openTransaction("pairwise_contacts", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_contacts");
+  const existing = await requestValue(store.get(contact.contact_surrogate));
+  const record = { contact_surrogate: contact.contact_surrogate, conversation_context: contact.conversation_context,
+    created_at: existing?.created_at || new Date().toISOString(), updated_at: new Date().toISOString() };
+  const displayName = contact.display_name === undefined ? existing?.display_name : (contact.display_name || undefined);
+  const permission = contact.permission_ciphertext === undefined ? existing?.permission_ciphertext : (contact.permission_ciphertext || undefined);
+  if (displayName) record.display_name = displayName;
+  if (permission) record.permission_ciphertext = permission;
+  store.put(record);
+  await done;
+  return record;
+}
+
+export async function getPairwiseContact(contactSurrogate) {
+  if (typeof contactSurrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(contactSurrogate)) return null;
+  const tx = await openTransaction("pairwise_contacts", "readonly");
+  const done = transactionDone(tx);
+  const record = await requestValue(tx.objectStore("pairwise_contacts").get(contactSurrogate));
+  await done;
+  return record || null;
+}
+
+export async function listPairwiseContacts() {
+  const tx = await openTransaction("pairwise_contacts", "readonly");
+  const done = transactionDone(tx);
+  const records = await requestValue(tx.objectStore("pairwise_contacts").getAll());
+  await done;
+  return records.sort((a, b) => String(a.display_name || "").localeCompare(String(b.display_name || "")));
+}
+
+export async function savePairwisePushPermission(contactSurrogate, permissionCiphertext) {
+  if (typeof contactSurrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(contactSurrogate) ||
+      typeof permissionCiphertext !== "string" || !PAIRWISE_PERMISSION_RE.test(permissionCiphertext)) {
+    throw new TypeError("A valid pairwise contact surrogate and encrypted push permission are required.");
+  }
+  const tx = await openTransaction("pairwise_contacts", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_contacts");
+  const existing = await requestValue(store.get(contactSurrogate));
+  if (!existing) { tx.abort(); try { await done; } catch {} return null; }
+  const updated = { ...existing, permission_ciphertext: permissionCiphertext, updated_at: new Date().toISOString() };
+  store.put(updated);
+  await done;
+  return updated;
+}
+
+export async function deletePairwiseContact(contactSurrogate) {
+  if (typeof contactSurrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(contactSurrogate)) return false;
+  const tx = await openTransaction("pairwise_contacts", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_contacts");
+  const existing = await requestValue(store.get(contactSurrogate));
+  if (existing) store.delete(contactSurrogate);
+  await done;
+  return !!existing;
+}
 export async function saveContact(contact) {
   if (!contact || typeof contact !== "object" ||
       typeof contact.user_id !== "string" || !USER_ID_UUID_RE.test(contact.user_id) ||
