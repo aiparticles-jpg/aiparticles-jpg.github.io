@@ -1,5 +1,6 @@
 const express = require("express");
 const { issueDeviceAttestation } = require("./device-registration");
+const { validatePushPermissionRequest } = require("./push-permission");
 
 const app = express();
 const port = Number(process.env.PORT) || 3000;
@@ -170,7 +171,7 @@ async function submitOneSignal(event) {
       contents: { en: notificationText(event) },
       data: {
         event: event.event,
-        sender_id: event.user_id,
+        sender_id: event.sender_surrogate || event.user_id,
         call_id: event.call_id,
         expires_at: event.expires_at,
         ...(event.event === "contact_request" ? { invitation_id: event.invitation_id, ...(event.sender_name ? { sender_name: event.sender_name } : {}) } : {})
@@ -438,6 +439,70 @@ app.post("/v1/push", async (req, res) => {
   }
 });
 
+
+// Pairwise push endpoint. Unlike /v1/push, this route never accepts a recipient Subscription ID.
+app.post("/v2/push", async (req, res) => {
+  const now = Date.now();
+  cleanupCache(idempotencyCache, now);
+  cleanupCache(rateCache, now);
+
+  const permissionKey = process.env.PUSH_PERMISSION_AES256GCM_KEY;
+  if (!permissionKey) {
+    return res.status(503).json({ ok: false, error: "push_permission_not_configured" });
+  }
+
+  const event = validatePushPermissionRequest(req.body, now, permissionKey);
+  if (!event) return res.status(400).json({ ok: false, error: "invalid_request_or_permission" });
+
+  const ip = req.ip || req.socket.remoteAddress || "unknown";
+  const isMessage = event.event === "new_message";
+  const ipLimit = isMessage ? 60 : 10;
+  const userLimit = isMessage ? 30 : 5;
+  const recipientLimit = isMessage ? RECIPIENT_MESSAGE_LIMIT : RECIPIENT_OTHER_LIMIT;
+  const recipientCategory = isMessage ? "messages" : "other";
+
+  const ipAllowed = rateLimit("ip:" + ip, ipLimit, 60_000, now);
+  const userAllowed = rateLimit("user:" + event.user_id, userLimit, 60_000, now);
+  const recipientAllowed = rateLimitSliding(
+    "recipient:" + event.recipient_subscription_id + ":" + recipientCategory,
+    recipientLimit,
+    60_000,
+    now
+  );
+
+  if (!ipAllowed || !userAllowed || !recipientAllowed) {
+    return res.status(429).json({ ok: false, error: "rate_limited" });
+  }
+
+  const idempotencyKey = event.call_id + ":" + event.event;
+  if (idempotencyCache.has(idempotencyKey)) {
+    return res.status(200).json({ ok: true, duplicate: true });
+  }
+
+  try {
+    await submitWithRetry(event);
+    idempotencyCache.set(idempotencyKey, { expiresAt: now + IDEMPOTENCY_TTL_MS });
+    return res.status(200).json({ ok: true, accepted: true });
+  } catch (error) {
+    const status = error.status === 400 ? 400 :
+      error.status === 401 || error.status === 403 ? 502 :
+      error.status === 429 ? 503 :
+      error.status >= 500 ? 503 : 502;
+    console.error(JSON.stringify({
+      timestamp: new Date().toISOString(),
+      status: error.status || null,
+      event_type: event.event,
+      category: error.category || "internal",
+      route: "v2"
+    }));
+    return res.status(status).json({
+      ok: false,
+      error: status === 400 ? "invalid_push_target" :
+        error.category === "authorization" ? "push_configuration_error" :
+        "push_unavailable"
+    });
+  }
+});
 
 // Isolated Supabase Realtime private-channel test. Not used by VoiceLink calls.
 const SUPABASE_TEST_TOPIC = "voicelink-realtime-test-9224dd59711e2e0aab5aed1572e4d6c0";
