@@ -1,6 +1,6 @@
 const INSTANCE_ID = crypto.randomUUID();
 const DB_NAME = "voicelink-local";
-const DB_VERSION = 6;
+const DB_VERSION = 7;
 const REQUIRED_STORES = ["contacts", "conversation", "meta", "invitations", "supabase_outbox", "supabase_inbox_quarantine"];
 const ports = new Set();
 let queue = Promise.resolve();
