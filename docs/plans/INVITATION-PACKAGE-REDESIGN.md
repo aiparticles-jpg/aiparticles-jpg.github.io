@@ -265,7 +265,7 @@ This section records the repository/database audit; it does not mark the redesig
 - This is only the identity-alias prerequisite. It is **not** device attestation or a new push authorization path. Render still has no `DEVICE_ATTESTATION_SECRET`; no registration endpoint, Vault secret, registration RPC, surrogate mapping, or new permission tables have been deployed. The existing protocol remains active until the full migration E2E passes.
 
 
-## 12.3 Server-side device registration — implemented, awaiting shared-secret provisioning
+## 12.3 Server-side device registration — implemented and live
 
 - Added POST /v1/register-device to the Render backend. It accepts only a OneSignal subscription_id plus a bearer Supabase access token; it does not accept a caller-supplied user_id.
 - Render validates the token against Supabase Auth (/auth/v1/user), then calls OneSignal's View User Identity by Subscription endpoint and requires identity.external_id to equal the authenticated Supabase UUID. Only then does it issue a short-lived (5-minute) HMAC-SHA256 attestation with a unique nonce.
@@ -279,13 +279,13 @@ This section records the repository/database audit; it does not mark the redesig
 
 
 
-## 12.4 Browser registration flow — integrated, awaiting live two-user validation
+## 12.4 Browser registration flow — integrated and production-confirmed
 
 - Added a browser ESM client that reads the current anonymous Supabase session, sends only the OneSignal Subscription ID plus its bearer access token to Render, and submits the returned attestation to the authenticated Supabase RPC. The browser never receives the HMAC secret and never supplies a user UUID to the registration endpoint.
 - VoiceLink now retries OneSignal.login with the current Supabase UUID immediately before creating an invitation, then requires server verification and Supabase registration before packaging the invitation. Existing devices with notification permission are also registered after OneSignal identity binding during startup; startup registration failure is logged without blocking ordinary app use.
 - A newly created invitation is not produced if device ownership verification or the Supabase registration RPC fails. The invitation package format and existing push route are not yet changed.
 - Added browser-client tests for request shape, bearer session, anonymous-session checks, malformed subscription IDs, backend owner mismatch, and RPC rejection; CI now runs these tests.
-- Next validation: confirm live OneSignal alias on a real browser, complete one-user registration and two-user invitation/message/call/push flows, then design pairwise surrogate migration. Legacy UUID routing remains the compatibility baseline until those tests pass.
+- The live OneSignal alias and production device registration were subsequently confirmed on Firefox/Android. The user also confirmed that push delivery works. Legacy UUID routing remains the compatibility baseline until the coordinated surrogate migration passes E2E.
 
 ## 12.5 Registration verification and fixes
 
@@ -306,3 +306,26 @@ This section records the repository/database audit; it does not mark the redesig
 - The user confirmed that push delivery works on the device.
 - Render now enforces `is_anonymous === true` after validating the Supabase access token. Regression tests cover rejection of a non-anonymous authenticated user before any OneSignal lookup, and acceptance of an anonymous user.
 - The remaining migration can now proceed to pairwise surrogate design and server-side data/RPC work. The UUID protocol remains active until the complete two-user invite, messaging, call, push, delete/re-add, and cross-contact non-correlation E2E passes.
+
+
+## 12.7 Pairwise migration dependency audit — 2026-12-17
+
+Before changing any live contact identifiers, the following coupling was confirmed in the current code and database:
+
+1. **Contact package:** `js/contact-exchange.js` requires and returns the inviter's raw `user_id`; it also accepts `push_subscription_id`. Both must disappear from the new package. The one-time invitation secret remains the E2EE bootstrap secret.
+2. **Database inbox:** `public.messages` stores `sender_id` and `recipient_id` as real Auth UUIDs. The current recipient SELECT path exposes row sender identity. A surrogate-only client cannot continue reading these fields as-is. Keep the authenticated recipient's own inbox routing internal to Supabase, and return a recipient-specific sender surrogate as the client-visible sender key.
+3. **Message RPC:** `submit_message` currently accepts a raw `p_recipient_id` UUID and checks `public.links`. The new route must accept a viewer-specific contact surrogate and resolve the real recipient internally using the authenticated caller and server-side relationship mapping.
+4. **E2EE envelope v1:** `js/supabase-protocol.mjs` derives the AES-GCM key and AAD from the real sender and recipient UUIDs. This is incompatible with removing the peer UUID from local contact records. A coordinated envelope version must replace UUID-based KDF/AAD inputs with pair-scoped opaque context and explicit direction labels, while preserving the existing invitation-derived secret and key-rotation recovery rules. Do not merely hide `sender_id` in SQL without changing decryption.
+5. **Realtime:** the private topic `inbox:<own auth UUID>` can remain because it contains only the current user's own identity. The Realtime row payload, durable REST read, quarantine, sequence cursors, acknowledgements, and diagnostics must all use the same recipient-specific sender surrogate.
+6. **Call routing and push:** all call-signal producers/consumers, OneSignal metadata, and Service Worker filters currently assume real contact UUIDs. They must switch together to the same recipient-specific surrogate. Render push authorization must use the opaque permanent directional permission and never accept a browser-selected recipient Subscription ID.
+7. **Local persistence:** IndexedDB `contacts`, conversation events, history, outbox, inbox quarantine, and sequence metadata currently key by raw peer UUID. The migration needs a versioned atomic local-store upgrade and a verified mapping path; do not rewrite these stores independently.
+
+### Required implementation sequence
+
+- First add a versioned, additive Supabase data model and server-only derivation functions for stable directed surrogates and a pair-scoped opaque conversation context. Keep all current UUID RPCs and tables operational.
+- Add new invitation issuance/redemption and message-routing RPCs that return only the caller's surrogate and pair context. The database must derive the recipient from `auth.uid()` plus the supplied surrogate, never from a caller-supplied peer UUID.
+- Define envelope v2 with a direction label (inviter-to-redeemer or redeemer-to-inviter) and pair context; add unit tests for cross-direction decrypt, cross-contact isolation, tampering, and key rotation before using it in the app.
+- Add server-generated encrypted push permissions and a Render endpoint that decrypts/validates them without a Supabase lookup on push delivery.
+- Only then migrate the SharedWorker, inbox processing, call routing, Service Worker, and IndexedDB in one coordinated app release. Keep v1/UUID compatibility until the full two-user E2E suite passes.
+
+**No production contact or message schema has been changed for surrogate IDs yet.** This audit is a dependency map, not a partial protocol migration.
