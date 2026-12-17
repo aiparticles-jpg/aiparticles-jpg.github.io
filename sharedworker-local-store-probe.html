@@ -48,7 +48,7 @@ function log(message){$("log").textContent=new Date().toLocaleTimeString()+" "+m
 function status(message,kind="muted"){$("status").textContent=message;$("status").className=kind}
 if(supported){
  try{
-  const worker=new SharedWorker("./js/sharedworker-local-store-probe.js?v=1",{name:"voicelink-sharedworker-local-store-probe-v1",type:"module"});
+  const worker=new SharedWorker("./js/sharedworker-local-store-probe.js?v=2",{name:"voicelink-sharedworker-local-store-probe-v1",type:"module"});
   port=worker.port;port.start();
   port.onmessage=event=>{
    const data=event.data||{};
