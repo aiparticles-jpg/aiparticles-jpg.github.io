@@ -22,9 +22,24 @@ test("contact identity validator rejects legacy hashes and malformed IDs", () =>
   assert.equal(isContactUserId(null), false);
 });
 
-test("push name lookup and notification click both use the same UUID validator", () => {
-  assert.ok(source.includes('if(!vlIsContactUserId(userId))return "";'));
+test("active-contact lookup requires a verified local Supabase contact record", () => {
+  assert.ok(source.includes("async function vlFindActiveContact(userId)"));
+  assert.ok(source.includes("if(!vlIsContactUserId(userId))return null;"));
+  assert.ok(source.includes("contact.user_id===userId"));
+  assert.ok(source.includes('/^[A-Za-z0-9_-]{43}$/.test(contact.invitation_id)'));
+  assert.ok(source.includes("resolve(active?contact:null)"));
   assert.ok(source.includes('data.event==="new_message"&&vlIsContactUserId(data.sender_id)'));
+});
+
+test("unknown or deleted contacts are suppressed before every notification path", () => {
+  const gate = source.indexOf("let activeContact=null;");
+  const show = source.indexOf("await vlShowCustomNotification(data,activeContact);");
+  const fallback = source.indexOf("self.registration.showNotification(vlNotificationTitle(data,activeContact?.name||\"\")");
+  assert.ok(gate >= 0 && show > gate && fallback > show);
+  const block = source.slice(gate, source.indexOf("try{", gate));
+  assert.match(block, /if\(data\.event!==\"contact_request\"\)/);
+  assert.match(block, /if\(!activeContact\)[\s\S]*?return;/);
+  assert.match(block, /vlFindActiveContact\(data\.sender_id\)/);
 });
 
 
