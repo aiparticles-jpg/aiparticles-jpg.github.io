@@ -27,7 +27,7 @@ test("active-contact lookup requires a verified local Supabase contact record", 
   assert.ok(source.includes("if(!vlIsContactUserId(userId))return null;"));
   assert.ok(source.includes("contact.user_id===userId"));
   assert.ok(source.includes('/^[A-Za-z0-9_-]{43}$/.test(contact.invitation_id)'));
-  assert.ok(source.includes("resolve(active?contact:null)"));
+  assert.ok(source.includes("resolve(vlIsActiveContactRecord(userId,contact)?contact:null)"));
   assert.ok(source.includes('data.event==="new_message"&&vlIsContactUserId(data.sender_id)'));
 });
 
@@ -59,11 +59,17 @@ test("notification click never opens a duplicate tab when a VoiceLink tab exists
     "openWindow must only be reachable when no VoiceLink tab exists");
 });
 
+const uuidHelperStart = source.indexOf("function vlIsContactUserId(value)");
+const uuidHelperEnd = source.indexOf("\n}", uuidHelperStart) + 2;
 const activeRecordStart = source.indexOf("function vlIsActiveContactRecord(userId,contact)");
 const activeRecordEnd = source.indexOf("\n}", activeRecordStart) + 2;
-assert.ok(activeRecordStart >= 0 && activeRecordEnd > activeRecordStart,
-  "Service Worker must expose the pure active-contact predicate");
-const isActiveContactRecord = vm.runInNewContext("(" + source.slice(activeRecordStart, activeRecordEnd) + ")");
+assert.ok(uuidHelperStart >= 0 && uuidHelperEnd > uuidHelperStart &&
+  activeRecordStart >= 0 && activeRecordEnd > activeRecordStart,
+  "Service Worker must expose the UUID validator and pure active-contact predicate");
+const isActiveContactRecord = vm.runInNewContext("(() => { " +
+  source.slice(uuidHelperStart, uuidHelperEnd) + ";" +
+  source.slice(activeRecordStart, activeRecordEnd) +
+  "; return vlIsActiveContactRecord; })()");
 
 test("deleted contact is suppressed and re-adding the same identity restores eligibility", () => {
   const userId = "67a312fc-d135-40f6-9b6c-b958c373e86b";
