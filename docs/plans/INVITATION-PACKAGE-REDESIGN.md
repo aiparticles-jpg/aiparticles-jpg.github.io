@@ -263,3 +263,17 @@ This section records the repository/database audit; it does not mark the redesig
 - Added unit coverage for successful binding, UUID normalization, malformed/missing identities, and missing SDK support.
 - Verification: VoiceLink syntax workflow passed on commit `71868e238c2d49f7a695a685198db3b946012d27`; two-independent-users WebRTC E2E passed on `78162ee80d9d9f5b40415ee33b8b2d95307598b4`; GitHub Pages deployment for the latest commit completed successfully.
 - This is only the identity-alias prerequisite. It is **not** device attestation or a new push authorization path. Render still has no `DEVICE_ATTESTATION_SECRET`; no registration endpoint, Vault secret, registration RPC, surrogate mapping, or new permission tables have been deployed. The existing protocol remains active until the full migration E2E passes.
+
+
+## 12.3 Server-side device registration — implemented, awaiting shared-secret provisioning
+
+- Added POST /v1/register-device to the Render backend. It accepts only a OneSignal subscription_id plus a bearer Supabase access token; it does not accept a caller-supplied user_id.
+- Render validates the token against Supabase Auth (/auth/v1/user), then calls OneSignal's View User Identity by Subscription endpoint and requires identity.external_id to equal the authenticated Supabase UUID. Only then does it issue a short-lived (5-minute) HMAC-SHA256 attestation with a unique nonce.
+- Added backend unit tests for valid ownership, invalid Supabase tokens, a subscription linked to another user, unknown subscriptions, malformed IDs, missing configuration, tampering, expiration, and clock skew.
+- Added Supabase migration 20261217144407_device_registration_attestation_v1: private device-registration and nonce tables; RLS enabled and public table access revoked; authenticated RPC verifies HMAC, caller UUID, timestamp, and one-time nonce before registering the subscription. The RPC is not executable by anon; authenticated has execute permission.
+- The migration is applied to project lcmccpecmtnqknthtijl and mirrored at supabase/migrations/20261217144407_device_registration_attestation_v1.sql.
+- Render deployment dep-dchv9j0uv8cc73833ct0 is live with the additive endpoint. Existing /v1/push remains unchanged.
+- Provisioning blocker: Supabase Vault now contains secret voicelink-device-attestation-hmac-v1; the Render service still does not have DEVICE_ATTESTATION_SECRET. Automated transfer of the secret between services was blocked, so the value has deliberately not been exposed in chat or logs. Before endpoint use, copy the Vault secret value into Render service environment variable DEVICE_ATTESTATION_SECRET and redeploy. Until that is done, the endpoint returns 503 registration_not_configured.
+- The browser has not yet been switched to call this endpoint or the Supabase RPC. Invitation creation, package contents, push permissions, surrogate IDs, and Service Worker routing remain on the existing protocol. Do not describe the new registration path as end-to-end active until client integration and two-user registration/push tests pass.
+- Verification: GitHub workflow 50079017892 passed on commit 4df9272d4489fadfbd11068d37df66cd261b92ab; Pages deploy 50079017918 succeeded. Render deploy is live. Database RPC grants were checked directly.
+
