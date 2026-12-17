@@ -215,3 +215,32 @@ These are implementation/design details, not reasons to reintroduce raw identifi
 ## 13. Implementation status
 
 Documentation only. No application code, Supabase schema/RPC, Render backend, OneSignal configuration, or cryptographic key configuration has been changed by this plan.
+
+## 12. Implementation checkpoint — 2026-12-17
+
+This section records the repository/database audit; it does not mark the redesign as implemented.
+
+### Verified current state
+
+- The current contact package implementation in `js/contact-exchange.js` still requires and returns `user_id` and accepts `push_subscription_id`. This conflicts with sections 3 and 7 above. Do not remove these fields in isolation: the redemption, relationship, E2EE key routing, and push flows must be migrated together.
+- Local contacts in `js/local-store.js` are keyed by the other party's real Supabase UUID (`contacts`, keyPath `user_id`). The Service Worker also looks up `contacts.get(sender_id)` by that real UUID. Pairwise surrogate IDs are not implemented.
+- The current Service Worker active-contact filter is present and suppresses notifications when no verified local contact row exists, but its lookup still uses the real UUID. It is an interim filter, not the final surrogate-based design.
+- The current Render push endpoint in `backend/server.js` accepts `user_id` and `recipient_subscription_id` from the browser request and forwards them to OneSignal. It does not yet accept/decrypt a server-issued AEAD permission.
+- The current Supabase public schema contains `invitations`, `links`, `messages`, `recipient_counters`, and `diagnostic_sessions`. The `invitations` table stores a hash and owner UUID; `links` stores both real UUIDs; there are no device-registration, attestation, pairwise-surrogate, or push-permission tables yet.
+- Current invitation creation still receives a browser-generated 256-bit invitation ID and stores its SHA-256 hash. Server-side invitation-ID generation and Render device attestation are not implemented.
+- Local contact deletion removes the contact row and its conversation events. It does not revoke server-side relationships or permanent push permissions. Re-adding the same real UUID overwrites the same IndexedDB contact key, but the final stable-surrogate behavior is not yet implemented.
+
+### Agreed implementation order
+
+1. Add regression tests for package privacy, repeated redemption, contact deletion/re-add, and notification suppression. Keep the current protocol operational while these tests are prepared.
+2. Add Supabase server-side device registration/attestation, invitation issuance, pairwise surrogate derivation, and directional push-permission storage/RPCs. Keep real UUIDs and Subscription IDs server-side.
+3. Add Render registration/attestation and AEAD permission issuance/decryption. Push requests must no longer accept a browser-selected recipient Subscription ID.
+4. Migrate browser contact records and inbox/call routing to viewer-specific surrogate IDs. Update Service Worker notification filtering and all fallback paths in the same coordinated release.
+5. Verify two-user invite/redeem, messaging, calls, push, delete/re-add with the same surrogate, and cross-contact non-correlation before removing legacy protocol fields.
+
+### Guardrails
+
+- Do not expose real user UUIDs or OneSignal Subscription IDs to another contact in the final protocol.
+- Do not migrate only the Service Worker or only the contact store to surrogate IDs; all producers, consumers, inbox authorization, call routing, and push metadata must agree on the same viewer-specific identifier.
+- Do not revoke permanent push permissions on local contact deletion. Local notification suppression is the deletion behavior; the stable surrogate is reused on re-add.
+- The currently deployed UUID-based protocol remains the compatibility baseline until the coordinated migration passes end-to-end tests.
