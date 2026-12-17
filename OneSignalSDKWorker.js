@@ -95,6 +95,9 @@ const VL_APP_EVENTS=new Set([
 function vlIsContactUserId(value){
  return typeof value==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
+function vlIsPairwiseSurrogate(value){
+ return typeof value==="string"&&/^[0-9a-f]{64}$/.test(value);
+}
 
 function vlOpenPushDb(){
  return new Promise((resolve,reject)=>{
@@ -186,7 +189,8 @@ function vlIsActiveContactRecord(userId,contact){
   typeof contact.invitation_id==="string"&&/^[A-Za-z0-9_-]{43}$/.test(contact.invitation_id);
 }
 async function vlFindActiveContact(userId){
- if(!vlIsContactUserId(userId))return null;
+ const isPairwise=vlIsPairwiseSurrogate(userId);
+ if(!isPairwise&&!vlIsContactUserId(userId))return null;
  let db;
  try{
   db=await new Promise((resolve,reject)=>{
@@ -194,14 +198,23 @@ async function vlFindActiveContact(userId){
    request.onsuccess=()=>resolve(request.result);
    request.onerror=()=>reject(request.error||new Error("IndexedDB open failed"));
   });
-  if(!db.objectStoreNames.contains("contacts"))return null;
+  const storeName=isPairwise?"pairwise_contacts":"contacts";
+  if(!db.objectStoreNames.contains(storeName))return null;
   return await new Promise((resolve,reject)=>{
-   const tx=db.transaction("contacts","readonly");
-   const request=tx.objectStore("contacts").get(userId);
+   const tx=db.transaction(storeName,"readonly");
+   const request=tx.objectStore(storeName).get(userId);
    request.onsuccess=()=>{
     const contact=request.result;
-    // Match the app's isSupabaseContactActive() rule. A row must still be
-    // a verified Supabase contact, not merely a stale or partial record.
+    if(isPairwise){
+     // Pairwise notifications are accepted only while the recipient still
+     // has this opaque contact in the local pairwise address book.
+     resolve(contact?.contact_surrogate===userId&&
+      typeof contact.conversation_context==="string"&&/^[0-9a-f]{64}$/.test(contact.conversation_context)
+       ?{name:typeof contact.display_name==="string"?contact.display_name.trim():"",pairwise:true}
+       :null);
+     return;
+    }
+    // Legacy UUID contacts keep the existing active-contact validation rule.
     resolve(vlIsActiveContactRecord(userId,contact)?contact:null);
    };
    request.onerror=()=>reject(request.error||new Error("Contact lookup failed"));
