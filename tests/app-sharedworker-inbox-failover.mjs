@@ -29,7 +29,7 @@ const fetchMock = `
 const __nativeFetch = globalThis.fetch.bind(globalThis);
 async function __readInboxFixtureRows() {
   const db = await new Promise((resolve, reject) => {
-    const request = indexedDB.open("voicelink-local", 6);
+    const request = indexedDB.open("voicelink-local", 7);
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
     request.onupgradeneeded = () => reject(new Error("Test fixture DB unexpectedly required an upgrade."));
