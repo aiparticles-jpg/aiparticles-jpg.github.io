@@ -1,6 +1,6 @@
 # VoiceLink — Invitation package and private push routing redesign
 
-**Status:** частичная реализация. OneSignal identity binding, Render device-attestation endpoint и Supabase attestation RPC готовы; общий секрет ещё нужно вручную синхронизировать в Render. Клиентская регистрация, pairwise surrogate routing и полный переход протокола не завершены.  
+**Status:** device registration and real OneSignal ownership verification are live and confirmed on a real Firefox/Android session; pairwise surrogate routing and the coordinated protocol migration remain pending.  
 **Scope:** формат invitation package, серверная регистрация OneSignal Subscription ID, попарные суррогатные идентификаторы и автономные push-разрешения для Render.  
 **Important:** этот документ фиксирует согласованную модель и оставшиеся вопросы реализации. Он не утверждает, что соответствующие изменения уже внесены в приложение, Supabase или Render.
 
@@ -297,3 +297,12 @@ This section records the repository/database audit; it does not mark the redesig
 
 - Follow-up CI: browser module syntax and device-registration client tests passed (run 50083378740). Chromium startup smoke passed (run 50083231714). Two-user invitation, call, bidirectional audio, and hangup E2E passed after the harness added an explicit OneSignal.login stub and a test-only registration endpoint/RPC stub (run 50083773250). This validates that the new browser flow does not regress call transport, but it deliberately does not validate real OneSignal ownership or the production attestation path.
 - Latest Pages deployment with the browser integration is live (run 50083773326). Production app URL remains https://aiparticles-jpg.github.io/.
+
+
+## 12.6 Production registration confirmed — 2026-12-17
+
+- A real Firefox/Android diagnostic confirmed that the current browser session is anonymous, OneSignal identity binding succeeded, and the corresponding device registration exists in `private.device_registrations`.
+- The registration row matches the anonymous Supabase Auth user from the diagnostic; a single nonce was consumed. This is production evidence, not the earlier synthetic rolled-back SQL test or CI stub.
+- The user confirmed that push delivery works on the device.
+- The Render registration verifier now also needs to enforce `is_anonymous === true` server-side. The browser check alone is not a security boundary. Add a regression test proving that a non-anonymous authenticated Supabase user is rejected before any OneSignal lookup.
+- The remaining migration can now proceed to pairwise surrogate design and server-side data/RPC work. The UUID protocol remains active until the complete two-user invite, messaging, call, push, delete/re-add, and cross-contact non-correlation E2E passes.
