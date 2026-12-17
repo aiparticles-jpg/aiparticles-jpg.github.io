@@ -343,3 +343,18 @@ Before changing any live contact identifiers, the following coupling was confirm
 - The existing UUID tables, RPCs, client contact store, message envelope, call routing, push endpoint, and Service Worker were not migrated or modified. The deployed application remains on the existing protocol.
 - Supabase security advisor still flags the intentional authenticated SECURITY DEFINER API RPC, as it does for the existing invitation/message/registration RPCs. The new RPC has an explicit anonymous-session check, empty search_path, no caller-supplied peer UUID, and returns only derived opaque values. Other advisor findings predate this migration (RLS-without-policy on intentionally inaccessible tables, anonymous-access warnings for existing own-inbox/diagnostics policies, and leaked-password protection setting).
 - Next: add server-issued invitation IDs and a redemption RPC that returns the invitee's own surrogate/context plus directional opaque push permissions; then migrate the E2EE envelope and all consumers together. Do not change the current client protocol yet.
+
+
+## 12.9 Server-issued invitation and pairwise redemption RPCs deployed — 2026-12-17
+
+- Applied Supabase migration `20261217153000_server_issued_invitation_and_pairwise_redemption_v1` and committed the identical SQL file at `supabase/migrations/20261217153000_server_issued_invitation_and_pairwise_redemption_v1.sql`.
+- `public.create_invitation_v1()` creates a fresh 256-bit invitation ID inside Postgres, returns the raw value once, and stores only its SHA-256 hash. It requires an anonymous Supabase Auth session and a previously attested device registration.
+- `public.redeem_invitation_v1(invitation_id)` requires the same registered-anonymous-device condition, validates the 43-character base64url token, atomically deletes/claims the invitation, creates the bidirectional link, and returns only the redeemer-specific contact surrogate and pair context. It never returns the inviter's Auth UUID or OneSignal Subscription ID.
+- Both RPCs are versioned and additive. Legacy `create_invitation` and `submit_message` remain unchanged and continue serving the deployed client.
+- Live SQL transaction test passed using two existing registered anonymous users: server-side token format, hash-only persistence, link creation, opaque-only redemption response, one-time redemption rejection, and non-anonymous session rejection. The test transaction was rolled back, leaving no test invitation or link behind.
+- Repeatable verification script committed at `supabase/tests/server_issued_invitation_and_pairwise_redemption_v1.sql`. Pairwise primitive regression script: `supabase/tests/pairwise_surrogate_identity_v1.sql`.
+- This is a server-side foundation only. The client still creates legacy invitations and uses UUID-based contacts, messages, calls, and push. No app protocol switch has occurred.
+
+### Next coherent block
+
+Implement directional push-permission issuance and storage. The permission must be AEAD-encrypted for Render, bound to the authorized sender, and carry the recipient's Subscription ID only inside ciphertext. Provisioning must keep the shared key exclusively in Supabase/Render trusted environments. After that, define envelope v2 and migrate inbox, SharedWorker, call routing, Service Worker, and IndexedDB together.
