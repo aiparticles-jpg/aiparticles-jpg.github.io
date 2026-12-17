@@ -188,6 +188,10 @@ function vlIsActiveContactRecord(userId,contact){
  return vlIsContactUserId(userId)&&!!contact&&contact.user_id===userId&&
   typeof contact.invitation_id==="string"&&/^[A-Za-z0-9_-]{43}$/.test(contact.invitation_id);
 }
+function vlIsActivePairwiseContactRecord(surrogate,contact){
+ return vlIsPairwiseSurrogate(surrogate)&&!!contact&&contact.contact_surrogate===surrogate&&
+  typeof contact.conversation_context==="string"&&/^[0-9a-f]{64}$/.test(contact.conversation_context);
+}
 async function vlFindActiveContact(userId){
  const isPairwise=vlIsPairwiseSurrogate(userId);
  if(!isPairwise&&!vlIsContactUserId(userId))return null;
@@ -208,8 +212,7 @@ async function vlFindActiveContact(userId){
     if(isPairwise){
      // Pairwise notifications are accepted only while the recipient still
      // has this opaque contact in the local pairwise address book.
-     resolve(contact?.contact_surrogate===userId&&
-      typeof contact.conversation_context==="string"&&/^[0-9a-f]{64}$/.test(contact.conversation_context)
+     resolve(vlIsActivePairwiseContactRecord(userId,contact)
        ?{name:typeof contact.display_name==="string"?contact.display_name.trim():"",pairwise:true}
        :null);
      return;
