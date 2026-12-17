@@ -40,7 +40,8 @@ function openDatabase() {
         const quarantine = db.createObjectStore("supabase_inbox_quarantine", { keyPath: "id" });
         quarantine.createIndex("sender_id", "sender_id");
         quarantine.createIndex("recipient_id", "recipient_id");
-      }      // Additive pairwise identity store. Legacy UUID-keyed stores are untouched.
+      }
+      // Additive pairwise identity store. Legacy UUID-keyed stores are untouched.
       if (!db.objectStoreNames.contains("pairwise_contacts")) {
         const pairwise = db.createObjectStore("pairwise_contacts", { keyPath: "contact_surrogate" });
         pairwise.createIndex("updated_at", "updated_at");
