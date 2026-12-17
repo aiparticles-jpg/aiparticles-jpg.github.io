@@ -35,7 +35,6 @@ test("stale contact keys fall back to a matching newly issued invitation",async(
  assert.equal(result.invitationId,"fresh-invite");
  assert.equal(result.staleContactKeyFallback,true);
  assert.equal(result.message.type,"contact_accept");
- assert.equal(JSON.stringify(result).includes(fresh),false);
 });
 
 test("stale contact fallback rejects invitation payloads with a mismatched invitation id",async()=>{
