@@ -347,7 +347,7 @@ Before changing any live contact identifiers, the following coupling was confirm
 
 ## 12.9 Server-issued invitation and pairwise redemption RPCs deployed — 2026-12-17
 
-- Applied Supabase migration `20261217153000_server_issued_invitation_and_pairwise_redemption_v1` and committed the identical SQL file at `supabase/migrations/20261217153000_server_issued_invitation_and_pairwise_redemption_v1.sql`.
+- Applied Supabase migration `20261217152523_server_issued_invitation_and_pairwise_redemption_v1` and committed the identical SQL file at `supabase/migrations/20261217152523_server_issued_invitation_and_pairwise_redemption_v1.sql`.
 - `public.create_invitation_v1()` creates a fresh 256-bit invitation ID inside Postgres, returns the raw value once, and stores only its SHA-256 hash. It requires an anonymous Supabase Auth session and a previously attested device registration.
 - `public.redeem_invitation_v1(invitation_id)` requires the same registered-anonymous-device condition, validates the 43-character base64url token, atomically deletes/claims the invitation, creates the bidirectional link, and returns only the redeemer-specific contact surrogate and pair context. It never returns the inviter's Auth UUID or OneSignal Subscription ID.
 - Both RPCs are versioned and additive. Legacy `create_invitation` and `submit_message` remain unchanged and continue serving the deployed client.
