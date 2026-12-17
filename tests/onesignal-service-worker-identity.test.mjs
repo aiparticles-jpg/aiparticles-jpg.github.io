@@ -102,3 +102,23 @@ test("deleted contact is suppressed and re-adding the same identity restores eli
   assert.equal(isActiveContactRecord(userId, { ...restoredContact, user_id: "31ebe68c-faa7-4c2e-8363-5003c1556b97" }), false);
   assert.equal(isActiveContactRecord(userId, { ...restoredContact, invitation_id: "" }), false);
 });
+
+const pairwiseActiveRecordStart = source.indexOf("function vlIsActivePairwiseContactRecord(surrogate,contact)");
+const pairwiseActiveRecordEnd = source.indexOf("\n}", pairwiseActiveRecordStart) + 2;
+assert.ok(pairwiseActiveRecordStart >= 0 && pairwiseActiveRecordEnd > pairwiseActiveRecordStart,
+  "Service Worker must define the pairwise active-contact predicate");
+const isActivePairwiseContactRecord = vm.runInNewContext("(() => { " +
+  source.slice(pairwiseHelperStart, pairwiseHelperEnd) + ";" +
+  source.slice(pairwiseActiveRecordStart, pairwiseActiveRecordEnd) +
+  "; return vlIsActivePairwiseContactRecord; })()");
+
+test("pairwise push is shown only while the exact surrogate and pair context remain in local storage", () => {
+  const surrogate = "a".repeat(64);
+  const context = "b".repeat(64);
+  const record = { contact_surrogate: surrogate, conversation_context: context, display_name: "Damir" };
+  assert.equal(isActivePairwiseContactRecord(surrogate, record), true);
+  assert.equal(isActivePairwiseContactRecord(surrogate, undefined), false);
+  assert.equal(isActivePairwiseContactRecord(surrogate, null), false);
+  assert.equal(isActivePairwiseContactRecord("c".repeat(64), record), false);
+  assert.equal(isActivePairwiseContactRecord(surrogate, { ...record, conversation_context: "bad" }), false);
+});
