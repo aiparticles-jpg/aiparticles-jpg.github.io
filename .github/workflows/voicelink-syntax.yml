@@ -7,6 +7,8 @@ on:
       - "index.html"
       - "OneSignalSDKWorker.js"
       - "js/app.js"
+      - "js/onesignal.js"
+      - "js/onesignal-identity.mjs"
       - "js/bootstrap.js"
       - "js/contact-exchange.js"
       - "js/local-store.js"
@@ -132,6 +134,7 @@ jobs:
           node --test tests/supabase-conversation-repository.test.mjs
           node --test tests/supabase-contact-activity.test.mjs
           node --check OneSignalSDKWorker.js
+          node --test tests/onesignal-identity.test.mjs
           node --test tests/onesignal-service-worker-identity.test.mjs
           node --test tests/contact-delete-readd-contract.test.mjs
       - name: Ensure the runtime has no legacy ntfy transport
