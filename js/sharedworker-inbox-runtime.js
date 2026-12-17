@@ -5,7 +5,7 @@ import { resolveSupabaseInboxSenderGrant } from "./supabase-inbox-grant-domain.m
 import { processSupabaseInboxKeyRotation, promoteSupabaseInboxPendingKey, initiateSupabaseInboxKeyRotation } from "./supabase-inbox-rotation-domain.mjs?v=4";
 import { sendSupabaseOutboxMessage, flushSupabaseOutboxQueue, sendSupabaseHistoricalKeyRecovery, prepareSupabaseOutboundMessage } from "./supabase-outbox-domain.mjs?v=2";
 import { encryptSupabaseMessage, fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
-import { decryptSupabaseInboxWithLocalKeys } from "./supabase-inbox-worker-domain.mjs?v=1";
+import { decryptSupabaseInboxWithLocalKeys } from "./supabase-inbox-worker-domain.mjs?v=2";
 import { acceptSupabaseInboxContact } from "./supabase-inbox-contact-domain.mjs?v=1";
 import { processSupabaseHistoricalKeyRecovery } from "./supabase-inbox-history-domain.mjs?v=1";
 import { processSupabaseChatInboxEvent } from "./supabase-inbox-chat-domain.mjs?v=1";
@@ -722,11 +722,17 @@ const quarantineValidationRetryAttempted = new Set();
 let quarantineSnapshotSignature = null;
 
 async function getQuarantineKeyFingerprintSnapshot(contact, record) {
-  const secrets = contact
+  const issuedSecrets = (await listIssuedInvitations())
+    .filter(item => item && !item.revoked && typeof item.secret === "string")
+    .map(item => item.secret);
+  const contactSecrets = contact
     ? [contact.pending_secret, contact.invitation_id, contact.previous_secret,
        ...(Array.isArray(contact.historical_secrets) ? contact.historical_secrets.map(item => item?.secret) : [])]
-        .filter((value, index, all) => typeof value === "string" && !!value && all.indexOf(value) === index)
-    : (await listIssuedInvitations()).filter(item => item && !item.revoked && typeof item.secret === "string").map(item => item.secret);
+    : [];
+  // Include both sets: a stale contact row must not hide a newly issued
+  // invitation key, and the changed fingerprint set must trigger quarantine replay.
+  const secrets = [...new Set([...contactSecrets, ...issuedSecrets]
+    .filter(value => typeof value === "string" && !!value))];
   const fingerprints = [];
   for (const secret of secrets) {
     try {
