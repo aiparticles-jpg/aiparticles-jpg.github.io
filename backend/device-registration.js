@@ -65,6 +65,129 @@ function verifyDeviceAttestation(token, secret, { now = Date.now() } = {}) {
   });
 }
 
+
+async function issueDeviceAttestation({ accessToken, subscriptionId, config, fetchImpl = fetch, now = Date.now(), nonce }) {
+  if (typeof accessToken !== "string" || accessToken.length < 20 || accessToken.length > 8192 || /\s/.test(accessToken)) {
+    const error = new Error("Missing or malformed Supabase access token.");
+    error.status = 401;
+    error.code = "invalid_access_token";
+    throw error;
+  }
+  if (!isUuidV4(subscriptionId)) {
+    const error = new Error("Invalid OneSignal Subscription ID.");
+    error.status = 400;
+    error.code = "invalid_subscription_id";
+    throw error;
+  }
+  const { supabaseUrl, supabasePublishableKey, oneSignalRestApiKey, oneSignalAppId, attestationSecret } = config || {};
+  if (!supabaseUrl || !supabasePublishableKey || !oneSignalRestApiKey ||
+      !isUuidV4(oneSignalAppId) || typeof attestationSecret !== "string" ||
+      Buffer.byteLength(attestationSecret, "utf8") < 32) {
+    const error = new Error("Device registration is not configured.");
+    error.status = 503;
+    error.code = "registration_not_configured";
+    throw error;
+  }
+  let parsed;
+  try { parsed = new URL(supabaseUrl); } catch {
+    const error = new Error("Invalid Supabase URL configuration.");
+    error.status = 503;
+    error.code = "registration_not_configured";
+    throw error;
+  }
+  if (parsed.protocol !== "https:" || !parsed.hostname.endsWith(".supabase.co")) {
+    const error = new Error("Invalid Supabase URL configuration.");
+    error.status = 503;
+    error.code = "registration_not_configured";
+    throw error;
+  }
+
+  let authResponse;
+  try {
+    authResponse = await fetchImpl(parsed.origin + "/auth/v1/user", {
+      method: "GET",
+      headers: {
+        "apikey": supabasePublishableKey,
+        "Authorization": "Bearer " + accessToken,
+        "Accept": "application/json"
+      }
+    });
+  } catch {
+    const error = new Error("Supabase Auth is unavailable.");
+    error.status = 503;
+    error.code = "supabase_unavailable";
+    throw error;
+  }
+  if (authResponse.status === 401 || authResponse.status === 403) {
+    const error = new Error("Supabase access token was rejected.");
+    error.status = 401;
+    error.code = "invalid_access_token";
+    throw error;
+  }
+  if (!authResponse.ok) {
+    const error = new Error("Supabase Auth could not validate the access token.");
+    error.status = 503;
+    error.code = "supabase_unavailable";
+    throw error;
+  }
+  let authUser;
+  try { authUser = await authResponse.json(); } catch { authUser = null; }
+  if (!authUser || !isUuidV4(authUser.id)) {
+    const error = new Error("Supabase Auth returned an invalid user identity.");
+    error.status = 401;
+    error.code = "invalid_access_token";
+    throw error;
+  }
+
+  let identityResponse;
+  try {
+    identityResponse = await fetchImpl(
+      "https://api.onesignal.com/apps/" + encodeURIComponent(oneSignalAppId) +
+      "/subscriptions/" + encodeURIComponent(subscriptionId) + "/user/identity",
+      {
+        method: "GET",
+        headers: {
+          "Authorization": "Key " + oneSignalRestApiKey,
+          "Accept": "application/json"
+        }
+      }
+    );
+  } catch {
+    const error = new Error("OneSignal identity service is unavailable.");
+    error.status = 503;
+    error.code = "onesignal_unavailable";
+    throw error;
+  }
+  if (!identityResponse.ok) {
+    const error = new Error("OneSignal could not verify this subscription.");
+    error.status = identityResponse.status === 404 ? 403 : 503;
+    error.code = identityResponse.status === 404 ? "subscription_not_found" : "onesignal_unavailable";
+    throw error;
+  }
+  let identity;
+  try { identity = await identityResponse.json(); } catch { identity = null; }
+  const externalId = identity?.identity?.external_id;
+  if (typeof externalId !== "string" || externalId.toLowerCase() !== authUser.id.toLowerCase()) {
+    const error = new Error("OneSignal subscription is not linked to the authenticated Supabase user.");
+    error.status = 403;
+    error.code = "subscription_owner_mismatch";
+    throw error;
+  }
+
+  const attestation = signDeviceAttestation({
+    userId: authUser.id,
+    subscriptionId,
+    secret: attestationSecret,
+    now,
+    ...(nonce ? { nonce } : {})
+  });
+  return Object.freeze({
+    attestation,
+    issued_at: now,
+    expires_at: now + MAX_AGE_MS
+  });
+}
+
 module.exports = {
   isUuidV4,
   signDeviceAttestation,
@@ -72,5 +195,6 @@ module.exports = {
   ATTESTATION_VERSION,
   ATTESTATION_PURPOSE,
   ATTESTATION_AUDIENCE,
-  MAX_AGE_MS
+  MAX_AGE_MS,
+  issueDeviceAttestation
 };
