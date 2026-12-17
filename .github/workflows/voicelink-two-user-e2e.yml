@@ -13,6 +13,9 @@ on:
     branches: [main]
     paths:
       - "backend/scripts/test-two-user-browser-call.mjs"
+      - "tests/pairwise-local-store-browser.mjs"
+      - "tests/pairwise-local-store-harness.html"
+      - ".github/workflows/voicelink-two-user-e2e.yml"
       - "index.html"
       - "js/**"
   workflow_dispatch:
