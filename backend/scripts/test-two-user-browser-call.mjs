@@ -224,12 +224,13 @@ try {
       // Keep the real application and real Supabase SDK. Only OneSignal is stubbed:
       // push delivery is not the call transport under test.
       const pushSubscription = {
-        id: "voicelink-ci-" + label + "-subscription",
+        id: label === "A" ? "31ebe68c-faa7-4c2e-8363-5003c1556b97" : "6f2c44c8-c6a0-40b5-bd94-2b8bd1d200ee",
         optedIn: true,
         optIn: async () => {}
       };
       const oneSignal = {
         init: async () => {},
+        login: async externalId => { oneSignal.User.externalId = externalId; },
         Notifications: { requestPermission: async () => {} },
         User: { PushSubscription: pushSubscription }
       };
@@ -297,8 +298,29 @@ try {
         });
       }
     }, { label });
-    await context.route("https://signal-backend-9tai.onrender.com/**", route =>
-      route.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true}' }));
+    await context.route("https://signal-backend-9tai.onrender.com/**", route => {
+      const url = new URL(route.request().url());
+      if (url.pathname === "/v1/register-device") {
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            ok: true,
+            attestation: "ci-test-attestation",
+            issued_at: Date.now(),
+            expires_at: Date.now() + 300000
+          })
+        });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true}' });
+    });
+    await context.route("https://lcmccpecmtnqknthtijl.supabase.co/rest/v1/rpc/register_device_attestation", route =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: true, registered: true })
+      })
+    );
     return context;
   }
 
