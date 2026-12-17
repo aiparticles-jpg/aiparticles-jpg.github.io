@@ -3287,7 +3287,7 @@ async function sendChatMessage(){
   sendPushEventToContact(peer,"new_message",crypto.randomUUID(),Date.now()+24*60*60*1000,debug)
    .then(()=>debug("OneSignal принял push о новом сообщении."))
    .catch(error=>debug("Push о сообщении не отправлен (сообщение уже отправлено через Supabase): "+(error.message||String(error))));
-  if(els.peer.value===peer)els.chatMessage.value="";
+  if(els.chatMessage.value.trim()===text)els.chatMessage.value="";
   updateChatComposerState();
  }catch(error){
   showError("Не удалось отправить сообщение: "+(error.message||String(error)));
