@@ -10,10 +10,10 @@ import { sendPushEventToContact } from "./push-api.js?v=7";
 import { getSupabaseIdentity, getSupabaseClient, createSupabaseInvitation, submitSupabaseInvitationAcceptance, submitSupabaseDiagnosticSnapshot, subscribeSupabaseInbox, fetchSupabaseInbox, decryptSupabaseInboxRecord, flushSupabaseOutbox } from "./supabase-client.js?v=17";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { createSerialTaskQueue } from "./supabase-inbox-queue.mjs?v=1";
-import { decryptSupabaseInboxWithLocalKeys } from "./supabase-inbox-worker-domain.mjs?v=2";
+import { decryptSupabaseInboxWithLocalKeys } from "./supabase-inbox-worker-domain.mjs?v=3";
 import { validateSupabaseInboxRecord, inspectSupabaseInboxSequence } from "./supabase-inbox-domain.mjs?v=1";
 import { createConversationRepositoryClient } from "./conversation-repository-client.mjs?v=1";
-import { acceptSupabaseInboxContact } from "./supabase-inbox-contact-domain.mjs?v=1";
+import { acceptSupabaseInboxContact } from "./supabase-inbox-contact-domain.mjs?v=2";
 import { shouldPageAdvanceSupabaseSenderSequence } from "./supabase-inbox-sequence-domain.mjs?v=1";
 
 const conversationRepository=createConversationRepositoryClient();
@@ -2218,7 +2218,7 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=59",{
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=60",{
     name:"voicelink-inbox-runtime-v1",type:"module"
    });
    sharedInboxPort=sharedInboxWorker.port;
