@@ -18,3 +18,35 @@ test("revoked and mismatched invitations are not accepted",async()=>{
  const result=await decryptSupabaseInboxWithLocalKeys(record,{getContact:async()=>null,listIssuedInvitations:async()=>[{id:"revoked",secret:secretA,revoked:true},{id:"active",secret:secretB}],decrypt:async()=>({type:"contact_accept",seq:"1",body:{invitation_id:"other"}})});
  assert.equal(result.message,null);assert.equal(result.failure,"unknown_contact_or_invitation");assert.equal(result.invitationAttempts,1);
 });
+
+test("stale contact keys fall back to a matching newly issued invitation",async()=>{
+ const stale="S".repeat(43),fresh="F".repeat(43),attempted=[];
+ const result=await decryptSupabaseInboxWithLocalKeys(record,{
+  getContact:async()=>({pending_secret:stale,invitation_id:stale,previous_secret:""}),
+  listIssuedInvitations:async()=>[{id:"fresh-invite",secret:fresh,revoked:false}],
+  decrypt:async(_r,s)=>{
+   attempted.push(s);
+   if(s!==fresh)throw Object.assign(Error("authentication failed"),{name:"OperationError"});
+   return {type:"contact_accept",seq:"1",body:{invitation_id:"fresh-invite"}};
+  }
+ });
+ assert.deepEqual(attempted,[stale,fresh]);
+ assert.equal(result.contactFound,false);
+ assert.equal(result.invitationId,"fresh-invite");
+ assert.equal(result.staleContactKeyFallback,true);
+ assert.equal(result.message.type,"contact_accept");
+ assert.equal(JSON.stringify(result).includes(fresh),false);
+});
+
+test("stale contact fallback rejects invitation payloads with a mismatched invitation id",async()=>{
+ const result=await decryptSupabaseInboxWithLocalKeys(record,{
+  getContact:async()=>({invitation_id:secretA}),
+  listIssuedInvitations:async()=>[{id:"fresh-invite",secret:secretB,revoked:false}],
+  decrypt:async(_r,s)=>{
+   if(s===secretA||s===secretB)throw Object.assign(Error("authentication failed"),{name:"OperationError"});
+  }
+ });
+ assert.equal(result.contactFound,true);
+ assert.equal(result.message,null);
+ assert.equal(result.failure,"aes_gcm_decrypt_failed");
+});
