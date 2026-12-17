@@ -69,7 +69,22 @@ async function ensureDeviceRegistered(requestPermission = false) {
     throw new Error("Нет активной OneSignal-подписки. Разрешение: " + diagnostics.permission + ".");
   }
   await registerOneSignalDevice(subscriptionId);
-  $("device").textContent = "Устройство зарегистрировано и подтверждено сервером. Subscription ID скрыт.";
+  if ("serviceWorker" in navigator) {
+    const registration = await navigator.serviceWorker.getRegistration("/");
+    if (registration) {
+      await registration.update();
+      const installing = registration.installing;
+      if (installing) {
+        await new Promise(resolve => {
+          if (installing.state === "activated" || installing.state === "redundant") return resolve();
+          installing.addEventListener("statechange", () => {
+            if (installing.state === "activated" || installing.state === "redundant") resolve();
+          });
+        });
+      }
+    }
+  }
+  $("device").textContent = "Устройство зарегистрировано, Service Worker обновлён. Subscription ID скрыт.";
   $("identity").textContent = "Анонимная сессия готова · UUID заканчивается на " + identity.user_id.slice(-8);
   return identity;
 }
