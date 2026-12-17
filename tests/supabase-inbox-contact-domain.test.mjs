@@ -87,3 +87,18 @@ test("failed invitation activation does not write a contact", async () => {
   assert.equal(result.code, "INVITATION_ALREADY_USED");
   assert.equal(calls.some(call => call[0] === "saveContact"), false);
 });
+
+
+test("legacy issued invitation with id-only key is accepted using the invitation id as shared secret", async () => {
+  const { values, calls } = deps({
+    getIssuedInvitation: async () => ({ id: message.body.invitation_id, created_at: 1000, local_contact_name: "Старый контакт" })
+  });
+  const result = await acceptSupabaseInboxContact({
+    record, message, expectedInvitationId: message.body.invitation_id,
+    localUserId: record.recipient_id, ...values
+  });
+  assert.equal(result.accepted, true);
+  assert.equal(result.contact.invitation_id, message.body.invitation_id);
+  assert.equal(result.contact.grant_id, message.body.invitation_id);
+  assert.equal(calls.some(call => call[0] === "saveContact"), true);
+});
