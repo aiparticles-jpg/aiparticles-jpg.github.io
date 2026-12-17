@@ -11,7 +11,7 @@ const TOKEN_REFRESHED = "ci-sharedworker-integration-token-refreshed".padEnd(72,
 
 function openDatabase() {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open("voicelink-local", 6);
+    const request = indexedDB.open("voicelink-local", 7);
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains("meta")) db.createObjectStore("meta", { keyPath: "key" });
@@ -29,6 +29,10 @@ function openDatabase() {
       if (!db.objectStoreNames.contains("supabase_inbox_quarantine")) {
         const store = db.createObjectStore("supabase_inbox_quarantine", { keyPath: "id" });
         store.createIndex("sender_id", "sender_id"); store.createIndex("recipient_id", "recipient_id");
+      }
+      if (!db.objectStoreNames.contains("pairwise_contacts")) {
+        const store = db.createObjectStore("pairwise_contacts", { keyPath: "contact_surrogate" });
+        store.createIndex("updated_at", "updated_at");
       }
     };
     request.onsuccess = () => resolve(request.result);
