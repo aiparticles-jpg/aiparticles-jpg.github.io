@@ -92,9 +92,10 @@ try {
     const dbVersion = db.version;
     const pairwiseStoreExists = db.objectStoreNames.contains("pairwise_contacts");
     const readTx = db.transaction(["contacts", "conversation"], "readonly");
+    const readDone = transactionResult(readTx);
     const legacyContact = await requestResult(readTx.objectStore("contacts").get(legacyUserId));
     const legacyEvent = await requestResult(readTx.objectStore("conversation").get("legacy-event-1"));
-    await transactionResult(readTx);
+    await readDone;
     db.close();
 
     const deleted = await store.deletePairwiseContact(surrogate);
