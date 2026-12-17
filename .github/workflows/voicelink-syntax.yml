@@ -17,6 +17,8 @@ on:
       - "js/local-identity.js"
       - "js/supabase-client.js"
       - "js/device-registration-client.mjs"
+      - "js/pairwise-identity-client.mjs"
+      - "tests/pairwise-identity-client.test.mjs"
       - "tests/device-registration-client.test.mjs"
       - "js/supabase-signaling.js"
       - "js/webrtc.js"
@@ -111,6 +113,8 @@ jobs:
           node --check backend/server.js
           node --check backend/device-registration.js
           node --check backend/push-permission.js
+          node --check js/pairwise-identity-client.mjs
+          node --test tests/pairwise-identity-client.test.mjs
           node backend/scripts/test-push-permission.js
           node backend/scripts/test-device-registration.js
           node backend/scripts/test-supabase-envelope.mjs
