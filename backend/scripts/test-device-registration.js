@@ -97,6 +97,33 @@ test("registration derives the user from the validated JWT and confirms the OneS
   assert.equal(result.expires_at - result.issued_at, MAX_AGE_MS);
 });
 
+test("registration rejects authenticated non-anonymous Supabase users before querying OneSignal", async () => {
+  let oneSignalCalled = false;
+  await assert.rejects(issueDeviceAttestation({
+    accessToken: "a-valid-test-access-token-long-enough",
+    subscriptionId,
+    config,
+    fetchImpl: async url => {
+      if (url.endsWith("/auth/v1/user")) return response(200, { id: userId, is_anonymous: false });
+      oneSignalCalled = true;
+      return response(200, { identity: { external_id: userId } });
+    }
+  }), error => error.status === 403 && error.code === "anonymous_user_required");
+  assert.equal(oneSignalCalled, false);
+});
+
+test("registration accepts an anonymous Supabase user", async () => {
+  const result = await issueDeviceAttestation({
+    accessToken: "a-valid-test-access-token-long-enough",
+    subscriptionId,
+    config,
+    fetchImpl: async url => url.endsWith("/auth/v1/user")
+      ? response(200, { id: userId, is_anonymous: true })
+      : response(200, { identity: { external_id: userId } })
+  });
+  assert.ok(result.attestation);
+});
+
 test("registration rejects a OneSignal subscription linked to another Supabase user", async () => {
   let oneSignalCalled = false;
   await assert.rejects(issueDeviceAttestation({
