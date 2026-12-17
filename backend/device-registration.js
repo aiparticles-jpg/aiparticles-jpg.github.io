@@ -138,6 +138,14 @@ async function issueDeviceAttestation({ accessToken, subscriptionId, config, fet
     error.code = "invalid_access_token";
     throw error;
   }
+  // The browser-side anonymous-session check is only UX validation. Enforce
+  // the same requirement here, at the trusted registration boundary.
+  if (authUser.is_anonymous !== true) {
+    const error = new Error("Device registration requires an anonymous Supabase user.");
+    error.status = 403;
+    error.code = "anonymous_user_required";
+    throw error;
+  }
 
   let identityResponse;
   try {
