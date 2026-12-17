@@ -34,7 +34,11 @@ export async function acceptSupabaseInboxContact({
   }
 
   const issued = await getIssuedInvitation(invitationId);
-  if (!issued || issued.revoked || typeof issued.secret !== "string") {
+  const invitationSecret = typeof issued?.secret === "string" && /^[A-Za-z0-9_-]{43}$/.test(issued.secret)
+    ? issued.secret
+    : typeof issued?.id === "string" && /^[A-Za-z0-9_-]{43}$/.test(issued.id)
+      ? issued.id : null;
+  if (!issued || issued.revoked || !invitationSecret || invitationSecret !== invitationId) {
     return { accepted: false, code: "INVITATION_UNAVAILABLE" };
   }
 
@@ -60,7 +64,7 @@ export async function acceptSupabaseInboxContact({
     ...(existing || {}),
     user_id: record.sender_id.toLowerCase(),
     name,
-    invitation_id: issued.secret,
+    invitation_id: invitationSecret,
     grant_id: issued.id,
     shared_secret_created_at: Number(issued.created_at) || now(),
     supabase_contact_accepted_at: acceptedAt,
