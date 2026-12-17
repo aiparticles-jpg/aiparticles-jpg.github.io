@@ -3,7 +3,7 @@ export async function decryptSupabaseInboxWithLocalKeys(record,{getContact,listI
  if(typeof getContact!=="function"||typeof listIssuedInvitations!=="function"||typeof decrypt!=="function")throw new TypeError("Inbox key lookup dependencies are required.");
  const contact=await getContact(record?.sender_id);
  if(contact){
-  const candidates=[["pending_secret",contact.pending_secret],["invitation_id",contact.invitation_id],["previous_secret",contact.previous_secret],...(Array.isArray(contact.historical_secrets)?contact.historical_secrets.map((item,index)=>["historical_secret_"+index,item?.secret]):[])].filter(([,secret])=>typeof secret==="string"&&!!secret);
+  const seenSecrets=new Set();const candidates=[["pending_secret",contact.pending_secret],["invitation_id",contact.invitation_id],["previous_secret",contact.previous_secret],...(Array.isArray(contact.historical_secrets)?contact.historical_secrets.map((item,index)=>["historical_secret_"+index,item?.secret]):[])].filter(([,secret])=>{if(typeof secret!=="string"||!secret||seenSecrets.has(secret))return false;seenSecrets.add(secret);return true});
   const keyFingerprints=[];let lastError=null;
   for(const [slot,secret] of candidates){
    if(typeof fingerprint==="function"){try{keyFingerprints.push({slot,fingerprint:await fingerprint(secret,record)})}catch(error){keyFingerprints.push({slot,fingerprint_error:String(error?.name||"unknown")})}}
