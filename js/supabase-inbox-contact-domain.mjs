@@ -38,7 +38,7 @@ export async function acceptSupabaseInboxContact({
     ? issued.secret
     : typeof issued?.id === "string" && /^[A-Za-z0-9_-]{43}$/.test(issued.id)
       ? issued.id : null;
-  if (!issued || issued.revoked || !invitationSecret || invitationSecret !== invitationId) {
+  if (!issued || issued.revoked || !invitationSecret) {
     return { accepted: false, code: "INVITATION_UNAVAILABLE" };
   }
 
