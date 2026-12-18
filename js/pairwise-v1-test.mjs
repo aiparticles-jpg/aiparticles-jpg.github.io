@@ -206,10 +206,10 @@ async function initialize() {
   });
   try {
     identity = await getSupabaseIdentity();
-    await configureSilentPushReceiverTest("*");
-    setStatus("Тихий приём тестовых push включён на 10 минут. Уведомления не показываются.");
     $("identity").textContent = "Анонимная сессия готова · UUID заканчивается на " + identity.user_id.slice(-8);
     const diagnostics = await getOneSignalPushDiagnostics();
+    await configureSilentPushReceiverTest("*");
+    setStatus("Тихий приём тестовых push включён на 10 минут. Уведомления не показываются.");
     $("device").textContent = diagnostics.permission === "granted" && diagnostics.idAvailable
       ? "Push разрешён; устройство можно зарегистрировать."
       : "Push пока не готов. Нажмите «Разрешить push и зарегистрировать устройство».";
