@@ -27,6 +27,8 @@ import {
 const $ = id => document.getElementById(id);
 const supabase = getSupabaseClient();
 let identity = null;
+let registeredDevice = null;
+let deviceRegistrationPromise = null;
 
 function setStatus(message) {
   $("status").textContent = String(message);
@@ -68,7 +70,15 @@ async function ensureDeviceRegistered(requestPermission = false) {
     const diagnostics = await getOneSignalPushDiagnostics();
     throw new Error("Нет активной OneSignal-подписки. Разрешение: " + diagnostics.permission + ".");
   }
-  await registerOneSignalDevice(subscriptionId);
+  const registrationKey = identity.user_id + ":" + subscriptionId;
+  if (registeredDevice !== registrationKey) {
+    if (!deviceRegistrationPromise) {
+      deviceRegistrationPromise = registerOneSignalDevice(subscriptionId)
+        .then(() => { registeredDevice = registrationKey; })
+        .finally(() => { deviceRegistrationPromise = null; });
+    }
+    await deviceRegistrationPromise;
+  }
   if ("serviceWorker" in navigator) {
     const registration = await navigator.serviceWorker.getRegistration("/");
     if (registration) {
