@@ -217,9 +217,9 @@ try {
   assert.ok(parsedInvite.searchParams.has("invite"), "Invitation URL has no package.");
   console.log("PASS: A created a pairwise invitation package.");
 
-  await userB.page.goto(invitationUrl, { waitUntil: "domcontentloaded", timeout: 45000 });
-  await userB.page.waitForFunction(() => !!document.querySelector("#invite-input")?.value,
-    null, { timeout: 15000 });
+  // Keep B in the already-registered page; parse the exact invitation URL
+  // through the same input path without repeating device registration on reload.
+  await userB.page.locator("#invite-input").fill(invitationUrl);
   await userB.page.locator("#redeem-invite").click();
   await userB.page.waitForFunction(() => /оба направления push-разрешений сохранены/i.test(
     document.querySelector("#status")?.textContent || ""), null, { timeout: 90000 });
