@@ -173,12 +173,6 @@ async function sendTestPush(contact) {
   const current = await ensureDeviceRegistered(false);
   const now = Date.now();
   const callId = crypto.randomUUID();
-  await configureSilentPushReceiverTest(callId);
-  const received = waitForWorkerMessage(
-    "VL_PUSH_TEST_RECEIVED",
-    data => data.call_id === callId,
-    60000
-  );
   const response = await fetch("https://signal-backend-9tai.onrender.com/v2/push", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -195,15 +189,20 @@ async function sendTestPush(contact) {
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error("Render /v2/push вернул HTTP " + response.status + ": " + (result.error || "unknown"));
-  setStatus("Render принял push. Жду фактическое получение Service Worker; уведомление отключено.");
-  const receipt = await received;
-  setStatus("PUSH ПОЛУЧЕН Service Worker · " + receipt.event +
-    " · call_id " + receipt.call_id + " · " + new Date(receipt.received_at).toLocaleTimeString() +
-    ". showNotification не вызывался. Ответ Render: " + JSON.stringify(result));
+  setStatus("Тестовый push отправлен. На принимающем устройстве Service Worker зафиксирует получение без показа уведомления. call_id: " + callId);
 }
 async function initialize() {
+  navigator.serviceWorker.addEventListener("message", event => {
+    if (event.data?.type === "VL_PUSH_TEST_RECEIVED") {
+      setStatus("PUSH ПОЛУЧЕН Service Worker · " + event.data.event +
+        " · call_id " + event.data.call_id + " · " +
+        new Date(event.data.received_at).toLocaleTimeString() +
+        ". showNotification не вызывался.");
+    }
+  });
   try {
     identity = await getSupabaseIdentity();
+    await configureSilentPushReceiverTest("*");
     $("identity").textContent = "Анонимная сессия готова · UUID заканчивается на " + identity.user_id.slice(-8);
     const diagnostics = await getOneSignalPushDiagnostics();
     $("device").textContent = diagnostics.permission === "granted" && diagnostics.idAvailable
