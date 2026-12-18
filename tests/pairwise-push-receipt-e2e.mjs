@@ -30,6 +30,7 @@ const users = [];
 const contexts = [];
 const failures = [];
 let browser;
+let browserCDP;
 
 function addPageDiagnostics(page, label) {
   page.on("pageerror", error => failures.push(label + " pageerror: " + (error.stack || error.message)));
@@ -54,27 +55,9 @@ async function createUser(label) {
   contexts.push(context);
   await context.grantPermissions(["notifications"], { origin: new URL(PAGE_URL).origin });
   const page = await context.newPage();
-  const cdp = await context.newCDPSession(page);
-  await cdp.send("Browser.grantPermissions", {
-    origin: new URL(PAGE_URL).origin,
-    permissions: ["notifications"]
-  });
-  await cdp.send("Browser.setPermission", {
-    origin: new URL(PAGE_URL).origin,
-    permission: { name: "notifications" },
-    setting: "granted"
-  });
   addPageDiagnostics(page, label);
   await page.goto(PAGE_URL, { waitUntil: "domcontentloaded", timeout: 60000 });
-  await cdp.send("Browser.grantPermissions", {
-    origin: new URL(PAGE_URL).origin,
-    permissions: ["notifications"]
-  });
-  await cdp.send("Browser.setPermission", {
-    origin: new URL(PAGE_URL).origin,
-    permission: { name: "notifications" },
-    setting: "granted"
-  });
+  await context.grantPermissions(["notifications"], { origin: new URL(PAGE_URL).origin });
   const permission = await page.evaluate(() => Notification.permission);
   assert.equal(permission, "granted", label + " browser notification permission is " + permission);
   await page.waitForFunction(() => !!navigator.serviceWorker && !!navigator.serviceWorker.ready,
@@ -147,6 +130,12 @@ try {
       "--disable-renderer-backgrounding"
     ]
   });
+  browserCDP = await browser.newBrowserCDPSession();
+  await browserCDP.send("Browser.setPermission", {
+    origin: new URL(PAGE_URL).origin,
+    permission: { name: "notifications" },
+    setting: "granted"
+  });
 
   const userA = await createUser("A");
   const userB = await createUser("B");
@@ -201,6 +190,7 @@ try {
   throw error;
 } finally {
   for (const context of contexts) await context.close().catch(() => {});
+  if (browserCDP) await browserCDP.detach().catch(() => {});
   if (browser) await browser.close();
   if (users.length) {
     const cleanup = await db.query("delete from auth.users where id = any($1::uuid[])", [users]);
