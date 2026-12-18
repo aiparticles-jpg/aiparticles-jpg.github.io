@@ -349,6 +349,7 @@ grant usage on schema auth to authenticated;
 select set_config('request.jwt.claim.sub', '22222222-2222-4222-8222-222222222222', false);
 select set_config('request.jwt.claims', '{"sub":"22222222-2222-4222-8222-222222222222","is_anonymous":true}', false);
 select set_config('realtime.topic', 'inbox:22222222-2222-4222-8222-222222222222', false);
+select current_user, session_user, auth.uid(), realtime.topic(), current_setting('row_security') as row_security, (select rolbypassrls from pg_roles where rolname = current_user) as bypass_rls, (select relrowsecurity from pg_class where oid = 'realtime.messages'::regclass) as rls_enabled;
 do $rls$
 declare
   v_count integer;
