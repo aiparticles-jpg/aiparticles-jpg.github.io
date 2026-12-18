@@ -144,7 +144,7 @@ async function sendAndAssertSuppressed(sender, receiver, direction) {
   await send.click();
   await sender.page.waitForFunction(() => /Тестовый push отправлен/i.test(document.querySelector("#status")?.textContent||""), null, {timeout:30000});
   const status = await sender.page.locator("#status").innerText();
-  const callId = status.match(/call_id:\\s*([0-9a-f-]{36})/i)?.[1];
+  const callId = status.match(/call_id:\s*([0-9a-f-]{36})/i)?.[1];
   assert.ok(callId, direction + ": no call_id");
   await receiver.page.waitForFunction(async id => {
     const db = await new Promise((resolve,reject) => {const r=indexedDB.open("voicelink-push-events-v1",1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
