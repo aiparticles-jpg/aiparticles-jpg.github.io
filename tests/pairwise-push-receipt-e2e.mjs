@@ -73,6 +73,12 @@ async function createUser(label) {
   await context.grantPermissions(["notifications"], { origin: new URL(PAGE_URL).origin });
   const page = await context.newPage();
   addPageDiagnostics(page, label);
+  await page.addInitScript(() => {
+    window.__vlPushAcks = [];
+    navigator.serviceWorker?.addEventListener("message", event => {
+      if (event.data?.type === "VL_PUSH_TEST_RECEIVED") window.__vlPushAcks.push(event.data);
+    });
+  });
   await page.goto(PAGE_URL, { waitUntil: "domcontentloaded", timeout: 60000 });
   await context.grantPermissions(["notifications"], { origin: new URL(PAGE_URL).origin });
   const permission = await page.evaluate(() => Notification.permission);
@@ -183,12 +189,13 @@ async function sendAndAssert(sender, receiver, direction) {
   const senderStatus = await sender.page.locator("#status").innerText();
   const callId = senderStatus.match(/call_id:\s*([0-9a-f-]{36})/i)?.[1];
   assert.ok(callId, direction + ": sender did not expose the unique test call_id.");
-  await receiver.page.waitForFunction(id => {
-    const status = document.querySelector("#status")?.textContent || "";
-    return status.includes("PUSH ПОЛУЧЕН Service Worker") && status.includes(id);
-  }, callId, { timeout: 90000 });
+  await receiver.page.waitForFunction(id =>
+    Array.isArray(window.__vlPushAcks) && window.__vlPushAcks.some(item => item.call_id === id),
+    callId, { timeout: 90000 });
+  const ack = await receiver.page.evaluate(id => window.__vlPushAcks.find(item => item.call_id === id), callId);
+  assert.equal(ack?.event, "new_message", direction + ": Service Worker ACK has an unexpected event.");
   const receiverStatus = await receiver.page.locator("#status").innerText();
-  assert.ok(receiverStatus.includes(callId), direction + ": receiver acknowledged a different push.");
+  assert.ok(receiverStatus.includes(callId), direction + ": receiver page did not reflect the Service Worker ACK.");
   assert.match(receiverStatus, /showNotification не вызывался/i,
     direction + ": test push was not confirmed as silent.");
   console.log(`PASS ${direction}: recipient Service Worker persisted and acknowledged call_id ${callId}; no notification was shown.`);
