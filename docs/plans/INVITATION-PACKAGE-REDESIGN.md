@@ -438,3 +438,14 @@ Add a separate, versioned pairwise local persistence store keyed by `contact_sur
 - Added the page and its module to the syntax workflow path filters and module syntax checks.
 - Commits: `c552161` (Profile entry), `e2c0d81` (Supabase SDK bootstrap and page copy), `b1cd73d` (CI coverage).
 - This is a real-app entry point for pairwise invitation and push delivery testing, not the final UUID-to-pairwise migration. Keep the current messaging/call transport and old invitations unchanged until the full pairwise inbox/call migration is implemented and verified.
+
+
+## 12.16 Silent Service Worker receipt mode for pairwise push verification — 2026-12-18
+
+- Corrected the pairwise push test objective: the required assertion is that the recipient browser's Service Worker receives the push payload, not that the operating system displays a notification.
+- Added an expiring receiver-test setting to the Service Worker's existing settings store. The pairwise test page arms a wildcard listener for ten minutes; only test events marked with the exact sender label `Pairwise test` match it.
+- On a matching push, the Service Worker first persists the raw payload and receipt time in `voicelink-push-events-v1`, then records `push_test_received`, posts `VL_PUSH_TEST_RECEIVED` to the receiving page, and returns before any `showNotification` call or OneSignal fallback. The setting expires automatically and is consumed on the first matching test push.
+- The sender page now reports only that Render accepted/sent the request. The receiving browser independently reports **PUSH ПОЛУЧЕН Service Worker** with event, call_id, and receipt time. A Render HTTP success is not treated as proof of delivery.
+- This mode is isolated to the pairwise test page and the exact test sender label; normal production pushes keep their existing contact filtering and notification behavior.
+- Commits: `422f526`, `d143868`, `80f40a6`, `60271fe`, `0faaaf6`, `041c07a`.
+- Pending verification: syntax, Chromium startup, legacy two-user E2E, and Pages deployment workflows triggered on the latest commit. Actual push arrival still requires two separately registered browser contexts with active OneSignal subscriptions; do not claim receipt until the receiving Service Worker reports the matching call_id.
