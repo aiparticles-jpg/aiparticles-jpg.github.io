@@ -207,8 +207,10 @@ async function sendTestPush(contact) {
   setStatus("Тестовый push отправлен. На принимающем устройстве Service Worker зафиксирует получение без показа уведомления. call_id: " + callId);
 }
 async function initialize() {
+  window.__vlPushAcks = [];
   navigator.serviceWorker.addEventListener("message", event => {
     if (event.data?.type === "VL_PUSH_TEST_RECEIVED") {
+      window.__vlPushAcks.push(event.data);
       setStatus("PUSH ПОЛУЧЕН Service Worker · " + event.data.event +
         " · call_id " + event.data.call_id + " · " +
         new Date(event.data.received_at).toLocaleTimeString() +
