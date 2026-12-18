@@ -118,6 +118,63 @@ async function refreshAndWait(user, label) {
   console.log(`PASS ${label}: pairwise contact and directional encrypted permission loaded.`);
 }
 
+async function armSilentReceiver(page) {
+  await page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.ready;
+    const worker = navigator.serviceWorker.controller || registration.active;
+    if (!worker) throw new Error("No active Service Worker to arm silent receiver.");
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        navigator.serviceWorker.removeEventListener("message", onMessage);
+        reject(new Error("Timed out arming silent receiver."));
+      }, 10000);
+      function onMessage(event) {
+        if (event.data?.type !== "VL_PUSH_RECEIVER_TEST_CONFIGURED" || event.data.call_id !== "*") return;
+        clearTimeout(timer);
+        navigator.serviceWorker.removeEventListener("message", onMessage);
+        resolve();
+      }
+      navigator.serviceWorker.addEventListener("message", onMessage);
+      worker.postMessage({type:"VL_SET_PUSH_RECEIVER_TEST",value:{call_id:"*",expires_at:Date.now()+600000}});
+    });
+  });
+}
+async function sendAndAssertSuppressed(sender, receiver, direction) {
+  const send = sender.page.locator("#contacts button").filter({hasText:"Отправить тестовый push"}).first();
+  await send.click();
+  await sender.page.waitForFunction(() => /Тестовый push отправлен/i.test(document.querySelector("#status")?.textContent||""), null, {timeout:30000});
+  const status = await sender.page.locator("#status").innerText();
+  const callId = status.match(/call_id:\\s*([0-9a-f-]{36})/i)?.[1];
+  assert.ok(callId, direction + ": no call_id");
+  await receiver.page.waitForFunction(async id => {
+    const db = await new Promise((resolve,reject) => {const r=indexedDB.open("voicelink-push-events-v1",1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
+    try {
+      const events = await new Promise((resolve,reject) => {const r=db.transaction("events","readonly").objectStore("events").getAll();r.onsuccess=()=>resolve(r.result||[]);r.onerror=()=>reject(r.error)});
+      return events.some(item => {try {const p=typeof item.payload==="string"?JSON.parse(item.payload):item.payload;const d=p?.custom?.a||p?.data||p?.additionalData||{};return d.call_id===id}catch{return false}});
+    } finally {db.close()}
+  }, callId, {timeout:90000});
+  await receiver.page.waitForTimeout(1200);
+  const notifications = await receiver.page.evaluate(async()=> (await navigator.serviceWorker.ready).getNotifications().then(items=>items.length));
+  assert.equal(notifications,0,direction+": deleted local contact displayed a notification");
+  console.log(`PASS ${direction}: Service Worker persisted ${callId}; local-contact gate suppressed display.`);
+}
+async function deleteLocalPairwiseContact(user,label) {
+  const card=user.page.locator("#contacts .contact").first();
+  const meta=await card.locator(".muted").innerText();
+  const suffix=meta.match(/Surrogate …([0-9a-f]{8})/i)?.[1];
+  assert.ok(suffix,label+": missing surrogate before delete");
+  await card.locator("button").filter({hasText:"Удалить локально"}).click();
+  await user.page.waitForFunction(()=>/Пока нет локальных pairwise-контактов/i.test(document.querySelector("#contacts")?.textContent||""),null,{timeout:15000});
+  return suffix;
+}
+async function refreshAndAssertSameContact(user,label,suffix) {
+  await user.page.locator("#refresh-contacts").click();
+  await user.page.waitForFunction(()=>/Обновлено:/i.test(document.querySelector("#status")?.textContent||""),null,{timeout:45000});
+  await user.page.waitForFunction(()=>[...document.querySelectorAll("#contacts button")].some(b=>b.textContent.includes("Отправить тестовый push")&&!b.disabled),null,{timeout:45000});
+  const meta=await user.page.locator("#contacts .contact .muted").first().innerText();
+  assert.ok(meta.includes("Surrogate …"+suffix),label+": surrogate changed after refresh: "+meta);
+  console.log(`PASS ${label}: refresh restored stable surrogate …${suffix} and permission.`);
+}
 async function sendAndAssert(sender, receiver, direction) {
   const send = sender.page.locator("#contacts button").filter({ hasText: "Отправить тестовый push" }).first();
   await send.click();
@@ -164,8 +221,21 @@ try {
   await Promise.all([refreshAndWait(userA, "A"), refreshAndWait(userB, "B")]);
   await sendAndAssert(userA, userB, "A → B");
   await sendAndAssert(userB, userA, "B → A");
+
+  const bSurrogate = await deleteLocalPairwiseContact(userB, "B");
+  await sendAndAssertSuppressed(userA, userB, "A → B after B deleted A locally");
+  await refreshAndAssertSameContact(userB, "B", bSurrogate);
+  await armSilentReceiver(userB.page);
+  await sendAndAssert(userA, userB, "A → B after B re-added A");
+
+  const aSurrogate = await deleteLocalPairwiseContact(userA, "A");
+  await sendAndAssertSuppressed(userB, userA, "B → A after A deleted B locally");
+  await refreshAndAssertSameContact(userA, "A", aSurrogate);
+  await armSilentReceiver(userA.page);
+  await sendAndAssert(userB, userA, "B → A after A re-added B");
+
   assert.deepEqual(failures, [], "Browser contexts reported unexpected runtime errors.");
-  console.log("ALL PAIRWISE PUSH RECEIPT E2E CHECKS PASSED. Both directions reached the recipient Service Worker without displaying notifications.");
+  console.log("ALL PAIRWISE PUSH RECEIPT E2E CHECKS PASSED: bidirectional delivery, local-delete suppression, and stable refresh/re-add.");
 } catch (error) {
   for (const [index, context] of contexts.entries()) {
     try {
