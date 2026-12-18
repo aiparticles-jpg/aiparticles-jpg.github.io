@@ -99,7 +99,7 @@ async function sendAndAssert(sender, receiver, direction) {
   await sender.page.waitForFunction(() => /Тестовый push отправлен/i.test(
     document.querySelector("#status")?.textContent || ""), null, { timeout: 30000 });
   const senderStatus = await sender.page.locator("#status").innerText();
-  const callId = senderStatus.match(/call_id:\\s*([0-9a-f-]{36})/i)?.[1];
+  const callId = senderStatus.match(/call_id:\s*([0-9a-f-]{36})/i)?.[1];
   assert.ok(callId, direction + ": sender did not expose the unique test call_id.");
   await receiver.page.waitForFunction(id => {
     const status = document.querySelector("#status")?.textContent || "";
