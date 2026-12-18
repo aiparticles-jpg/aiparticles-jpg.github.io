@@ -119,6 +119,32 @@ async function vlStorePush(payload){
   });
  }finally{db.close()}
 }
+async function vlGetPushReceiverTest(){
+ const db=await vlOpenLogDb();
+ try{return await new Promise((resolve,reject)=>{
+  const tx=db.transaction("settings","readonly");
+  const request=tx.objectStore("settings").get("push_receiver_test");
+  request.onsuccess=>{
+   const value=request.result;
+   if(!value||typeof value.call_id!=="string"||!Number.isFinite(value.expires_at)||value.expires_at<Date.now()){
+    resolve(null);return;
+   }
+   resolve(value);
+  };
+  request.onerror=()=>reject(request.error||new Error("Push receiver test read failed"));
+ })}finally{db.close()}
+}
+async function vlSetPushReceiverTest(value){
+ const db=await vlOpenLogDb();
+ try{await new Promise((resolve,reject)=>{
+  const tx=db.transaction("settings","readwrite");
+  const store=tx.objectStore("settings");
+  if(value===null)store.delete("push_receiver_test");
+  else store.put(value,"push_receiver_test");
+  tx.oncomplete=resolve;
+  tx.onerror=()=>reject(tx.error||new Error("Push receiver test write failed"));
+ })}finally{db.close()}
+}
 async function vlClearPushes(){
  const db=await vlOpenPushDb();
  try{
@@ -309,6 +335,16 @@ async function vlHandlePush(event){
  event.waitUntil((async()=>{
   await vlWriteLog("push_received",{payloadPresent:!!payload,topLevelKeys:Object.keys(parsed||{}),customKeys:Object.keys(vlDecodeData(parsed?.custom?.a)),dataKeys:Object.keys(vlDecodeData(parsed?.data)),event:data.event||null,recognized:customEvent,senderIdSuffix:typeof data.sender_id==="string"?data.sender_id.slice(-8):null});
   try{await vlStorePush(payload)}catch{}
+  const receiverTest=customEvent?await vlGetPushReceiverTest().catch(()=>null):null;
+  if(receiverTest&&data.call_id===receiverTest.call_id){
+   await vlSetPushReceiverTest(null).catch(()=>{});
+   await vlWriteLog("push_test_received",{callId:data.call_id,event:data.event,receivedAt:Date.now()});
+   const testWindows=await self.clients.matchAll({type:"window",includeUncontrolled:true}).catch(()=>[]);
+   for(const client of testWindows){
+    try{client.postMessage({type:"VL_PUSH_TEST_RECEIVED",call_id:data.call_id,event:data.event,received_at:Date.now()})}catch{}
+   }
+   return;
+  }
   let windows=[];
   try{
    windows=await self.clients.matchAll({type:"window",includeUncontrolled:true});
@@ -454,6 +490,19 @@ async function vlReadPushes(){
 self.addEventListener("message",event=>{
  if(event.data?.type==="VL_SET_DIAGNOSTIC_MODE"){
   event.waitUntil(vlSetDiagnosticEnabled(event.data.enabled===true).catch(()=>{}));
+  return;
+ }
+ if(event.data?.type==="VL_SET_PUSH_RECEIVER_TEST"){
+  const value=event.data.value;
+  event.waitUntil((async()=>{
+   if(value===null){await vlSetPushReceiverTest(null)}
+   else{
+    if(!value||typeof value.call_id!=="string"||!/^[0-9a-f-]{36}$/i.test(value.call_id)||
+       !Number.isFinite(value.expires_at)||value.expires_at<Date.now()||value.expires_at>Date.now()+180000)throw new Error("Invalid push receiver test");
+    await vlSetPushReceiverTest({call_id:value.call_id,expires_at:value.expires_at});
+   }
+   event.source?.postMessage({type:"VL_PUSH_RECEIVER_TEST_CONFIGURED",call_id:value?.call_id||null});
+  })().catch(error=>event.source?.postMessage({type:"VL_PUSH_RECEIVER_TEST_CONFIG_ERROR",error:String(error?.message||error)})));
   return;
  }
  if(event.data?.type==="VL_GET_SW_STATUS"){
