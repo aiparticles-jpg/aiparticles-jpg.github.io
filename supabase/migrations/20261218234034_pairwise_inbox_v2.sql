@@ -1,0 +1,1 @@
+-- Pairwise Inbox v2 migration. Draft placeholder; SQL is reviewed and tested before any apply.
