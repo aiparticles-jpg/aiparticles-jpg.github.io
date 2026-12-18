@@ -68,22 +68,15 @@ async function createUser(label) {
   assert.match(userId || "", /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
     label + " has no anonymous Supabase Auth user.");
   users.push(userId);
-  await page.waitForFunction(() => {
-    const status = document.querySelector("#status")?.textContent || "";
-    return /тихий приём тестовых push включён|^Ошибка:/i.test(status);
-  }, null, { timeout: 30000 });
-  const receiverStatus = await page.locator("#status").innerText();
-  assert.match(receiverStatus, /тихий приём тестовых push включён/i,
-    label + " could not arm the silent receiver: " + receiverStatus);
-  console.log(`PASS ${label}: independent anonymous session ${userId.slice(0, 8)}… and silent SW receiver armed.`);
+  console.log(`PASS ${label}: independent anonymous session ${userId.slice(0, 8)}…`);
   return { context, page, userId };
 }
 
 async function enableDevice(user, label) {
   await user.page.locator("#enable-push").click();
-  await user.page.waitForFunction(() => /устройство подтверждены|серверная регистрация устройства подтверждены/i.test(
+  await user.page.waitForFunction(() => /серверная регистрация устройства подтверждены.*тихий приём push включён/i.test(
     document.querySelector("#status")?.textContent || ""), null, { timeout: 90000 });
-  console.log(`PASS ${label}: real OneSignal subscription registered and attested.`);
+  console.log(`PASS ${label}: real OneSignal subscription registered, attested, and silent receiver armed.`);
 }
 
 async function refreshAndWait(user, label) {
