@@ -212,12 +212,7 @@ async function initialize() {
   try {
     identity = await getSupabaseIdentity();
     $("identity").textContent = "Анонимная сессия готова · UUID заканчивается на " + identity.user_id.slice(-8);
-    const diagnostics = await getOneSignalPushDiagnostics();
-    $("device").textContent = diagnostics.error
-      ? "Ошибка OneSignal: " + diagnostics.error
-      : diagnostics.permission === "granted" && diagnostics.idAvailable
-        ? "Push разрешён; устройство можно зарегистрировать."
-        : "Push пока не готов. Нажмите «Разрешить push и зарегистрировать устройство».";
+    $("device").textContent = "Push пока не готов. Нажмите «Разрешить push и зарегистрировать устройство».";
     const params = new URLSearchParams(location.search);
     const invite = params.get("invite");
     if (invite) $("invite-input").value = decodePackage(invite) && JSON.stringify(decodePackage(invite), null, 2);
