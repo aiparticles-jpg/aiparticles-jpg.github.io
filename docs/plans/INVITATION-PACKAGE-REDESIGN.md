@@ -427,3 +427,14 @@ Add a separate, versioned pairwise local persistence store keyed by `contact_sur
 - Pairwise test page remains isolated from the production UUID contact/message/call UI: https://aiparticles-jpg.github.io/pairwise-v1-test.html
 - **Remaining live gate:** on two independent anonymous browser/device sessions, create and redeem one pairwise invitation, verify both directional permission rows are stored and independently returned to the correct sender, send a real test push in each direction, verify the receiver displays it only while the pairwise contact exists locally, delete the local contact and verify suppression, then refresh/re-add and verify the same stable surrogate and permission work again. Until this passes, keep UUID `/v1/push` and the active app protocol unchanged.
 - **Next implementation block after the live gate:** migrate active push senders and click routing to pairwise surrogate IDs as one release; then design and E2E-test E2EE envelope v2, inbox identity, call signaling, SharedWorker routing, and IndexedDB migration before any UUID removal.
+
+
+## 12.15 Pairwise push test is now reachable from the active VoiceLink UI
+
+- The Profile screen now exposes **“Открыть новые приглашения и push”**, which opens the pairwise invitation/push flow from the real app rather than requiring the user to know the isolated test-page URL.
+- The page is described as the new invitation/push flow, with an explicit boundary: existing UUID contacts, messages, and calls are unchanged; pairwise messaging/calls are not yet migrated.
+- Added the Supabase JS CDN bootstrap before the page module. The page imports the existing production Supabase client, anonymous Auth identity, OneSignal device registration, pairwise invitation RPC adapter, IndexedDB pairwise contact store, and real Render `/v2/push` endpoint.
+- The existing page flow remains: enable/register device; create invitation containing only version, one-time invitation ID, and optional display name; redeem on the other device; issue both directional encrypted push permissions; refresh server contacts/permissions; send a real test `new_message` push through Render. The Service Worker displays it only if the pairwise surrogate remains in the recipient's local pairwise address book.
+- Added the page and its module to the syntax workflow path filters and module syntax checks.
+- Commits: `c552161` (Profile entry), `e2c0d81` (Supabase SDK bootstrap and page copy), `b1cd73d` (CI coverage).
+- This is a real-app entry point for pairwise invitation and push delivery testing, not the final UUID-to-pairwise migration. Keep the current messaging/call transport and old invitations unchanged until the full pairwise inbox/call migration is implemented and verified.
