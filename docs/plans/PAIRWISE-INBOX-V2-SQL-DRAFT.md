@@ -130,7 +130,7 @@ returns:
 
 local_is_canonical_a is derived server-side from the existing canonical UUID ordering. The two participants receive complementary values. It reveals no UUID and gives call arbitration a shared deterministic role without comparing viewer-specific surrogates.
 
-A separate one-time legacy mapping RPC should accept a list of already-known peer UUIDs plus opaque input indexes, verify each peer is linked to auth.uid(), and return only input_index, contact_surrogate, conversation_context, and local_is_canonical_a. The raw input UUIDs must never be echoed.
+A separate one-time legacy mapping RPC accepts an ordered uuid[] of already-known peer IDs and returns one row per input: input_index, is_linked, contact_surrogate, conversation_context, and local_is_canonical_a. Unlinked contacts return is_linked=false and null metadata so the client can archive their local history without aborting the whole batch. The raw input UUIDs must never be echoed.
 
 ## 7. Security and correctness tests before any deployment
 
