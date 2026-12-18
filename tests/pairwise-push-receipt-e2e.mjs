@@ -46,6 +46,11 @@ function addPageDiagnostics(page, label) {
       failures.push(label + " requestfailed: " + request.url() + " :: " + (request.failure()?.errorText || "unknown"));
     }
   });
+  page.on("response", response => {
+    if (/onesignal/i.test(response.url()) && response.status() >= 400) {
+      failures.push(label + " OneSignal HTTP " + response.status() + ": " + response.url());
+    }
+  });
 }
 
 async function createUser(label) {
@@ -177,7 +182,11 @@ try {
               scope: item.scope,
               active: item.active?.state || null,
               scriptURL: item.active?.scriptURL || null
-            }))).catch(error => [{ error: String(error) }])
+            }))).catch(error => [{ error: String(error) }]),
+            oneSignalResources: performance.getEntriesByType("resource")
+              .filter(item => /onesignal/i.test(item.name))
+              .map(item => ({ name: item.name, duration: item.duration, transferSize: item.transferSize }))
+
           })).catch(error => ({ diagnosticError: String(error) })));
         } catch {}
       }
