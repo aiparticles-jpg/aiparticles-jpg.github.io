@@ -118,7 +118,7 @@ async function sendAndAssert(sender, receiver, direction) {
 try {
   await db.connect();
   browser = await chromium.launch({
-    headless: true,
+    headless: false,
     args: [
       "--disable-background-timer-throttling",
       "--disable-backgrounding-occluded-windows",
