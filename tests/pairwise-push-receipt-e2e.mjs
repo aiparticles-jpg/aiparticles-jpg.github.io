@@ -73,6 +73,7 @@ async function createUser(label) {
   await context.grantPermissions(["notifications"], { origin: new URL(PAGE_URL).origin });
   const page = await context.newPage();
   addPageDiagnostics(page, label);
+  await page.addInitScript(() => { window.__vlOneSignalInitTimeoutMs = 60000; });
   await page.goto(PAGE_URL, { waitUntil: "domcontentloaded", timeout: 60000 });
   await context.grantPermissions(["notifications"], { origin: new URL(PAGE_URL).origin });
   const permission = await page.evaluate(() => Notification.permission);
