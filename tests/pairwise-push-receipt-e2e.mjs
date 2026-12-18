@@ -142,8 +142,14 @@ async function armSilentReceiver(page) {
 }
 async function sendAndAssertSuppressed(sender, receiver, direction) {
   const send = sender.page.locator("#contacts button").filter({hasText:"Отправить тестовый push"}).first();
+  const previousStatus = await sender.page.locator("#status").innerText();
+  const previousCallId = previousStatus.match(/call_id:\s*([0-9a-f-]{36})/i)?.[1] || null;
   await send.click();
-  await sender.page.waitForFunction(() => /Тестовый push отправлен/i.test(document.querySelector("#status")?.textContent||""), null, {timeout:30000});
+  await sender.page.waitForFunction(previous => {
+    const status = document.querySelector("#status")?.textContent || "";
+    const next = status.match(/call_id:\s*([0-9a-f-]{36})/i)?.[1] || null;
+    return /Тестовый push отправлен/i.test(status) && !!next && next !== previous;
+  }, previousCallId, {timeout:30000});
   const status = await sender.page.locator("#status").innerText();
   const callId = status.match(/call_id:\s*([0-9a-f-]{36})/i)?.[1];
   assert.ok(callId, direction + ": no call_id");
@@ -179,9 +185,14 @@ async function refreshAndAssertSameContact(user,label,suffix) {
 async function sendAndAssert(sender, receiver, direction) {
   await receiver.page.evaluate(() => { window.__vlPushAcks = []; });
   const send = sender.page.locator("#contacts button").filter({ hasText: "Отправить тестовый push" }).first();
+  const previousStatus = await sender.page.locator("#status").innerText();
+  const previousCallId = previousStatus.match(/call_id:\s*([0-9a-f-]{36})/i)?.[1] || null;
   await send.click();
-  await sender.page.waitForFunction(() => /Тестовый push отправлен/i.test(
-    document.querySelector("#status")?.textContent || ""), null, { timeout: 30000 });
+  await sender.page.waitForFunction(previous => {
+    const status = document.querySelector("#status")?.textContent || "";
+    const next = status.match(/call_id:\s*([0-9a-f-]{36})/i)?.[1] || null;
+    return /Тестовый push отправлен/i.test(status) && !!next && next !== previous;
+  }, previousCallId, { timeout: 30000 });
   const senderStatus = await sender.page.locator("#status").innerText();
   const callId = senderStatus.match(/call_id:\s*([0-9a-f-]{36})/i)?.[1];
   assert.ok(callId, direction + ": sender did not expose the unique test call_id.");
