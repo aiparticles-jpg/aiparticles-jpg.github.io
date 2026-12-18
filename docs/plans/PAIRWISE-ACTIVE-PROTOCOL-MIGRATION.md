@@ -1,0 +1,135 @@
+# VoiceLink — active app pairwise protocol migration
+
+**Branch:** pairwise-active-protocol-v1  
+**Baseline:** main at 29b2bc94a0d699ed6b0f6fe1321692314f875583  
+**Status:** design/inventory only. No active UUID protocol files have been changed on this branch yet.
+
+## 1. Verified prerequisite
+
+The isolated pairwise invitation + push gate passed in GitHub Actions run [50411250325](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50411250325):
+
+- Two independent persistent Chromium profiles, anonymous Supabase Auth users, real OneSignal subscriptions, Render device attestation.
+- Server-issued invitation, atomic redemption, directional encrypted permissions.
+- Real Service Worker receipt and matching call_id ACK in both directions.
+- Local deletion suppresses notification display in both directions; the Service Worker still persists the push.
+- Refresh/re-add restores the same stable surrogate and permission in both directions.
+- No test push called showNotification; both temporary Auth users were removed.
+
+This proves the pairwise push foundation. It does not migrate active messaging, call signaling, or the active UUID-based contact store.
+
+## 2. Current active-app UUID coupling (source inventory)
+
+### Push sender and notification click
+
+- js/push-api.js is still protocol v1: it loads contact.push_subscription_id, includes raw recipient_subscription_id in the browser request, and posts to Render /v1/push.
+- js/app.js imports sendPushEventToContact and calls it for outgoing incoming_call (around line 954) and new_message (around line 3287). These are the active push send paths found in the current app.
+- OneSignalSDKWorker.js currently validates sender IDs as UUIDs for notification routing and writes sender_id into notification data. The notificationclick handler places that UUID in openChat.
+- js/app.js handles VL_NOTIFICATION_CLICKED; openChatFromNotification(senderId) expects the sender's UUID. This path must move to the recipient-view pairwise surrogate, including call recovery.
+
+### Invitation and contact model
+
+- js/contact-exchange.js still requires user_id (Supabase Auth UUID) and optionally accepts push_subscription_id in the invitation package.
+- js/app.js invitation creation registers OneSignal, then creates the old package containing user_id and push_subscription_id.
+- Contact import and Supabase invitation redemption are keyed by verified.user_id.
+- js/local-store.js DB version is 7. The active contacts object store is keyed by user_id; contact validation requires UUID. Conversation history, outbox, quarantine, and call history also carry UUID peer identifiers.
+- An additive pairwise_contacts object store already exists, but only the isolated pairwise test page currently uses it. Do not mistake that store's existence for active-app migration.
+
+### Inbox, E2EE, and call signaling
+
+- js/supabase-client.js sendSupabaseMessage() validates contact.user_id as UUID and routes to the raw recipient UUID.
+- js/supabase-envelope-routing.mjs validates record.sender_id === contact.user_id and emits from/to UUIDs in the page-bound event.
+- Existing Supabase messages rows contain real sender_id and recipient_id; the active client receives Postgres Changes from that table. RLS on rows does not hide individual columns, so simply adding a surrogate to the payload is insufficient: a browser that can read the row can still see the peer UUID.
+- js/supabase-signaling.js validates peers as UUIDs, uses real IDs in E2EE key fingerprints/routing, and uses lexical UUID ordering for call role/arbitration.
+- js/supabase-call-signal-worker-domain.mjs rejects non-UUID peer IDs.
+- The SharedWorker conversation repository and page/worker message contracts are currently keyed around the existing local contact ID. They must be migrated as one protocol version, not patched only at the UI.
+
+### Already-deployed pairwise building blocks
+
+- js/pairwise-identity-client.mjs: package parse/create/redeem, permission issuance, and own permission loading.
+- Supabase RPCs: create_invitation_v1, redeem_invitation_v1, get_pairwise_contacts_v1, get_my_push_permissions_v1, and server-only pair-material/storage functions.
+- Supabase private.push_permissions: permanent directional AEAD ciphertexts.
+- Render /v2/push: decrypts permission server-side, validates authenticated sender binding, resolves recipient subscription server-side, and sends the recipient-view sender surrogate.
+- js/local-store.js: additive pairwise_contacts store.
+- OneSignalSDKWorker.js: pairwise contact gate and silent test receiver.
+
+## 3. Non-negotiable protocol boundaries
+
+1. A browser may know its own Supabase Auth UUID. It must not receive or store another user's raw UUID after cutover.
+2. A browser must never receive another user's OneSignal Subscription ID, the pairwise HMAC key, or the Render/Supabase permission AEAD key.
+3. Invitation packages contain only version, one-time invitation_id, and optional display name.
+4. Push requests use the opaque directional permission and Render /v2/push; no raw recipient subscription ID in browser payloads.
+5. The recipient receives only its own viewer-specific sender surrogate in push and inbox events.
+6. The conversation context is pair-scoped and shared by both participants; it is suitable for protocol binding, not a substitute for viewer-specific contact IDs.
+7. The local-delete filter remains a recipient-side Service Worker gate. Deletion does not revoke permanent server-side permissions; re-add must reuse the stable surrogate.
+8. Do not remove or mutate the production UUID path until the full pairwise messaging/call E2E passes. No partial deployment to the active app.
+
+## 4. Required server-side protocol work
+
+### 4.1 Pairwise contact mapping
+
+- Extend the pairwise contact RPC response with the minimum non-identifying metadata required by the client: display-name source if available and a deterministic pair-call role bit (derived server-side from the existing canonical pair ordering). Do not return peer UUIDs.
+- Add a one-time migration mapping RPC for already-linked contacts. The browser may submit UUIDs it already holds as client_ref inputs; the response must echo only that opaque client reference plus the derived surrogate/context/role. Validate every submitted peer is linked to auth.uid(). Never return the submitted UUID.
+- Keep unresolved/legacy contacts intact until their pairwise mapping is confirmed; do not silently discard local history.
+
+### 4.2 Pairwise Inbox v2
+
+- The current public.messages row shape exposes sender_id and recipient_id to the recipient. A new sanitized delivery path is required; changing only JSON payload fields is not enough.
+- Add a private v2 inbox table and recipient counter, with server-side RPCs that accept the caller's own Auth identity plus a viewer-specific contact_surrogate. Resolve the real recipient UUID only inside SECURITY DEFINER code.
+- Persist encrypted envelope, recipient sequence, and recipient-view sender surrogate. Keep real sender/recipient UUIDs inside the private server boundary only.
+- Replace raw Postgres Changes row delivery with a private Supabase Realtime Broadcast (or an equivalently proven sanitized mechanism) whose event contains no peer UUID. The topic may be scoped to the recipient's own UUID because that UUID belongs to the recipient.
+- Provide durable cursor fetch/recovery through an RPC that returns sanitized rows only. Preserve transactional recipient sequence semantics and existing ACK/replay guarantees.
+- Add explicit no-leak SQL tests: returned JSON, Realtime payload, error strings, and RPC results must not contain peer UUIDs or Subscription IDs.
+
+### 4.3 E2EE envelope v2
+
+- Remove from/to peer UUIDs from browser-visible envelopes.
+- Bind the envelope to conversation_context, message type, sender sequence, and protocol version as authenticated context.
+- Resolve sender identity from the authenticated server-side context; resolve the recipient from the submitted contact surrogate.
+- Preserve AES-GCM integrity, outbox idempotency, recipient sequence ordering, quarantine, historical-key recovery, and key rotation. Do not weaken existing checks to make new IDs fit.
+- Define migration behavior for pending outbox entries and unread old inbox records before changing any live client contract.
+
+### 4.4 Call signaling v2
+
+- Change call RPC routing to accept contact surrogate and resolve peer UUID only server-side.
+- Replace UUID lexical call arbitration with the server-issued pair role bit so both participants make complementary, deterministic decisions without seeing peer UUIDs.
+- Preserve crossed-call arbitration, hello/answer retries, cancel/reject/hangup idempotency, SharedWorker routing, and notification-click recovery.
+- Call events in push metadata use the recipient-view sender surrogate. A click opens the correct local contact by surrogate and triggers durable inbox recovery before rendering call state.
+
+## 5. Local storage and SharedWorker migration
+
+- Add an additive IndexedDB schema version (next version after v7) with surrogate-keyed contacts, conversation events, history, outbox, and quarantine records. Keep current stores untouched until the new stores have been populated and validated.
+- Use the one-time server mapping RPC to correlate existing UUID-keyed contacts with surrogates via opaque client references.
+- Migrate local names, activity timestamps, conversation history, call history, outbox, cursors, and quarantine in one recoverable transaction/batch. Do not migrate a peer UUID into a new browser-visible record.
+- Pending old outbox messages must be drained or explicitly quarantined before cutover; unread old inbox rows must be fetched/decrypted and persisted locally before the legacy delivery path is retired.
+- Update SharedWorker commands/events and repository keys to use the local contact surrogate. Every tab for the same contact must share one conversation worker; different contacts remain isolated.
+- Keep the current multi-tab/failover behavior: one SharedWorker owns durable inbox processing, Realtime subscription, and call transport coordination.
+
+## 6. Client cutover sequence (single release)
+
+1. Build and test server RPCs/tables/broadcast without changing the active client.
+2. Implement pairwise local-store v8 and deterministic migration mapping tests.
+3. Implement E2EE envelope v2, sequence/outbox migration, and call-role domain tests.
+4. Implement pairwise SharedWorker inbox and signaling commands.
+5. Switch active invitation create/import and contact list to pairwise packages and surrogate keys.
+6. Switch all active push events to opaque permission + /v2/push; remove browser access to push_subscription_id.
+7. Switch notification display filtering and click routing to pairwise sender surrogate.
+8. Run full two-browser and multi-tab E2E on the branch: invitation, chat both directions, delivery ACK, unread recovery, incoming/outgoing call, crossed call, accept/reject/cancel/hangup, push click, Firefox focus behavior, delete/re-add, and worker failover.
+9. Add explicit privacy assertions that no peer UUID or Subscription ID appears in client network payloads, Realtime messages, local stores, logs, or notification data.
+10. Only after every gate passes, merge/deploy the complete protocol transition. Keep legacy /v1/push and UUID client path available until the release gate is complete; do not mix a partial active-app migration into production.
+
+## 7. Immediate implementation order on this branch
+
+1. Design and deploy the private pairwise Inbox v2 SQL/RPC/Broadcast contract with tests; this is the server boundary that prevents UUID leakage.
+2. Add the server migration-mapping RPC and role bit to pairwise contact results; test both participants receive complementary role values and no peer UUID.
+3. Implement IndexedDB v8 surrogate migration and tests before changing app.js.
+4. Then proceed to envelope v2 and SharedWorker/call migration.
+
+## 8. Release acceptance criteria
+
+- Two independent real browsers can create/redeem pairwise invitations and exchange messages bidirectionally.
+- The receiver's Realtime event, durable fetch result, local store, logs, and notification payload contain the sender surrogate, not the sender UUID.
+- Push in every supported event direction uses the encrypted permission and /v2/push; no client sends a raw Subscription ID.
+- Notification click opens the right pairwise chat and recovers calls in Firefox and Chromium.
+- Existing call arbitration/retry/hangup and multi-tab SharedWorker behavior remain green.
+- Local deletion suppresses notifications in both directions; re-add reuses the same surrogate and existing permission.
+- Legacy UUID behavior is not removed until the full pairwise release passes.
