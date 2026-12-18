@@ -68,7 +68,7 @@ This proves the pairwise push foundation. It does not migrate active messaging, 
 ### 4.1 Pairwise contact mapping
 
 - Extend the pairwise contact RPC response with the minimum non-identifying metadata required by the client: display-name source if available and a deterministic pair-call role bit (derived server-side from the existing canonical pair ordering). Do not return peer UUIDs.
-- Add a one-time migration mapping RPC for already-linked contacts. The browser may submit UUIDs it already holds as client_ref inputs; the response must echo only that 1-based input index plus the derived surrogate/context/role. Validate every submitted peer is linked to auth.uid(). Never return the submitted UUID.
+- Add a one-time migration mapping RPC for already-linked contacts. The browser may submit UUIDs it already holds as an ordered UUID array; the response must echo only that 1-based input index plus the derived surrogate/context/role. Validate every submitted peer is linked to auth.uid(). Never return the submitted UUID.
 - Keep unresolved/legacy contacts intact until their pairwise mapping is confirmed; do not silently discard local history.
 
 ### 4.2 Pairwise Inbox v2
@@ -98,7 +98,7 @@ This proves the pairwise push foundation. It does not migrate active messaging, 
 ## 5. Local storage and SharedWorker migration
 
 - Add an additive IndexedDB schema version (next version after v7) with surrogate-keyed contacts, conversation events, history, outbox, and quarantine records. Keep current stores untouched until the new stores have been populated and validated.
-- Use the one-time server mapping RPC to correlate existing UUID-keyed contacts with surrogates via opaque client references.
+- Use the one-time server mapping RPC to correlate existing UUID-keyed contacts with surrogates via 1-based input indexes.
 - Migrate local names, activity timestamps, conversation history, call history, outbox, cursors, and quarantine in one recoverable transaction/batch. Do not migrate a peer UUID into a new browser-visible record.
 - Pending old outbox messages must be drained or explicitly quarantined before cutover; unread old inbox rows must be fetched/decrypted and persisted locally before the legacy delivery path is retired.
 - Update SharedWorker commands/events and repository keys to use the local contact surrogate. Every tab for the same contact must share one conversation worker; different contacts remain isolated.
