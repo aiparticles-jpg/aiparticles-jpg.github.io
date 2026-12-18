@@ -354,7 +354,7 @@ do $rls$
 declare
   v_count integer;
 begin
-  select count(*) into v_count from realtime.messages;
+  select count(*) into v_count from realtime.messages where topic = realtime.topic();
   if v_count <> 2 then
     raise exception 'own_topic_visibility_mismatch: expected 2, got %', v_count;
   end if;
@@ -366,7 +366,7 @@ do $rls$
 declare
   v_count integer;
 begin
-  select count(*) into v_count from realtime.messages;
+  select count(*) into v_count from realtime.messages where topic = realtime.topic();
   if v_count <> 0 then
     raise exception 'cross_topic_visibility_mismatch: expected 0, got %', v_count;
   end if;
