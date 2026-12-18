@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-"use strict";
+import crypto from "node:crypto";
+import pg from "pg";
+import { createClient } from "@supabase/supabase-js";
 
-const crypto = require("node:crypto");
-const { Client } = require("pg");
-const { createClient } = require("@supabase/supabase-js");
+const { Client } = pg;
 
 const PROJECT_REF = "lcmccpecmtnqknthtijl";
 const EVENT = "PAIRWISE_PRIVATE_BROADCAST_PROBE";
