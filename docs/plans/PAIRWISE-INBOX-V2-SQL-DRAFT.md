@@ -149,7 +149,7 @@ A separate one-time legacy mapping RPC should accept a list of already-known pee
 ## 8. Open design checks before turning this draft into a migration
 
 1. Confirm whether the current live trigger/function are tracked in any non-migration source; the five applied migration-history entries do not include the original inbox schema or this trigger.
-2. Verify the exact Realtime private-topic authorization behavior for realtime.send() on the live project with a disposable test user, without changing the existing trigger.
+2. **Passed:** live workflow 50413739045 verified realtime.send() on a private own-inbox topic, denied a cross-user inbox topic, confirmed no Auth UUID in the event payload, and cleaned the temporary Auth user and Broadcast row. No schema changes were made.
 3. Define the v2 envelope format and authenticated associated data before freezing the RPC payload contract.
 4. Decide how old unread v1 inbox rows and pending v1 outbox entries are drained and locally migrated before cutover.
 5. Confirm payload byte-size and recipient_seq/idempotency constraints against current SharedWorker recovery logic.
@@ -161,3 +161,11 @@ No DDL has been applied to the live Supabase project.
 - The SQL contract in this draft is implemented in the branch migration file.
 - PostgreSQL 17 CI test run [50412457528](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50412457528) passed. This test harness stubs Auth, Realtime, and the existing pairwise derivation functions; it proves SQL syntax and the contract logic, not Supabase-hosted Realtime authorization.
 - No production DDL was applied. The migration remains branch-only until the Realtime topic authorization and E2EE v2 envelope contract are validated.
+
+
+## 10. Live Realtime primitive verification
+
+- Workflow [50413739045](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50413739045) passed against the live Supabase project without applying DDL. A disposable anonymous user subscribed to inbox:<own UUID>, received a private realtime.send() event, and was denied access to a different inbox topic. The Broadcast payload contained no Auth UUID.
+- The script deleted its temporary anonymous Auth user and Broadcast row. A read-only SQL query confirmed zero leftover rows for PAIRWISE_PRIVATE_BROADCAST_PROBE.
+- Live realtime.send(jsonb,text,text,boolean) is SECURITY INVOKER, owned by supabase_realtime_admin; postgres has EXECUTE and INSERT privileges. The pairwise trigger must therefore remain SECURITY DEFINER and run as postgres.
+- The existing realtime_read_own_inbox_topic policy authorizes only the own inbox topic. Realtime server-side topic filtering is separate from direct SQL SELECT on realtime.messages; the PostgreSQL test harness models the topic filter explicitly.
