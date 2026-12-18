@@ -8,7 +8,7 @@ import {
   getOptionalOneSignalSubscriptionId,
   loginOneSignalUser,
   getOneSignalPushDiagnostics
-} from "./onesignal.js?v=9";
+} from "./onesignal.js?v=10";
 import {
   createPairwiseInvitation,
   parsePairwiseInvitationPackage,
