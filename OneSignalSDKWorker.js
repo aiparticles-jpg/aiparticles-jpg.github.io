@@ -124,7 +124,7 @@ async function vlGetPushReceiverTest(){
  try{return await new Promise((resolve,reject)=>{
   const tx=db.transaction("settings","readonly");
   const request=tx.objectStore("settings").get("push_receiver_test");
-  request.onsuccess=>{
+  request.onsuccess=()=>{
    const value=request.result;
    if(!value||typeof value.call_id!=="string"||!Number.isFinite(value.expires_at)||value.expires_at<Date.now()){
     resolve(null);return;
