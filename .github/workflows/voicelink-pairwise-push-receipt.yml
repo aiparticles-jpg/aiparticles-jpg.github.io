@@ -1,0 +1,44 @@
+name: VoiceLink pairwise push receipt end-to-end
+
+on:
+  workflow_run:
+    workflows: ["Deploy GitHub Pages (recovery)"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: voicelink-pairwise-push-receipt
+  cancel-in-progress: false
+
+jobs:
+  pairwise-push-receipt:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Playwright, Chromium and PostgreSQL client
+        run: |
+          npm install --no-save --no-package-lock playwright pg
+          npx playwright install --with-deps chromium
+
+      - name: Verify real pairwise push receipt in two independent browser contexts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          VOICELINK_PAIRWISE_URL: https://aiparticles-jpg.github.io/pairwise-v1-test.html
+        run: |
+          test -n "$SUPABASE_URL" || (echo "Missing SUPABASE_URL secret" && exit 1)
+          test -n "$SUPABASE_PUBLISHABLE_KEY" || (echo "Missing SUPABASE_PUBLISHABLE_KEY secret" && exit 1)
+          test -n "$SUPABASE_DB_URL" || (echo "Missing SUPABASE_DB_URL secret" && exit 1)
+          node tests/pairwise-push-receipt-e2e.mjs
