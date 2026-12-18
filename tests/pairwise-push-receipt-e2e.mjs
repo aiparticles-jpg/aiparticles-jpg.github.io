@@ -59,6 +59,11 @@ async function createUser(label) {
     origin: new URL(PAGE_URL).origin,
     permissions: ["notifications"]
   });
+  await cdp.send("Browser.setPermission", {
+    origin: new URL(PAGE_URL).origin,
+    permission: { name: "notifications" },
+    setting: "granted"
+  });
   addPageDiagnostics(page, label);
   await page.goto(PAGE_URL, { waitUntil: "domcontentloaded", timeout: 60000 });
   await cdp.send("Browser.grantPermissions", {
