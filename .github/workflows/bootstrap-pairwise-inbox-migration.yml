@@ -1,0 +1,39 @@
+name: Bootstrap pairwise inbox v2 migration filename
+
+on:
+  push:
+    branches:
+      - pairwise-active-protocol-v1
+    paths:
+      - .github/workflows/bootstrap-pairwise-inbox-migration.yml
+
+permissions:
+  contents: write
+
+jobs:
+  create-migration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pairwise-active-protocol-v1
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.7.0
+      - name: Generate migration using Supabase CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          if compgen -G "supabase/migrations/*_pairwise_inbox_v2.sql" > /dev/null; then
+            echo "Migration filename already exists; nothing to do."
+            exit 0
+          fi
+          supabase migration new pairwise_inbox_v2
+          file="$(find supabase/migrations -maxdepth 1 -type f -name '*_pairwise_inbox_v2.sql' -print -quit)"
+          test -n "$file"
+          printf '%s\n' '-- Pairwise Inbox v2 migration. Draft placeholder; SQL is reviewed and tested before any apply.' > "$file"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$file"
+          git commit -m "chore: create pairwise inbox v2 migration with Supabase CLI"
+          git push origin HEAD:pairwise-active-protocol-v1
