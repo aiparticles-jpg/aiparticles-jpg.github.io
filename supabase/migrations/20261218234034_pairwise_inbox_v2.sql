@@ -294,8 +294,7 @@ begin
     v_sender_id, v_pair.peer_id, v_pair.sender_surrogate, v_pair.conversation_context,
     p_sender_seq, v_recipient_seq, p_payload, clock_timestamp()
   )
-  returning private.pairwise_inbox_messages.message_id,
-            private.pairwise_inbox_messages.created_at
+  returning message_id, created_at
     into v_message_id, v_created_at;
 
   return query select v_message_id, v_recipient_seq, v_created_at;
