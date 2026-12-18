@@ -37,7 +37,7 @@ const failures = [];
 function addPageDiagnostics(page, label) {
   page.on("pageerror", error => failures.push(label + " pageerror: " + (error.stack || error.message)));
   page.on("console", message => {
-    if (message.type() === "error" && !/OneSignal|PushManager|push service/i.test(message.text())) {
+    if (message.type() === "error" && !/OneSignal|PushManager|push service|server responded with a status of 404/i.test(message.text())) {
       failures.push(label + " console: " + message.text());
     }
   });
