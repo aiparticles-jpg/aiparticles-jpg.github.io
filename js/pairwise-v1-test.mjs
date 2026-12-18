@@ -199,6 +199,10 @@ async function initialize() {
         new Date(event.data.received_at).toLocaleTimeString() +
         ". showNotification не вызывался.");
     }
+    if (event.data?.type === "VL_PUSH_TEST_RECEIVER_ERROR") {
+      setStatus("ОШИБКА сохранения полученного push в IndexedDB · call_id " +
+        event.data.call_id + " · " + event.data.error);
+    }
   });
   try {
     identity = await getSupabaseIdentity();
