@@ -174,7 +174,8 @@ async function submitOneSignal(event) {
         sender_id: event.sender_surrogate || event.user_id,
         call_id: event.call_id,
         expires_at: event.expires_at,
-        ...(event.event === "contact_request" ? { invitation_id: event.invitation_id, ...(event.sender_name ? { sender_name: event.sender_name } : {}) } : {})
+        ...(event.event === "contact_request" ? { invitation_id: event.invitation_id } : {}),
+        ...(event.sender_name ? { sender_name: event.sender_name } : {})
       }
     })
   });
