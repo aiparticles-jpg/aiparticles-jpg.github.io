@@ -431,7 +431,7 @@ Add a separate, versioned pairwise local persistence store keyed by `contact_sur
 
 ## 12.15 Pairwise push test is now reachable from the active VoiceLink UI
 
-- The Profile screen now exposes **“Открыть новые приглашения и push”**, which opens the pairwise invitation/push flow from the real app rather than requiring the user to know the isolated test-page URL.
+- The Profile screen now exposes **“Открыть новые приглашения и push”** in a separate tab, which opens the pairwise invitation/push flow from the real app while leaving the current VoiceLink session running.
 - The page is described as the new invitation/push flow, with an explicit boundary: existing UUID contacts, messages, and calls are unchanged; pairwise messaging/calls are not yet migrated.
 - Added the Supabase JS CDN bootstrap before the page module. The page imports the existing production Supabase client, anonymous Auth identity, OneSignal device registration, pairwise invitation RPC adapter, IndexedDB pairwise contact store, and real Render `/v2/push` endpoint.
 - The existing page flow remains: enable/register device; create invitation containing only version, one-time invitation ID, and optional display name; redeem on the other device; issue both directional encrypted push permissions; refresh server contacts/permissions; send a real test `new_message` push through Render. The Service Worker displays it only if the pairwise surrogate remains in the recipient's local pairwise address book.
