@@ -334,12 +334,20 @@ async function vlHandlePush(event){
  if(customEvent)event.stopImmediatePropagation();
  event.waitUntil((async()=>{
   await vlWriteLog("push_received",{payloadPresent:!!payload,topLevelKeys:Object.keys(parsed||{}),customKeys:Object.keys(vlDecodeData(parsed?.custom?.a)),dataKeys:Object.keys(vlDecodeData(parsed?.data)),event:data.event||null,recognized:customEvent,senderIdSuffix:typeof data.sender_id==="string"?data.sender_id.slice(-8):null});
-  try{await vlStorePush(payload)}catch{}
+  let pushStoreError=null;
+  try{await vlStorePush(payload)}catch(error){pushStoreError=String(error?.message||error)}
   const receiverTest=customEvent?await vlGetPushReceiverTest().catch(()=>null):null;
   if(receiverTest&&(data.call_id===receiverTest.call_id||(receiverTest.call_id==="*"&&data.sender_name==="Pairwise test"))){
    await vlSetPushReceiverTest(null).catch(()=>{});
-   await vlWriteLog("push_test_received",{callId:data.call_id,event:data.event,receivedAt:Date.now()});
    const testWindows=await self.clients.matchAll({type:"window",includeUncontrolled:true}).catch(()=>[]);
+   if(pushStoreError){
+    await vlWriteLog("push_test_store_failed",{callId:data.call_id,error:pushStoreError});
+    for(const client of testWindows){
+     try{client.postMessage({type:"VL_PUSH_TEST_RECEIVER_ERROR",call_id:data.call_id,error:pushStoreError})}catch{}
+    }
+    return;
+   }
+   await vlWriteLog("push_test_received",{callId:data.call_id,event:data.event,receivedAt:Date.now()});
    for(const client of testWindows){
     try{client.postMessage({type:"VL_PUSH_TEST_RECEIVED",call_id:data.call_id,event:data.event,received_at:Date.now()})}catch{}
    }
