@@ -73,12 +73,6 @@ async function createUser(label) {
   await context.grantPermissions(["notifications"], { origin: new URL(PAGE_URL).origin });
   const page = await context.newPage();
   addPageDiagnostics(page, label);
-  await page.addInitScript(() => {
-    window.__vlPushAcks = [];
-    navigator.serviceWorker?.addEventListener("message", event => {
-      if (event.data?.type === "VL_PUSH_TEST_RECEIVED") window.__vlPushAcks.push(event.data);
-    });
-  });
   await page.goto(PAGE_URL, { waitUntil: "domcontentloaded", timeout: 60000 });
   await context.grantPermissions(["notifications"], { origin: new URL(PAGE_URL).origin });
   const permission = await page.evaluate(() => Notification.permission);
@@ -109,6 +103,12 @@ async function enableDevice(user, label) {
   const status = await user.page.locator("#status").innerText();
   assert.match(status, /серверная регистрация устройства подтверждены.*тихий приём push включён/i,
     label + " could not register device and arm receiver: " + status);
+  await user.page.evaluate(() => {
+    window.__vlPushAcks = [];
+    navigator.serviceWorker.addEventListener("message", event => {
+      if (event.data?.type === "VL_PUSH_TEST_RECEIVED") window.__vlPushAcks.push(event.data);
+    });
+  });
   console.log(`PASS ${label}: real OneSignal subscription registered, attested, and silent receiver armed.`);
 }
 
