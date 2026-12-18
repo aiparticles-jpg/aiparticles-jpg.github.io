@@ -5,6 +5,8 @@ on:
     paths:
       - "tests/**"
       - "index.html"
+      - "pairwise-v1-test.html"
+      - "js/pairwise-v1-test.mjs"
       - "OneSignalSDKWorker.js"
       - "js/app.js"
       - "js/onesignal.js"
@@ -114,6 +116,7 @@ jobs:
           node --check backend/device-registration.js
           node --check backend/push-permission.js
           node --check js/pairwise-identity-client.mjs
+          node --input-type=module --check < js/pairwise-v1-test.mjs
           node --test tests/pairwise-identity-client.test.mjs
           node backend/scripts/test-push-permission.js
           node backend/scripts/test-device-registration.js
