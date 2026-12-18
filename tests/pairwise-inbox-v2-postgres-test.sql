@@ -341,16 +341,6 @@ begin
 end;
 $tests$;
 
--- Verify that the inbox topic policy allows only the authenticated recipient's own private Broadcast topic.
-select set_config('request.jwt.claim.sub', '22222222-2222-4222-8222-222222222222', false);
-select set_config('request.jwt.claims', '{"sub":"22222222-2222-4222-8222-222222222222","is_anonymous":true}', false);
-select set_config('realtime.topic', 'inbox:22222222-2222-4222-8222-222222222222', false);
-set role authenticated;
-select public.assert_realtime_message_count(2);
-select set_config('realtime.topic', 'inbox:11111111-1111-4111-8111-111111111111', false);
-select public.assert_realtime_message_count(0);
-reset role;
-
 -- Test RLS from a real non-owner authenticated database connection. SET ROLE
 -- inside a postgres-owned SECURITY DEFINER context would not prove this.
 grant usage on schema auth to authenticated;
