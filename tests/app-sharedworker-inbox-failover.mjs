@@ -125,7 +125,7 @@ try {
   async function readState(page) {
     return page.evaluate(async ({ userId, senderId, messageId }) => {
       const db = await new Promise((resolve, reject) => {
-        const request = indexedDB.open("voicelink-local", 6);
+        const request = indexedDB.open("voicelink-local", 7);
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
       });
@@ -196,7 +196,7 @@ try {
   );
   await page2.waitForFunction(async ({ userId, senderId, messageId }) => {
     const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open("voicelink-local", 6);
+      const request = indexedDB.open("voicelink-local", 7);
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
