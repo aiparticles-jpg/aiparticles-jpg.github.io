@@ -1,7 +1,7 @@
 \set ON_ERROR_STOP on
 
 create role anon;
-create role authenticated;
+create role authenticated login password 'postgres';
 create role service_role;
 
 create schema auth;
@@ -134,22 +134,6 @@ create policy realtime_read_own_inbox_topic
   for select
   to authenticated
   using (realtime.topic() = 'inbox:' || auth.uid()::text);
-
-create or replace function public.assert_realtime_message_count(p_expected integer)
-returns void
-language plpgsql
-set search_path = ''
-as $function$
-declare
-  v_count integer;
-begin
-  select count(*) into v_count from realtime.messages;
-  if v_count <> p_expected then
-    raise exception 'realtime_topic_visibility_mismatch: expected %, got %', p_expected, v_count;
-  end if;
-end;
-$function$;
-grant execute on function public.assert_realtime_message_count(integer) to authenticated;
 
 do $tests$
 declare
@@ -366,3 +350,34 @@ select public.assert_realtime_message_count(2);
 select set_config('realtime.topic', 'inbox:11111111-1111-4111-8111-111111111111', false);
 select public.assert_realtime_message_count(0);
 reset role;
+
+-- Test RLS from a real non-owner authenticated database connection. SET ROLE
+-- inside a postgres-owned SECURITY DEFINER context would not prove this.
+grant usage on schema auth to authenticated;
+\setenv PGPASSWORD postgres
+\connect postgres authenticated localhost 5432
+select set_config('request.jwt.claim.sub', '22222222-2222-4222-8222-222222222222', false);
+select set_config('request.jwt.claims', '{"sub":"22222222-2222-4222-8222-222222222222","is_anonymous":true}', false);
+select set_config('realtime.topic', 'inbox:22222222-2222-4222-8222-222222222222', false);
+do $rls$
+declare
+  v_count integer;
+begin
+  select count(*) into v_count from realtime.messages;
+  if v_count <> 2 then
+    raise exception 'own_topic_visibility_mismatch: expected 2, got %', v_count;
+  end if;
+end;
+$rls$;
+
+select set_config('realtime.topic', 'inbox:11111111-1111-4111-8111-111111111111', false);
+do $rls$
+declare
+  v_count integer;
+begin
+  select count(*) into v_count from realtime.messages;
+  if v_count <> 0 then
+    raise exception 'cross_topic_visibility_mismatch: expected 0, got %', v_count;
+  end if;
+end;
+$rls$;
