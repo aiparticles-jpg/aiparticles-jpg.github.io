@@ -156,6 +156,7 @@ $function$;
 create or replace function public.map_legacy_pairwise_contacts_v1(p_peer_ids uuid[])
 returns table (
   input_index integer,
+  is_linked boolean,
   contact_surrogate text,
   conversation_context text,
   local_is_canonical_a boolean
@@ -195,19 +196,21 @@ begin
   return query
   select
     peers.input_index::integer,
-    private.derive_pairwise_surrogate_v1(v_viewer_id, peers.peer_id),
-    private.derive_conversation_context_v1(l.user_a, l.user_b),
-    (l.user_a = v_viewer_id)
+    (l.user_a is not null),
+    case when l.user_a is not null
+      then private.derive_pairwise_surrogate_v1(v_viewer_id, peers.peer_id)
+      else null
+    end,
+    case when l.user_a is not null
+      then private.derive_conversation_context_v1(l.user_a, l.user_b)
+      else null
+    end,
+    case when l.user_a is not null then (l.user_a = v_viewer_id) else null end
   from unnest(p_peer_ids) with ordinality as peers(peer_id, input_index)
-  join public.links l
+  left join public.links l
     on l.user_a = least(v_viewer_id, peers.peer_id)
    and l.user_b = greatest(v_viewer_id, peers.peer_id)
   order by peers.input_index;
-
-  get diagnostics v_returned = row_count;
-  if v_returned <> v_requested then
-    raise exception 'legacy_contact_mapping_incomplete' using errcode = 'P0002';
-  end if;
 end;
 $function$;
 
@@ -390,4 +393,4 @@ comment on function public.fetch_pairwise_inbox_v1(bigint, integer) is
 comment on function public.get_pairwise_contacts_v2() is
   'Returns viewer-specific contact surrogates, shared conversation contexts, and complementary deterministic call-role bits; never returns peer Auth UUIDs.';
 comment on function public.map_legacy_pairwise_contacts_v1(uuid[]) is
-  'Maps a caller-supplied ordered list of existing linked peer UUIDs to surrogate/context/role metadata, returning only input indexes and no peer UUIDs.';
+  'Maps a caller-supplied ordered list of legacy peer UUIDs to per-index linked/unlinked status and surrogate/context/role metadata, returning no peer UUIDs.';
