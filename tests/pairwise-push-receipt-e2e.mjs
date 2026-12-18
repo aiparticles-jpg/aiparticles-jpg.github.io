@@ -48,13 +48,25 @@ function addPageDiagnostics(page, label) {
 async function createUser(label) {
   const context = await browser.newContext({
     ignoreHTTPSErrors: true,
-    serviceWorkers: "allow"
+    serviceWorkers: "allow",
+    permissions: ["notifications"]
   });
   contexts.push(context);
   await context.grantPermissions(["notifications"], { origin: new URL(PAGE_URL).origin });
   const page = await context.newPage();
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Browser.grantPermissions", {
+    origin: new URL(PAGE_URL).origin,
+    permissions: ["notifications"]
+  });
   addPageDiagnostics(page, label);
   await page.goto(PAGE_URL, { waitUntil: "domcontentloaded", timeout: 60000 });
+  await cdp.send("Browser.grantPermissions", {
+    origin: new URL(PAGE_URL).origin,
+    permissions: ["notifications"]
+  });
+  const permission = await page.evaluate(() => Notification.permission);
+  assert.equal(permission, "granted", label + " browser notification permission is " + permission);
   await page.waitForFunction(() => !!navigator.serviceWorker && !!navigator.serviceWorker.ready,
     null, { timeout: 30000 });
   await page.waitForFunction(() =>
