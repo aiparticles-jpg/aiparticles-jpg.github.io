@@ -156,7 +156,18 @@ try {
       const pages = context.pages();
       for (const page of pages) {
         try {
-          console.error("Browser diagnostic", index, await page.locator("#status").innerText().catch(() => ""));
+          console.error("Browser diagnostic", index, await page.evaluate(async () => ({
+            status: document.querySelector("#status")?.textContent || "",
+            identity: document.querySelector("#identity")?.textContent || "",
+            device: document.querySelector("#device")?.textContent || "",
+            readyState: document.readyState,
+            serviceWorkerController: !!navigator.serviceWorker?.controller,
+            registrations: await navigator.serviceWorker?.getRegistrations().then(items => items.map(item => ({
+              scope: item.scope,
+              active: item.active?.state || null,
+              scriptURL: item.active?.scriptURL || null
+            }))).catch(error => [{ error: String(error) }])
+          })).catch(error => ({ diagnosticError: String(error) })));
         } catch {}
       }
     } catch {}
