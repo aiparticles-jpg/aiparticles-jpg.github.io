@@ -74,8 +74,13 @@ async function createUser(label) {
 
 async function enableDevice(user, label) {
   await user.page.locator("#enable-push").click();
-  await user.page.waitForFunction(() => /серверная регистрация устройства подтверждены.*тихий приём push включён/i.test(
-    document.querySelector("#status")?.textContent || ""), null, { timeout: 90000 });
+  await user.page.waitForFunction(() => {
+    const status = document.querySelector("#status")?.textContent || "";
+    return /серверная регистрация устройства подтверждены.*тихий приём push включён|^Ошибка:/i.test(status);
+  }, null, { timeout: 90000 });
+  const status = await user.page.locator("#status").innerText();
+  assert.match(status, /серверная регистрация устройства подтверждены.*тихий приём push включён/i,
+    label + " could not register device and arm receiver: " + status);
   console.log(`PASS ${label}: real OneSignal subscription registered, attested, and silent receiver armed.`);
 }
 
