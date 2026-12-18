@@ -286,7 +286,7 @@ begin
     set last_seq = counters.last_seq + 1
   returning last_seq into v_recipient_seq;
 
-  insert into private.pairwise_inbox_messages (
+  insert into private.pairwise_inbox_messages as inbox (
     sender_id, recipient_id, sender_surrogate, conversation_context,
     sender_seq, recipient_seq, payload, created_at
   )
@@ -294,7 +294,7 @@ begin
     v_sender_id, v_pair.peer_id, v_pair.sender_surrogate, v_pair.conversation_context,
     p_sender_seq, v_recipient_seq, p_payload, clock_timestamp()
   )
-  returning message_id, created_at
+  returning inbox.message_id, inbox.created_at
     into v_message_id, v_created_at;
 
   return query select v_message_id, v_recipient_seq, v_created_at;
