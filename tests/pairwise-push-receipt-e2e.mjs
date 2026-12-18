@@ -70,6 +70,11 @@ async function createUser(label) {
     origin: new URL(PAGE_URL).origin,
     permissions: ["notifications"]
   });
+  await cdp.send("Browser.setPermission", {
+    origin: new URL(PAGE_URL).origin,
+    permission: { name: "notifications" },
+    setting: "granted"
+  });
   const permission = await page.evaluate(() => Notification.permission);
   assert.equal(permission, "granted", label + " browser notification permission is " + permission);
   await page.waitForFunction(() => !!navigator.serviceWorker && !!navigator.serviceWorker.ready,
