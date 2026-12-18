@@ -68,7 +68,7 @@ This proves the pairwise push foundation. It does not migrate active messaging, 
 ### 4.1 Pairwise contact mapping
 
 - Extend the pairwise contact RPC response with the minimum non-identifying metadata required by the client: display-name source if available and a deterministic pair-call role bit (derived server-side from the existing canonical pair ordering). Do not return peer UUIDs.
-- Add a one-time migration mapping RPC for already-linked contacts. The browser may submit UUIDs it already holds as client_ref inputs; the response must echo only that opaque client reference plus the derived surrogate/context/role. Validate every submitted peer is linked to auth.uid(). Never return the submitted UUID.
+- Add a one-time migration mapping RPC for already-linked contacts. The browser may submit UUIDs it already holds as client_ref inputs; the response must echo only that 1-based input index plus the derived surrogate/context/role. Validate every submitted peer is linked to auth.uid(). Never return the submitted UUID.
 - Keep unresolved/legacy contacts intact until their pairwise mapping is confirmed; do not silently discard local history.
 
 ### 4.2 Pairwise Inbox v2
@@ -150,3 +150,12 @@ Project: lcmccpecmtnqknthtijl. No DDL or data writes were performed during this 
 - Realtime Broadcast messages are retained for a short window (currently 3 days); the durable cursor RPC remains required for recovery. Realtime Replay GA can supplement reconnect behavior but must not replace the durable recipient_seq inbox.
 
 References checked: [Supabase Broadcast](https://supabase.com/docs/guides/realtime/broadcast), [Subscribing to Database Changes](https://supabase.com/docs/guides/realtime/subscribing-to-database-changes), and [Realtime schema lock-down changelog](https://supabase.com/changelog/realtime-schema-locked-down-against-modification).
+
+
+## 10. Pairwise Inbox v2 SQL implementation on the branch
+
+- Supabase CLI generated migration: supabase/migrations/20261218234034_pairwise_inbox_v2.sql.
+- Added private recipient counters and private durable inbox rows, viewer-specific contact resolution, v2 contact metadata with complementary call-role bit, one-time legacy UUID mapping that returns only input indexes, idempotent submit, sanitized durable fetch/cursor RPCs, and a database trigger that calls realtime.send() with a hand-built record. The trigger never broadcasts the private NEW row.
+- Added tests/pairwise-inbox-v2-postgres-test.sql and branch-only workflow .github/workflows/pairwise-inbox-v2-sql-test.yml. PostgreSQL 17 contract workflow run [50412457528](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50412457528) completed successfully: migration syntax, pairwise surrogate asymmetry, shared context, complementary role bits, ordered legacy mapping, idempotency/no sequence gaps, sanitized private Broadcast, durable fetch/cursor, no direct client table grants, and both message directions.
+- The existing production-migration workflow was skipped on this feature branch by its explicit main-only guard. No DDL was applied to the live Supabase project. The old public.messages trigger and UUID inbox remain untouched.
+- This is the first server-side v2 contract draft, not yet ready for production apply. Before applying, verify live Realtime private-topic authorization with disposable users and review the E2EE v2 envelope/size contract. The next branch task is to test the migration against a real Supabase-compatible staging environment if one is available without adding paid services, then implement the client adapter and IndexedDB v8.
