@@ -165,7 +165,7 @@ async function configureSilentPushReceiverTest(callId) {
   const configured = waitForWorkerMessage("VL_PUSH_RECEIVER_TEST_CONFIGURED", data => data.call_id === callId);
   worker.postMessage({
     type: "VL_SET_PUSH_RECEIVER_TEST",
-    value: { call_id: callId, expires_at: Date.now() + 120000 }
+    value: { call_id: callId, expires_at: Date.now() + 600000 }
   });
   await configured;
 }
@@ -203,6 +203,7 @@ async function initialize() {
   try {
     identity = await getSupabaseIdentity();
     await configureSilentPushReceiverTest("*");
+    setStatus("Тихий приём тестовых push включён на 10 минут. Уведомления не показываются.");
     $("identity").textContent = "Анонимная сессия готова · UUID заканчивается на " + identity.user_id.slice(-8);
     const diagnostics = await getOneSignalPushDiagnostics();
     $("device").textContent = diagnostics.permission === "granted" && diagnostics.idAvailable
