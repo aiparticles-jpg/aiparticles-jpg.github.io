@@ -449,3 +449,12 @@ Add a separate, versioned pairwise local persistence store keyed by `contact_sur
 - This mode is isolated to the pairwise test page and the exact test sender label; normal production pushes keep their existing contact filtering and notification behavior.
 - Commits: `422f526`, `d143868`, `80f40a6`, `60271fe`, `0faaaf6`, `041c07a`.
 - Pending verification: syntax, Chromium startup, legacy two-user E2E, and Pages deployment workflows triggered on the latest commit. Actual push arrival still requires two separately registered browser contexts with active OneSignal subscriptions; do not claim receipt until the receiving Service Worker reports the matching call_id.
+
+
+### Silent push receipt automation — 2026-12-18 follow-up
+
+- Render `/v2/push` now forwards the validated optional `sender_name` field into OneSignal `data` for all event types. The test receiver matches the exact `Pairwise test` marker on `new_message`; ordinary production events do not match this branch.
+- The Service Worker acknowledges a test push only after the raw payload has been successfully persisted to `voicelink-push-events-v1`. A storage failure is returned to the page as `VL_PUSH_TEST_RECEIVER_ERROR`; it is not reported as a successful receipt.
+- Added `tests/pairwise-push-receipt-e2e.mjs` and workflow `.github/workflows/voicelink-pairwise-push-receipt.yml`. After a successful GitHub Pages recovery deploy, CI creates two isolated Chromium contexts, registers two real OneSignal subscriptions, creates/redeems a pairwise invitation, issues both directional permissions, sends a real Render push in both directions, and requires the recipient Service Worker to acknowledge the matching call_id. Temporary anonymous Auth users are deleted in cleanup.
+- Render backend commit `333ce05` is live (deploy `dep-dcirb9ec6qcc73a1i44g`). Syntax CI passed for commit `8e33802`; the expanded syntax workflow now also checks the E2E runner.
+- The first automated attempt against commit `333ce05` failed because the Pages deployment completed before the new test-runner file existed in that checkout. Later runs include the runner; the latest pairwise receipt run and Pages deployment are pending. Do not count this as a successful delivery test until the workflow reports both directions passed.
