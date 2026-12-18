@@ -218,13 +218,6 @@ async function initialize() {
       : diagnostics.permission === "granted" && diagnostics.idAvailable
         ? "Push разрешён; устройство можно зарегистрировать."
         : "Push пока не готов. Нажмите «Разрешить push и зарегистрировать устройство».";
-    const registration = await navigator.serviceWorker.getRegistration("/");
-    if (!registration) {
-      throw new Error("OneSignal не зарегистрировал Service Worker. " +
-        (diagnostics.error || "Регистрация отсутствует."));
-    }
-    await configureSilentPushReceiverTest("*");
-    setStatus("Тихий приём тестовых push включён на 10 минут. Уведомления не показываются.");
     const params = new URLSearchParams(location.search);
     const invite = params.get("invite");
     if (invite) $("invite-input").value = decodePackage(invite) && JSON.stringify(decodePackage(invite), null, 2);
@@ -238,7 +231,8 @@ $("enable-push").addEventListener("click", async () => {
   try {
     setStatus("Запрашиваю push-разрешение и регистрирую устройство…");
     await ensureDeviceRegistered(true);
-    setStatus("Push-разрешение и серверная регистрация устройства подтверждены.");
+    await configureSilentPushReceiverTest("*");
+    setStatus("Push-разрешение и серверная регистрация устройства подтверждены. Тихий приём push включён на 10 минут; уведомления не показываются.");
   } catch (error) { showError(error); }
 });
 
