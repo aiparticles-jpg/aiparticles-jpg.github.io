@@ -263,7 +263,11 @@ try {
             oneSignalResources: performance.getEntriesByType("resource")
               .filter(item => /onesignal/i.test(item.name))
               .map(item => ({ name: item.name, duration: item.duration, transferSize: item.transferSize })),
-            oneSignalInitTrace: window.__vlOneSignalInitTrace || []
+            oneSignalInitTrace: window.__vlOneSignalInitTrace || [],
+            oneSignalGlobalType: typeof window.OneSignal,
+            oneSignalInitType: typeof window.OneSignal?.init,
+            oneSignalDeferredType: typeof window.OneSignalDeferred,
+            oneSignalDeferredLength: Array.isArray(window.OneSignalDeferred) ? window.OneSignalDeferred.length : null
 
           })).catch(error => ({ diagnosticError: String(error) })));
         } catch {}
