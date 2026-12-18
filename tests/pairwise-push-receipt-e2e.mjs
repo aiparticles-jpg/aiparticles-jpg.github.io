@@ -185,10 +185,22 @@ async function sendAndAssert(sender, receiver, direction) {
   const senderStatus = await sender.page.locator("#status").innerText();
   const callId = senderStatus.match(/call_id:\s*([0-9a-f-]{36})/i)?.[1];
   assert.ok(callId, direction + ": sender did not expose the unique test call_id.");
-  await receiver.page.waitForFunction(id =>
-    Array.isArray(window.__vlPushAcks) && window.__vlPushAcks.some(item => item.call_id === id),
-    callId, { timeout: 90000 });
-  const ack = await receiver.page.evaluate(id => window.__vlPushAcks.find(item => item.call_id === id), callId);
+  let ack = null;
+  const ackDeadline = Date.now() + 90000;
+  while (!ack && Date.now() < ackDeadline) {
+    ack = await receiver.page.evaluate(id =>
+      Array.isArray(window.__vlPushAcks)
+        ? window.__vlPushAcks.find(item => item.call_id === id) || null
+        : null, callId);
+    if (!ack) await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  if (!ack) {
+    const receiverDebug = await receiver.page.evaluate(() => ({
+      status: document.querySelector("#status")?.textContent || "",
+      acks: window.__vlPushAcks || []
+    }));
+    throw new Error(direction + ": no matching Service Worker ACK in page state: " + JSON.stringify(receiverDebug));
+  }
   assert.equal(ack?.event, "new_message", direction + ": Service Worker ACK has an unexpected event.");
   const receiverStatus = await receiver.page.locator("#status").innerText();
   assert.ok(receiverStatus.includes(callId), direction + ": receiver page did not reflect the Service Worker ACK.");
