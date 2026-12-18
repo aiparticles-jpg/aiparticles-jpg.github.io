@@ -104,12 +104,6 @@ async function enableDevice(user, label) {
   const status = await user.page.locator("#status").innerText();
   assert.match(status, /серверная регистрация устройства подтверждены.*тихий приём push включён/i,
     label + " could not register device and arm receiver: " + status);
-  await user.page.evaluate(() => {
-    window.__vlPushAcks = [];
-    navigator.serviceWorker.addEventListener("message", event => {
-      if (event.data?.type === "VL_PUSH_TEST_RECEIVED") window.__vlPushAcks.push(event.data);
-    });
-  });
   console.log(`PASS ${label}: real OneSignal subscription registered, attested, and silent receiver armed.`);
 }
 
@@ -183,6 +177,12 @@ async function refreshAndAssertSameContact(user,label,suffix) {
   console.log(`PASS ${label}: refresh restored stable surrogate …${suffix} and permission.`);
 }
 async function sendAndAssert(sender, receiver, direction) {
+  await receiver.page.evaluate(() => {
+    window.__vlPushAcks = [];
+    navigator.serviceWorker.addEventListener("message", event => {
+      if (event.data?.type === "VL_PUSH_TEST_RECEIVED") window.__vlPushAcks.push(event.data);
+    });
+  });
   const send = sender.page.locator("#contacts button").filter({ hasText: "Отправить тестовый push" }).first();
   await send.click();
   await sender.page.waitForFunction(() => /Тестовый push отправлен/i.test(
@@ -268,7 +268,9 @@ try {
             oneSignalGlobalType: typeof window.OneSignal,
             oneSignalInitType: typeof window.OneSignal?.init,
             oneSignalDeferredType: typeof window.OneSignalDeferred,
-            oneSignalDeferredLength: Array.isArray(window.OneSignalDeferred) ? window.OneSignalDeferred.length : null
+            oneSignalDeferredLength: Array.isArray(window.OneSignalDeferred) ? window.OneSignalDeferred.length : null,
+            pushAckCount: Array.isArray(window.__vlPushAcks) ? window.__vlPushAcks.length : null,
+            pushAcks: Array.isArray(window.__vlPushAcks) ? window.__vlPushAcks.slice(-5) : null
 
           })).catch(error => ({ diagnosticError: String(error) })));
         } catch {}
