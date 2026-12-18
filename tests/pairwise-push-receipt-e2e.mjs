@@ -262,7 +262,8 @@ try {
             }))).catch(error => [{ error: String(error) }]),
             oneSignalResources: performance.getEntriesByType("resource")
               .filter(item => /onesignal/i.test(item.name))
-              .map(item => ({ name: item.name, duration: item.duration, transferSize: item.transferSize }))
+              .map(item => ({ name: item.name, duration: item.duration, transferSize: item.transferSize })),
+            oneSignalInitTrace: window.__vlOneSignalInitTrace || []
 
           })).catch(error => ({ diagnosticError: String(error) })));
         } catch {}
