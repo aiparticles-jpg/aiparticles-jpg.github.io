@@ -68,8 +68,13 @@ async function createUser(label) {
   assert.match(userId || "", /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
     label + " has no anonymous Supabase Auth user.");
   users.push(userId);
-  await page.waitForFunction(() => /тихий приём тестовых push включён/i.test(
-    document.querySelector("#status")?.textContent || ""), null, { timeout: 30000 });
+  await page.waitForFunction(() => {
+    const status = document.querySelector("#status")?.textContent || "";
+    return /тихий приём тестовых push включён|^Ошибка:/i.test(status);
+  }, null, { timeout: 30000 });
+  const receiverStatus = await page.locator("#status").innerText();
+  assert.match(receiverStatus, /тихий приём тестовых push включён/i,
+    label + " could not arm the silent receiver: " + receiverStatus);
   console.log(`PASS ${label}: independent anonymous session ${userId.slice(0, 8)}… and silent SW receiver armed.`);
   return { context, page, userId };
 }
