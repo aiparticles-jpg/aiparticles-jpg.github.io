@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Client } from "pg";
 import { chromium } from "playwright";
 
@@ -28,9 +31,8 @@ const db = new Client({
 });
 const users = [];
 const contexts = [];
+const profileDirs = [];
 const failures = [];
-let browser;
-let browserCDP;
 
 function addPageDiagnostics(page, label) {
   page.on("pageerror", error => failures.push(label + " pageerror: " + (error.stack || error.message)));
@@ -47,10 +49,20 @@ function addPageDiagnostics(page, label) {
 }
 
 async function createUser(label) {
-  const context = await browser.newContext({
+  // A non-persistent BrowserContext is incognito in Chromium; Push API is disabled there.
+  // Each participant therefore gets a separate real on-disk browser profile.
+  const profileDir = await mkdtemp(join(tmpdir(), "voicelink-push-" + label.toLowerCase() + "-"));
+  profileDirs.push(profileDir);
+  const context = await chromium.launchPersistentContext(profileDir, {
+    headless: false,
     ignoreHTTPSErrors: true,
     serviceWorkers: "allow",
-    permissions: ["notifications"]
+    permissions: ["notifications"],
+    args: [
+      "--disable-background-timer-throttling",
+      "--disable-backgrounding-occluded-windows",
+      "--disable-renderer-backgrounding"
+    ]
   });
   contexts.push(context);
   await context.grantPermissions(["notifications"], { origin: new URL(PAGE_URL).origin });
@@ -122,21 +134,6 @@ async function sendAndAssert(sender, receiver, direction) {
 
 try {
   await db.connect();
-  browser = await chromium.launch({
-    headless: false,
-    args: [
-      "--disable-background-timer-throttling",
-      "--disable-backgrounding-occluded-windows",
-      "--disable-renderer-backgrounding"
-    ]
-  });
-  browserCDP = await browser.newBrowserCDPSession();
-  await browserCDP.send("Browser.setPermission", {
-    origin: new URL(PAGE_URL).origin,
-    permission: { name: "notifications" },
-    setting: "granted"
-  });
-
   const userA = await createUser("A");
   const userB = await createUser("B");
   await Promise.all([enableDevice(userA, "A"), enableDevice(userB, "B")]);
@@ -190,8 +187,7 @@ try {
   throw error;
 } finally {
   for (const context of contexts) await context.close().catch(() => {});
-  if (browserCDP) await browserCDP.detach().catch(() => {});
-  if (browser) await browser.close();
+  for (const profileDir of profileDirs) await rm(profileDir, { recursive: true, force: true }).catch(() => {});
   if (users.length) {
     const cleanup = await db.query("delete from auth.users where id = any($1::uuid[])", [users]);
     console.log("Cleanup: removed", cleanup.rowCount, "temporary anonymous Auth users.");
