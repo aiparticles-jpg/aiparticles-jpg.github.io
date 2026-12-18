@@ -143,9 +143,42 @@ async function renderContacts() {
     host.append(row);
   }
 }
+function waitForWorkerMessage(type, predicate, timeoutMs = 60000) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      navigator.serviceWorker.removeEventListener("message", onMessage);
+      reject(new Error("Тайм-аут ожидания Service Worker: " + type));
+    }, timeoutMs);
+    function onMessage(event) {
+      if (event.data?.type !== type || !predicate(event.data)) return;
+      clearTimeout(timer);
+      navigator.serviceWorker.removeEventListener("message", onMessage);
+      resolve(event.data);
+    }
+    navigator.serviceWorker.addEventListener("message", onMessage);
+  });
+}
+async function configureSilentPushReceiverTest(callId) {
+  const registration = await navigator.serviceWorker.ready;
+  const worker = navigator.serviceWorker.controller || registration.active;
+  if (!worker) throw new Error("Service Worker не активен; нельзя включить режим получения push без показа.");
+  const configured = waitForWorkerMessage("VL_PUSH_RECEIVER_TEST_CONFIGURED", data => data.call_id === callId);
+  worker.postMessage({
+    type: "VL_SET_PUSH_RECEIVER_TEST",
+    value: { call_id: callId, expires_at: Date.now() + 120000 }
+  });
+  await configured;
+}
 async function sendTestPush(contact) {
   const current = await ensureDeviceRegistered(false);
   const now = Date.now();
+  const callId = crypto.randomUUID();
+  await configureSilentPushReceiverTest(callId);
+  const received = waitForWorkerMessage(
+    "VL_PUSH_TEST_RECEIVED",
+    data => data.call_id === callId,
+    60000
+  );
   const response = await fetch("https://signal-backend-9tai.onrender.com/v2/push", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -154,7 +187,7 @@ async function sendTestPush(contact) {
       user_id: current.user_id,
       timestamp: now,
       event: "new_message",
-      call_id: crypto.randomUUID(),
+      call_id: callId,
       permission: contact.permission_ciphertext,
       expires_at: now + 120000,
       sender_name: "Pairwise test"
@@ -162,8 +195,11 @@ async function sendTestPush(contact) {
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error("Render /v2/push вернул HTTP " + response.status + ": " + (result.error || "unknown"));
-  setStatus("Render принял тестовый push для контакта …" + contact.contact_surrogate.slice(-8) +
-    ". Теперь проверьте уведомление на втором устройстве. Ответ: " + JSON.stringify(result));
+  setStatus("Render принял push. Жду фактическое получение Service Worker; уведомление отключено.");
+  const receipt = await received;
+  setStatus("PUSH ПОЛУЧЕН Service Worker · " + receipt.event +
+    " · call_id " + receipt.call_id + " · " + new Date(receipt.received_at).toLocaleTimeString() +
+    ". showNotification не вызывался. Ответ Render: " + JSON.stringify(result));
 }
 async function initialize() {
   try {
