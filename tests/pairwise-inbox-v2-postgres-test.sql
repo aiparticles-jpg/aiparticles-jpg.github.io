@@ -148,6 +148,8 @@ declare
   v_b_role boolean;
   v_map_index integer;
   v_map_surrogate text;
+  v_unlinked boolean;
+  v_unlinked_surrogate text;
   v_first record;
   v_duplicate record;
   v_second record;
@@ -196,6 +198,14 @@ begin
 
   if v_map_index <> 1 or v_map_surrogate <> v_a_surrogate then
     raise exception 'legacy mapping did not preserve input order or surrogate';
+  end if;
+
+  select is_linked, contact_surrogate
+    into v_unlinked, v_unlinked_surrogate
+  from public.map_legacy_pairwise_contacts_v1(array[v_c]::uuid[]);
+
+  if v_unlinked is distinct from false or v_unlinked_surrogate is not null then
+    raise exception 'unlinked legacy contact was not returned as a non-identifying unresolved mapping';
   end if;
 
   select * into v_first
