@@ -1,0 +1,174 @@
+import assert from "node:assert/strict";
+import { Client } from "pg";
+import { chromium } from "playwright";
+
+const PROJECT_REF = "lcmccpecmtnqknthtijl";
+const SUPABASE_ORIGIN = `https://${PROJECT_REF}.supabase.co`;
+const PAGE_URL = process.env.VOICELINK_PAIRWISE_URL ||
+  "https://aiparticles-jpg.github.io/pairwise-v1-test.html";
+const SUPABASE_URL = process.env.SUPABASE_URL;
+const SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY;
+const SUPABASE_DB_URL = process.env.SUPABASE_DB_URL;
+
+assert.equal(new URL(SUPABASE_URL || "https://invalid.example").origin, SUPABASE_ORIGIN,
+  "SUPABASE_URL must point to the VoiceLink production project.");
+assert.ok(SUPABASE_PUBLISHABLE_KEY?.startsWith("sb_publishable_"),
+  "SUPABASE_PUBLISHABLE_KEY is missing or invalid.");
+const dbUrl = new URL(SUPABASE_DB_URL || "postgres://invalid");
+assert.ok(["postgres:", "postgresql:"].includes(dbUrl.protocol), "SUPABASE_DB_URL is invalid.");
+assert.ok(dbUrl.hostname.endsWith(".pooler.supabase.com"), "SUPABASE_DB_URL must use the Supabase session pooler.");
+assert.equal(decodeURIComponent(dbUrl.username), "postgres." + PROJECT_REF,
+  "SUPABASE_DB_URL points to another project.");
+assert.equal(dbUrl.port, "5432", "SUPABASE_DB_URL must use port 5432.");
+
+const db = new Client({
+  connectionString: SUPABASE_DB_URL,
+  ssl: { rejectUnauthorized: false },
+  connectionTimeoutMillis: 15000
+});
+const users = [];
+const contexts = [];
+const failures = [];
+let browser;
+
+function addPageDiagnostics(page, label) {
+  page.on("pageerror", error => failures.push(label + " pageerror: " + (error.stack || error.message)));
+  page.on("console", message => {
+    if (message.type() === "error" && !/OneSignal|PushManager|push service/i.test(message.text())) {
+      failures.push(label + " console: " + message.text());
+    }
+  });
+  page.on("requestfailed", request => {
+    if (/signal-backend-9tai|supabase\.co|onesignal|jsdelivr/i.test(request.url())) {
+      failures.push(label + " requestfailed: " + request.url() + " :: " + (request.failure()?.errorText || "unknown"));
+    }
+  });
+}
+
+async function createUser(label) {
+  const context = await browser.newContext({
+    ignoreHTTPSErrors: true,
+    serviceWorkers: "allow"
+  });
+  contexts.push(context);
+  await context.grantPermissions(["notifications"], { origin: new URL(PAGE_URL).origin });
+  const page = await context.newPage();
+  addPageDiagnostics(page, label);
+  await page.goto(PAGE_URL, { waitUntil: "domcontentloaded", timeout: 60000 });
+  await page.waitForFunction(() => !!navigator.serviceWorker && !!navigator.serviceWorker.ready,
+    null, { timeout: 30000 });
+  await page.waitForFunction(() =>
+    /анонимная сессия готова/i.test(document.querySelector("#identity")?.textContent || ""),
+    null, { timeout: 60000 });
+  const userId = await page.evaluate(() => {
+    const raw = localStorage.getItem("voicelink-supabase-auth-v1");
+    try { return JSON.parse(raw || "null")?.user?.id?.toLowerCase() || null; }
+    catch { return null; }
+  });
+  assert.match(userId || "", /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+    label + " has no anonymous Supabase Auth user.");
+  users.push(userId);
+  await page.waitForFunction(() => /тихий приём тестовых push включён/i.test(
+    document.querySelector("#status")?.textContent || ""), null, { timeout: 30000 });
+  console.log(`PASS ${label}: independent anonymous session ${userId.slice(0, 8)}… and silent SW receiver armed.`);
+  return { context, page, userId };
+}
+
+async function enableDevice(user, label) {
+  await user.page.locator("#enable-push").click();
+  await user.page.waitForFunction(() => /устройство подтверждены|серверная регистрация устройства подтверждены/i.test(
+    document.querySelector("#status")?.textContent || ""), null, { timeout: 90000 });
+  console.log(`PASS ${label}: real OneSignal subscription registered and attested.`);
+}
+
+async function refreshAndWait(user, label) {
+  await user.page.locator("#refresh-contacts").click();
+  await user.page.waitForFunction(() => /Обновлено:/i.test(
+    document.querySelector("#status")?.textContent || ""), null, { timeout: 45000 });
+  await user.page.waitForFunction(() => {
+    const button = [...document.querySelectorAll("#contacts button")]
+      .find(item => item.textContent.includes("Отправить тестовый push"));
+    return !!button && !button.disabled;
+  }, null, { timeout: 45000 });
+  console.log(`PASS ${label}: pairwise contact and directional encrypted permission loaded.`);
+}
+
+async function sendAndAssert(sender, receiver, direction) {
+  const send = sender.page.locator("#contacts button").filter({ hasText: "Отправить тестовый push" }).first();
+  await send.click();
+  await sender.page.waitForFunction(() => /Тестовый push отправлен/i.test(
+    document.querySelector("#status")?.textContent || ""), null, { timeout: 30000 });
+  const senderStatus = await sender.page.locator("#status").innerText();
+  const callId = senderStatus.match(/call_id:\\s*([0-9a-f-]{36})/i)?.[1];
+  assert.ok(callId, direction + ": sender did not expose the unique test call_id.");
+  await receiver.page.waitForFunction(id => {
+    const status = document.querySelector("#status")?.textContent || "";
+    return status.includes("PUSH ПОЛУЧЕН Service Worker") && status.includes(id);
+  }, callId, { timeout: 90000 });
+  const receiverStatus = await receiver.page.locator("#status").innerText();
+  assert.ok(receiverStatus.includes(callId), direction + ": receiver acknowledged a different push.");
+  assert.match(receiverStatus, /showNotification не вызывался/i,
+    direction + ": test push was not confirmed as silent.");
+  console.log(`PASS ${direction}: recipient Service Worker persisted and acknowledged call_id ${callId}; no notification was shown.`);
+}
+
+try {
+  await db.connect();
+  browser = await chromium.launch({
+    headless: true,
+    args: [
+      "--disable-background-timer-throttling",
+      "--disable-backgrounding-occluded-windows",
+      "--disable-renderer-backgrounding"
+    ]
+  });
+
+  const userA = await createUser("A");
+  const userB = await createUser("B");
+  await Promise.all([enableDevice(userA, "A"), enableDevice(userB, "B")]);
+
+  await userA.page.locator("#create-invite").click();
+  await userA.page.waitForFunction(() => !!document.querySelector("#invite-result a[href]"),
+    null, { timeout: 45000 });
+  const invitationUrl = await userA.page.locator("#invite-result a[href]").getAttribute("href");
+  assert.ok(invitationUrl, "Pairwise invitation URL was not created.");
+  const parsedInvite = new URL(invitationUrl);
+  assert.equal(parsedInvite.origin, new URL(PAGE_URL).origin, "Invitation URL has unexpected origin.");
+  assert.ok(parsedInvite.searchParams.has("invite"), "Invitation URL has no package.");
+  console.log("PASS: A created a pairwise invitation package.");
+
+  await userB.page.goto(invitationUrl, { waitUntil: "domcontentloaded", timeout: 45000 });
+  await userB.page.waitForFunction(() => !!document.querySelector("#invite-input")?.value,
+    null, { timeout: 15000 });
+  await userB.page.locator("#redeem-invite").click();
+  await userB.page.waitForFunction(() => /оба направления push-разрешений сохранены/i.test(
+    document.querySelector("#status")?.textContent || ""), null, { timeout: 90000 });
+  console.log("PASS: B redeemed invitation; both directional push permissions were issued.");
+
+  await Promise.all([refreshAndWait(userA, "A"), refreshAndWait(userB, "B")]);
+  await sendAndAssert(userA, userB, "A → B");
+  await sendAndAssert(userB, userA, "B → A");
+  assert.deepEqual(failures, [], "Browser contexts reported unexpected runtime errors.");
+  console.log("ALL PAIRWISE PUSH RECEIPT E2E CHECKS PASSED. Both directions reached the recipient Service Worker without displaying notifications.");
+} catch (error) {
+  for (const [index, context] of contexts.entries()) {
+    try {
+      const pages = context.pages();
+      for (const page of pages) {
+        try {
+          console.error("Browser diagnostic", index, await page.locator("#status").innerText().catch(() => ""));
+        } catch {}
+      }
+    } catch {}
+  }
+  if (failures.length) console.error("Browser failures:\n" + failures.join("\n"));
+  throw error;
+} finally {
+  for (const context of contexts) await context.close().catch(() => {});
+  if (browser) await browser.close();
+  if (users.length) {
+    const cleanup = await db.query("delete from auth.users where id = any($1::uuid[])", [users]);
+    console.log("Cleanup: removed", cleanup.rowCount, "temporary anonymous Auth users.");
+  }
+  await db.end().catch(() => {});
+}
