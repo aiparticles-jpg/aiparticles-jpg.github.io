@@ -159,7 +159,12 @@ function waitForWorkerMessage(type, predicate, timeoutMs = 60000) {
   });
 }
 async function configureSilentPushReceiverTest(callId) {
-  const registration = await navigator.serviceWorker.ready;
+  const registration = await Promise.race([
+    navigator.serviceWorker.ready,
+    new Promise((_, reject) => setTimeout(() => reject(
+      new Error("Service Worker не активировался после инициализации OneSignal за 15 секунд.")
+    ), 15000))
+  ]);
   const worker = navigator.serviceWorker.controller || registration.active;
   if (!worker) throw new Error("Service Worker не активен; нельзя включить режим получения push без показа.");
   const configured = waitForWorkerMessage("VL_PUSH_RECEIVER_TEST_CONFIGURED", data => data.call_id === callId);
@@ -208,11 +213,18 @@ async function initialize() {
     identity = await getSupabaseIdentity();
     $("identity").textContent = "Анонимная сессия готова · UUID заканчивается на " + identity.user_id.slice(-8);
     const diagnostics = await getOneSignalPushDiagnostics();
+    $("device").textContent = diagnostics.error
+      ? "Ошибка OneSignal: " + diagnostics.error
+      : diagnostics.permission === "granted" && diagnostics.idAvailable
+        ? "Push разрешён; устройство можно зарегистрировать."
+        : "Push пока не готов. Нажмите «Разрешить push и зарегистрировать устройство».";
+    const registration = await navigator.serviceWorker.getRegistration("/");
+    if (!registration) {
+      throw new Error("OneSignal не зарегистрировал Service Worker. " +
+        (diagnostics.error || "Регистрация отсутствует."));
+    }
     await configureSilentPushReceiverTest("*");
     setStatus("Тихий приём тестовых push включён на 10 минут. Уведомления не показываются.");
-    $("device").textContent = diagnostics.permission === "granted" && diagnostics.idAvailable
-      ? "Push разрешён; устройство можно зарегистрировать."
-      : "Push пока не готов. Нажмите «Разрешить push и зарегистрировать устройство».";
     const params = new URLSearchParams(location.search);
     const invite = params.get("invite");
     if (invite) $("invite-input").value = decodePackage(invite) && JSON.stringify(decodePackage(invite), null, 2);
