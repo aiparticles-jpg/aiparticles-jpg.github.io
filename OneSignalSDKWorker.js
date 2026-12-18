@@ -336,7 +336,7 @@ async function vlHandlePush(event){
   await vlWriteLog("push_received",{payloadPresent:!!payload,topLevelKeys:Object.keys(parsed||{}),customKeys:Object.keys(vlDecodeData(parsed?.custom?.a)),dataKeys:Object.keys(vlDecodeData(parsed?.data)),event:data.event||null,recognized:customEvent,senderIdSuffix:typeof data.sender_id==="string"?data.sender_id.slice(-8):null});
   try{await vlStorePush(payload)}catch{}
   const receiverTest=customEvent?await vlGetPushReceiverTest().catch(()=>null):null;
-  if(receiverTest&&data.call_id===receiverTest.call_id){
+  if(receiverTest&&(data.call_id===receiverTest.call_id||(receiverTest.call_id==="*"&&data.sender_name==="Pairwise test"))){
    await vlSetPushReceiverTest(null).catch(()=>{});
    await vlWriteLog("push_test_received",{callId:data.call_id,event:data.event,receivedAt:Date.now()});
    const testWindows=await self.clients.matchAll({type:"window",includeUncontrolled:true}).catch(()=>[]);
@@ -497,8 +497,8 @@ self.addEventListener("message",event=>{
   event.waitUntil((async()=>{
    if(value===null){await vlSetPushReceiverTest(null)}
    else{
-    if(!value||typeof value.call_id!=="string"||!/^[0-9a-f-]{36}$/i.test(value.call_id)||
-       !Number.isFinite(value.expires_at)||value.expires_at<Date.now()||value.expires_at>Date.now()+180000)throw new Error("Invalid push receiver test");
+    if(!value||typeof value.call_id!=="string"||(value.call_id!=="*"&&!/^[0-9a-f-]{36}$/i.test(value.call_id))||
+       !Number.isFinite(value.expires_at)||value.expires_at<Date.now()||value.expires_at>Date.now()+600000)throw new Error("Invalid push receiver test");
     await vlSetPushReceiverTest({call_id:value.call_id,expires_at:value.expires_at});
    }
    event.source?.postMessage({type:"VL_PUSH_RECEIVER_TEST_CONFIGURED",call_id:value?.call_id||null});
