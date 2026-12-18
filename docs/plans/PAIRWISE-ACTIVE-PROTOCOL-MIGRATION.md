@@ -68,7 +68,7 @@ This proves the pairwise push foundation. It does not migrate active messaging, 
 ### 4.1 Pairwise contact mapping
 
 - Extend the pairwise contact RPC response with the minimum non-identifying metadata required by the client: display-name source if available and a deterministic pair-call role bit (derived server-side from the existing canonical pair ordering). Do not return peer UUIDs.
-- Add a one-time migration mapping RPC for already-linked contacts. The browser may submit UUIDs it already holds as an ordered UUID array; the response must echo only that 1-based input index plus the derived surrogate/context/role. Validate every submitted peer is linked to auth.uid(). Never return the submitted UUID.
+- Add a one-time migration mapping RPC for already-linked contacts. The browser may submit UUIDs it already holds as an ordered UUID array; the response returns one row per input with a 1-based input_index and is_linked status. Linked rows include surrogate/context/role; unlinked rows return null metadata so local history can be archived without aborting the whole batch. Never return the submitted UUID.
 - Keep unresolved/legacy contacts intact until their pairwise mapping is confirmed; do not silently discard local history.
 
 ### 4.2 Pairwise Inbox v2
@@ -162,3 +162,5 @@ References checked: [Supabase Broadcast](https://supabase.com/docs/guides/realti
 
 - Live Supabase Realtime primitive verified without schema changes in branch workflow [50413739045](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50413739045): a disposable anonymous user subscribed to its own private inbox topic, received a realtime.send() Broadcast, and was denied subscription to a different user's inbox topic. The payload contained no Auth UUID. The script deleted its temporary auth.users row and Broadcast row; a read-only query confirmed zero remaining PAIRWISE_PRIVATE_BROADCAST_PROBE rows.
 - Live Realtime facts: realtime.send(jsonb,text,text,boolean) is SECURITY INVOKER and owned by supabase_realtime_admin; postgres has EXECUTE and INSERT privileges, so the v2 trigger function must remain SECURITY DEFINER and execute as postgres. The existing realtime_read_own_inbox_topic SELECT policy authorizes only realtime.topic() = 'inbox:' || auth.uid(). The Realtime service filters messages by the subscribed topic; direct SQL SELECT from realtime.messages is not equivalent to a channel subscription.
+
+- The branch SQL contract was rerun after adding partial legacy mapping: PostgreSQL 17 workflow [50414107946](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50414107946) passed, including linked and unlinked mapping results; browser module syntax workflow [50414107922](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50414107922) also passed.
