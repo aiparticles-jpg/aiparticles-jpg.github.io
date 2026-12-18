@@ -45,6 +45,9 @@ export function initializeOneSignal() {
   const task = new Promise((resolve, reject) => {
     let settled = false;
     let initStarted = false;
+    const timeoutMs = Number.isFinite(window.__vlOneSignalInitTimeoutMs)
+      ? Math.max(20000, Math.min(60000, window.__vlOneSignalInitTimeoutMs))
+      : 20000;
     const timeout = setTimeout(() => {
       if (settled) return;
       settled = true;
@@ -56,7 +59,7 @@ export function initializeOneSignal() {
       });
       reportStatus("error", "Недоступен: превышено время ожидания SDK");
       reject(new Error("OneSignal SDK не загрузился за 20 секунд. Проверьте соединение и настройки Web Push."));
-    }, 20000);
+    }, timeoutMs);
 
     const initialize = async OneSignal => {
       if (settled || initStarted) return;
