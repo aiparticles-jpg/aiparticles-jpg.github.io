@@ -133,3 +133,20 @@ This proves the pairwise push foundation. It does not migrate active messaging, 
 - Existing call arbitration/retry/hangup and multi-tab SharedWorker behavior remain green.
 - Local deletion suppresses notifications in both directions; re-add reuses the same surrogate and existing permission.
 - Legacy UUID behavior is not removed until the full pairwise release passes.
+
+
+## 9. Live Supabase schema facts verified read-only on 2026-12-19
+
+Project: lcmccpecmtnqknthtijl. No DDL or data writes were performed during this inspection.
+
+- public.messages currently contains 651 rows and columns sender_id UUID, recipient_id UUID, payload JSONB, created_at, message_id BIGINT identity, recipient_seq BIGINT. RLS has one SELECT policy: authenticated users may read rows where recipient_id = auth.uid(). This row policy does not hide sender_id from the recipient.
+- A live AFTER INSERT trigger named messages_broadcast_insert executes public.broadcast_message_to_inbox(). That SECURITY DEFINER trigger function calls realtime.broadcast_changes('inbox:' || NEW.recipient_id, 'INSERT', 'INSERT', 'messages', 'public', NEW, NULL). It broadcasts the complete NEW row, including sender_id and recipient_id. This is the concrete peer-UUID disclosure path to replace for v2.
+- The live public.get_pairwise_contacts_v1() currently returns only (contact_surrogate text, conversation_context text). It does not yet return a deterministic call-role bit or display-name metadata.
+- Current private schema contains device_registrations, device_registration_nonces, and push_permissions; no pairwise inbox table or pairwise recipient counter exists yet. The temporary push_permissions rows were zero after E2E cleanup.
+- Live public.recipient_counters has 19 rows. Keep the current UUID counter/table path untouched while v2 is built.
+- Supabase migration history currently lists five applied migrations: device registration attestation, its JSONB fix, pairwise surrogate identity, server-issued invitation/redemption, and directional push-permission storage. The original messages schema and live messages_broadcast_insert trigger/function are not represented in that migration history. Capture the real live baseline in source before planning any trigger replacement; do not assume the checked-in initial_direct_signaling.sql is a complete description of the deployed schema.
+- Current Supabase docs recommend Broadcast for database-triggered realtime delivery. The database Broadcast path uses realtime.send(payload,event,topic,is_private) or realtime.broadcast_changes; the latter sends NEW/OLD records and is therefore unsuitable when the row contains raw peer UUIDs. For v2, use a private server-only table plus a trigger that calls realtime.send with a hand-built sanitized payload. Keep the durable inbox rows in the private table; Realtime Broadcast is only the low-latency notification, not the source of truth.
+- Supabase locked the realtime schema against object modifications in July 2026; existing RLS policies on realtime.messages remain supported. Do not attempt to create custom tables/functions in the realtime schema. Use the supported realtime.send API and RLS topic policies.
+- Realtime Broadcast messages are retained for a short window (currently 3 days); the durable cursor RPC remains required for recovery. Realtime Replay GA can supplement reconnect behavior but must not replace the durable recipient_seq inbox.
+
+References checked: [Supabase Broadcast](https://supabase.com/docs/guides/realtime/broadcast), [Subscribing to Database Changes](https://supabase.com/docs/guides/realtime/subscribing-to-database-changes), and [Realtime schema lock-down changelog](https://supabase.com/changelog/realtime-schema-locked-down-against-modification).
