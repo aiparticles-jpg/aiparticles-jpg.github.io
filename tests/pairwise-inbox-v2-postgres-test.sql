@@ -54,11 +54,18 @@ create or replace function realtime.send(
 )
 returns void
 language sql
-security definer
 set search_path = ''
 as $function$
   insert into realtime.messages(topic, event, payload, is_private)
   values (p_topic, p_event, p_payload, p_private);
+$function$;
+
+create or replace function realtime.topic()
+returns text
+language sql
+stable
+as $function$
+  select nullif(current_setting('realtime.topic', true), '');
 $function$;
 
 create or replace function private.derive_pairwise_surrogate_v1(
@@ -118,6 +125,31 @@ values (
 );
 
 \ir ../supabase/migrations/20261218234034_pairwise_inbox_v2.sql
+
+alter table realtime.messages enable row level security;
+grant usage on schema realtime to authenticated;
+grant select on realtime.messages to authenticated;
+create policy realtime_read_own_inbox_topic
+  on realtime.messages
+  for select
+  to authenticated
+  using (realtime.topic() = 'inbox:' || auth.uid()::text);
+
+create or replace function public.assert_realtime_message_count(p_expected integer)
+returns void
+language plpgsql
+set search_path = ''
+as $function$
+declare
+  v_count integer;
+begin
+  select count(*) into v_count from realtime.messages;
+  if v_count <> p_expected then
+    raise exception 'realtime_topic_visibility_mismatch: expected %, got %', p_expected, v_count;
+  end if;
+end;
+$function$;
+grant execute on function public.assert_realtime_message_count(integer) to authenticated;
 
 do $tests$
 declare
@@ -324,3 +356,13 @@ begin
   raise notice 'PASS: pairwise inbox v2 schema, role mapping, legacy mapping, idempotency, durable cursor, sanitized private Broadcast, and both directions.';
 end;
 $tests$;
+
+-- Verify that the inbox topic policy allows only the authenticated recipient's own private Broadcast topic.
+select set_config('request.jwt.claim.sub', '22222222-2222-4222-8222-222222222222', false);
+select set_config('request.jwt.claims', '{"sub":"22222222-2222-4222-8222-222222222222","is_anonymous":true}', false);
+select set_config('realtime.topic', 'inbox:22222222-2222-4222-8222-222222222222', false);
+set role authenticated;
+select public.assert_realtime_message_count(2);
+select set_config('realtime.topic', 'inbox:11111111-1111-4111-8111-111111111111', false);
+select public.assert_realtime_message_count(0);
+reset role;
