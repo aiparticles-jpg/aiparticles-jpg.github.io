@@ -1,0 +1,47 @@
+name: Pairwise private Broadcast live probe
+
+on:
+  push:
+    branches:
+      - pairwise-active-protocol-v1
+    paths:
+      - 'backend/scripts/test-pairwise-private-broadcast.mjs'
+      - '.github/workflows/pairwise-private-broadcast-probe.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pairwise-private-broadcast-probe
+  cancel-in-progress: false
+
+jobs:
+  live-probe:
+    if: github.ref == 'refs/heads/pairwise-active-protocol-v1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pairwise-active-protocol-v1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm install --no-package-lock --no-audit --no-fund
+      - name: Install temporary Supabase JS client for the probe
+        working-directory: backend
+        run: npm install --no-save --no-package-lock --no-audit --no-fund @supabase/supabase-js
+      - name: Test own private inbox topic, cross-topic denial, and cleanup
+        working-directory: backend
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          test -n "$SUPABASE_URL" || (echo "Missing SUPABASE_URL" && exit 1)
+          test -n "$SUPABASE_PUBLISHABLE_KEY" || (echo "Missing SUPABASE_PUBLISHABLE_KEY" && exit 1)
+          test -n "$SUPABASE_DB_URL" || (echo "Missing SUPABASE_DB_URL" && exit 1)
+          node scripts/test-pairwise-private-broadcast.mjs
