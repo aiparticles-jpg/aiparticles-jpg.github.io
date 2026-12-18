@@ -177,12 +177,7 @@ async function refreshAndAssertSameContact(user,label,suffix) {
   console.log(`PASS ${label}: refresh restored stable surrogate …${suffix} and permission.`);
 }
 async function sendAndAssert(sender, receiver, direction) {
-  await receiver.page.evaluate(() => {
-    window.__vlPushAcks = [];
-    navigator.serviceWorker.addEventListener("message", event => {
-      if (event.data?.type === "VL_PUSH_TEST_RECEIVED") window.__vlPushAcks.push(event.data);
-    });
-  });
+  await receiver.page.evaluate(() => { window.__vlPushAcks = []; });
   const send = sender.page.locator("#contacts button").filter({ hasText: "Отправить тестовый push" }).first();
   await send.click();
   await sender.page.waitForFunction(() => /Тестовый push отправлен/i.test(
