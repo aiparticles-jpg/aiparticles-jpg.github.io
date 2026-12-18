@@ -150,7 +150,7 @@ async function sendAndAssertSuppressed(sender, receiver, direction) {
     const db = await new Promise((resolve,reject) => {const r=indexedDB.open("voicelink-push-events-v1",1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
     try {
       const events = await new Promise((resolve,reject) => {const r=db.transaction("events","readonly").objectStore("events").getAll();r.onsuccess=()=>resolve(r.result||[]);r.onerror=()=>reject(r.error)});
-      return events.some(item => {try {const p=typeof item.payload==="string"?JSON.parse(item.payload):item.payload;const d=p?.custom?.a||p?.data||p?.additionalData||{};return d.call_id===id}catch{return false}});
+      return events.some(item => {try {const p=typeof item.payload==="string"?JSON.parse(item.payload):item.payload;let d=p?.custom?.a||p?.data||p?.additionalData||{};if(typeof d==="string"){try{d=JSON.parse(d)}catch{return false}}return d.call_id===id}catch{return false}});
     } finally {db.close()}
   }, callId, {timeout:90000});
   await receiver.page.waitForTimeout(1200);
