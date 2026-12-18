@@ -1,7 +1,7 @@
 # Pairwise Inbox v2 — SQL contract draft
 
 **Branch:** pairwise-active-protocol-v1  
-**Status:** design draft only; not an executable migration and not applied to Supabase.  
+**Status:** design rationale for the executable branch migration at supabase/migrations/20261218234034_pairwise_inbox_v2.sql. The migration is tested on PostgreSQL 17 in CI; it is not applied to Supabase.  
 **Live project inspection:** 2026-12-19, read-only.
 
 ## 1. Why a new inbox table is mandatory
@@ -130,7 +130,7 @@ returns:
 
 local_is_canonical_a is derived server-side from the existing canonical UUID ordering. The two participants receive complementary values. It reveals no UUID and gives call arbitration a shared deterministic role without comparing viewer-specific surrogates.
 
-A separate one-time legacy mapping RPC should accept a list of already-known peer UUIDs plus opaque client_ref values, verify each peer is linked to auth.uid(), and return only client_ref, contact_surrogate, conversation_context, and local_is_canonical_a. The raw input UUIDs must never be echoed.
+A separate one-time legacy mapping RPC should accept a list of already-known peer UUIDs plus opaque input indexes, verify each peer is linked to auth.uid(), and return only input_index, contact_surrogate, conversation_context, and local_is_canonical_a. The raw input UUIDs must never be echoed.
 
 ## 7. Security and correctness tests before any deployment
 
@@ -155,3 +155,9 @@ A separate one-time legacy mapping RPC should accept a list of already-known pee
 5. Confirm payload byte-size and recipient_seq/idempotency constraints against current SharedWorker recovery logic.
 
 No DDL has been applied to the live Supabase project.
+
+## 9. Implementation/test status
+
+- The SQL contract in this draft is implemented in the branch migration file.
+- PostgreSQL 17 CI test run [50412457528](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50412457528) passed. This test harness stubs Auth, Realtime, and the existing pairwise derivation functions; it proves SQL syntax and the contract logic, not Supabase-hosted Realtime authorization.
+- No production DDL was applied. The migration remains branch-only until the Realtime topic authorization and E2EE v2 envelope contract are validated.
