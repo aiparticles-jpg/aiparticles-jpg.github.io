@@ -73,7 +73,7 @@ test("Pairwise push E2E page uses v2 invitation, permission and receipt APIs", a
  assert.match(harness,/sendPairwisePushEvent/);
  assert.match(harness,/VL_PUSH_RECEIVED/);
  assert.doesNotMatch(harness,/createIssuedInvitation|VL_PUSH_TEST_RECEIVED|VL_SET_PUSH_RECEIVER_TEST/);
- assert.match(page,/pairwise-v1-test\.mjs\?v=20/);
+ assert.match(page,/pairwise-v1-test\.mjs\?v=21/);
  assert.match(harness,/local-store\.js\?v=43/);
  assert.match(page,/#contact=…/);
  assert.match(e2e,/parsedInvite\.hash\.slice\(1\)/);
