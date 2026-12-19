@@ -441,3 +441,12 @@ The complete syntax/test workflow passed after integration (including the existi
 - Added regression coverage in `tests/pairwise-push-app-wiring.test.mjs`; syntax/regression CI passed in [run 50534121727](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50534121727).
 - Active call-button eligibility, call peer selection, WebRTC initiator role, and signal transport now require a pairwise contact/call. The old UUID call fallback was removed from the primary `connect()` action. Microphone recovery now recognizes a pairwise call without requiring the legacy `state.secure` session.
 - Added `tests/pairwise-active-call-routing.test.mjs`. Syntax and Chromium startup checks are running for this change; see [syntax run 50534193454](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50534193454) and [Chromium smoke run 50534190254](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50534190254).
+
+
+## 43. Remove unreachable UUID runtime helpers (2026-12-19)
+
+- Removed four helpers with no call sites in the active app bundle: the legacy subscribeForUser() UUID subscription bootstrap, the old startOutgoingCall() timer path, the obsolete base64url byte helper, and redeemSupabaseInvitationOnce() (the old UUID invitation-acceptance RPC path).
+- Removed the now-unused submitSupabaseInvitationAcceptance import. This does not delete legacy contacts, local history, or existing Supabase rows; the one-time local-contact migration remains intact.
+- Repository audit found no push_receiver_test / receiver_test mode in the current app or Service Worker. The durable push_received journal and push IndexedDB storage remain; those are the actual receipt evidence and recovery trigger.
+- Syntax/regression CI passed for the helper cleanup commit [run 50534857918](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50534857918). Chromium startup smoke for the cleanup commit is [run 50534857929](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50534857929); a follow-up run for the import-only cleanup commit is [run 50534875549](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50534875549).
+- The larger legacy UUID inbox processor remains in the SharedWorker and page bundle because migration-era helpers still reference its message protocol. It is not removed in this pass; the next cleanup must retire the old message protocol and its tests as one dependency-checked unit.
