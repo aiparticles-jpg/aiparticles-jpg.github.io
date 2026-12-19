@@ -57,7 +57,9 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
           const contact = bySurrogate.get(row.sender_surrogate);
           if (!contact || row.conversation_context !== contact.conversation_context) {
             await deps.quarantine(row, "unknown_contact_or_context");
-            break;
+            cursor = recipientSeq;
+            await deps.writeCursor(cursor);
+            continue;
           }
           const message = row.message;
           const senderSeq = sequence(row.sender_seq);
@@ -69,20 +71,26 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
           }
           if (BigInt(senderSeq) !== BigInt(previous) + 1n) {
             await deps.quarantine(row, "sender_sequence_gap");
-            break;
+            cursor = recipientSeq;
+            await deps.writeCursor(cursor);
+            continue;
           }
           if (!message || typeof message !== "object" || Array.isArray(message) ||
               typeof message.type !== "string" || !message.body || typeof message.body !== "object" ||
               Array.isArray(message.body)) {
             await deps.quarantine(row, "invalid_pairwise_message");
-            break;
+            cursor = recipientSeq;
+            await deps.writeCursor(cursor);
+            continue;
           }
           if (message.type === "text") {
             const text = typeof message.body.text === "string" ? message.body.text.trim() : "";
             const id = typeof message.body.message_id === "string" ? message.body.message_id : "";
             if (!id || !text || text.length > 2000) {
               await deps.quarantine(row, "invalid_pairwise_text");
-              break;
+              cursor = recipientSeq;
+              await deps.writeCursor(cursor);
+              continue;
             }
             await deps.persistConversationEvent({
               id, contact_surrogate: contact.contact_surrogate, type: "text",
@@ -94,7 +102,9 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
             const id = typeof message.body.message_id === "string" ? message.body.message_id : "";
             if (!id) {
               await deps.quarantine(row, "invalid_pairwise_delivery_receipt");
-              break;
+              cursor = recipientSeq;
+              await deps.writeCursor(cursor);
+              continue;
             }
             await deps.updateDelivery(contact.contact_surrogate, id, "delivered", row.created_at);
             deps.onConversationUpdated?.(contact.contact_surrogate, "delivery");
@@ -102,7 +112,9 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
             // Calls, key rotation and other protocol messages are deliberately
             // not acknowledged as processed until their pairwise handlers exist.
             await deps.quarantine(row, "unsupported_pairwise_message_type");
-            break;
+            cursor = recipientSeq;
+            await deps.writeCursor(cursor);
+            continue;
           }
           const advanced = await deps.advanceIncomingSequence(contact.contact_surrogate, senderSeq);
           if (!advanced) throw new Error("pairwise_sender_sequence_commit_failed");
