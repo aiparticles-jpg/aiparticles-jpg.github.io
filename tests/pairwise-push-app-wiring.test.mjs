@@ -17,5 +17,7 @@ test("pairwise message and outgoing call paths send v2 pushes after durable sign
  assert.match(app,/sendPairwisePush\(pairwiseContact,"new_message",crypto\.randomUUID\(\)/);
  assert.match(app,/if\(messageType==="call_offer"\)/);
  assert.match(app,/sendPairwisePush\(contact,"incoming_call"/);
+ assert.match(app,/const pushEvent=type==="call_cancel"\?"call_cancelled":type==="call_reject"\?"call_ignored":"call_ended"/);
+ assert.match(app,/sendPairwisePush\(pairwiseCall\.contact,pushEvent,pairwiseCall\.callId/);
  assert.match(app,/publishPairwiseTypedMessageInWorker\(contact,messageType,body\)/);
 });
