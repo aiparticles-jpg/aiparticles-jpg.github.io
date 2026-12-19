@@ -480,7 +480,7 @@ self.addEventListener("message",event=>{
 // an installed worker can remain waiting and the previous push handler keeps running.
 self.addEventListener("install",event=>{
  event.waitUntil((async()=>{
-  await vlWriteLog("install_skip_waiting_requested",{build:"2026-12-17-active-contact-notification-filter-1"});
+  await vlWriteLog("install_skip_waiting_requested",{build:"2026-12-19-push-receipt-journal-1"});
   await self.skipWaiting();
  })());
 });
@@ -488,7 +488,7 @@ self.addEventListener("install",event=>{
 self.addEventListener("activate",event=>{
  event.waitUntil((async()=>{
   await self.clients.claim();
-  await vlWriteLog("worker_activated",{build:"2026-12-17-active-contact-notification-filter-1"});
+  await vlWriteLog("worker_activated",{build:"2026-12-19-push-receipt-journal-1"});
  })());
 });
 
