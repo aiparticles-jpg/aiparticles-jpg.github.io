@@ -4,7 +4,8 @@ import {
   parsePairwiseInvitationPackage,
   redeemPairwiseInvitation,
   issuePairwisePushPermissions,
-  loadMyPairwisePushPermissions
+  loadMyPairwisePushPermissions,
+  mapLegacyPairwiseContacts
 } from "../js/pairwise-identity-client.mjs";
 
 const invitationId = "A".repeat(43);
@@ -23,6 +24,13 @@ const supabase = {
     };
     if (name === "get_my_push_permissions_v1") return {
       data: [{ contact_surrogate: surrogate, permission_ciphertext: permission }],
+      error: null
+    };
+    if (name === "map_legacy_pairwise_contacts_v1") return {
+      data: [
+        { input_index: 2, is_linked: false, contact_surrogate: null, conversation_context: null, local_is_canonical_a: null },
+        { input_index: 1, is_linked: true, contact_surrogate: surrogate, conversation_context: context, local_is_canonical_a: true }
+      ],
       error: null
     };
     throw new Error("unexpected_rpc");
@@ -63,6 +71,26 @@ assert.deepEqual(await loadMyPairwisePushPermissions(supabase), [{
   contact_surrogate: surrogate,
   permission_ciphertext: permission
 }]);
+
+const legacyIds = [
+  "11111111-1111-4111-8111-111111111111",
+  "33333333-3333-4333-8333-333333333333"
+];
+assert.deepEqual(await mapLegacyPairwiseContacts(supabase, legacyIds), [
+  { legacy_user_id: legacyIds[1], is_linked: false },
+  { legacy_user_id: legacyIds[0], is_linked: true,
+    contact_surrogate: surrogate, conversation_context: context, local_is_canonical_a: true }
+]);
+assert.deepEqual(rpcCalls.at(-1), {
+  name: "map_legacy_pairwise_contacts_v1",
+  args: { p_peer_ids: legacyIds }
+});
+await assert.rejects(mapLegacyPairwiseContacts(supabase, [legacyIds[0], legacyIds[0]]));
+await assert.rejects(mapLegacyPairwiseContacts(supabase, ["not-a-uuid"]));
+await assert.rejects(mapLegacyPairwiseContacts({
+  rpc: async () => ({ data: [{ input_index: 1, is_linked: true,
+    contact_surrogate: "bad", conversation_context: context, local_is_canonical_a: true }], error: null })
+}, [legacyIds[0]]));
 
 await assert.rejects(createPairwiseInvitation({
   rpc: async () => ({ data: "bad", error: null })
