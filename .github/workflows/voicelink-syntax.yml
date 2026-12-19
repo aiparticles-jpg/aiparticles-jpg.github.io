@@ -20,6 +20,8 @@ on:
       - "js/supabase-client.js"
       - "js/device-registration-client.mjs"
       - "js/pairwise-identity-client.mjs"
+      - "js/pairwise-invitation-flow-v2.mjs"
+      - "tests/pairwise-invitation-flow-v2.test.mjs"
       - "js/pairwise-local-migration.mjs"
       - "js/pairwise-envelope-v2.mjs"
       - "js/pairwise-inbox-client-v2.mjs"
@@ -144,6 +146,8 @@ jobs:
           node --test tests/pairwise-call-lock-v2.test.mjs
           node --input-type=module --check < js/pairwise-v1-test.mjs
           node --test tests/pairwise-identity-client.test.mjs
+          node --check js/pairwise-invitation-flow-v2.mjs
+          node --test tests/pairwise-invitation-flow-v2.test.mjs
           node --test tests/pairwise-invitation-sql-contract.test.mjs
           node backend/scripts/test-push-permission.js
           node backend/scripts/test-device-registration.js
