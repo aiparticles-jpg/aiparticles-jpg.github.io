@@ -73,3 +73,56 @@ test("pairwise SharedWorker does not silently consume unsupported signaling type
   assert.equal(f.incoming, "0");
   assert.equal(f.quarantine[0].reason, "unsupported_pairwise_message_type");
 });
+
+
+test("pairwise call messages are acknowledged only after the durable call handler succeeds", async () => {
+  const rows = [{
+    recipient_seq: "1", sender_surrogate: surrogate, conversation_context: context, sender_seq: "1",
+    message: { type: "call_offer", seq: "1", body: { call_id: "call-1" } }, created_at: stamp
+  }];
+  let cursor = "0", incoming = "0", handled = 0;
+  const processor = createPairwiseSharedWorkerInboxProcessor({
+    fetchInbox: async (_contacts, after) => rows.filter(row => BigInt(row.recipient_seq) > BigInt(after)),
+    listContacts: async () => [contact],
+    readCursor: async () => cursor,
+    writeCursor: async value => { cursor = value; },
+    readIncomingSequence: async () => incoming,
+    advanceIncomingSequence: async (_peer, value) => { if (BigInt(value) !== BigInt(incoming) + 1n) return false; incoming = value; return true; },
+    persistConversationEvent: async () => {},
+    updateDelivery: async () => {},
+    quarantine: async () => {},
+    handleCallMessage: async ({ message, contact: receivedContact }) => {
+      assert.equal(message.type, "call_offer");
+      assert.equal(receivedContact.contact_surrogate, surrogate);
+      handled++;
+    }
+  });
+  const result = await processor.drain();
+  assert.equal(result.processed, 1);
+  assert.equal(handled, 1);
+  assert.equal(incoming, "1");
+  assert.equal(cursor, "1");
+});
+
+test("pairwise call handler failure leaves both durable sequence cursors unchanged", async () => {
+  const rows = [{
+    recipient_seq: "1", sender_surrogate: surrogate, conversation_context: context, sender_seq: "1",
+    message: { type: "call_offer", seq: "1", body: { call_id: "call-1" } }, created_at: stamp
+  }];
+  let cursor = "0", incoming = "0";
+  const processor = createPairwiseSharedWorkerInboxProcessor({
+    fetchInbox: async () => rows,
+    listContacts: async () => [contact],
+    readCursor: async () => cursor,
+    writeCursor: async value => { cursor = value; },
+    readIncomingSequence: async () => incoming,
+    advanceIncomingSequence: async (_peer, value) => { incoming = value; return true; },
+    persistConversationEvent: async () => {},
+    updateDelivery: async () => {},
+    quarantine: async () => {},
+    handleCallMessage: async () => { throw new Error("local call-state persistence failed"); }
+  });
+  await assert.rejects(processor.drain(), /persistence failed/);
+  assert.equal(incoming, "0");
+  assert.equal(cursor, "0");
+});
