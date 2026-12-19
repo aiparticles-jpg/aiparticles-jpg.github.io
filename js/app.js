@@ -1231,7 +1231,7 @@ async function connect(){
 }
 async function hangup({notifyPeer=true,remote=false,failure=false,reason="unknown"}={}){
  const pairwiseCall=state.pairwiseCall;
- if(pairwiseCall&&notifyPeer){
+ if(pairwiseCall&&(notifyPeer||failure)&&!remote){
   const type=pairwiseCall.role==="outgoing"&&!state.peerPresent?"call_cancel":pairwiseCall.role==="incoming"&&!state.peerPresent?"call_reject":"call_hangup";
   try{await pairwiseCall.transport?.sendControl(type,reason==="unknown"?"user_ended":reason);}
   catch(error){debug("[pairwise call] Не удалось отправить "+type+": "+(error.message||String(error)));}
@@ -3321,7 +3321,7 @@ async function handlePairwiseCallEvent(message){
  if(!contact||contact.contact_surrogate!==message.contactSurrogate)return;
  const current=state.pairwiseCall;
  if(message.action==="ring"){
-  if(document.visibilityState!=="visible"||state.connecting||state.callStarted||state.incomingCall||state.peerPresent)return;
+  if(document.visibilityState!=="visible"||state.connecting||state.callStarted||state.incomingCall||state.outgoingCall||state.peerPresent)return;
   const lock=await acquirePairwiseCallTabLock(contact.contact_surrogate);
   if(!lock)return;
   if(state.pairwiseCall||state.incomingCall||state.peerPresent){lock.release();return}
