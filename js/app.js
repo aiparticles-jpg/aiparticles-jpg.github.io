@@ -1261,6 +1261,7 @@ async function createContactInvitationNow({expectedRevision=null}={}){
   const isCurrentRevision=()=>profileRevision===profileInviteRevision&&displayName===getProfileDisplayName()&&inviteContactName===getInviteContactName()&&(expectedRevision===null||expectedRevision===profileInviteRevision);
   if(!isCurrentRevision())return false;
   await saveMyInvitation(url);
+  schedulePairwiseInvitationContactReconcile();
   els.inviteUrl.textContent=url;updateInviteCopyButton();els.inviteQr.replaceChildren();
   try{
    await ensureQrCodeLibrary();if(!isCurrentRevision())return false;
@@ -1297,6 +1298,25 @@ async function reconcileMyPairwiseInvitationContact(){
   return true;
  })().finally(()=>{pairwiseInvitationReconcile=null});
  return pairwiseInvitationReconcile;
+}
+let pairwiseInvitationReconcileTimer=null;
+let pairwiseInvitationReconcileDelay=2000;
+function schedulePairwiseInvitationContactReconcile(){
+ if(pairwiseInvitationReconcileTimer)return;
+ getMyInvitation().then(url=>{
+  if(!url||pairwiseInvitationReconcileTimer)return;
+  pairwiseInvitationReconcileTimer=setTimeout(async()=>{
+   pairwiseInvitationReconcileTimer=null;
+   try{
+    const linked=await reconcileMyPairwiseInvitationContact();
+    if(linked){pairwiseInvitationReconcileDelay=2000;return;}
+   }catch(error){
+    debug("[pairwise invitation] Повтор проверки связи: "+(error.message||String(error)));
+   }
+   pairwiseInvitationReconcileDelay=Math.min(30000,Math.round(pairwiseInvitationReconcileDelay*1.8));
+   schedulePairwiseInvitationContactReconcile();
+  },pairwiseInvitationReconcileDelay);
+ }).catch(error=>debug("[pairwise invitation] Не удалось проверить сохранённую ссылку: "+(error.message||String(error))));
 }
 function updateInviteCopyButton(){
  els.copyInviteInline.disabled=!els.inviteUrl.textContent.trim();
@@ -1428,12 +1448,12 @@ async function startSupabaseInbox(){
       }).catch(error=>debug("[pairwise chat] Не удалось обработать обновление истории: "+(error.message||String(error))));
      }
     }else if(message.type==="PAIRWISE_CONTACT_LINKED"){
-     reconcileMyPairwiseInvitationContact().catch(error=>debug("[pairwise invitation] Не удалось обновить контакт после погашения: "+(error.message||String(error))));
+     reconcileMyPairwiseInvitationContact().then(linked=>{if(!linked)schedulePairwiseInvitationContactReconcile()}).catch(error=>debug("[pairwise invitation] Не удалось обновить контакт после погашения: "+(error.message||String(error))));
     }else if(message.type==="READY"){
      sharedInboxPort.postMessage({type:"CONNECT",userId:state.supabaseUserId,accessToken:data.session.access_token});
     }else if(message.type==="CONNECTED"){
      debug("[SharedWorker Inbox] pairwise v2 общий транспорт подключён; instance="+message.instanceId+"; cursor="+String(message.cursor||"0")+".");
-     reconcileMyPairwiseInvitationContact().catch(error=>debug("[pairwise invitation] Проверка погашенного приглашения: "+(error.message||String(error))));
+     schedulePairwiseInvitationContactReconcile();
     }else if(message.type==="SESSION_UPDATE_RESULT"){
      debug("[SharedWorker Auth] обновление JWT "+(message.ok?"принято":"не принято")+"; realtime="+String(message.realtimeStatus||"unknown")+(message.reason?"; причина="+String(message.reason):"")+".");
     }else if(message.type==="REALTIME_STATUS"){
@@ -1461,6 +1481,7 @@ async function startSupabaseInbox(){
    }).data?.subscription||null;
    window.addEventListener("online",()=>{
     sharedInboxPort?.postMessage({type:"RECOVER"});
+    schedulePairwiseInvitationContactReconcile();
    });
    window.addEventListener("pagehide",()=>{
      try{sharedInboxPort?.postMessage({type:"DISCONNECT"});sharedInboxPort?.close()}catch{}
