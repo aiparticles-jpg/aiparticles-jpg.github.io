@@ -531,3 +531,5 @@ The complete syntax/test workflow passed after integration (including the existi
 
 - Updated the browser-smoke workflow so a push on the active branch runs both the application startup smoke and pairwise local-store migration/deletion test.
 - Trigger commit: `61915a57c270506d4732bdcccb09cc0e6f041dc0`. Await the resulting `VoiceLink Chromium startup smoke test` run before declaring the browser migration gate green.
+- The first Chromium startup run [50545165169](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50545165169) caught a real Worker startup defect that syntax tests missed: `createInboxRecoveryRetryScheduler` was referenced but not imported. Added the missing import from `supabase-inbox-recovery-retry.mjs` in commit `31cf672c1bf2d8d8d87ecb4f98a4b68a544a461a`. The browser smoke and syntax workflows must pass on this fix before the startup gate is green.
+
