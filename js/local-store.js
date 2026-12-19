@@ -829,6 +829,29 @@ export async function setPairwiseInboxCursor(value) {
   return cursor;
 }
 
+export async function getPairwiseCallState(contactSurrogate) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  const key = "call_state:" + contact;
+  const tx = await openTransaction("pairwise_meta", "readonly");
+  const done = transactionDone(tx);
+  const record = await requestValue(tx.objectStore("pairwise_meta").get(key));
+  await done;
+  return record?.value && typeof record.value === "object" ? record.value : null;
+}
+
+export async function setPairwiseCallState(contactSurrogate, value) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  if (value !== null && (!value || typeof value !== "object" || Array.isArray(value))) {
+    throw new TypeError("A pairwise call state object is required.");
+  }
+  const key = "call_state:" + contact;
+  const tx = await openTransaction("pairwise_meta", "readwrite");
+  const done = transactionDone(tx);
+  tx.objectStore("pairwise_meta").put({ key, value, updated_at: Date.now() });
+  await done;
+  return value;
+}
+
 export async function savePairwiseInboxQuarantine({ contactSurrogate, recipientSeq, payload, reason }) {
   const contact = validatePairwiseSurrogate(contactSurrogate);
   const sequence = validatePairwiseSequence(recipientSeq, false);
