@@ -102,7 +102,7 @@ async function enableDevice(user, label) {
     return /серверная регистрация устройства подтверждены.*Service Worker фиксирует полученные push|^Ошибка:/i.test(status);
   }, null, { timeout: 90000 });
   const status = await user.page.locator("#status").innerText();
-  assert.match(status, /серверная регистрация устройства подтверждены.*тихий приём push включён/i,
+  assert.match(status, /серверная регистрация устройства подтверждены.*Service Worker фиксирует каждый полученный push/i,
     label + " could not register device: " + status);
   console.log(`PASS ${label}: real OneSignal subscription registered and attested; test page suppresses notifications through the normal callback.`);
 }
@@ -164,15 +164,15 @@ async function refreshAndAssertSameContact(user,label,suffix) {
 async function sendAndAssert(sender, receiver, direction) {
   const send = sender.page.locator("#contacts button").filter({ hasText: "Отправить тестовый push" }).first();
   const previousStatus = await sender.page.locator("#status").innerText();
-  const previousCallId = previousStatus.match(/call_id:\\s*([0-9a-f-]{36})/i)?.[1] || null;
+  const previousCallId = previousStatus.match(/call_id:\s*([0-9a-f-]{36})/i)?.[1] || null;
   await send.click();
   await sender.page.waitForFunction(previous => {
     const status = document.querySelector("#status")?.textContent || "";
-    const next = status.match(/call_id:\\s*([0-9a-f-]{36})/i)?.[1] || null;
+    const next = status.match(/call_id:\s*([0-9a-f-]{36})/i)?.[1] || null;
     return /Тестовый push отправлен/i.test(status) && !!next && next !== previous;
   }, previousCallId, { timeout: 30000 });
   const senderStatus = await sender.page.locator("#status").innerText();
-  const callId = senderStatus.match(/call_id:\\s*([0-9a-f-]{36})/i)?.[1];
+  const callId = senderStatus.match(/call_id:\s*([0-9a-f-]{36})/i)?.[1];
   assert.ok(callId, direction + ": sender did not expose the unique test call_id.");
   await receiver.page.waitForFunction(async id => {
     const db = await new Promise((resolve,reject) => {const r=indexedDB.open("voicelink-push-events-v1",1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
