@@ -516,3 +516,5 @@ The complete syntax/test workflow passed after integration (including the existi
 - Added `node --test tests/pairwise-active-call-routing.test.mjs` to `.github/workflows/voicelink-syntax.yml` immediately after the pairwise call-lock test.
 - Workflow change committed on `pairwise-active-protocol-v1`: `ba279b558b8f93a4c8167504aa02e9598bd3b235`.
 - At documentation time, no push workflow run or combined status had appeared for this commit yet. Do not claim the new assertion passed until its CI run completes.
+- First execution exposed a stale assertion in that test: the microphone recovery guard had already been simplified to require `state.pairwiseCall` and `webrtc`, rather than the older `pairwiseCall || secure.ready` expression. Updated the assertion to match the current active pairwise-only guard in commit `e2290eca40d7bae29c96620eba0c01342940796a`. The original CI run `50544817574` failed only at this newly activated stale assertion; the follow-up run for the correction must pass before marking this gate green.
+
