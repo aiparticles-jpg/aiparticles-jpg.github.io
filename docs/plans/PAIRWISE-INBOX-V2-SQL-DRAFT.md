@@ -182,3 +182,5 @@ The branch migration therefore adds:
 - `public.get_pairwise_contacts_v2()` now also returns the latest redeemed invitation hash for each linked pair. Both participants receive the same hash; neither receives the raw invitation secret or peer UUID.
 
 The browser retains the raw secret locally on invitation creation/redemption and matches it to the returned SHA-256 hash. PostgreSQL 17 contract test workflow [50470352002](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50470352002) passed. This SQL remains branch-only and is not applied to live Supabase.
+
+- Additional security assertions now verify that authenticated/anon cannot directly SELECT the invitation binding table and that a redeemed invitation cannot be replayed. PostgreSQL 17 workflow [50470660106](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50470660106) passed.
