@@ -726,20 +726,6 @@ function clearIncomingAttemptTimer(sid=null){
  if(state.callAttemptTimer){clearTimeout(state.callAttemptTimer);state.callAttemptTimer=null}
  state.callAttemptSid=null;
 }
-function startIncomingAttemptTimer(sid,receivedAt=performance.now()){
- clearIncomingAttemptTimer();
- state.callAttemptSid=sid;
- const remaining=Math.max(0,45000-(performance.now()-receivedAt));
- state.callAttemptTimer=window.setTimeout(()=>{
-  state.callAttemptTimer=null;
-  if(state.callAttemptSid!==sid)return;
-  if(state.secure?.hello?.sid!==sid&&state.secure?.incomingHello?.sid!==sid){clearIncomingAttemptTimer(sid);return}
-  debug("Истёк локальный 45-секундный срок входящего вызова; sid="+sid+".");
-  if(state.incomingCall)dismissIncoming(true);
-  else if(state.answeringCall)hangup({notifyPeer:false,failure:true,reason:"incoming-timeout"});
-  else clearIncomingAttemptTimer(sid);
- },remaining);
-}
 function setCallPeer(peerId,fallbackLabel=""){
  state.callPeer=isPairwiseUiPeer(peerId)?peerId:"";
  const item=state.callPeer?Array.from(els.contactList.querySelectorAll(".contact-list-item[data-peer]")).find(node=>node.dataset.peer===state.callPeer):null;
@@ -748,26 +734,6 @@ function setCallPeer(peerId,fallbackLabel=""){
  els.callScreenName.textContent=label;
  els.callScreenAvatar.textContent=contactInitials(label);
  els.callScreenAvatar.style.backgroundColor=contactAvatarColor(state.callPeer);
-}
-function showIncomingCall({peer,peerId,sid,receivedAt}){
- if(state.connecting||state.callStarted||state.incomingCall||!sid)return;
- const incomingPeer=peerId||state.secure?.peer||"";
- if(!SupabaseSecureSignaling.validUserId(incomingPeer)||incomingPeer===state.me)return;
- if(state.outgoingCall){
-  if(state.secure?.role!=="A"||state.secure?.hello)return;
-  stopOutgoingCall();
-  debug("Одновременный вызов: роль A принимает входящий запрос; исходящий запрос отменён локально.");
- }
- setCallPeer(incomingPeer,peer);
- startIncomingAttemptTimer(sid,receivedAt);
- state.incomingCall=true;
- els.answerIncoming.classList.remove("hidden");els.dismissIncoming.classList.remove("hidden");els.rejectIncoming.classList.remove("hidden");
- openCallScreen();
- updateCallButtons();
- els.callScreenStatus.textContent="Входящий вызов";
- setStatus("Входящий вызов","Вам звонит "+state.callPeerLabel+". Нажмите «Ответить», «Отклонить» или «Скрыть вызов».","wait");
- debug("Входящий вызов от "+state.callPeerLabel+".");
- startRinging("incoming");
 }
 function stopOutgoingCall(){
  if(state.callTimer){clearTimeout(state.callTimer);state.callTimer=null}
@@ -826,16 +792,6 @@ async function dismissIncoming(timedOut=false){
   setStatus("Вызов скрыт","Вызывающий не уведомлён и продолжит ожидать до своего тайм-аута.","idle");
   debug("Пользователь скрыл входящий вызов локально; POST не отправлялся.");
  }
- closeCallScreen();
-}
-async function finishRejectedCall(info){
- if(!state.outgoingCall)return;
- stopRemoteAudioDiagnostics();stopOutgoingCall();clearIncomingUi();state.secure?.resetSession();
- if(state.webrtc){await state.webrtc.close({stopTracks:true});state.webrtc=null}
- els.audio.srcObject=null;els.remoteVideo.srcObject=null;els.localVideo.srcObject=null;updateCallVideoStage();els.hangup.disabled=true;els.pilot.disabled=false;els.transport.textContent="Не выбран";
- state.callStarted=false;state.peerPresent=false;updateCallButtons();
- setStatus("Вызов отклонён",(info.peer||"Контакт")+" отклонил входящий вызов.","idle");
- debug("Получен подписанный отказ от вызова "+info.sid+".");
  closeCallScreen();
 }
 async function finishNoAnswer(){
@@ -953,87 +909,6 @@ function createWebRtcInstance(diagnosticPilot=els.pilot.checked,diagnosticCamera
 async function ensureWebRtc(){
  if(!state.webrtc)state.webrtc=createWebRtcInstance();
 }
-function setSecurePeer(peer=""){
- if(state.secure?.helloDirection==="outgoing"&&Date.now()>=Number(state.secure.hello?.expiresAt)){
-  debug("[signaling] очищаем просроченную исходящую попытку перед сменой контакта.");
-  state.secure.resetSession();
- }
- if(!state.secure||state.secure.active||state.connecting)return;
- const nextPeer=SupabaseSecureSignaling.validUserId(peer)&&peer!==state.secure.me?peer:"";
- if(state.secure.peer===nextPeer)return;
- state.secure.setPeer(nextPeer);
-}
-function createSecureSignaling(me,peer=""){
- return new SupabaseSecureSignaling({
-  me,peer,
-  verifySenderGrant:verifySupabaseInboxGrantInWorker,
-  processIncomingKeyRotationInWorker:(type,payload)=>processSupabaseInboxRotationInWorker("verify",type,payload),
-  publishMessageInWorker:(peerId,message)=>publishSupabaseMessageInWorker(peerId,message),
-   isWorkerTransportActive:()=>!!sharedInboxTransportActive&&!!sharedInboxPort,
-  initiateKeyRotationInWorker:peerId=>initiateSupabaseInboxKeyRotationInWorker(peerId),
-  promotePendingKeyAfterAuthenticatedInWorker:(type,payload)=>processSupabaseInboxRotationInWorker("promote",type,payload),
-  onSignal:handleSignal,
-  onStatus:m=>{
-   els.statusText.textContent=m;debug(m);
-   setServiceStatus(els.supabaseStatus,"Подключён");
-  },
-  onIncoming:showIncomingCall,
-  onPeerMessage:markContactRequestReceived,
-  onConversationEvent:async event=>{
-   await conversationRepository.persistEvent(event);
-   if(event.type==="text")debug("[chat-store] сообщение подтверждено повторным чтением IndexedDB; contact="+event.contact_user_id.slice(0,10)+"; direction="+event.direction+"; textLength="+event.text.length+".");
-  },
-  onConversationEventStored:async event=>{
-   if(els.peer.value===event.contact_user_id){
-    await renderConversation(event.contact_user_id);
-    const rendered=els.chatEvents?.querySelectorAll(".chat-message-bubble").length||0;
-    debug("[chat-ui] история перерисована; contact="+event.contact_user_id.slice(0,10)+"; textBubbles="+rendered+".");
-   }
-  },
-  onConversationDelivery:async event=>{
-   await conversationRepository.markDelivered(event);
-  },
-  onConversationDeliveryUpdated:async event=>{
-   if(els.peer.value===event.contact_user_id)await renderConversation(event.contact_user_id);
-  },
-  onConversationSent:async event=>{
-   await conversationRepository.markSent(event);
-  },
-  onConversationSentUpdated:async event=>{
-   if(els.peer.value===event.contact_user_id)await renderConversation(event.contact_user_id);
-  },
-  onHangup:info=>{
-   debug("Получен аутентифицированный HANGUP через Supabase; sid="+String(info.sid||"").slice(0,8)+".");
-   hangup({notifyPeer:false,remote:true,reason:"remote-supabase-hangup"}).catch(error=>showError(error.message||String(error)));
-  },
-  onCancelIncoming:info=>{
-   if(state.incomingCall){
-    clearIncomingAttemptTimer(info.sid);
-    clearIncomingUi();
-    stopRinging();
-    state.secure?.dismissIncoming();
-    setStatus("Вызов отменён",info.peer+" отменил вызов до ответа.","idle");
-    debug("Входящий вызов "+info.sid+" отменён вызывающим через Supabase.");
-    closeCallScreen();
-   }
-  },
-  onRejectOutgoing:info=>{finishRejectedCall(info).catch(error=>showError(error.message||String(error)))},
-  onReady:()=>{
-   const secure=state.secure;
-   const lateOutgoingAnswer=!state.outgoingCall&&secure?.helloDirection==="outgoing";
-   if(lateOutgoingAnswer){
-    debug("[signaling] получен своевременно созданный answer после локального тайм-аута; возобновляем интерфейс вызова.");
-    openCallScreen();
-    els.callScreenStatus.textContent="Собеседник ответил";
-   }
-   stopOutgoingCall();clearIncomingUi();stopRinging();
-   return onSecureReady().catch(showError);
-  },
-  onError:e=>showError(e.message||String(e)),
-  onDebug:debug
- });
-}
-
 if("serviceWorker" in navigator){
  function requestServiceWorkerLog(target=navigator.serviceWorker.controller){
   if(!els.debugMode.checked)return;
@@ -1127,63 +1002,6 @@ if("serviceWorker" in navigator){
   requestSupabaseInboxRecovery("Service Worker push_received");
  });
 }
-async function onSecureReady(){
- const secure=state.secure,session=secure?.session;
- if(state.hangingUp||!secure?.ready||!session)return;
- state.answeringCall=false;
- state.peerPresent=true;state.role=state.secure.role==="A"?"initiator":"receiver";
- if(els.callScreenStatus)els.callScreenStatus.textContent="Соединяемся…";
- updateCallButtons();
- setStatus("Защищённый канал установлен","Запускаем голосовой канал.","wait");
- debug("Защищённый канал установлен; secure-role="+state.role+"; peer="+(state.secure?.peer||els.peer.value)+".");
- const peerId=state.secure?.peer||els.peer.value;
- if(SupabaseSecureSignaling.validUserId(peerId)){
-  try{
-   await touchContactActivity(peerId);
-   await refreshContactOptions(peerId);
-  }catch(error){debug("Не удалось обновить время последнего взаимодействия: "+(error.message||String(error)))}
- }
- if(state.hangingUp||state.secure!==secure||!secure.ready||secure.session!==session)return;
- if(state.role==="initiator")await startWebRtcOffer();
-}
-async function handleSignal(payload){
- const secure=state.secure,session=secure?.session;
- if(state.hangingUp||!secure?.ready||!session)return;
- const type=payload?.description?.type||(payload?.candidates?"candidate-batch":payload?.candidate?"candidate":"unknown");
- debug("SIGNAL receive: type="+type+"; peer="+(secure.peer||els.peer.value)+".");
- await ensureWebRtc();
- if(state.hangingUp||state.secure!==secure||!secure.ready||secure.session!==session)return;
- const webrtc=state.webrtc;
- if(!webrtc)return;
- debug("SIGNAL dispatch to WebRTC: type="+type+".");
- try{
-  await webrtc.handleSignal(payload);
- }catch(error){
-  if(state.hangingUp||state.secure!==secure||secure.session!==session||state.webrtc!==webrtc)return;
-  throw error;
- }
- if(state.hangingUp||state.secure!==secure||secure.session!==session||state.webrtc!==webrtc)return;
- debug("SIGNAL handled: type="+type+".");
-}
-async function startWebRtcOffer(){
- const secure=state.secure,session=secure?.session;
- if(state.hangingUp||!secure?.ready||!session||state.callStarted)return;
- state.callStarted=true;
- let webrtc=null;
- try{
-  await ensureWebRtc();
-  if(state.hangingUp||state.secure!==secure||!secure.ready||secure.session!==session)return;
-  webrtc=state.webrtc;
-  if(!webrtc)return;
-  await webrtc.createOffer();
-  if(state.hangingUp||state.secure!==secure||secure.session!==session||state.webrtc!==webrtc)return;
-  debug("WebRTC offer отправлен пакетами ICE по временным отсечкам 200/500/2000 мс.");
- }catch(e){
-  if(state.hangingUp||state.secure!==secure||secure.session!==session||(webrtc&&state.webrtc!==webrtc))return;
-  state.callStarted=false;showError("Не удалось запустить WebRTC: "+e.message);setStatus("Не удалось начать звонок","Проверьте разрешение микрофона и повторите попытку.","error");
- }
-}
-
 async function connect(){
  if(!state.pairwiseCall){
   try{
