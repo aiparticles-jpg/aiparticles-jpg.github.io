@@ -2347,7 +2347,9 @@ async function startSupabaseInbox(){
     }else if(message.type==="CONNECTED"){
      debug("[SharedWorker Inbox] общий транспорт подключён; instance="+message.instanceId+"; processor="+(message.isProcessor?"эта вкладка":"другая вкладка")+"; cursor="+String(message.cursor||"0")+".");
       sharedInboxPort.postMessage({type:"TAB_ACTIVITY",visible:document.visibilityState==="visible",focused:document.hasFocus()});
-    }else if(message.type==="SESSION_UPDATE_RESULT"){
+    }else if(message.type==="PROCESSOR_CHANGED"){
+      debug("[SharedWorker Inbox] обработчик переключён: "+(message.isProcessor?"эта вкладка":"другая вкладка")+"; connectedTabs="+String(message.connectedTabs)+".");
+     else if(message.type==="SESSION_UPDATE_RESULT"){
      debug("[SharedWorker Auth] обновление JWT "+(message.ok?"принято":"не принято")+"; realtime="+String(message.realtimeStatus||"unknown")+(message.reason?"; причина="+String(message.reason):"")+".");
     }else if(message.type==="REALTIME_STATUS"){
      debug("[SharedWorker Inbox] Realtime status="+message.status+".");
@@ -3519,6 +3521,7 @@ async function retryCallMicrophoneAfterReturn(reason){
  }finally{microphoneRecoveryInProgress=false}
 }
 document.addEventListener("visibilitychange",()=>{
+  reportSharedInboxTabActivity();
  debug("Изменение visibilityState: "+JSON.stringify({visibilityState:document.visibilityState,hidden:document.hidden,hasFocus:document.hasFocus()}));
  if(!document.hidden){
   syncContactScreenOpenClass();
@@ -3528,6 +3531,7 @@ document.addEventListener("visibilitychange",()=>{
  }
 });
 window.addEventListener("pageshow",event=>{
+  reportSharedInboxTabActivity();
  debug("Событие pageshow: "+JSON.stringify({persisted:event.persisted,visibilityState:document.visibilityState,hasFocus:document.hasFocus()}));
  syncContactScreenOpenClass();
  reconcileOutgoingCallExpiry();
@@ -3537,12 +3541,14 @@ window.addEventListener("pageshow",event=>{
  }
 });
 window.addEventListener("focus",()=>{
+  reportSharedInboxTabActivity();
  debug("Окно получило focus: "+JSON.stringify({visibilityState:document.visibilityState,hasFocus:document.hasFocus()}));
  syncContactScreenOpenClass();
  reconcileOutgoingCallExpiry();
  if(document.visibilityState==="visible")retryCallMicrophoneAfterReturn("focus");
 });
 window.addEventListener("blur",()=>{
+  reportSharedInboxTabActivity();
  debug("Окно потеряло focus: "+JSON.stringify({visibilityState:document.visibilityState,hasFocus:document.hasFocus()}));
 });
 
