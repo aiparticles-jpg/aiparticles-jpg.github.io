@@ -41,6 +41,26 @@ function setStatus(message) {
 function showError(error) {
   setStatus("Ошибка: " + (error?.message || String(error)));
 }
+async function saveTestPairwiseContact(contact, stage) {
+  try {
+    return await saveTestPairwiseContact(contact, "redeem");
+  } catch (error) {
+    const details = {
+      stage,
+      keys: contact && typeof contact === "object" ? Object.keys(contact) : [],
+      surrogateType: typeof contact?.contact_surrogate,
+      surrogateLength: typeof contact?.contact_surrogate === "string" ? contact.contact_surrogate.length : null,
+      surrogateHex: typeof contact?.contact_surrogate === "string" && /^[0-9a-f]+$/i.test(contact.contact_surrogate),
+      contextType: typeof contact?.conversation_context,
+      contextLength: typeof contact?.conversation_context === "string" ? contact.conversation_context.length : null,
+      contextHex: typeof contact?.conversation_context === "string" && /^[0-9a-f]+$/i.test(contact.conversation_context),
+      invitationHashLength: typeof contact?.invitation_key_hash === "string" ? contact.invitation_key_hash.length : null,
+      sharedSecretLength: typeof contact?.shared_secret === "string" ? contact.shared_secret.length : null,
+      displayNameType: typeof contact?.display_name
+    };
+    throw new Error((error?.message || String(error)) + " [" + JSON.stringify(details) + "]");
+  }
+}
 function parseInvitationInput(value) {
   const input = String(value || "").trim();
   if (!input) throw new Error("Вставьте ссылку или JSON-пакет приглашения.");
@@ -85,15 +105,15 @@ async function refreshPairwiseContacts() {
   const remoteContacts = await loadMyPairwiseContacts(supabase);
   for (const row of remoteContacts) {
     const existing = await getPairwiseContact(row.contact_surrogate);
-    await savePairwiseContact({
+    await saveTestPairwiseContact({
       ...row,
       display_name: existing?.display_name || "Pairwise contact"
-    });
+    }, "refresh");
   }
   const permissions = await loadMyPairwisePushPermissions(supabase);
   for (const item of permissions) {
     const existing = await getPairwiseContact(item.contact_surrogate);
-    if (existing) await savePairwiseContact({ ...existing, permission_ciphertext: item.permission_ciphertext });
+    if (existing) await saveTestPairwiseContact({ ...existing, permission_ciphertext: item.permission_ciphertext }, "permission");
   }
   await renderContacts();
   setStatus("Обновлено: " + remoteContacts.length + " pairwise-контактов, " +
