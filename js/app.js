@@ -186,7 +186,7 @@ let appVersionCheckRunning=false;
 let appVersionReloadPending=false;
 function isVoiceLinkCallActive(){
  return !!(state.connecting||state.hangingUp||state.peerPresent||state.callStarted||
-  state.answeringCall||state.outgoingCall||state.incomingCall||state.callPeer||
+  state.answeringCall||state.outgoingCall||state.incomingCall||
   state.pairwiseCall||state.secure?.active);
 }
 async function checkPublishedAppVersion(){
@@ -199,7 +199,7 @@ async function checkPublishedAppVersion(){
   if(!response.ok)throw new Error("HTTP "+response.status);
   const published=await response.json();
   if(typeof published.version!=="string"||!published.version.trim())throw new Error("Некорректный version.json");
-  const current=(document.getElementById("app-version")?.textContent||"").replace(/^Версия\\s*/,"").trim();
+  const current=(document.getElementById("app-version")?.textContent||"").replace("Версия ","").trim();
   if(!current||published.version===current)return;
   appVersionReloadPending=true;
   debug("Опубликована новая версия VoiceLink "+published.version+" (текущая "+current+").");
