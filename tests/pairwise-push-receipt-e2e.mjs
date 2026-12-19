@@ -73,16 +73,16 @@ async function createUser(label) {
   await context.grantPermissions(["notifications"], { origin: new URL(PAGE_URL).origin });
   const page = await context.newPage();
   addPageDiagnostics(page, label);
-  await page.addInitScript(() => { window.__vlOneSignalInitTimeoutMs = 60000; });
-  await page.goto(PAGE_URL, { waitUntil: "domcontentloaded", timeout: 60000 });
+  await page.addInitScript(() => { window.__vlOneSignalInitTimeoutMs = 30000; });
+  await page.goto(PAGE_URL, { waitUntil: "domcontentloaded", timeout: 20000 });
   await context.grantPermissions(["notifications"], { origin: new URL(PAGE_URL).origin });
   const permission = await page.evaluate(() => Notification.permission);
   assert.equal(permission, "granted", label + " browser notification permission is " + permission);
   await page.waitForFunction(() => !!navigator.serviceWorker && !!navigator.serviceWorker.ready,
-    null, { timeout: 30000 });
+    null, { timeout: 20000 });
   await page.waitForFunction(() =>
     /анонимная сессия готова/i.test(document.querySelector("#identity")?.textContent || ""),
-    null, { timeout: 60000 });
+    null, { timeout: 20000 });
   const userId = await page.evaluate(() => {
     const raw = localStorage.getItem("voicelink-supabase-auth-v1");
     try { return JSON.parse(raw || "null")?.user?.id?.toLowerCase() || null; }
@@ -100,7 +100,7 @@ async function enableDevice(user, label) {
   await user.page.waitForFunction(() => {
     const status = document.querySelector("#status")?.textContent || "";
     return /серверная регистрация устройства подтверждены.*Service Worker фиксирует полученные push|^Ошибка:/i.test(status);
-  }, null, { timeout: 90000 });
+  }, null, { timeout: 20000 });
   const status = await user.page.locator("#status").innerText();
   assert.match(status, /Push-разрешение и серверная регистрация устройства подтверждены.*Service Worker фиксирует полученные push/i,
     label + " could not register device: " + status);
@@ -110,12 +110,12 @@ async function enableDevice(user, label) {
 async function refreshAndWait(user, label) {
   await user.page.locator("#refresh-contacts").click();
   await user.page.waitForFunction(() => /Обновлено:/i.test(
-    document.querySelector("#status")?.textContent || ""), null, { timeout: 45000 });
+    document.querySelector("#status")?.textContent || ""), null, { timeout: 20000 });
   await user.page.waitForFunction(() => {
     const button = [...document.querySelectorAll("#contacts button")]
       .find(item => item.textContent.includes("Отправить тестовый push"));
     return !!button && !button.disabled;
-  }, null, { timeout: 45000 });
+  }, null, { timeout: 20000 });
   console.log(`PASS ${label}: pairwise contact and directional encrypted permission loaded.`);
 }
 
@@ -128,7 +128,7 @@ async function sendAndAssertSuppressed(sender, receiver, direction) {
     const status = document.querySelector("#status")?.textContent || "";
     const next = status.match(/call_id:\s*([0-9a-f-]{36})/i)?.[1] || null;
     return /Тестовый push отправлен/i.test(status) && !!next && next !== previous;
-  }, previousCallId, {timeout:30000});
+  }, previousCallId, {timeout:20000});
   const status = await sender.page.locator("#status").innerText();
   const callId = status.match(/call_id:\s*([0-9a-f-]{36})/i)?.[1];
   assert.ok(callId, direction + ": no call_id");
@@ -139,7 +139,7 @@ async function sendAndAssertSuppressed(sender, receiver, direction) {
       return events.some(item => {try {const p=typeof item.payload==="string"?JSON.parse(item.payload):item.payload;let d=p?.custom?.a||p?.data||p?.additionalData||{};if(typeof d==="string"){try{d=JSON.parse(d)}catch{return false}}return d.call_id===id}catch{return false}});
     } finally {db.close()}
   }, callId, {timeout:90000});
-  await receiver.page.waitForTimeout(1200);
+  await receiver.page.waitForTimeout(300);
   const notifications = await receiver.page.evaluate(async()=> (await navigator.serviceWorker.ready).getNotifications().then(items=>items.length));
   assert.equal(notifications,0,direction+": deleted local contact displayed a notification");
   console.log(`PASS ${direction}: Service Worker persisted ${callId}; local-contact gate suppressed display.`);
@@ -150,7 +150,7 @@ async function deleteLocalPairwiseContact(user,label) {
   const suffix=meta.match(/Surrogate …([0-9a-f]{8})/i)?.[1];
   assert.ok(suffix,label+": missing surrogate before delete");
   await card.locator("button").filter({hasText:"Удалить локально"}).click();
-  await user.page.waitForFunction(()=>/Пока нет локальных pairwise-контактов/i.test(document.querySelector("#contacts")?.textContent||""),null,{timeout:15000});
+  await user.page.waitForFunction(()=>/Пока нет локальных pairwise-контактов/i.test(document.querySelector("#contacts")?.textContent||""),null,{timeout:10000});
   return suffix;
 }
 async function refreshAndAssertSameContact(user,label,suffix) {
@@ -170,7 +170,7 @@ async function sendAndAssert(sender, receiver, direction) {
     const status = document.querySelector("#status")?.textContent || "";
     const next = status.match(/call_id:\s*([0-9a-f-]{36})/i)?.[1] || null;
     return /Тестовый push отправлен/i.test(status) && !!next && next !== previous;
-  }, previousCallId, { timeout: 30000 });
+  }, previousCallId, { timeout: 20000 });
   const senderStatus = await sender.page.locator("#status").innerText();
   const callId = senderStatus.match(/call_id:\s*([0-9a-f-]{36})/i)?.[1];
   assert.ok(callId, direction + ": sender did not expose the unique test call_id.");
@@ -189,7 +189,7 @@ async function sendAndAssert(sender, receiver, direction) {
         } catch { return false; }
       });
     } finally { db.close(); }
-  }, callId, { timeout: 90000 });
+  }, callId, { timeout: 20000 });
   const notifications = await receiver.page.evaluate(async()=> (await navigator.serviceWorker.ready).getNotifications().then(items=>items.length));
   assert.equal(notifications,0,direction+": test page notification suppression failed.");
   const receiverStatus = await receiver.page.locator("#status").innerText();
@@ -206,7 +206,7 @@ try {
 
   await userA.page.locator("#create-invite").click();
   await userA.page.waitForFunction(() => !!document.querySelector("#invite-result a[href]"),
-    null, { timeout: 45000 });
+    null, { timeout: 20000 });
   const invitationUrl = await userA.page.locator("#invite-result a[href]").getAttribute("href");
   assert.ok(invitationUrl, "Pairwise invitation URL was not created.");
   const parsedInvite = new URL(invitationUrl);
@@ -219,7 +219,7 @@ try {
   await userB.page.locator("#invite-input").fill(invitationUrl);
   await userB.page.locator("#redeem-invite").click();
   await userB.page.waitForFunction(() => /оба направления push-разрешений сохранены/i.test(
-    document.querySelector("#status")?.textContent || ""), null, { timeout: 90000 });
+    document.querySelector("#status")?.textContent || ""), null, { timeout: 20000 });
   console.log("PASS: B redeemed invitation; both directional push permissions were issued.");
 
   await Promise.all([refreshAndWait(userA, "A"), refreshAndWait(userB, "B")]);
