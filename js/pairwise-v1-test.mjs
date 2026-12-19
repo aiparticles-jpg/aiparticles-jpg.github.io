@@ -20,7 +20,7 @@ import {
   decodePairwiseInvitationInput,
   encodePairwiseInvitationUrl,
   resolveRedeemedPairwiseContact
-} from "./pairwise-invitation-flow-v2.mjs?v=2";
+} from "./pairwise-invitation-flow-v2.mjs?v=3";
 import {
   savePairwiseContact,
   getPairwiseContact,
