@@ -187,10 +187,9 @@ try {
     const gapHandled = await store.advancePairwiseIncomingSequence(surrogate, "2");
     const contiguousHandled = await store.advancePairwiseIncomingSequence(surrogate, "1");
     const sequenceState = await store.getPairwiseSequenceState(surrogate);
-    await store.setPairwiseInboxCursor("88");
     const inboxCursor = await store.getPairwiseInboxCursor();
     let cursorBackwardsRejected = false;
-    try { await store.setPairwiseInboxCursor("87"); } catch { cursorBackwardsRejected = true; }
+    try { await store.setPairwiseInboxCursor("98"); } catch { cursorBackwardsRejected = true; }
 
     const quarantineId = await store.savePairwiseInboxQuarantine({
       contactSurrogate: surrogate, recipientSeq: "9",
@@ -310,7 +309,7 @@ try {
         outboxAfterRetry.length === 0 && outgoingPairwiseEvents.some(item => item.id === "pairwise-outgoing-message-1" && item.text === "retry safely" && item.delivery_status === "sent"),
       legacyOutboxBlocked: legacyOutboxRetry.some(item => item.status === "blocked" && item.reason === "legacy_requires_reencrypt") && legacyOutboxRpcCalls === 0,
       pairwiseSequenceCorrect: nextOutgoing === "2" && gapHandled === false && contiguousHandled === true && sequenceState.outgoing === "2" && sequenceState.incoming === "2",
-      pairwiseCursorCorrect: inboxCursor === "88" && cursorBackwardsRejected,
+      pairwiseCursorCorrect: inboxCursor === "99" && cursorBackwardsRejected,
       pairwiseQuarantinePersisted: quarantineId === surrogate + ":9" && quarantineRows.length === 1 && quarantineDeleted,
       pairwiseCallCancelPersisted: cancelId === surrogate + ":pairwise-sid-1" && pendingCancel?.sid === "pairwise-sid-1" && cancelDeleted,
       listCount: list.length,
