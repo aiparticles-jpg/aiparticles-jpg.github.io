@@ -175,7 +175,7 @@ function updateReplyInviteStatus(){
  const wasSent=!!sentContactRequests[peer]&&!completedContactRequests.has(peer);
  setInlineStatus(els.replyInviteStatus,wasSent?"Ответное приглашение этому контакту уже отправлялось. При необходимости его можно послать ещё раз.":"");
 }
-const state={secure:null,webrtc:null,supabaseUserId:null,role:null,peerPresent:false,connecting:false,hangingUp:false,disconnectTimer:null,callStarted:false,answeringCall:false,editingName:false,incomingCall:false,incomingTimer:null,callAttemptTimer:null,callAttemptSid:null,callTimer:null,outgoingCall:false,outgoingCallExpiresAt:null,ringingKind:null,ringContext:null,ringPulseTimer:null,ringOscillators:[],ringMasterGain:null,ringAnalyser:null,ringDiagnosticTimers:[],ringDiagnosticDone:false,ringResumePromise:null,callPeer:"",callPeerLabel:"",callReturnFocus:null,micMuted:false,speakerOutputId:null,audioOutputCount:null,audioOutputCheckPending:false};
+const state={secure:null,webrtc:null,supabaseUserId:null,role:null,peerPresent:false,connecting:false,hangingUp:false,disconnectTimer:null,callStarted:false,answeringCall:false,editingName:false,incomingCall:false,incomingLockPending:false,incomingTimer:null,callAttemptTimer:null,callAttemptSid:null,callTimer:null,outgoingCall:false,outgoingCallExpiresAt:null,ringingKind:null,ringContext:null,ringPulseTimer:null,ringOscillators:[],ringMasterGain:null,ringAnalyser:null,ringDiagnosticTimers:[],ringDiagnosticDone:false,ringResumePromise:null,callPeer:"",callPeerLabel:"",callReturnFocus:null,callLockPeer:"",callLockRelease:null,micMuted:false,speakerOutputId:null,audioOutputCount:null,audioOutputCheckPending:false};
 let diagnosticReportStartedPerf=null;
 const diagnosticLogAutoFollow={main:true,serviceWorker:true};
 const MAX_DIAGNOSTIC_LOG_LINES=200;
@@ -687,10 +687,50 @@ function setCallPeer(peerId,fallbackLabel=""){
  els.callScreenAvatar.textContent=contactInitials(label);
  els.callScreenAvatar.style.backgroundColor=contactAvatarColor(state.callPeer);
 }
-function showIncomingCall({peer,peerId,sid,receivedAt}){
- if(state.connecting||state.callStarted||state.incomingCall||!sid)return;
+function releasePeerCallLock(){
+ const release=state.callLockRelease;
+ state.callLockRelease=null;
+ state.callLockPeer="";
+ try{release?.()}catch{}
+}
+async function acquirePeerCallLock(peerId){
+ if(!SupabaseSecureSignaling.validUserId(peerId)||peerId===state.me)return false;
+ if(state.callLockRelease)return state.callLockPeer===peerId;
+ if(!navigator.locks?.request)return true;
+ let resolveAcquired;
+ const acquired=new Promise(resolve=>{resolveAcquired=resolve});
+ let releaseHold;
+ const hold=new Promise(resolve=>{releaseHold=resolve});
+ navigator.locks.request("voicelink-call:"+peerId,{mode:"exclusive",ifAvailable:true},async lock=>{
+  if(!lock){resolveAcquired(false);return;}
+  state.callLockPeer=peerId;
+  state.callLockRelease=()=>{
+   if(state.callLockPeer!==peerId)return;
+   state.callLockPeer="";
+   state.callLockRelease=null;
+   releaseHold();
+  };
+  resolveAcquired(true);
+  await hold;
+ }).catch(error=>{
+  resolveAcquired(false);
+  debug("[call-lock] не удалось получить блокировку контакта: "+(error.message||String(error)));
+ });
+ return acquired;
+}
+async function showIncomingCall({peer,peerId,sid,receivedAt}){
+ if(state.connecting||state.callStarted||state.incomingCall||state.incomingLockPending||!sid)return;
  const incomingPeer=peerId||state.secure?.peer||"";
  if(!SupabaseSecureSignaling.validUserId(incomingPeer)||incomingPeer===state.me)return;
+ state.incomingLockPending=true;
+ const lockAcquired=await acquirePeerCallLock(incomingPeer);
+ state.incomingLockPending=false;
+ if(!lockAcquired){
+  debug("[call-lock] входящий вызов отклонён: контакт уже обрабатывается в другой вкладке; peer="+incomingPeer.slice(0,8)+".");
+  state.secure?.dismissIncoming();
+  return;
+ }
+ if(state.connecting||state.callStarted||state.incomingCall){releasePeerCallLock();return;}
  if(state.outgoingCall){
   if(state.secure?.role!=="A"||state.secure?.hello)return;
   stopOutgoingCall();
@@ -746,7 +786,7 @@ async function rejectIncoming(){
   clearIncomingUi();stopRinging();
   setStatus("Вызов отклонён","Вызывающий получил подтверждённое уведомление об отказе.","idle");
   debug("Входящий вызов явно отклонён; подтверждённое сообщение отправлено через Supabase.");
-  closeCallScreen();
+  closeCallScreen();releasePeerCallLock();
  }catch(error){showError("Не удалось отправить отказ: "+(error.message||String(error)));}
 }
 async function dismissIncoming(timedOut=false){
@@ -1134,6 +1174,12 @@ async function connect(){
  const answering=state.incomingCall;
  if(!answering)setCallPeer(els.peer.value,els.contactScreenName.textContent);
  const peer=state.callPeer;
+ const lockAcquired=await acquirePeerCallLock(peer);
+ if(!lockAcquired){
+  setStatus("Контакт занят в другой вкладке","Этот контакт уже обрабатывается в другой вкладке VoiceLink. Выберите другой контакт или переключитесь на активный вызов.","wait");
+  debug("[call-lock] попытка вызова отклонена: peer="+String(peer).slice(0,8)+" уже занят другой вкладкой.");
+  return;
+ }
  openCallScreen();
  state.answeringCall=answering;
  if(answering){state.secure?.acceptIncoming();clearIncomingUi();stopRinging();els.callScreenStatus.textContent="Соединяемся…"}
@@ -2216,7 +2262,7 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=61",{
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=62",{
     name:"voicelink-inbox-runtime-v1",type:"module"
    });
    sharedInboxPort=sharedInboxWorker.port;
@@ -2300,6 +2346,7 @@ async function startSupabaseInbox(){
      sharedInboxPort.postMessage({type:"CONNECT",userId:state.supabaseUserId,accessToken:data.session.access_token});
     }else if(message.type==="CONNECTED"){
      debug("[SharedWorker Inbox] общий транспорт подключён; instance="+message.instanceId+"; processor="+(message.isProcessor?"эта вкладка":"другая вкладка")+"; cursor="+String(message.cursor||"0")+".");
+      sharedInboxPort.postMessage({type:"TAB_ACTIVITY",visible:document.visibilityState==="visible",focused:document.hasFocus()});
     }else if(message.type==="SESSION_UPDATE_RESULT"){
      debug("[SharedWorker Auth] обновление JWT "+(message.ok?"принято":"не принято")+"; realtime="+String(message.realtimeStatus||"unknown")+(message.reason?"; причина="+String(message.reason):"")+".");
     }else if(message.type==="REALTIME_STATUS"){
