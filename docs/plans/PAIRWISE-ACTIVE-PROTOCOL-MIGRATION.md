@@ -417,3 +417,9 @@ The complete syntax/test workflow passed after integration (including the existi
 - Notification-click chat routing now accepts only the pairwise sender surrogate (or its local pairwise UI key); legacy UUID sender IDs are ignored.
 - Old local UUID records remain available for the one-time migration and unresolved contacts remain untouched, but active UI actions no longer resolve them as live contacts.
 - CI for this cleanup is running; production and live Supabase remain unchanged.
+
+## 40. Pairwise-only notification click routing (2026-12-19)
+
+- The Service Worker now creates new-message click routes only when the payload sender is a 64-hex pairwise surrogate. UUID sender IDs are no longer accepted for new-message chat navigation.
+- The app's notification-click handler likewise accepts only the local pairwise UI key or a pairwise surrogate and ignores legacy UUID sender IDs.
+- This keeps notification navigation aligned with the pairwise-only contact list and avoids a stale push payload reopening the disabled UUID chat path.
