@@ -262,3 +262,23 @@ References checked: [Supabase Broadcast](https://supabase.com/docs/guides/realti
 - Completed the visible history merge for pairwise-linked contacts: the chat now combines surrogate-keyed pairwise conversation events with migrated pairwise call-history entries, sorted chronologically. This prevents older call history migrated into `pairwise_call_history` from disappearing when the pairwise chat renderer switches away from the UUID conversation store.
 - This does not enable pairwise voice calls. Existing WebRTC signaling remains UUID-based and the UI guard intentionally blocks it for pairwise-linked contacts. Pairwise call signaling still needs its own surrogate-only state machine and page/SharedWorker ACK path; forwarding v2 call payloads into the UUID signaling class would reintroduce identity coupling and is not acceptable.
 - The history-rendering change is branch-only and awaits the syntax and Chromium workflows triggered by commit `40497e9532d363afd40ff043cf0204ac88b82246`. No live Supabase migration or production deployment was performed.
+
+## 21. Pairwise voice-call transport audit (2026-12-19)
+
+The call path was traced end-to-end before implementing it. The current v2 durable Inbox transport is sufficient as the encrypted carrier; a separate UUID-addressed signaling table is neither required nor acceptable.
+
+Verified current behavior:
+- `queueAndSubmitPairwiseMessageV2` encrypts arbitrary typed message bodies into the same surrogate-routed durable Inbox and retains stable ciphertext/sequence for retries.
+- `createPairwiseSharedWorkerInboxProcessor` currently accepts only `text` and `delivered`; every other type is quarantined as `unsupported_pairwise_message_type`. Therefore call messages cannot currently reach a call controller.
+- Existing `SupabaseSecureSignaling` is UUID-bound: it validates UUID peers, resolves UUID contacts/grants, and its SharedWorker signal-inbox processor reads UUID sender identity. It must not be reused by passing a surrogate as a peer.
+- The UI already blocks legacy UUID call initiation for pairwise-linked contacts. Keep that safety boundary until the v2 call controller is end-to-end ready.
+
+Implementation contract for the next call milestone:
+1. Add a dedicated pairwise call controller with no UUID peer fields. Address every message only by `contact_surrogate` and bind it to `conversation_context`.
+2. Define and validate a bounded call message family: `call_offer`, `call_answer`, `call_reject`, `call_cancel`, `call_ice`, `call_hangup`; every message carries a random call id, monotonic per-direction message sequence (already supplied by v2 envelope), expiry, and strict size limits. SDP/ICE remains end-to-end encrypted in the v2 envelope.
+3. Extend the SharedWorker Inbox processor to route these types to the pairwise call controller rather than quarantine them. Realtime remains a wake-up only; durable Inbox rows remain the source of truth. Worker broadcasts sanitized call events to all tabs; one active tab claims the call UI using a Web Lock keyed by the contact surrogate.
+4. Route outgoing call messages through `PUBLISH_PAIRWISE_OUTBOUND_MESSAGE`; preserve durable outbox retry and dedupe. Do not create a second signaling transport or expose raw UUIDs.
+5. Add pure state-machine tests for simultaneous offers, duplicate/reordered ICE, stale/expired offers, cancel-vs-answer races, reject, hangup, tab claim/release, and reconnect/outbox replay. Add a browser two-tab test before enabling the UI.
+6. Only after these pass, connect the state machine to the existing WebRTC media layer, recording pairwise call history by surrogate. Existing UUID call behavior remains untouched for non-pairwise contacts.
+
+No code in the existing UUID signaling class or live Supabase schema was changed during this audit. This is a documented implementation boundary, not a claim that pairwise calling is complete.
