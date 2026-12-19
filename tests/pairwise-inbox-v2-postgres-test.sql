@@ -239,6 +239,18 @@ begin
     raise exception 'both linked users did not receive the same invitation key hash';
   end if;
 
+  if has_table_privilege('authenticated', 'private.pairwise_invitation_bindings', 'SELECT')
+     or has_table_privilege('anon', 'private.pairwise_invitation_bindings', 'SELECT') then
+    raise exception 'pairwise invitation binding table is directly readable by a client role';
+  end if;
+
+  begin
+    perform * from public.redeem_pairwise_invitation_v2(v_invitation_id);
+    raise exception 'expected one-time invitation replay rejection was not raised';
+  exception when sqlstate 'P0001' then
+    null;
+  end;
+
   perform set_config('request.jwt.claim.sub', v_a::text, true);
   perform set_config('request.jwt.claims', jsonb_build_object('sub', v_a, 'is_anonymous', true)::text, true);
   select input_index, contact_surrogate
