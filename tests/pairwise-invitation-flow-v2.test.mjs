@@ -17,6 +17,9 @@ assert.equal(new URL(url).protocol, "https:");
 assert.deepEqual(decodePairwiseInvitationInput(url), invitation);
 assert.deepEqual(decodePairwiseInvitationInput(new URL(url).hash), invitation);
 assert.throws(() => encodePairwiseInvitationUrl("http://example.test/", invitation));
+assert.throws(() => encodePairwiseInvitationUrl("https://example.test/", { ...invitation, version: "2026-12-16" }));
+const insecureUrl = new URL(url); insecureUrl.protocol = "http:";
+assert.throws(() => decodePairwiseInvitationInput(insecureUrl.href));
 assert.throws(() => decodePairwiseInvitationInput("https://example.test/#contact=broken"));
 
 const contactRow = {
