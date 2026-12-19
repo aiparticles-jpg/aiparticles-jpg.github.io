@@ -18,6 +18,7 @@ export function decodePairwiseInvitationInput(input) {
   let encoded = raw;
   try {
     const url = new URL(raw);
+    if (url.protocol !== "https:") fail("invitation_requires_https");
     encoded = new URLSearchParams(url.hash.slice(1)).get("contact") || "";
   } catch {
     if (raw.startsWith("#")) encoded = new URLSearchParams(raw.slice(1)).get("contact") || "";
