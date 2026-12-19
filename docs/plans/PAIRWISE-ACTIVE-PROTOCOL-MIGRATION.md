@@ -509,3 +509,10 @@ The complete syntax/test workflow passed after integration (including the existi
 - Added regression coverage for the harness imports, v2 APIs, receipt event, invitation hash format, and absence of the removed receiver-test protocol.
 - Latest syntax/regression CI passed [run 50540093659](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50540093659). Chromium startup smoke passed [run 50540005225](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50540005225).
 - The full two-device push E2E workflow is already configured to run after a successful GitHub Pages recovery deployment to `main`; it creates two independent persistent Chromium profiles, registers real OneSignal devices, redeems a v2 invite, tests push in both directions, deletes/re-adds local contacts, and cleans up temporary Auth users. It cannot run against this branch until the Pages test harness is deployed to the production origin allowed by the Edge Function CORS policy.
+
+## 51. Include active pairwise call UI routing assertion in CI (2026-12-20)
+
+- Audit found `tests/pairwise-active-call-routing.test.mjs` existed and covered the actual app-level outgoing/incoming call UI guard, but the branch syntax/regression workflow did not execute it. The call-domain, signaling, and lock unit tests were already in CI; this left the final app wiring assertion unrun.
+- Added `node --test tests/pairwise-active-call-routing.test.mjs` to `.github/workflows/voicelink-syntax.yml` immediately after the pairwise call-lock test.
+- Workflow change committed on `pairwise-active-protocol-v1`: `ba279b558b8f93a4c8167504aa02e9598bd3b235`.
+- At documentation time, no push workflow run or combined status had appeared for this commit yet. Do not claim the new assertion passed until its CI run completes.
