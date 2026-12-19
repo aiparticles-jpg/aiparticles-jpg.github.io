@@ -1267,7 +1267,7 @@ async function createContactInvitationNow({expectedRevision=null}={}){
    new window.QRCode(els.inviteQr,{text:url,width:220,height:220,colorDark:"#101827",colorLight:"#ffffff",correctLevel:window.QRCode.CorrectLevel.M});
    setInlineStatus(els.inviteStatus,"");
   }catch(qrError){setInlineStatus(els.invitationScreenStatus,"Ссылка создана. QR-код пока недоступен: "+(qrError.message||String(qrError)),true)}
-  debug("Создано одноразовое pairwise v2 приглашение; contact_surrogate="+contact.contact_surrogate.slice(0,12)+"…");return true;
+  debug("Создано одноразовое pairwise v2 приглашение; ожидается погашение получателем.");return true;
  }catch(error){setInlineStatus(els.inviteStatus,"Приглашение не создано. "+(error.message||String(error)),true);return false}
  finally{els.createInvite.disabled=false;els.createInvite.removeAttribute("aria-busy");els.profileDisplayName.disabled=false;els.inviteContactName.disabled=false}
 }
