@@ -5,25 +5,33 @@ import {
   redeemPairwiseInvitation,
   issuePairwisePushPermissions,
   loadMyPairwisePushPermissions,
-  mapLegacyPairwiseContacts
+  mapLegacyPairwiseContacts,
+  hashPairwiseInvitationId,
+  loadMyPairwiseContacts
 } from "../js/pairwise-identity-client.mjs";
 
 const invitationId = "A".repeat(43);
 const surrogate = "a".repeat(64);
 const context = "b".repeat(64);
 const permission = "v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAA";
+const invitationHash = await hashPairwiseInvitationId(invitationId);
 
 let rpcCalls = [];
 const supabase = {
   async rpc(name, args) {
     rpcCalls.push({ name, args });
-    if (name === "create_invitation_v1") return { data: invitationId, error: null };
-    if (name === "redeem_invitation_v1") return {
-      data: [{ contact_surrogate: surrogate, conversation_context: context }],
+    if (name === "create_pairwise_invitation_v2") return { data: invitationId, error: null };
+    if (name === "redeem_pairwise_invitation_v2") return {
+      data: [{ contact_surrogate: surrogate, conversation_context: context, invitation_key_hash: invitationHash }],
       error: null
     };
     if (name === "get_my_push_permissions_v1") return {
       data: [{ contact_surrogate: surrogate, permission_ciphertext: permission }],
+      error: null
+    };
+    if (name === "get_pairwise_contacts_v2") return {
+      data: [{ contact_surrogate: surrogate, conversation_context: context,
+        local_is_canonical_a: true, invitation_key_hash: invitationHash }],
       error: null
     };
     if (name === "map_legacy_pairwise_contacts_v1") return {
@@ -63,8 +71,13 @@ assert.deepEqual(redeemed, {
   conversation_context: context
 });
 assert.equal(Object.hasOwn(redeemed, "peer_id"), false);
-assert.equal(rpcCalls[1].name, "redeem_invitation_v1");
+assert.equal(rpcCalls[1].name, "redeem_pairwise_invitation_v2");
 assert.deepEqual(rpcCalls[1].args, { p_invitation_id: invitationId });
+assert.equal(redeemed.invitation_key_hash, invitationHash);
+assert.deepEqual(await loadMyPairwiseContacts(supabase), [{
+  contact_surrogate: surrogate, conversation_context: context,
+  local_is_canonical_a: true, invitation_key_hash: invitationHash
+}]);
 
 assert.deepEqual(await issuePairwisePushPermissions(supabase, surrogate), { ok: true, stored: true });
 assert.deepEqual(await loadMyPairwisePushPermissions(supabase), [{
