@@ -432,7 +432,8 @@ export async function savePairwiseContact(contact) {
   const store = tx.objectStore("pairwise_contacts");
   const existing = await requestValue(store.get(contact.contact_surrogate));
   const record = { contact_surrogate: contact.contact_surrogate, conversation_context: contact.conversation_context,
-    created_at: existing?.created_at || new Date().toISOString(), updated_at: new Date().toISOString() };
+    created_at: existing?.created_at || new Date().toISOString(), updated_at: new Date().toISOString(),
+    ...(existing?.last_interaction_at ? { last_interaction_at: existing.last_interaction_at } : {}) };
   const displayName = contact.display_name === undefined ? existing?.display_name : (contact.display_name || undefined);
   const permission = contact.permission_ciphertext === undefined ? existing?.permission_ciphertext : (contact.permission_ciphertext || undefined);
   const sharedSecret = contact.shared_secret === undefined ? existing?.shared_secret : (contact.shared_secret || undefined);
