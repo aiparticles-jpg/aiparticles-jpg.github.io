@@ -188,6 +188,8 @@ async function dumpFailure(pages, pageErrors, rtpSnapshots) {
         booted: document.documentElement.dataset.voicelinkBooted,
         appNotice: document.querySelector("#app-notice")?.textContent || "",
         callError: document.querySelector("#call-error-message")?.textContent || "",
+        invitationStatus: document.querySelector("#invite-status")?.textContent || "",
+        redemptionStatus: document.querySelector("#qr-status")?.textContent || "",
         incomingVisible: !!document.querySelector("#answer-incoming") &&
           !document.querySelector("#answer-incoming").classList.contains("hidden"),
         callScreenVisible: !!document.querySelector("#call-screen") &&
@@ -416,8 +418,10 @@ try {
   await userB.page.locator("#contact-invitation-details").waitFor({ state: "visible", timeout: 10000 });
   await userB.page.locator("#contact-name").fill("CI User A");
   await userB.page.locator("#import-contact").click();
-  const surrogateA = await waitForPairwiseContact(userA.page, "User A");
+  // Confirm the recipient actually completed redemption before checking the
+  // inviter's asynchronous reconciliation path.
   const surrogateB = await waitForPairwiseContact(userB.page, "User B");
+  const surrogateA = await waitForPairwiseContact(userA.page, "User A");
   assert.notEqual(surrogateA, surrogateB,
     "Each viewer must receive a distinct directional contact surrogate.");
   console.log("PASS: invitation redemption and encrypted contact acceptance completed in both independent contexts.");
