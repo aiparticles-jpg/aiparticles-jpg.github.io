@@ -4,6 +4,13 @@ import { readFile } from "node:fs/promises";
 
 const app=await readFile(new URL("../js/app.js",import.meta.url),"utf8");
 
+test("pairwise UI peer IDs strip the complete pairwise: prefix",()=>{
+ assert.match(app,/function pairwiseUiPeerId\(contactSurrogate\)\{return "pairwise:"\+contactSurrogate;\}/);
+ assert.match(app,/peerKey\.slice\("pairwise:".length\)/);
+ assert.match(app,/peer\.slice\("pairwise:".length\)/);
+ assert.doesNotMatch(app,/peer(?:Key|Id)?\.slice\(8\)/);
+});
+
 test("active app issues and refreshes directional pairwise push permissions",()=>{
  assert.match(app,/issuePairwisePushPermissions,\s*loadMyPairwisePushPermissions/);
  assert.match(app,/async function issuePairwisePushPermissionsForContact\(contact\)/);
