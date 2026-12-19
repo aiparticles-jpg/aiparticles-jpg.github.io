@@ -800,7 +800,7 @@ async function dismissIncoming(timedOut=false){
   setStatus("Вызов скрыт","Вызывающий не уведомлён и продолжит ожидать до своего тайм-аута.","idle");
   debug("Пользователь скрыл входящий вызов локально; POST не отправлялся.");
  }
- closeCallScreen();
+ closeCallScreen();releasePeerCallLock();
 }
 async function finishRejectedCall(info){
  if(!state.outgoingCall)return;
@@ -810,7 +810,7 @@ async function finishRejectedCall(info){
  state.callStarted=false;state.peerPresent=false;updateCallButtons();
  setStatus("Вызов отклонён",(info.peer||"Контакт")+" отклонил входящий вызов.","idle");
  debug("Получен подписанный отказ от вызова "+info.sid+".");
- closeCallScreen();
+ closeCallScreen();releasePeerCallLock();
 }
 async function finishNoAnswer(){
  if(!state.outgoingCall)return;
@@ -820,7 +820,7 @@ async function finishNoAnswer(){
  state.callStarted=false;state.peerPresent=false;updateCallButtons();
  setStatus("Нет ответа","Время ожидания истекло. Вызов завершён только на этом устройстве; уведомление об отмене не отправлялось.","idle");
  debug("Локальное ожидание исходящего вызова истекло; signaling-сессия сохранена для принятия answer, созданного до expiresAt. Новые сообщения не отправлялись.");
- closeCallScreen();
+ closeCallScreen();releasePeerCallLock();
 }
 let remoteAudioDiagnosticTimer=null;
 function stopRemoteAudioDiagnostics(){
@@ -2349,7 +2349,7 @@ async function startSupabaseInbox(){
       sharedInboxPort.postMessage({type:"TAB_ACTIVITY",visible:document.visibilityState==="visible",focused:document.hasFocus()});
     }else if(message.type==="PROCESSOR_CHANGED"){
       debug("[SharedWorker Inbox] обработчик переключён: "+(message.isProcessor?"эта вкладка":"другая вкладка")+"; connectedTabs="+String(message.connectedTabs)+".");
-     else if(message.type==="SESSION_UPDATE_RESULT"){
+    }else if(message.type==="SESSION_UPDATE_RESULT"){
      debug("[SharedWorker Auth] обновление JWT "+(message.ok?"принято":"не принято")+"; realtime="+String(message.realtimeStatus||"unknown")+(message.reason?"; причина="+String(message.reason):"")+".");
     }else if(message.type==="REALTIME_STATUS"){
      debug("[SharedWorker Inbox] Realtime status="+message.status+".");
@@ -3519,6 +3519,9 @@ async function retryCallMicrophoneAfterReturn(reason){
    debug("Не удалось повторно получить микрофон после возвращения приложения: "+(error.name||"Error")+": "+(error.message||String(error)));
   }
  }finally{microphoneRecoveryInProgress=false}
+}
+function reportSharedInboxTabActivity(){
+ try{sharedInboxPort?.postMessage({type:"TAB_ACTIVITY",visible:document.visibilityState==="visible",focused:document.hasFocus()})}catch{}
 }
 document.addEventListener("visibilitychange",()=>{
   reportSharedInboxTabActivity();
