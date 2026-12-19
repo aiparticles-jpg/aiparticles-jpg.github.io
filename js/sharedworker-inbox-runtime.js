@@ -8,6 +8,7 @@ import {
 import { fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs";
 import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs";
 import { reducePairwiseCallSignal } from "./pairwise-call-domain-v2.mjs";
+import { createInboxRecoveryRetryScheduler } from "./supabase-inbox-recovery-retry.mjs";
 
 const INSTANCE_ID = crypto.randomUUID();
 const SUPABASE_URL = "https://lcmccpecmtnqknthtijl.supabase.co";
