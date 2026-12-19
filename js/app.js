@@ -1590,38 +1590,21 @@ const sharedInboxHistoryRecoveryRequests=new Map();
 const sharedInboxChatRequests=new Map();
 const sharedInboxPublishRequests=new Map();
 const enqueueSupabaseInboxTask=createSerialTaskQueue();
-let supabaseRecoveryScheduled=false;
-let supabaseRecoveryRunning=false;
-let supabaseRecoveryRequested=false;
-
 function requestSupabaseInboxRecovery(reason){
  if(sharedInboxTransportActive&&sharedInboxPort){
-  debug("[SharedWorker Inbox] запрос durable recovery: "+String(reason||"возврат приложения")+".");
+  debug("[SharedWorker Inbox] запрос durable pairwise recovery: "+String(reason||"возврат приложения")+".");
   try{sharedInboxPort.postMessage({type:"RECOVER"})}
-  catch(error){debug("[SharedWorker Inbox] не удалось запросить recovery: "+(error.message||String(error)));}
+  catch(error){debug("[SharedWorker Inbox] не удалось запросить pairwise recovery: "+(error.message||String(error)));}
   return;
  }
  scheduleSupabaseInboxRecovery();
 }
 
 function scheduleSupabaseInboxRecovery(){
- if(sharedInboxTransportActive)return;
- if(!state.supabaseUserId)return;
- supabaseRecoveryRequested=true;
- if(supabaseRecoveryScheduled||supabaseRecoveryRunning)return;
- supabaseRecoveryScheduled=true;
- Promise.resolve().then(async()=>{
-  supabaseRecoveryScheduled=false;
-  while(supabaseRecoveryRequested){
-   supabaseRecoveryRequested=false;
-   try{await recoverSupabaseInbox()}
-   catch(error){
-    debug("Не удалось восстановить Supabase inbox: "+(error.message||String(error))+"; повтор через 5 секунд.");
-    setTimeout(scheduleSupabaseInboxRecovery,5000);
-    break;
-   }
-  }
- });
+ // The app now requires the pairwise SharedWorker at startup. Never fall back
+ // to the retired UUID Inbox processor if a push arrives before CONNECT or if
+ // the SharedWorker is unavailable; wait for the active transport instead.
+ debug("[Pairwise Inbox] recovery deferred: SharedWorker transport is not connected; legacy UUID recovery is disabled.");
 }
 
 
