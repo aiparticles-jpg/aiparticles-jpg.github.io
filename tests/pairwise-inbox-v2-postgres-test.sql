@@ -246,7 +246,7 @@ begin
 
   begin
     perform * from public.redeem_pairwise_invitation_v2(v_invitation_id);
-    raise exception 'expected one-time invitation replay rejection was not raised';
+    raise exception 'expected one-time invitation replay rejection was not raised' using errcode = 'P0002';
   exception when sqlstate 'P0001' then
     null;
   end;
