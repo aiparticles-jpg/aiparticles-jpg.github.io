@@ -488,3 +488,45 @@ Add a separate, versioned pairwise local persistence store keyed by `contact_sur
 - Refresh/re-add gate passed both ways. B retained surrogate suffix `782c7655`; A retained `84a83b0d`. After re-add, A → B was ACKed with `bafaaaed-608a-417c-bc0b-bbeeb3add375` and B → A with `482823ba-3183-44da-92aa-62e540b20cc4`. No test push invoked `showNotification`.
 - CI cleanup removed both temporary anonymous Auth users. The earlier false negatives were in the runner's stale-call_id correlation: it reused a previous sender status before the new request completed. The runner now waits for a fresh call_id, and this complete run passed.
 - Scope boundary: the pairwise invitation + push + local delete/re-add gate is complete. The active UUID-based contact/message/call protocol is **not** migrated. The next release must migrate active push senders/click routing and then the E2EE inbox/call signaling/SharedWorker/IndexedDB flows as one verified compatibility transition; do not remove the UUID baseline yet.
+
+
+## 12.18 Active-app push sender and notification-click audit — 2026-12-20
+
+This checkpoint is a source-code audit only. It does not change the deployed UUID protocol.
+
+### Confirmed active-app paths
+
+- `js/app.js` imports `sendPushEventToContact` from `js/push-api.js`. The active call path sends `incoming_call`; the active chat path sends `new_message`. These are production senders, not the isolated pairwise test page.
+- `js/push-api.js` loads the recipient contact by its UUID key, reads `contact.push_subscription_id`, obtains the local signaling identity, and POSTs `user_id` plus the browser-selected `recipient_subscription_id` to Render `/v1/push`. It does not load or use the directional pairwise permission.
+- `backend/server.js` retains both routes. `/v1/push` validates and forwards the browser-provided Subscription ID; `/v2/push` decrypts the opaque directional permission and derives the recipient Subscription ID from the authenticated ciphertext. Do not remove `/v1/push` while the active app still calls it.
+- `OneSignalSDKWorker.js` already has two notification-filter branches: UUID senders are checked against the legacy `contacts` store; 64-hex pairwise senders are checked against `pairwise_contacts` and require a valid pair conversation context. The isolated pairwise E2E exercises the latter branch.
+- The active Service Worker notification-click handler still accepts `sender_id` as a UUID for `new_message` and places it in the `openChat` URL parameter. The active app handles `openChat` by opening a UUID-keyed conversation. Pairwise surrogate click routing is therefore not yet integrated.
+- The active app still imports the UUID-based contact exchange, UUID-based local contact APIs, UUID-based Supabase inbox/signaling, and envelope-v1 protocol. The pairwise test page and pairwise identity client remain isolated from these production paths.
+
+### Migration boundary
+
+A sender-only switch is unsafe: the recipient's Service Worker could filter a pairwise surrogate, but the active app would not know which local conversation to open from that surrogate. A click-only switch is equally unsafe: the active app's conversation, inbox, and call state remain keyed by the legacy UUID. Do not bridge this by putting the peer UUID back into push metadata or the pairwise invitation package.
+
+The production transition must introduce a consistent viewer-specific contact identity and pair context across:
+1. contact redemption and the local contact mapping;
+2. push permission loading and active `/v2/push` senders;
+3. Service Worker notification filtering and notification-click routing;
+4. chat open/navigation and message/inbox sender identity;
+5. call signaling and SharedWorker message routing;
+6. E2EE envelope versioning, sequence/quarantine state, outbox, and IndexedDB migration.
+
+### Next implementation sequence
+
+1. Specify and test a local-only migration bridge for already-saved UUID contacts. It may consume identities already present in that browser's legacy store, but must not cause Supabase to return peer UUIDs or expose them in new packages, push metadata, or inbox rows.
+2. Define pairwise contact records with an explicit stable surrogate plus pair conversation context, and define the mapping required for existing local conversations without changing their cryptographic meaning prematurely.
+3. Specify envelope v2 (pair context + explicit direction labels) and add unit tests for both directions, cross-contact isolation, tampering, and historical key recovery before production use.
+4. Implement the active push sender and click-routing changes against the same pairwise contact record; keep `/v1/push` available until no production caller uses it.
+5. Migrate inbox, call signaling, SharedWorker, outbox/quarantine/sequence stores, and notification recovery as one versioned client transition.
+6. Run the full two-user browser E2E: existing-contact migration, invite/redeem, encrypted messages in both directions, inbox recovery, calls and audio, push receipt/click in both directions, local deletion suppression, refresh/re-add with the same surrogate, and cross-contact non-correlation. Only then retire UUID protocol fields and `/v1/push`.
+
+### Guardrails reaffirmed
+
+- No production sender, click route, inbox row, or new invitation may expose another user's real Auth UUID or OneSignal Subscription ID.
+- No legacy local contact, key, conversation, outbox, quarantine, or cursor data may be cleared as a migration shortcut.
+- Do not switch only the push sender or only the Service Worker. Both must land with the app's surrogate-aware navigation and contact identity.
+- Keep the current UUID production path operational until the complete compatibility transition passes the full E2E gate.
