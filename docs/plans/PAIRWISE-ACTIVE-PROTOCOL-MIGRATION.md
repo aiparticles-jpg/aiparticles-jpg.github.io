@@ -224,3 +224,13 @@ References checked: [Supabase Broadcast](https://supabase.com/docs/guides/realti
 - This is deliberately a first-stage Inbox integration: pairwise call signaling, key rotation, delivery-receipt sending, quarantine replay, pairwise contact UI, and full two-device E2E are not yet wired. No main-app cutover or live SQL migration was performed.
 
 - CI after this wiring: module/unit workflow [50479270101](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50479270101) passed, including the new pairwise SharedWorker Inbox tests; Chromium startup and existing two-tab SharedWorker failover workflow [50479270097](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50479270097) passed. The smoke test verifies no regression to the existing SharedWorker path; it is not a two-device pairwise E2E test.
+
+
+## 17. Pairwise v2 SharedWorker outbound path (branch-only)
+
+- Added a dedicated `PUBLISH_PAIRWISE_OUTBOUND_MESSAGE` SharedWorker command. It resolves the saved pairwise contact by the 256-bit contact surrogate and validates that the request belongs to the active page-owned Supabase Auth session. The request contains no peer Auth UUID.
+- Text sends reserve a sender sequence and durable outbox record, encrypt once with the pairwise AES-GCM v2 envelope, persist the stable ciphertext, then submit through `submit_pairwise_message_v1`. The worker does not route these messages through the UUID outbox.
+- On acknowledgement, the client persists the outgoing text event in `pairwise_conversation` before deleting the outbox record. The message ID is retained separately in outbox metadata so a retry/deduplicated request preserves the same local event identity after plaintext is removed.
+- The SharedWorker retries pending pairwise outbox records after Realtime reaches `SUBSCRIBED`. Retries reuse the stored ciphertext and sender sequence. Legacy v1 outbox records remain blocked.
+- Extended the IndexedDB browser test to assert that a simulated network failure followed by retry keeps the same ciphertext, clears the outbox only after acknowledgement, and leaves the outgoing message in pairwise conversation history.
+- This exposes the worker command and automatic outbox recovery, but the visible app composer/contact-card UI still does not issue the pairwise command. It is not yet a user-facing pairwise chat or two-device end-to-end test. No live SQL migration or main-app protocol cutover.
