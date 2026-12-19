@@ -9,23 +9,22 @@ const integration = await readFile(
   new URL("../supabase/tests/pairwise_invitation_v2.sql", import.meta.url),
   "utf8"
 );
+const normalizedMigration = migration.toLowerCase().replace(/\\s+/g, " ");
 
 for (const [name, signature] of [
   ["create", "public.create_pairwise_invitation_v2()"],
   ["redeem", "public.redeem_pairwise_invitation_v2(text)"]
 ]) {
-  assert.match(
-    migration,
-    new RegExp("revoke\\s+all\\s+on\\s+function\\s+" + signature.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&") + "\\s+from\\s+public\\s*,\\s*anon\\s*,\\s*authenticated", "i"),
+  assert.ok(
+    normalizedMigration.includes("revoke all on function " + signature + " from public, anon, authenticated"),
     name + " invitation RPC must revoke default/public execution"
   );
-  assert.match(
-    migration,
-    new RegExp("grant\\s+execute\\s+on\\s+function\\s+" + signature.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&") + "\\s+to\\s+authenticated", "i"),
+  assert.ok(
+    normalizedMigration.includes("grant execute on function " + signature + " to authenticated"),
     name + " invitation RPC must be granted only to authenticated"
   );
 }
-assert.match(integration, /has_function_privilege\('anon'/);
+assert.match(integration, /has_function_privilege\\('anon'/);
 assert.match(integration, /test_requires_two_registered_anonymous_users/);
 assert.match(integration, /pairwise_invitation_replay_was_not_rejected/);
 assert.match(integration, /rollback;/i);
