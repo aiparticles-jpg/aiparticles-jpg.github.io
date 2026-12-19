@@ -180,6 +180,42 @@ function updateReplyInviteStatus(){
  setInlineStatus(els.replyInviteStatus,wasSent?"Ответное приглашение этому контакту уже отправлялось. При необходимости его можно послать ещё раз.":"");
 }
 const state={secure:null,webrtc:null,supabaseUserId:null,role:null,peerPresent:false,connecting:false,hangingUp:false,disconnectTimer:null,callStarted:false,answeringCall:false,editingName:false,incomingCall:false,incomingTimer:null,callAttemptTimer:null,callAttemptSid:null,callTimer:null,outgoingCall:false,outgoingCallExpiresAt:null,ringingKind:null,ringContext:null,ringPulseTimer:null,ringOscillators:[],ringMasterGain:null,ringAnalyser:null,ringDiagnosticTimers:[],ringDiagnosticDone:false,ringResumePromise:null,callPeer:"",callPeerLabel:"",callReturnFocus:null,pairwiseCall:null,micMuted:false,speakerOutputId:null,audioOutputCount:null,audioOutputCheckPending:false};
+
+const APP_VERSION_CHECK_INTERVAL_MS=60_000;
+let appVersionCheckRunning=false;
+let appVersionReloadPending=false;
+function isVoiceLinkCallActive(){
+ return !!(state.connecting||state.hangingUp||state.peerPresent||state.callStarted||
+  state.answeringCall||state.outgoingCall||state.incomingCall||state.callPeer||
+  state.pairwiseCall||state.secure?.active);
+}
+async function checkPublishedAppVersion(){
+ if(appVersionCheckRunning)return;
+ appVersionCheckRunning=true;
+ try{
+  const endpoint=new URL("../version.json",import.meta.url);
+  endpoint.searchParams.set("check",String(Date.now()));
+  const response=await fetch(endpoint,{cache:"no-store",headers:{"Cache-Control":"no-cache"}});
+  if(!response.ok)throw new Error("HTTP "+response.status);
+  const published=await response.json();
+  if(typeof published.version!=="string"||!published.version.trim())throw new Error("Некорректный version.json");
+  const current=(document.getElementById("app-version")?.textContent||"").replace(/^Версия\\s*/,"").trim();
+  if(!current||published.version===current)return;
+  appVersionReloadPending=true;
+  debug("Опубликована новая версия VoiceLink "+published.version+" (текущая "+current+").");
+  if(!isVoiceLinkCallActive())window.location.reload();
+ }catch(error){
+  debug("Проверка новой версии пока не удалась: "+(error.message||String(error)));
+ }finally{appVersionCheckRunning=false}
+}
+function startAppVersionWatcher(){
+ void checkPublishedAppVersion();
+ window.setInterval(()=>{
+  if(appVersionReloadPending&&!isVoiceLinkCallActive()){window.location.reload();return}
+  void checkPublishedAppVersion();
+ },APP_VERSION_CHECK_INTERVAL_MS);
+}
+
 let diagnosticReportStartedPerf=null;
 const diagnosticLogAutoFollow={main:true,serviceWorker:true};
 const MAX_DIAGNOSTIC_LOG_LINES=200;
@@ -3897,4 +3933,5 @@ try{els.cameraPilot.checked=localStorage.getItem("vl.simulateCamera.v1")==="1"}c
 els.pilot.addEventListener("change",()=>{try{localStorage.setItem("vl.simulateMicrophone.v1",els.pilot.checked?"1":"0")}catch{}});
 els.cameraPilot.addEventListener("change",()=>{try{localStorage.setItem("vl.simulateCamera.v1",els.cameraPilot.checked?"1":"0")}catch{}});
 els.dismissIncoming.classList.add("hidden");
+startAppVersionWatcher();
 initializeApp();
