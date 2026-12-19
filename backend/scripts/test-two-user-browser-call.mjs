@@ -270,7 +270,7 @@ try {
     // local CI fixtures so the real app does not report expected local-origin
     // CORS/version-manifest noise as browser errors.
     await context.route("**/version.json**", route => route.fulfill({
-      status: 200, contentType: "application/json", body: JSON.stringify({ version: "ci-test" })
+      status: 200, contentType: "application/json", body: JSON.stringify({ version: "2026.11.14-169" })
     }));
     await context.route("https://signal-backend-9tai.onrender.com/api/health**", route => route.fulfill({
       status: 200, contentType: "application/json",
