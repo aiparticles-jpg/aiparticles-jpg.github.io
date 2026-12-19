@@ -37,6 +37,7 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
       do {
         requested = false;
         const contacts = await deps.listContacts();
+        if (!contacts.length) break;
         const bySurrogate = new Map();
         for (const contact of contacts) {
           if (!contact || !SURROGATE_RE.test(contact.contact_surrogate) ||
