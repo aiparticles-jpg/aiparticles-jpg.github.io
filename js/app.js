@@ -2,7 +2,7 @@ import { WebRtcAudio } from "./webrtc.js?v=47";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
 import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=32";
 import { getCurrentSignalingIdentity } from "./local-identity.js?v=3";
-import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, touchContactActivity, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, getSupabaseInboxCursor, setSupabaseInboxCursor, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity } from "./local-store.js?v=36";
+import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, touchContactActivity, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, getSupabaseInboxCursor, setSupabaseInboxCursor, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity, getPairwiseContact, listPairwiseConversationEvents, migrateLegacyDataToPairwise } from "./local-store.js?v=39";
 import { INVITATION_FORMAT_VERSION, verifyContactPackage } from "./contact-exchange.js?v=18";
 import { isSupabaseContactActive } from "./supabase-contact-migration.mjs?v=1";
 import { loginOneSignalUser, enableOneSignalPush, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics } from "./onesignal.js?v=9";
@@ -15,6 +15,7 @@ import { validateSupabaseInboxRecord, inspectSupabaseInboxSequence } from "./sup
 import { createConversationRepositoryClient } from "./conversation-repository-client.mjs?v=1";
 import { acceptSupabaseInboxContact } from "./supabase-inbox-contact-domain.mjs?v=2";
 import { shouldPageAdvanceSupabaseSenderSequence } from "./supabase-inbox-sequence-domain.mjs?v=1";
+import { mapLegacyPairwiseContacts } from "./pairwise-identity-client.mjs";
 
 const conversationRepository=createConversationRepositoryClient();
 const $=id=>document.getElementById(id);
@@ -1649,6 +1650,8 @@ const sharedInboxContactAcceptRequests=new Map();
 const sharedInboxHistoryRecoveryRequests=new Map();
 const sharedInboxChatRequests=new Map();
 const sharedInboxPublishRequests=new Map();
+const pairwiseUiContactsByLegacyId=new Map();
+const pairwiseUiContactPromises=new Map();
 const enqueueSupabaseInboxTask=createSerialTaskQueue();
 let supabaseRecoveryScheduled=false;
 let supabaseRecoveryRunning=false;
@@ -2257,6 +2260,21 @@ async function startSupabaseInbox(){
       clearTimeout(pending.timeout);sharedInboxSequenceRequests.delete(message.requestId);
       if(message.ok)pending.resolve(message.result);
       else pending.reject(new Error(message.error?.message||"SharedWorker sender sequence failed."));
+     }
+    }else if(message.type==="PAIRWISE_OUTBOUND_MESSAGE_RESULT"){
+     const pending=sharedInboxPublishRequests.get(message.requestId);
+     if(pending){
+      clearTimeout(pending.timeout);sharedInboxPublishRequests.delete(message.requestId);
+      if(message.ok)pending.resolve(message.result);
+      else pending.reject(Object.assign(new Error(message.error?.message||"SharedWorker pairwise outbound publish failed."),{name:message.error?.name||"Error"}));
+     }
+    }else if(message.type==="PAIRWISE_CONVERSATION_UPDATED"){
+     const peer=els.peer.value;
+     if(peer){
+      resolvePairwiseUiContact(peer).then(contact=>{
+       if(contact?.contact_surrogate===message.contactSurrogate&&els.peer.value===peer)
+        renderConversation(peer).catch(error=>debug("[pairwise chat] Не удалось обновить историю: "+(error.message||String(error))));
+      }).catch(error=>debug("[pairwise chat] Не удалось обработать обновление истории: "+(error.message||String(error))));
      }
     }else if(message.type==="OUTBOUND_MESSAGE_RESULT"){
      const pending=sharedInboxPublishRequests.get(message.requestId);
@@ -3193,9 +3211,46 @@ function conversationEventLabel(event){
  if(event.type==="answer")return event.direction==="outgoing"?"Вы ответили на звонок":"Собеседник ответил на звонок";
  if(event.type==="reject")return event.direction==="outgoing"?"Вы отклонили вызов":"Собеседник отклонил вызов";
  return "Событие";
-}async function renderConversation(contactUserId){
+}async function resolvePairwiseUiContact(contactUserId){
+ if(pairwiseUiContactsByLegacyId.has(contactUserId))return pairwiseUiContactsByLegacyId.get(contactUserId);
+ if(pairwiseUiContactPromises.has(contactUserId))return pairwiseUiContactPromises.get(contactUserId);
+ const attempt=(async()=>{
+  if(!state.supabaseUserId||!SupabaseSecureSignaling.validUserId(contactUserId))return null;
+  let mappings;
+  try{mappings=await mapLegacyPairwiseContacts(getSupabaseClient(),[contactUserId]);}
+  catch(error){
+   const unavailable=error?.code==="PGRST202"||error?.code==="42883"||/map_legacy_pairwise_contacts_v1.*(not found|schema cache|does not exist)/i.test(String(error?.message||error));
+   if(unavailable){debug("[pairwise] Серверная v2 mapping RPC пока недоступна; используем прежний протокол для этого контакта.");return null;}
+   throw error;
+  }
+  const mapping=mappings[0];
+  if(!mapping?.is_linked)return null;
+  await migrateLegacyDataToPairwise({localUserId:state.supabaseUserId,mappings});
+  const contact=await getPairwiseContact(mapping.contact_surrogate);
+  if(!contact||typeof contact.shared_secret!=="string"||typeof contact.local_is_canonical_a!=="boolean")
+   throw new Error("Контакт уже связан по pairwise v2, но локальный ключ или роль отсутствует. Отправка по старому протоколу запрещена.");
+  pairwiseUiContactsByLegacyId.set(contactUserId,contact);
+  debug("[pairwise] Контакт «"+(contact.display_name||"Контакт")+"» сопоставлен; локальная история перенесена без удаления UUID-данных.");
+  return contact;
+ })();
+ pairwiseUiContactPromises.set(contactUserId,attempt);
+ try{return await attempt;}catch(error){pairwiseUiContactPromises.delete(contactUserId);throw error;}
+}
+async function publishPairwiseMessageInWorker(contact,text){
+ if(!sharedInboxTransportActive||!sharedInboxPort)await startSupabaseInbox();
+ if(!sharedInboxTransportActive||!sharedInboxPort)throw new Error("SharedWorker pairwise transport is not ready; message was not sent.");
+ const requestId="pairwise-publish-"+(++sharedInboxDecryptRequestCounter);
+ return new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>{sharedInboxPublishRequests.delete(requestId);reject(new Error("SharedWorker не ответил на отправку pairwise-сообщения."));},30000);
+  sharedInboxPublishRequests.set(requestId,{resolve,reject,timeout});
+  try{sharedInboxPort.postMessage({type:"PUBLISH_PAIRWISE_OUTBOUND_MESSAGE",requestId,contactSurrogate:contact.contact_surrogate,localUserId:state.supabaseUserId,messageType:"text",body:{text}});}
+  catch(error){clearTimeout(timeout);sharedInboxPublishRequests.delete(requestId);reject(error);}
+ });
+}
+async function renderConversation(contactUserId){
  if(!els.chatEvents||!SupabaseSecureSignaling.validUserId(contactUserId))return;
- const events=await conversationRepository.listEvents(contactUserId);
+ const pairwiseContact=await resolvePairwiseUiContact(contactUserId);
+ const events=pairwiseContact?await listPairwiseConversationEvents(pairwiseContact.contact_surrogate):await conversationRepository.listEvents(contactUserId);
  if(els.peer.value!==contactUserId)return;
  els.chatEvents.replaceChildren();
  if(!events.length){
@@ -3279,14 +3334,21 @@ async function sendChatMessage(){
  if(els.sendChatMessage.disabled)return;
  els.sendChatMessage.disabled=true;
  try{
-  if(!state.secure||state.secure.closed||!state.secure.identity){
-   const connected=await subscribeForUser(state.me);
-   if(!connected||!state.secure?.identity)throw Error("Не удалось подключиться к каналу сообщений. Повторите попытку.");
+  const pairwiseContact=await resolvePairwiseUiContact(peer);
+  if(pairwiseContact){
+   await publishPairwiseMessageInWorker(pairwiseContact,text);
+   debug("[pairwise] Исходящее сообщение передано SharedWorker; contact_surrogate="+pairwiseContact.contact_surrogate.slice(0,12)+"…");
+   await renderConversation(peer);
+  }else{
+   if(!state.secure||state.secure.closed||!state.secure.identity){
+    const connected=await subscribeForUser(state.me);
+    if(!connected||!state.secure?.identity)throw Error("Не удалось подключиться к каналу сообщений. Повторите попытку.");
+   }
+   await state.secure.sendText(peer,text);
+   sendPushEventToContact(peer,"new_message",crypto.randomUUID(),Date.now()+24*60*60*1000,debug)
+    .then(()=>debug("OneSignal принял push о новом сообщении."))
+    .catch(error=>debug("Push о сообщении не отправлен (сообщение уже отправлено через Supabase): "+(error.message||String(error))));
   }
-  await state.secure.sendText(peer,text);
-  sendPushEventToContact(peer,"new_message",crypto.randomUUID(),Date.now()+24*60*60*1000,debug)
-   .then(()=>debug("OneSignal принял push о новом сообщении."))
-   .catch(error=>debug("Push о сообщении не отправлен (сообщение уже отправлено через Supabase): "+(error.message||String(error))));
   if(els.chatMessage.value.trim()===text)els.chatMessage.value="";
   updateChatComposerState();
  }catch(error){
