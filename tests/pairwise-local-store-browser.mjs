@@ -235,8 +235,14 @@ try {
     const outboxAfterRetry = await store.listPairwiseOutboxMessages(surrogate);
     const outgoingPairwiseEvents = await store.listPairwiseConversationEvents(surrogate);
     const migratedPairwiseContact = await store.getPairwiseContact(migrationSurrogate);
+    const migratedOutboxBeforeRetry = await store.listPairwiseOutboxMessages(migrationSurrogate);
+    const migratedV2OutboxPreserved = migratedOutboxBeforeRetry.some(item =>
+      item.id === migrationSurrogate + ":13" && item.status === "pending" &&
+      item.payload?.v === 2 && item.payload?.data === "preserve-v2-ciphertext" &&
+      !Object.hasOwn(item, "body")
+    );
     let legacyOutboxRpcCalls = 0;
-    const legacyOutboxRetry = await pairwiseClient.retryPairwiseOutboxMessagesV2({
+    const migratedOutboxRetry = await pairwiseClient.retryPairwiseOutboxMessagesV2({
       async rpc() { legacyOutboxRpcCalls++; return { data: [], error: null }; }
     }, migratedPairwiseContact);
 
@@ -307,7 +313,9 @@ try {
         rpcCalls.length === 2 && JSON.stringify(rpcCalls[0].args.p_payload) === JSON.stringify(rpcCalls[1].args.p_payload) &&
         outgoingEventBeforeRetry.some(item => item.id === "pairwise-outgoing-message-1" && item.delivery_status === "sending") &&
         outboxAfterRetry.length === 0 && outgoingPairwiseEvents.some(item => item.id === "pairwise-outgoing-message-1" && item.text === "retry safely" && item.delivery_status === "sent"),
-      legacyOutboxBlocked: legacyOutboxRetry.some(item => item.status === "blocked" && item.reason === "legacy_requires_reencrypt") && legacyOutboxRpcCalls === 0,
+      migratedV2OutboxPreserved: migratedV2OutboxPreserved &&
+        migratedOutboxRetry.some(item => item.id === migrationSurrogate + ":13" && item.status === "pending") &&
+        legacyOutboxRpcCalls === 0,
       pairwiseSequenceCorrect: nextOutgoing === "2" && gapHandled === false && contiguousHandled === true && sequenceState.outgoing === "2" && sequenceState.incoming === "2",
       pairwiseCursorCorrect: inboxCursor === "99" && cursorBackwardsRejected,
       pairwiseQuarantinePersisted: quarantineId === surrogate + ":9" && quarantineRows.length === 1 && quarantineDeleted,
