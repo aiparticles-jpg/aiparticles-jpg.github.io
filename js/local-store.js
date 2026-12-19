@@ -76,6 +76,9 @@ function openDatabase() {
         store.createIndex("contact_surrogate", "contact_surrogate");
         store.createIndex("valid_until", "valid_until");
       }
+      if (!db.objectStoreNames.contains("pairwise_meta")) {
+        db.createObjectStore("pairwise_meta", { keyPath: "key" });
+      }
     };
 
     request.onsuccess = () => {
@@ -748,7 +751,7 @@ export async function migrateLegacyDataToPairwise({ localUserId, mappings }) {
     "contacts", "conversation", "history", "meta", "supabase_outbox",
     "supabase_inbox_quarantine", "pairwise_contacts", "pairwise_conversation",
     "pairwise_call_history", "pairwise_outbox", "pairwise_sequence",
-    "pairwise_quarantine", "pairwise_pending_call_cancel"
+    "pairwise_quarantine", "pairwise_pending_call_cancel", "pairwise_meta"
   ];
   const tx = await openTransaction(stores, "readwrite");
   const done = transactionDone(tx);
@@ -764,6 +767,7 @@ export async function migrateLegacyDataToPairwise({ localUserId, mappings }) {
   const targetSequence = tx.objectStore("pairwise_sequence");
   const targetQuarantine = tx.objectStore("pairwise_quarantine");
   const targetCancels = tx.objectStore("pairwise_pending_call_cancel");
+  const targetMeta = tx.objectStore("pairwise_meta");
 
   const report = {
     linked_contacts: 0, unresolved_contacts: 0, conversations: 0,
@@ -865,6 +869,15 @@ export async function migrateLegacyDataToPairwise({ localUserId, mappings }) {
       attempts: item.attempts
     });
     report.quarantined++;
+  }
+
+  const inboxCursor = metaByKey.get("supabase_inbox_cursor:" + localUserId.toLowerCase());
+  if (inboxCursor) {
+    targetMeta.put({
+      key: "inbox_cursor",
+      recipient_seq: String(inboxCursor.recipient_seq ?? "0"),
+      updated_at: Date.now()
+    });
   }
 
   const pendingPrefix = "supabase_pending_call_cancel:" + localUserId.toLowerCase() + ":";
