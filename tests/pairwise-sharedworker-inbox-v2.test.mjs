@@ -195,6 +195,6 @@ test("Page runtime no longer implements legacy UUID Inbox recovery", () => {
   ]) {
     assert.equal(app.includes(legacy), false, "legacy page runtime residue: " + legacy);
   }
-  assert.match(app, /sharedworker-inbox-runtime\.js\?v=63/);
+  assert.match(app, /sharedworker-inbox-runtime\.js\?v=64/);
   assert.match(app, /PAIRWISE_OUTBOUND_MESSAGE_RESULT/);
 });
