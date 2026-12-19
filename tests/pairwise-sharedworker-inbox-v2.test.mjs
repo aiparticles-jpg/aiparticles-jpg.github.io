@@ -130,7 +130,7 @@ test("pairwise call handler failure leaves both durable sequence cursors unchang
 
 test("SharedWorker active transport is pairwise-only and never recovers legacy UUID rows", () => {
   const runtime = readFileSync(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
-  assert.match(runtime, /if \(typeof record\.sender_surrogate !== "string"\)[\s\S]*?Legacy UUID Realtime row ignored/);
+  assert.match(runtime, /if \(typeof record\.sender_surrogate !== "string"\)[\s\S]*?Non-pairwise Realtime row ignored/);
   assert.match(runtime, /recover: async \(\) => \{\s*await recoverPairwiseInbox\("retry"\);\s*await retryPairwiseOutboxes\(\);/);
   assert.match(runtime, /if \(status === "SUBSCRIBED"\) \{\s*enqueue\(async \(\) => \{\s*await recoverPairwiseInbox\("SUBSCRIBED"\);\s*await retryPairwiseOutboxes\(\);/);
   assert.match(runtime, /data\.type === "RECOVER"[\s\S]*?recoverPairwiseInbox\("page-request"\)[\s\S]*?retryPairwiseOutboxes\(\)/);
