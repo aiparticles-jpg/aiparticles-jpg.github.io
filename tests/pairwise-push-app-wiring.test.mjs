@@ -43,3 +43,15 @@ test("Service Worker resolves push senders only through pairwise contacts",async
  assert.doesNotMatch(lookup,/objectStore\("contacts"\)|user_id|invitation_id/);
  assert.doesNotMatch(worker,/function vlIsContactUserId|function vlIsActiveContactRecord|function vlFindInvitationName/);
 });
+
+
+test("App never falls back to the retired UUID Inbox when SharedWorker is unavailable", () => {
+ const app=readFileSync(new URL("../js/app.js",import.meta.url),"utf8");
+ const start=app.indexOf("function scheduleSupabaseInboxRecovery(){");
+ const end=app.indexOf("\n}",start);
+ assert.ok(start>=0&&end>start);
+ const scheduler=app.slice(start,end);
+ assert.match(scheduler,/legacy UUID recovery is disabled/);
+ assert.doesNotMatch(scheduler,/recoverSupabaseInbox\(\)|setTimeout|supabaseRecoveryRequested/);
+ assert.match(app,/function requestSupabaseInboxRecovery\(reason\)[\s\S]*?sharedInboxPort\.postMessage\(\{type:"RECOVER"\}\)/);
+});
