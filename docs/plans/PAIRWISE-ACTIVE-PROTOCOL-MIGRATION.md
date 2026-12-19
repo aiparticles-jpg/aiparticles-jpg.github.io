@@ -335,7 +335,7 @@ The complete syntax/test workflow passed after integration (including the existi
 ## 27. Version check throttling and tab-activation lifecycle (2026-12-19)
 
 - Removed the periodic timer entirely. The app checks `version.json` only when the document is activated (visible), including initial opening of the page.
-- A successful version check is throttled to at most once per 24 hours using a local timestamp. Failed requests do not consume the 24-hour interval.
+- A version-check attempt (including a failed request) is throttled to at most once per 24 hours using a local timestamp, so repeated focus/visibility events cannot cause rapid retries.
 - If a newer version is found while any call state is active, the app records a pending reload and does not poll in the background. If the call ends while the tab is visible, it reloads immediately after teardown; if the tab is hidden, it reloads on the next activation.
 - No version checks run during a call unless the user activates the tab and the 24-hour check is due. No live production deployment or Supabase change.
 
@@ -357,4 +357,16 @@ The complete syntax/test workflow passed after integration (including the existi
 - Redemption is followed by an authenticated get_pairwise_contacts_v2 read. The adapter verifies the returned surrogate, conversation context, and invitation-key hash against the redemption acknowledgement before returning a local contact record.
 - The inviter-side resolver uses the locally retained invitation secret to hash-match exactly one server-returned pairwise contact. Both sides construct the local v2 contact with the same invitation secret as shared_secret and their own server-assigned canonical A/B role; no peer Auth UUID is included.
 - Added tests for URL encoding/decoding, rejection of UUID-bearing legacy packages, redemption binding, inviter-side resolution, and ambiguous/missing contact resolution.
-- This is a tested adapter boundary only. The visible app create/import handlers and contact-list rendering are not yet switched to this adapter. Do not disable legacy creation/import until those UI and local-contact-store paths are connected and tested. No live Supabase schema or production deployment was changed.
+- The adapter is now connected to the visible create/import handlers. The app creates and redeems only the strict pairwise v2 package; the legacy UUID-bearing `contact-exchange.js` parser is no longer imported by the app. No live Supabase schema or production deployment was changed.
+
+
+## 30. Pairwise-native contact UI and activity propagation (2026-12-19)
+
+- The contact list now merges locally stored pairwise contacts with remaining legacy UUID contacts. Pairwise contacts use the opaque local UI key `pairwise:<64-hex contact_surrogate>`; no fabricated UUID is introduced.
+- Conversation rendering, outgoing message routing, incoming pairwise call routing, call ownership, rename, and delete now accept this pairwise UI key. Pairwise contacts never fall through to the legacy UUID signaling path.
+- Pairwise create/import invitation handlers are connected to the v2 flow. The visible app no longer imports the legacy invitation parser, so old UUID-bearing invitation packages are rejected by the active UI.
+- Pairwise message and call activity updates the local contact timestamp. SharedWorker conversation/call events trigger contact-list refreshes in each tab, preserving activity ordering across tabs. Local contact rename preserves that timestamp.
+- Pairwise contact deletion now removes associated conversation events, call history, outbox entries, quarantine records, pending call cancels, per-contact sequence state, and call state while leaving unrelated pairwise/global and legacy records intact.
+- Added browser-level IndexedDB regression coverage for activity persistence across rename and scoped cascade deletion, plus app DOM contract tests for pairwise UI routing and v2 invitation cutover. CI is running for the latest commits.
+- The version watcher now checks on visible-tab activation and window focus, with a strict 24-hour throttle on attempts (including failed requests). A detected update still waits for call teardown before reload.
+- Boundary: syntax and browser startup passing on preceding commits; the newest combined regression run is pending. Two-device end-to-end pairwise messaging/calling and pairwise push wake-up still require real-device validation. Production Pages and live Supabase remain unchanged.
