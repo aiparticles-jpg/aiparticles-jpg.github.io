@@ -181,7 +181,8 @@ function updateReplyInviteStatus(){
 }
 const state={secure:null,webrtc:null,supabaseUserId:null,role:null,peerPresent:false,connecting:false,hangingUp:false,disconnectTimer:null,callStarted:false,answeringCall:false,editingName:false,incomingCall:false,incomingTimer:null,callAttemptTimer:null,callAttemptSid:null,callTimer:null,outgoingCall:false,outgoingCallExpiresAt:null,ringingKind:null,ringContext:null,ringPulseTimer:null,ringOscillators:[],ringMasterGain:null,ringAnalyser:null,ringDiagnosticTimers:[],ringDiagnosticDone:false,ringResumePromise:null,callPeer:"",callPeerLabel:"",callReturnFocus:null,pairwiseCall:null,micMuted:false,speakerOutputId:null,audioOutputCount:null,audioOutputCheckPending:false};
 
-const APP_VERSION_CHECK_INTERVAL_MS=60_000;
+const APP_VERSION_CHECK_INTERVAL_MS=24*60*60*1000;
+const APP_VERSION_LAST_CHECK_KEY="vl.appVersionLastCheck.v1";
 let appVersionCheckRunning=false;
 let appVersionReloadPending=false;
 function isVoiceLinkCallActive(){
@@ -189,8 +190,14 @@ function isVoiceLinkCallActive(){
   state.answeringCall||state.outgoingCall||state.incomingCall||
   state.pairwiseCall||state.secure?.active);
 }
+function shouldCheckPublishedAppVersion(){
+ try{
+  const last=Number(localStorage.getItem(APP_VERSION_LAST_CHECK_KEY)||0);
+  return !Number.isFinite(last)||Date.now()-last>=APP_VERSION_CHECK_INTERVAL_MS;
+ }catch{return true}
+}
 async function checkPublishedAppVersion(){
- if(appVersionCheckRunning)return;
+ if(appVersionCheckRunning||!shouldCheckPublishedAppVersion())return;
  appVersionCheckRunning=true;
  try{
   const endpoint=new URL("../version.json",import.meta.url);
@@ -199,6 +206,7 @@ async function checkPublishedAppVersion(){
   if(!response.ok)throw new Error("HTTP "+response.status);
   const published=await response.json();
   if(typeof published.version!=="string"||!published.version.trim())throw new Error("Некорректный version.json");
+  try{localStorage.setItem(APP_VERSION_LAST_CHECK_KEY,String(Date.now()))}catch{}
   const current=(document.getElementById("app-version")?.textContent||"").replace("Версия ","").trim();
   if(!current||published.version===current)return;
   appVersionReloadPending=true;
@@ -208,12 +216,18 @@ async function checkPublishedAppVersion(){
   debug("Проверка новой версии пока не удалась: "+(error.message||String(error)));
  }finally{appVersionCheckRunning=false}
 }
-function startAppVersionWatcher(){
+function handleAppVersionTabActivation(){
+ if(document.visibilityState!=="visible")return;
+ if(appVersionReloadPending){
+  if(!isVoiceLinkCallActive())window.location.reload();
+  return;
+ }
  void checkPublishedAppVersion();
- window.setInterval(()=>{
-  if(appVersionReloadPending&&!isVoiceLinkCallActive()){window.location.reload();return}
-  void checkPublishedAppVersion();
- },APP_VERSION_CHECK_INTERVAL_MS);
+}
+function startAppVersionWatcher(){
+ document.addEventListener("visibilitychange",handleAppVersionTabActivation);
+ // Opening the page in an already-visible tab is its first activation.
+ if(document.visibilityState==="visible")handleAppVersionTabActivation();
 }
 
 let diagnosticReportStartedPerf=null;
@@ -1315,6 +1329,7 @@ async function hangup({notifyPeer=true,remote=false,failure=false,reason="unknow
  else if(failure)setStatus("Соединение потеряно","WebRTC не восстановил связь за отведённое время. Звонок завершён.","error");
  else setStatus("Звонок завершён","Подписка на ваше имя остаётся активной. Чтобы позвонить снова, нажмите кнопку звонка в карточке контакта.","idle");
  closeCallScreen();
+ if(appVersionReloadPending&&document.visibilityState==="visible")window.location.reload();
 
 }
 function handleRemoteHangup(){
