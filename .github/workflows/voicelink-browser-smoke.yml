@@ -10,7 +10,6 @@ on:
       - "tests/sharedworker-inbox-*"
       - "tests/sharedworker-supabase-client-mock.mjs"
       - "tests/sharedworker-supabase-realtime-mock.mjs"
-      - "tests/app-sharedworker-inbox-failover.mjs"
       - "tests/pairwise-local-store-browser.mjs"
       - "tests/pairwise-local-store-harness.html"
       - ".github/workflows/voicelink-browser-smoke.yml"
