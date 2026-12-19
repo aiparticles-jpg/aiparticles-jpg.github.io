@@ -3,7 +3,8 @@ import {
   savePairwiseOutboxEnvelope,
   deletePairwiseOutboxMessage,
   listPairwiseOutboxMessages,
-  addPairwiseConversationEvent
+  addPairwiseConversationEvent,
+  updatePairwiseConversationDeliveryStatus
 } from "./local-store.js?v=38";
 import {
   encryptPairwiseEnvelopeV2,
@@ -74,6 +75,13 @@ export async function queueAndSubmitPairwiseMessageV2(supabase, contactInput, ty
   validateRpcClient(supabase);
   const contact = validateContact(contactInput);
   const queued = await enqueuePairwiseOutboxMessage(contact.contact_surrogate, type, body, dedupeKey);
+  if (queued.type === "text" && queued.body && typeof queued.message_id === "string") {
+    await addPairwiseConversationEvent({
+      id: queued.message_id, contact_surrogate: contact.contact_surrogate,
+      type: "text", direction: "outgoing", text: queued.body.text,
+      delivery_status: "sending", created_at: new Date(queued.created_at).toISOString()
+    });
+  }
   const result = await submitPairwiseOutboxMessageV2(supabase, contact, queued);
   return Object.freeze({ ...result, message_id: queued.message_id || queued.body?.message_id || null });
 }
@@ -103,16 +111,10 @@ export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queu
     throw new Error("pairwise_outbox_requires_reencrypt");
   }
   const acknowledgement = await submitEnvelope(supabase, contact, senderSeq, envelope);
-  if (queued.type === "text" && typeof (queued.message_id || queued.body?.message_id) === "string") {
-    await addPairwiseConversationEvent({
-      id: queued.message_id || queued.body.message_id,
-      contact_surrogate: contact.contact_surrogate,
-      type: "text",
-      direction: "outgoing",
-      text: queued.body.text,
-      delivery_status: "sent",
-      created_at: acknowledgement.created_at
-    });
+  if (queued.type === "text" && typeof queued.message_id === "string") {
+    await updatePairwiseConversationDeliveryStatus(
+      contact.contact_surrogate, queued.message_id, "sent", acknowledgement.created_at
+    );
   }
   await deletePairwiseOutboxMessage(queued.id);
   return Object.freeze({ ...acknowledgement, outbox_id: queued.id });
