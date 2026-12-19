@@ -2260,7 +2260,7 @@ async function startSupabaseInbox(){
    // refresh tokens stay in the existing Supabase localStorage session.
    // Keep page-side recovery active until preflight has completed and a Worker
    // port is being initialized; a failed preflight must not leave a false owner.
-   await retrySupabaseInboxQuarantine();
+   // Pairwise Inbox quarantine is managed by the SharedWorker v2 processor.
    const authClient=getSupabaseClient();
    const {data,error}=await authClient.auth.getSession();
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
