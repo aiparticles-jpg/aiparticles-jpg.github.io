@@ -752,6 +752,7 @@ export async function enqueuePairwiseOutboxMessage(contactSurrogate, type, body,
       sequences.put(state);
       const id = contact + ":" + sequence;
       queued = { id, contact_surrogate: contact, sequence, type, body: bodyCopy,
+        ...(type === "text" && typeof bodyCopy.message_id === "string" ? { message_id: bodyCopy.message_id } : {}),
         status: "preparing", created_at: Date.now(), ...(dedupeKey ? { dedupe_key: dedupeKey } : {}) };
       outbox.add(queued);
     };
