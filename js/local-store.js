@@ -398,7 +398,7 @@ const PAIRWISE_SECRET_RE = /^[A-Za-z0-9_-]{43}$/;
 
 export async function savePairwiseContact(contact) {
   if (!contact || typeof contact !== "object" || Array.isArray(contact)) throw new TypeError("A pairwise contact object is required.");
-  const allowedKeys = new Set(["contact_surrogate", "conversation_context", "display_name", "permission_ciphertext", "shared_secret"]);
+  const allowedKeys = new Set(["contact_surrogate", "conversation_context", "display_name", "permission_ciphertext", "shared_secret", "local_is_canonical_a", "invitation_key_hash"]);
   if (Object.keys(contact).some(key => !allowedKeys.has(key)) ||
       typeof contact.contact_surrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(contact.contact_surrogate) ||
       typeof contact.conversation_context !== "string" || !PAIRWISE_SURROGATE_RE.test(contact.conversation_context)) {
@@ -419,6 +419,14 @@ export async function savePairwiseContact(contact) {
     throw new TypeError("Pairwise shared secret must be a 256-bit Base64URL value.");
   }
 
+  if (contact.local_is_canonical_a !== undefined && typeof contact.local_is_canonical_a !== "boolean") {
+    throw new TypeError("Pairwise canonical role must be boolean.");
+  }
+  if (contact.invitation_key_hash !== undefined && contact.invitation_key_hash !== null &&
+      (typeof contact.invitation_key_hash !== "string" || !/^[0-9a-f]{64}$/.test(contact.invitation_key_hash))) {
+    throw new TypeError("Pairwise invitation key hash must be 256-bit lowercase hex.");
+  }
+
   const tx = await openTransaction("pairwise_contacts", "readwrite");
   const done = transactionDone(tx);
   const store = tx.objectStore("pairwise_contacts");
@@ -428,9 +436,13 @@ export async function savePairwiseContact(contact) {
   const displayName = contact.display_name === undefined ? existing?.display_name : (contact.display_name || undefined);
   const permission = contact.permission_ciphertext === undefined ? existing?.permission_ciphertext : (contact.permission_ciphertext || undefined);
   const sharedSecret = contact.shared_secret === undefined ? existing?.shared_secret : (contact.shared_secret || undefined);
+  const canonicalRole = contact.local_is_canonical_a === undefined ? existing?.local_is_canonical_a : contact.local_is_canonical_a;
+  const invitationHash = contact.invitation_key_hash === undefined ? existing?.invitation_key_hash : (contact.invitation_key_hash || undefined);
   if (displayName) record.display_name = displayName;
   if (permission) record.permission_ciphertext = permission;
   if (sharedSecret) record.shared_secret = sharedSecret;
+  if (canonicalRole !== undefined) record.local_is_canonical_a = canonicalRole;
+  if (invitationHash) record.invitation_key_hash = invitationHash;
   store.put(record);
   await done;
   return record;
@@ -794,6 +806,7 @@ export async function migrateLegacyDataToPairwise({ localUserId, mappings }) {
       contact_surrogate: mapping.contact_surrogate,
       conversation_context: mapping.conversation_context,
       display_name: String(local.name || "Contact").trim().slice(0, 40) || "Contact",
+      ...(typeof local.invitation_id === "string" && PAIRWISE_SECRET_RE.test(local.invitation_id) ? { shared_secret: local.invitation_id } : {}),
       ...(Number.isFinite(Date.parse(local.last_interaction_at || "")) ? { last_interaction_at: new Date(local.last_interaction_at).toISOString() } : {}),
       created_at: local.created_at || new Date().toISOString(),
       updated_at: new Date().toISOString(),
