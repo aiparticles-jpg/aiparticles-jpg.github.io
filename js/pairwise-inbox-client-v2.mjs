@@ -2,7 +2,8 @@ import {
   enqueuePairwiseOutboxMessage,
   savePairwiseOutboxEnvelope,
   deletePairwiseOutboxMessage,
-  listPairwiseOutboxMessages
+  listPairwiseOutboxMessages,
+  addPairwiseConversationEvent
 } from "./local-store.js?v=38";
 import {
   encryptPairwiseEnvelopeV2,
@@ -101,6 +102,17 @@ export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queu
     throw new Error("pairwise_outbox_requires_reencrypt");
   }
   const acknowledgement = await submitEnvelope(supabase, contact, senderSeq, envelope);
+  if (queued.type === "text" && queued.body && typeof queued.body.message_id === "string") {
+    await addPairwiseConversationEvent({
+      id: queued.body.message_id,
+      contact_surrogate: contact.contact_surrogate,
+      type: "text",
+      direction: "outgoing",
+      text: queued.body.text,
+      delivery_status: "sent",
+      created_at: acknowledgement.created_at
+    });
+  }
   await deletePairwiseOutboxMessage(queued.id);
   return Object.freeze({ ...acknowledgement, outbox_id: queued.id });
 }
