@@ -491,6 +491,435 @@ export async function deletePairwiseContact(contactSurrogate) {
   await done;
   return !!existing;
 }
+function validatePairwiseSurrogate(value) {
+  if (typeof value !== "string" || !PAIRWISE_SURROGATE_RE.test(value)) {
+    throw new TypeError("A valid pairwise contact surrogate is required.");
+  }
+  return value;
+}
+function validatePairwiseSequence(value, allowZero = true) {
+  const sequence = String(value);
+  if (!(allowZero ? /^(0|[1-9][0-9]{0,19})$/ : /^[1-9][0-9]{0,19}$/).test(sequence) ||
+      BigInt(sequence) > 18446744073709551615n) {
+    throw new TypeError("Invalid pairwise uint64 sequence.");
+  }
+  return sequence;
+}
+const PAIRWISE_FORBIDDEN_FIELDS = new Set([
+  "user_id", "peer_id", "sender_id", "recipient_id", "contact_user_id",
+  "from", "to", "subscription_id", "push_subscription_id", "recipient_subscription_id"
+]);
+function validatePairwiseJsonObject(value, label = "pairwise body") {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new TypeError("A JSON object is required for " + label + ".");
+  }
+  const seen = new WeakSet();
+  const visit = item => {
+    if (!item || typeof item !== "object") return;
+    if (seen.has(item)) throw new TypeError("Pairwise data must be acyclic JSON.");
+    seen.add(item);
+    if (Array.isArray(item)) {
+      for (const child of item) visit(child);
+    } else {
+      for (const [key, child] of Object.entries(item)) {
+        if (PAIRWISE_FORBIDDEN_FIELDS.has(key.toLowerCase())) {
+          throw new TypeError("Pairwise data cannot contain legacy UUID-routing fields.");
+        }
+        visit(child);
+      }
+    }
+    seen.delete(item);
+  };
+  visit(value);
+  return JSON.parse(JSON.stringify(value));
+}
+
+export async function addPairwiseConversationEvent(event) {
+  const contact = validatePairwiseSurrogate(event?.contact_surrogate);
+  if (!event || typeof event.id !== "string" || !event.id ||
+      !/^[a-z][a-z0-9_]{0,63}$/.test(event.type) ||
+      !["incoming", "outgoing", "system"].includes(event.direction) ||
+      !Number.isFinite(Date.parse(event.created_at))) {
+    throw new TypeError("A pairwise conversation event requires an id, type, direction and timestamp.");
+  }
+  const text = event.type === "text" ? String(event.text || "").trim() : "";
+  if (event.type === "text" && (!text || text.length > 2000)) {
+    throw new TypeError("A pairwise text message must contain between 1 and 2000 characters.");
+  }
+  const record = {
+    id: event.id, contact_surrogate: contact, type: event.type,
+    direction: event.direction, text,
+    created_at: new Date(event.created_at).toISOString(),
+    ...(event.type === "text" && event.direction === "outgoing"
+      ? { delivery_status: ["sending", "sent", "delivered"].includes(event.delivery_status) ? event.delivery_status : "sent" }
+      : {})
+  };
+  const tx = await openTransaction("pairwise_conversation", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_conversation");
+  const request = store.index("contact_surrogate").getAll(contact);
+  request.onsuccess = () => {
+    const records = request.result.filter(item => item.id !== record.id);
+    records.push(record);
+    records.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+    const retained = records.slice(-100);
+    const retainedIds = new Set(retained.map(item => item.id));
+    for (const old of request.result) if (!retainedIds.has(old.id)) store.delete(old.id);
+    if (retainedIds.has(record.id)) store.put(record);
+  };
+  await done;
+  return record;
+}
+
+export async function listPairwiseConversationEvents(contactSurrogate) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  const tx = await openTransaction("pairwise_conversation", "readonly");
+  const done = transactionDone(tx);
+  const records = await requestValue(tx.objectStore("pairwise_conversation").index("contact_surrogate").getAll(contact));
+  await done;
+  return records.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)).slice(-100);
+}
+
+export async function updatePairwiseConversationDeliveryStatus(contactSurrogate, messageId, status, updatedAt = new Date().toISOString()) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  if (typeof messageId !== "string" || !messageId || !["sent", "delivered"].includes(status) ||
+      !Number.isFinite(Date.parse(updatedAt))) throw new TypeError("Invalid pairwise delivery status update.");
+  const tx = await openTransaction("pairwise_conversation", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_conversation");
+  const record = await requestValue(store.get(messageId));
+  if (record && record.contact_surrogate === contact && record.type === "text" && record.direction === "outgoing") {
+    if (status === "delivered" || record.delivery_status !== "delivered") {
+      record.delivery_status = status;
+      record[status === "delivered" ? "delivered_at" : "sent_at"] = new Date(updatedAt).toISOString();
+      store.put(record);
+    }
+  }
+  await done;
+  return !!record && record.contact_surrogate === contact;
+}
+
+export async function addPairwiseCallHistoryEntry(entry) {
+  if (!entry || !entry.outcome || !Number.isFinite(Date.parse(entry.created_at))) {
+    throw new TypeError("A pairwise call-history entry requires an outcome and valid timestamp.");
+  }
+  const contact = entry.contact_surrogate == null ? null : validatePairwiseSurrogate(entry.contact_surrogate);
+  const record = {
+    id: entry.id || crypto.randomUUID(),
+    contact_surrogate: contact,
+    contact_name: String(entry.contact_name || "Unknown contact"),
+    outcome: String(entry.outcome),
+    created_at: new Date(entry.created_at).toISOString()
+  };
+  const tx = await openTransaction("pairwise_call_history", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_call_history");
+  const getAll = store.getAll();
+  getAll.onsuccess = () => {
+    const records = [...getAll.result.filter(item => item.id !== record.id), record]
+      .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+    const retained = records.slice(0, HISTORY_LIMIT);
+    const retainedIds = new Set(retained.map(item => item.id));
+    if (retainedIds.has(record.id)) store.put(record);
+    for (const old of records) if (!retainedIds.has(old.id)) store.delete(old.id);
+  };
+  await done;
+  return record;
+}
+
+export async function listPairwiseCallHistory() {
+  const tx = await openTransaction("pairwise_call_history", "readonly");
+  const done = transactionDone(tx);
+  const records = await requestValue(tx.objectStore("pairwise_call_history").getAll());
+  await done;
+  return records.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)).slice(0, HISTORY_LIMIT);
+}
+
+export async function getPairwiseSequenceState(contactSurrogate) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  const tx = await openTransaction("pairwise_sequence", "readonly");
+  const done = transactionDone(tx);
+  const state = await requestValue(tx.objectStore("pairwise_sequence").get(contact));
+  await done;
+  return {
+    outgoing: validatePairwiseSequence(state?.outgoing ?? "0"),
+    incoming: validatePairwiseSequence(state?.incoming ?? "0"),
+    handled_out_of_order: Array.isArray(state?.handled_out_of_order)
+      ? state.handled_out_of_order.map(value => validatePairwiseSequence(value, false)) : []
+  };
+}
+
+export async function allocatePairwiseOutgoingSequence(contactSurrogate) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  const tx = await openTransaction("pairwise_sequence", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_sequence");
+  let allocated = null;
+  const request = store.get(contact);
+  request.onsuccess = () => {
+    const state = request.result || { contact_surrogate: contact, outgoing: "0", incoming: "0" };
+    const current = BigInt(validatePairwiseSequence(state.outgoing ?? "0"));
+    if (current >= 18446744073709551615n) { tx.abort(); return; }
+    allocated = (current + 1n).toString();
+    state.outgoing = allocated;
+    state.incoming = validatePairwiseSequence(state.incoming ?? "0");
+    state.updated_at = Date.now();
+    store.put(state);
+  };
+  await done;
+  if (allocated === null) throw new Error("Could not reserve a pairwise outgoing sequence.");
+  return allocated;
+}
+
+export async function ensurePairwiseOutgoingSequence(contactSurrogate, minimumValue) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  const minimum = validatePairwiseSequence(minimumValue, false);
+  const tx = await openTransaction("pairwise_sequence", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_sequence");
+  const request = store.get(contact);
+  request.onsuccess = () => {
+    const state = request.result || { contact_surrogate: contact, outgoing: "0", incoming: "0" };
+    if (BigInt(validatePairwiseSequence(state.outgoing ?? "0")) < BigInt(minimum)) state.outgoing = minimum;
+    state.incoming = validatePairwiseSequence(state.incoming ?? "0");
+    state.updated_at = Date.now();
+    store.put(state);
+  };
+  await done;
+  return minimum;
+}
+
+export async function advancePairwiseIncomingSequence(contactSurrogate, sequenceValue) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  const sequence = validatePairwiseSequence(sequenceValue, false);
+  const tx = await openTransaction("pairwise_sequence", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_sequence");
+  const request = store.get(contact);
+  let advanced = false;
+  request.onsuccess = () => {
+    const state = request.result || { contact_surrogate: contact, outgoing: "0", incoming: "0", handled_out_of_order: [] };
+    let incoming = BigInt(validatePairwiseSequence(state.incoming ?? "0"));
+    const value = BigInt(sequence);
+    if (value <= incoming) return;
+    const handled = new Set((Array.isArray(state.handled_out_of_order) ? state.handled_out_of_order : [])
+      .map(item => validatePairwiseSequence(item, false)));
+    if (value > incoming + 1n) {
+      handled.add(sequence);
+    } else {
+      incoming = value;
+      while (handled.has((incoming + 1n).toString())) {
+        handled.delete((incoming + 1n).toString());
+        incoming += 1n;
+      }
+      advanced = true;
+    }
+    state.incoming = incoming.toString();
+    state.handled_out_of_order = [...handled].sort((a, b) => BigInt(a) < BigInt(b) ? -1 : 1);
+    state.updated_at = Date.now();
+    store.put(state);
+  };
+  await done;
+  return advanced;
+}
+
+export async function enqueuePairwiseOutboxMessage(contactSurrogate, type, body, dedupeKey = null) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  if (typeof type !== "string" || !/^[a-z][a-z0-9_]{0,63}$/.test(type) ||
+      (dedupeKey !== null && (typeof dedupeKey !== "string" || !dedupeKey || dedupeKey.length > 256))) {
+    throw new TypeError("Invalid pairwise outbox message type or dedupe key.");
+  }
+  const bodyCopy = validatePairwiseJsonObject(body, "pairwise outbox body");
+  const tx = await openTransaction(["pairwise_sequence", "pairwise_outbox"], "readwrite");
+  const done = transactionDone(tx);
+  const sequences = tx.objectStore("pairwise_sequence");
+  const outbox = tx.objectStore("pairwise_outbox");
+  let queued = null;
+  const existingRequest = outbox.index("contact_surrogate").getAll(contact);
+  existingRequest.onsuccess = () => {
+    const existing = existingRequest.result || [];
+    const duplicate = dedupeKey ? existing.find(item => item.dedupe_key === dedupeKey) : null;
+    if (duplicate) { queued = duplicate; return; }
+    const request = sequences.get(contact);
+    request.onsuccess = () => {
+      const state = request.result || { contact_surrogate: contact, outgoing: "0", incoming: "0" };
+      const current = BigInt(validatePairwiseSequence(state.outgoing ?? "0"));
+      if (current >= 18446744073709551615n) { tx.abort(); return; }
+      const sequence = (current + 1n).toString();
+      state.outgoing = sequence;
+      state.incoming = validatePairwiseSequence(state.incoming ?? "0");
+      state.updated_at = Date.now();
+      sequences.put(state);
+      const id = contact + ":" + sequence;
+      queued = { id, contact_surrogate: contact, sequence, type, body: bodyCopy,
+        status: "preparing", created_at: Date.now(), ...(dedupeKey ? { dedupe_key: dedupeKey } : {}) };
+      outbox.add(queued);
+    };
+  };
+  await done;
+  if (!queued) throw new Error("Could not reserve and persist pairwise outgoing message.");
+  return queued;
+}
+
+export async function listPairwiseOutboxMessages(contactSurrogate) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  const tx = await openTransaction("pairwise_outbox", "readonly");
+  const done = transactionDone(tx);
+  const records = await requestValue(tx.objectStore("pairwise_outbox").index("contact_surrogate").getAll(contact));
+  await done;
+  return records.sort((a, b) => BigInt(a.sequence) < BigInt(b.sequence) ? -1 : BigInt(a.sequence) > BigInt(b.sequence) ? 1 : 0);
+}
+
+export async function savePairwiseOutboxEnvelope(messageId, payload, keyMetadata = {}) {
+  if (typeof messageId !== "string" || !payload || typeof payload !== "object" ||
+      Array.isArray(payload) || payload.v !== 2 || typeof payload.data !== "string" ||
+      !/^[A-Za-z0-9_-]+$/.test(payload.data)) {
+    throw new TypeError("A valid pairwise v2 encrypted envelope is required.");
+  }
+  const tx = await openTransaction("pairwise_outbox", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_outbox");
+  const record = await requestValue(store.get(messageId));
+  if (!record) { tx.abort(); try { await done; } catch {} throw new Error("Pairwise outbox reservation no longer exists."); }
+  record.payload = payload;
+  if (typeof keyMetadata.keyFingerprint === "string" && /^[0-9a-f]{16}$/.test(keyMetadata.keyFingerprint)) {
+    record.key_fingerprint = keyMetadata.keyFingerprint;
+    record.key_slot = typeof keyMetadata.keySlot === "string" ? keyMetadata.keySlot : "unknown";
+  }
+  delete record.body;
+  record.status = "pending";
+  record.encrypted_at = Date.now();
+  store.put(record);
+  await done;
+  return record;
+}
+
+export async function deletePairwiseOutboxMessage(messageId) {
+  if (typeof messageId !== "string" || !messageId) return false;
+  const tx = await openTransaction("pairwise_outbox", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_outbox");
+  const exists = await requestValue(store.getKey(messageId));
+  if (exists !== undefined) store.delete(messageId);
+  await done;
+  return exists !== undefined;
+}
+
+export async function getPairwiseInboxCursor() {
+  const tx = await openTransaction("pairwise_meta", "readonly");
+  const done = transactionDone(tx);
+  const record = await requestValue(tx.objectStore("pairwise_meta").get("inbox_cursor"));
+  await done;
+  return validatePairwiseSequence(record?.recipient_seq ?? "0");
+}
+
+export async function setPairwiseInboxCursor(value) {
+  const cursor = validatePairwiseSequence(value);
+  const tx = await openTransaction("pairwise_meta", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_meta");
+  const existing = await requestValue(store.get("inbox_cursor"));
+  if (BigInt(cursor) < BigInt(existing?.recipient_seq ?? "0")) {
+    tx.abort(); try { await done; } catch {}
+    throw new Error("Pairwise Inbox cursor cannot move backwards.");
+  }
+  store.put({ key: "inbox_cursor", recipient_seq: cursor, updated_at: Date.now() });
+  await done;
+  return cursor;
+}
+
+export async function savePairwiseInboxQuarantine({ contactSurrogate, recipientSeq, payload, reason }) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  const sequence = validatePairwiseSequence(recipientSeq, false);
+  if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
+      typeof reason !== "string" || !reason.trim()) {
+    throw new TypeError("A pairwise encrypted Inbox row and quarantine reason are required.");
+  }
+  const id = contact + ":" + sequence;
+  const tx = await openTransaction("pairwise_quarantine", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_quarantine");
+  const previous = await requestValue(store.get(id));
+  store.put({
+    id, contact_surrogate: contact, recipient_seq: sequence, payload,
+    reason: reason.trim(), first_seen_at: previous?.first_seen_at || Date.now(),
+    updated_at: Date.now(), attempts: Number(previous?.attempts || 0) + 1
+  });
+  await done;
+  return id;
+}
+
+export async function listPairwiseInboxQuarantine(contactSurrogate) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  const tx = await openTransaction("pairwise_quarantine", "readonly");
+  const done = transactionDone(tx);
+  const records = await requestValue(tx.objectStore("pairwise_quarantine").index("contact_surrogate").getAll(contact));
+  await done;
+  return records.sort((a, b) => BigInt(a.recipient_seq) < BigInt(b.recipient_seq) ? -1 : 1);
+}
+
+export async function deletePairwiseInboxQuarantine(contactSurrogate, recipientSeq) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  const sequence = validatePairwiseSequence(recipientSeq, false);
+  const tx = await openTransaction("pairwise_quarantine", "readwrite");
+  const done = transactionDone(tx);
+  const id = contact + ":" + sequence;
+  const store = tx.objectStore("pairwise_quarantine");
+  const exists = await requestValue(store.getKey(id));
+  if (exists !== undefined) store.delete(id);
+  await done;
+  return exists !== undefined;
+}
+
+export async function savePairwisePendingCallCancel({ contactSurrogate, sid, expiresAt, receivedAt, kind = "cancel" }) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  if (typeof sid !== "string" || !sid || sid.length > 128 ||
+      !Number.isFinite(Number(expiresAt)) || !Number.isFinite(Number(receivedAt)) ||
+      !["cancel", "reject"].includes(kind)) {
+    throw new TypeError("A valid pairwise pending call cancellation is required.");
+  }
+  const id = contact + ":" + sid;
+  const tx = await openTransaction("pairwise_pending_call_cancel", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_pending_call_cancel");
+  const now = Date.now();
+  const existing = await requestValue(store.get(id));
+  store.put({
+    id, contact_surrogate: contact, sid, expires_at: Number(expiresAt),
+    received_at: Number(receivedAt), kind, valid_until: Number(receivedAt) + 10 * 60 * 1000,
+    updated_at: now, attempts: Number(existing?.attempts || 0) + 1
+  });
+  await done;
+  return id;
+}
+
+export async function getPairwisePendingCallCancel(contactSurrogate, sid) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  if (typeof sid !== "string" || !sid || sid.length > 128) return null;
+  const tx = await openTransaction("pairwise_pending_call_cancel", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_pending_call_cancel");
+  const record = await requestValue(store.get(contact + ":" + sid));
+  if (record && Number(record.valid_until) <= Date.now()) store.delete(record.id);
+  await done;
+  if (!record || Number(record.valid_until) <= Date.now()) return null;
+  return { sid: record.sid, expiresAt: Number(record.expires_at),
+    receivedAt: Number(record.received_at), kind: record.kind === "reject" ? "reject" : "cancel" };
+}
+
+export async function deletePairwisePendingCallCancel(contactSurrogate, sid) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  if (typeof sid !== "string" || !sid || sid.length > 128) return false;
+  const tx = await openTransaction("pairwise_pending_call_cancel", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_pending_call_cancel");
+  const id = contact + ":" + sid;
+  const exists = await requestValue(store.getKey(id));
+  if (exists !== undefined) store.delete(id);
+  await done;
+  return exists !== undefined;
+}
+
 export async function saveContact(contact) {
   if (!contact || typeof contact !== "object" ||
       typeof contact.user_id !== "string" || !USER_ID_UUID_RE.test(contact.user_id) ||
