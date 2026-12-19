@@ -349,3 +349,12 @@ The complete syntax/test workflow passed after integration (including the existi
 - This migration and SQL test remain branch-only. No production Supabase migration was applied.
 
 **Invitation cutover remains incomplete:** the visible app still creates and imports the older UUID-bearing invitation package through `contact-exchange.js`. The pairwise v2 invitation client exists, but the main app has not yet been switched to it. Therefore do not claim that all old invitations are rejected by the active app yet. The next required milestone is the full pairwise invitation UI cutover, including local contact storage and first-contact key establishment, followed by rejecting the legacy package format.
+
+
+## 29. Pairwise first-contact invitation flow adapter (2026-12-19)
+
+- Added a dedicated v2 first-contact flow adapter for the new invitation package. It encodes/decodes only the strict version, invitation_id, and display_name fields and requires HTTPS when producing a shareable URL.
+- Redemption is followed by an authenticated get_pairwise_contacts_v2 read. The adapter verifies the returned surrogate, conversation context, and invitation-key hash against the redemption acknowledgement before returning a local contact record.
+- The inviter-side resolver uses the locally retained invitation secret to hash-match exactly one server-returned pairwise contact. Both sides construct the local v2 contact with the same invitation secret as shared_secret and their own server-assigned canonical A/B role; no peer Auth UUID is included.
+- Added tests for URL encoding/decoding, rejection of UUID-bearing legacy packages, redemption binding, inviter-side resolution, and ambiguous/missing contact resolution.
+- This is a tested adapter boundary only. The visible app create/import handlers and contact-list rendering are not yet switched to this adapter. Do not disable legacy creation/import until those UI and local-contact-store paths are connected and tested. No live Supabase schema or production deployment was changed.
