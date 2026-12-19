@@ -1585,7 +1585,7 @@ async function saveSelectedContactName(){
  els.saveContactName.disabled=true;
  try{
   if(isPairwiseUiPeer(peer)){
-   const contact=await getPairwiseContact(peer.slice(8));
+   const contact=await getPairwiseContact(peer.slice("pairwise:".length));
    if(!contact)throw Error("Pairwise-контакт не найден в локальной адресной книге.");
    await savePairwiseContact({...contact,display_name:name});
   }else{
@@ -1625,7 +1625,7 @@ async function deleteSelectedContact(){
  const name=els.peer.selectedOptions[0]?.textContent||"контакт";
  els.confirmDeleteContact.disabled=true;
  try{
-  if(isPairwiseUiPeer(peer))await deletePairwiseContact(peer.slice(8));
+  if(isPairwiseUiPeer(peer))await deletePairwiseContact(peer.slice("pairwise:".length));
   else{await deleteContact(peer);clearSentContactRequest(peer);}
   await refreshContactOptions();
   closeContactScreen();
@@ -2204,7 +2204,7 @@ function conversationEventLabel(event){
 function isPairwiseUiPeer(peerId){return typeof peerId==="string"&&/^pairwise:[0-9a-f]{64}$/.test(peerId);}
 async function resolvePairwiseUiContact(peerKey){
  if(!isPairwiseUiPeer(peerKey))return null;
- const contact=await getPairwiseContact(peerKey.slice(8));
+ const contact=await getPairwiseContact(peerKey.slice("pairwise:".length));
  if(!contact||typeof contact.shared_secret!=="string"||typeof contact.local_is_canonical_a!=="boolean")return null;
  return contact;
 }
