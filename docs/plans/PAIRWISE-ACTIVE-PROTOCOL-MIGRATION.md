@@ -474,3 +474,11 @@ The complete syntax/test workflow passed after integration (including the existi
 - Retired contact_request pushes are still recognized and stopped before OneSignal's generic fallback; the Service Worker writes push_received, persists the payload, wakes the page, journals legacy_contact_request_ignored, and returns without showing a notification.
 - Pairwise app notifications still require an active local pairwise contact. The fallback notification path no longer contains invitation-specific/UUID tags.
 - Replaced the old UUID-oriented Service Worker identity tests with pairwise-only tests covering surrogate validation, context binding, UUID suppression, actual receipt ordering, and no duplicate notification-click tabs. Syntax/regression CI passed [run 50535347253](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50535347253).
+
+
+## 47. Verify deployed Render pairwise push endpoint (2026-12-19)
+
+- Read-only Render inspection confirmed the existing signal-backend service (srv-dbn57hbm8hqs73a40b80) is live on the free plan, Frankfurt region, linked to repository main with auto-deploy on commit. Latest live deploy is commit 333ce058e7f41ed25536d3f6a22ca28c483694f5.
+- That deployed backend source includes POST /v2/push and AES-256-GCM permission validation. The route accepts the sender Auth UUID plus an encrypted directional permission, decrypts only to obtain the destination OneSignal subscription and recipient-specific opaque sender surrogate, and does not accept a raw recipient Subscription ID in the request body.
+- The current frontend pairwise push client posts to this route. No /v2/push request was present in the queried Render logs, and the Supabase push-permission table was previously verified empty. Therefore endpoint code is deployed, but successful live delivery and permission issuance are not yet proven.
+- No Render configuration or deployment was changed in this pass. The service remains on main; the pairwise app remains branch-only.
