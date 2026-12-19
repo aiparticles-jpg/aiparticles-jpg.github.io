@@ -243,7 +243,11 @@ try {
     );
     let legacyOutboxRpcCalls = 0;
     const migratedOutboxRetry = await pairwiseClient.retryPairwiseOutboxMessagesV2({
-      async rpc() { legacyOutboxRpcCalls++; return { data: [], error: null }; }
+      async rpc(name, args) {
+        legacyOutboxRpcCalls++;
+        return { data: [{ message_id: "migrated-v2-ack", recipient_seq: "102",
+          created_at: new Date().toISOString() }], error: null };
+      }
     }, migratedPairwiseContact);
 
     let rawIdRejected = false;
@@ -314,8 +318,8 @@ try {
         outgoingEventBeforeRetry.some(item => item.id === "pairwise-outgoing-message-1" && item.delivery_status === "sending") &&
         outboxAfterRetry.length === 0 && outgoingPairwiseEvents.some(item => item.id === "pairwise-outgoing-message-1" && item.text === "retry safely" && item.delivery_status === "sent"),
       migratedV2OutboxPreserved: migratedV2OutboxPreserved &&
-        migratedOutboxRetry.some(item => item.id === migrationSurrogate + ":13" && item.status === "pending") &&
-        legacyOutboxRpcCalls === 0,
+        migratedOutboxRetry.some(item => item.id === migrationSurrogate + ":13" && item.status === "sent") &&
+        legacyOutboxRpcCalls === 1,
       pairwiseSequenceCorrect: nextOutgoing === "2" && gapHandled === false && contiguousHandled === true && sequenceState.outgoing === "2" && sequenceState.incoming === "2",
       pairwiseCursorCorrect: inboxCursor === "99" && cursorBackwardsRejected,
       pairwiseQuarantinePersisted: quarantineId === surrogate + ":9" && quarantineRows.length === 1 && quarantineDeleted,
