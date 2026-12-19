@@ -123,6 +123,7 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
           processed++;
         }
         if (rows.length < 500) break;
+        requested = true;
       } while (requested);
       return { status: "ok", processed, cursor: await deps.readCursor() };
     } finally {
