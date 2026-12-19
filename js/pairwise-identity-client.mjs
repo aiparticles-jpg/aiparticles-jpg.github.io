@@ -24,7 +24,7 @@ export function parsePairwiseInvitationPackage(value) {
   const allowed = new Set(["version", "invitation_id", "display_name"]);
   if (Object.keys(value).some(key => !allowed.has(key)) ||
       typeof value.version !== "string" ||
-      !/^\d{4}-\d{2}-\d{2}(?:_\d+)?$/.test(value.version) ||
+      value.version !== INVITATION_VERSION ||
       typeof value.invitation_id !== "string" ||
       !INVITATION_ID_RE.test(value.invitation_id)) {
     fail("invalid_invitation_package");
