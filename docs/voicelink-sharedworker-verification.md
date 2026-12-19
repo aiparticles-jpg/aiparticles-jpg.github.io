@@ -171,7 +171,7 @@ The browser integration test verifies Worker-side token callback use and the pag
 
 ## Multi-tab application startup and active Inbox processor — 2026-12-20
 
-### Implemented in PR #179
+### Implemented in PR #180
 
 - Normal app startup now permits multiple tabs when both SharedWorker and Web Locks are available. Browsers without SharedWorker keep the previous global single-tab lock fallback.
 - The Inbox SharedWorker tracks each connected tab's visibility/focus. It assigns page ACK processing to the most recently focused visible tab; if focus is unavailable it prefers a visible tab, and if all tabs are hidden it preserves the current processor.
