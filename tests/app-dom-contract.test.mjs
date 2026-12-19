@@ -87,7 +87,7 @@ test("pairwise calls use the v2 Inbox transport and same-contact tab ownership",
   assert.match(app, /async function handlePairwiseCallEvent\(message\)[\s\S]*?message\?\.protocolVersion!==2/);
   assert.match(app, /message\.action==="ring"[\s\S]*?acquirePairwiseCallTabLock\(contact\.contact_surrogate\)/);
   assert.match(app, /async function startPairwiseCall\(contact,peerId,answering=false\)[\s\S]*?publishPairwiseTypedMessageInWorker\(contact,type,body\)/);
-  assert.match(app, /async function connect\(\)[\s\S]*?if\(state\.pairwiseCall\)[\s\S]*?startPairwiseCall/);
+  assert.match(app, /async function connect\(\)[\s\S]*?if\(!state\.pairwiseCall\)[\s\S]*?resolvePairwiseUiContact[\s\S]*?startPairwiseCall/);
   assert.match(app, /if\(pairwiseCall&&\(notifyPeer\|\|failure\)&&!remote\)\{[\s\S]*?sendControl\(type,/);
   assert.match(app, /const pushEvent=type==="call_cancel"\?"call_cancelled":type==="call_reject"\?"call_ignored":"call_ended"/);
   assert.match(signaling, /Worker-backed publish\(type, body\)/);
