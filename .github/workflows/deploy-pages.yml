@@ -77,7 +77,7 @@ jobs:
               raise SystemExit("Could not find the application version marker in index.html")
 
           html, cache_count = re.subn(
-              r'(src="./js/bootstrap\\.js\\?v=)[^"]+',
+              r'(src="./js/bootstrap\.js\?v=)[^"]+',
               lambda match: match.group(1) + cache_version,
               html,
               count=1,
@@ -88,7 +88,7 @@ jobs:
           bootstrap_path = Path("js/bootstrap.js")
           bootstrap = bootstrap_path.read_text(encoding="utf-8")
           bootstrap, app_cache_count = re.subn(
-              r'(\\./app\\.js\\?v=)[^"]+',
+              r'(\./app\.js\?v=)[^"]+',
               lambda match: match.group(1) + cache_version,
               bootstrap,
           )
