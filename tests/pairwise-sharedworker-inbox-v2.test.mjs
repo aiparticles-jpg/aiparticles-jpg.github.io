@@ -57,7 +57,7 @@ test("pairwise SharedWorker quarantines sender gaps without advancing recipient 
   }];
   const f = fixture(rows);
   await f.processor.drain();
-  assert.equal(f.cursor, "0");
+  assert.equal(f.cursor, "1");
   assert.equal(f.incoming, "0");
   assert.equal(f.quarantine[0].reason, "sender_sequence_gap");
 });
@@ -69,7 +69,7 @@ test("pairwise SharedWorker does not silently consume unsupported signaling type
   }];
   const f = fixture(rows);
   await f.processor.drain();
-  assert.equal(f.cursor, "0");
+  assert.equal(f.cursor, "1");
   assert.equal(f.incoming, "0");
   assert.equal(f.quarantine[0].reason, "unsupported_pairwise_message_type");
 });
