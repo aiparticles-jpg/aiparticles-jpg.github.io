@@ -94,3 +94,13 @@ test("pairwise calls use the v2 Inbox transport and same-contact tab ownership",
   assert.match(signaling, /Worker-backed publish\(type, body\)/);
   assert.doesNotMatch(signaling, /peerId|recipient_id|sender_id|user_id/);
 });
+
+test("active app boots and routes contacts exclusively through pairwise v2", async () => {
+  const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+  assert.match(app, /async function migrateAllLegacyContactsToPairwise\(\)/);
+  assert.match(app, /async function refreshContactOptions\(selectUserId=""\)[\s\S]*?const pairwiseContacts=await listPairwiseContacts\(\)/);
+  assert.doesNotMatch(app, /const subscribed=await subscribeForUser\(state\.me\)/);
+  assert.match(app, /startSupabaseInbox\(\)[\s\S]*?migrateAllLegacyContactsToPairwise/);
+  assert.match(app, /Старый протокол отправки отключён/);
+  assert.doesNotMatch(app, /sendPushEventToContact\(peer,"new_message"/);
+});
