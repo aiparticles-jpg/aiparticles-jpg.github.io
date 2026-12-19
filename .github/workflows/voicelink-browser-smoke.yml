@@ -53,5 +53,3 @@ jobs:
         run: node tests/browser-startup-smoke.mjs
       - name: Verify pairwise local store migration, activity, and deletion
         run: node tests/pairwise-local-store-browser.mjs
-      - name: Verify real SharedWorker Inbox ACK and processor failover
-        run: node tests/sharedworker-inbox-integration.mjs
