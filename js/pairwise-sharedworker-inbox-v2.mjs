@@ -1,4 +1,5 @@
 const SURROGATE_RE = /^[0-9a-f]{64}$/;
+const PAIRWISE_CALL_TYPES = new Set(["call_offer", "call_answer", "call_reject", "call_cancel", "call_ice", "call_hangup"]);
 const SEQUENCE_RE = /^(0|[1-9][0-9]{0,19})$/;
 
 function sequence(value, allowZero = false) {
@@ -108,9 +109,14 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
             }
             await deps.updateDelivery(contact.contact_surrogate, id, "delivered", row.created_at);
             deps.onConversationUpdated?.(contact.contact_surrogate, "delivery");
+          } else if (PAIRWISE_CALL_TYPES.has(message.type) && typeof deps.handleCallMessage === "function") {
+            // The injected handler must durably commit the state transition before
+            // this sender sequence and recipient cursor can advance.
+            await deps.handleCallMessage({
+              contact, row, message, senderSeq, recipientSeq
+            });
+            deps.onCallUpdated?.(contact.contact_surrogate, message.type, message.body.call_id);
           } else {
-            // Calls, key rotation and other protocol messages are deliberately
-            // not acknowledged as processed until their pairwise handlers exist.
             await deps.quarantine(row, "unsupported_pairwise_message_type");
             cursor = recipientSeq;
             await deps.writeCursor(cursor);
