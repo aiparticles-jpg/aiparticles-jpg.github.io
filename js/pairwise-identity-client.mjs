@@ -73,6 +73,62 @@ export async function redeemPairwiseInvitation(supabase, invitationPackage) {
   });
 }
 
+/**
+ * Resolve legacy UUIDs through the authenticated server mapping RPC.
+ * The server returns only ordered indexes and pairwise metadata; UUIDs are
+ * re-associated locally with the exact submitted array positions.
+ */
+export async function mapLegacyPairwiseContacts(supabase, legacyPeerIds) {
+  if (!supabase || typeof supabase.rpc !== "function") fail("supabase_client_required");
+  if (!Array.isArray(legacyPeerIds) || legacyPeerIds.length < 1 || legacyPeerIds.length > 500) {
+    fail("invalid_legacy_contact_batch");
+  }
+  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  const ids = legacyPeerIds.map(value => {
+    if (typeof value !== "string" || !uuidPattern.test(value)) fail("invalid_legacy_contact_uuid");
+    return value.toLowerCase();
+  });
+  if (new Set(ids).size !== ids.length) fail("duplicate_legacy_contact_uuid");
+
+  const result = [];
+  for (let offset = 0; offset < ids.length; offset += 200) {
+    const batch = ids.slice(offset, offset + 200);
+    const { data, error } = await supabase.rpc("map_legacy_pairwise_contacts_v1", {
+      p_peer_ids: batch
+    });
+    if (error) throw error;
+    if (!Array.isArray(data) || data.length !== batch.length) fail("incomplete_legacy_contact_mapping");
+    const seen = new Set();
+    for (const row of data) {
+      const index = Number(row?.input_index);
+      if (!Number.isInteger(index) || index < 1 || index > batch.length || seen.has(index) ||
+          typeof row.is_linked !== "boolean") fail("invalid_legacy_contact_mapping_row");
+      seen.add(index);
+      if (row.is_linked) {
+        if (!SURROGATE_RE.test(row.contact_surrogate) ||
+            !SURROGATE_RE.test(row.conversation_context) ||
+            typeof row.local_is_canonical_a !== "boolean") {
+          fail("invalid_linked_legacy_contact_mapping");
+        }
+      } else if (row.contact_surrogate != null || row.conversation_context != null ||
+          row.local_is_canonical_a != null) {
+        fail("invalid_unlinked_legacy_contact_mapping");
+      }
+      result.push(Object.freeze({
+        legacy_user_id: batch[index - 1],
+        is_linked: row.is_linked,
+        ...(row.is_linked ? {
+          contact_surrogate: row.contact_surrogate,
+          conversation_context: row.conversation_context,
+          local_is_canonical_a: row.local_is_canonical_a
+        } : {})
+      }));
+    }
+    if (seen.size !== batch.length) fail("incomplete_legacy_contact_mapping");
+  }
+  return Object.freeze(result);
+}
+
 export async function issuePairwisePushPermissions(supabase, contactSurrogate) {
   if (!supabase || !supabase.functions ||
       typeof supabase.functions.invoke !== "function") {
