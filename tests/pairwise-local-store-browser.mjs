@@ -290,7 +290,9 @@ try {
     const cleanupDb = await requestResult(indexedDB.open(dbName));
     const cleanupTx = cleanupDb.transaction(["pairwise_conversation", "pairwise_call_history", "pairwise_outbox", "pairwise_quarantine", "pairwise_pending_call_cancel", "pairwise_sequence", "pairwise_meta"], "readonly");
     const cleanupDone = transactionResult(cleanupTx);
-    const cleanupCounts = await Promise.all(["pairwise_conversation", "pairwise_call_history", "pairwise_outbox", "pairwise_quarantine", "pairwise_pending_call_cancel", "pairwise_sequence", "pairwise_meta"].map(name => requestResult(cleanupTx.objectStore(name).count())));
+    const cleanupCounts = await Promise.all(["pairwise_conversation", "pairwise_call_history", "pairwise_outbox", "pairwise_quarantine", "pairwise_pending_call_cancel"].map(name => requestResult(cleanupTx.objectStore(name).index("contact_surrogate").count(IDBKeyRange.only(surrogate)))));
+    cleanupCounts.push(await requestResult(cleanupTx.objectStore("pairwise_sequence").get(surrogate)) ? 1 : 0);
+    cleanupCounts.push(await requestResult(cleanupTx.objectStore("pairwise_meta").get("call_state:" + surrogate)) ? 1 : 0);
     await cleanupDone;
     cleanupDb.close();
 
