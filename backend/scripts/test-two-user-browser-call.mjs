@@ -265,7 +265,19 @@ try {
 
   async function createIndependentContext(label) {
     const context = await browser.newContext({ ignoreHTTPSErrors: true });
-    await context.grantPermissions(["microphone", "notifications"], { origin: new URL(BASE_URL).origin });
+    const testOrigin = new URL(BASE_URL).origin;
+    // These two requests are unrelated to the pairwise call transport. Supply
+    // local CI fixtures so the real app does not report expected local-origin
+    // CORS/version-manifest noise as browser errors.
+    await context.route("**/version.json**", route => route.fulfill({
+      status: 200, contentType: "application/json", body: JSON.stringify({ version: "ci-test" })
+    }));
+    await context.route("https://signal-backend-9tai.onrender.com/api/health**", route => route.fulfill({
+      status: 200, contentType: "application/json",
+      headers: { "access-control-allow-origin": testOrigin },
+      body: JSON.stringify({ ok: true, status: "ok" })
+    }));
+    await context.grantPermissions(["microphone"], { origin: testOrigin });
     context.on("weberror", webError => {
       let detail = String(webError);
       try {
@@ -289,7 +301,7 @@ try {
       // push delivery is not the call transport under test.
       const pushSubscription = {
         id: label === "A" ? "31ebe68c-faa7-4c2e-8363-5003c1556b97" : "6f2c44c8-c6a0-40b5-bd94-2b8bd1d200ee",
-        optedIn: true,
+        optedIn: false,
         optIn: async () => {}
       };
       const oneSignal = {
@@ -305,9 +317,9 @@ try {
       if (window.Notification) {
         Object.defineProperty(window.Notification, "permission", {
           configurable: true,
-          get: () => "granted"
+          get: () => "denied"
         });
-        window.Notification.requestPermission = async () => "granted";
+        window.Notification.requestPermission = async () => "denied";
       }
 
       if (window.top === window) {
