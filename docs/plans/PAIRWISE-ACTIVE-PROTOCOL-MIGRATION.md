@@ -554,3 +554,12 @@ The complete syntax/test workflow passed after integration (including the existi
 - Ported the safe startup decision from main: when both SharedWorker and Web Locks are available, normal VoiceLink launches load the app without taking the old global single-tab lock. Browsers lacking the required capabilities retain the single-tab fallback/error path.
 - Bumped bootstrap/app cache keys and added a regression assertion. Pairwise per-contact call locking remains keyed by the viewer-specific contact surrogate; the main UUID-keyed call lock is not copied into the pairwise path.
 - Syntax/regression CI passed after the port: [run 50545912937](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50545912937). The corresponding Chromium smoke run [50545900509](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50545900509) is queued and must pass before the browser startup gate is green for this exact head.
+
+
+## 57. Latest Chromium startup gate and main-branch reconciliation (2026-12-20)
+
+- Chromium startup workflow run `50545900509` completed successfully. Job `chromium-startup` passed all steps, including app launch, SharedWorker CONNECTED/STATUS handshake, and pairwise IndexedDB v8 migration/activity/deletion checks.
+- Syntax/regression workflow run `50545912937` remains green for the current branch head.
+- PR #181 remains open/draft and GitHub reports `mergeable=false`, `mergeable_state=dirty`. Compare against main: pairwise branch is 379 commits ahead and 3 commits behind; the three main-side commits are the SharedWorker multi-tab feature and its cache/source-contract follow-ups. The main-side delta touches `js/app.js`, `js/bootstrap.js`, `js/sharedworker-inbox-runtime.js`, `index.html`, adds `js/sharedworker-tab-routing.mjs`, and updates verification/tests/docs.
+- Pairwise branch has ported the safe bootstrap multi-tab admission behavior and retains surrogate-keyed call locks and its v2 worker-owned Inbox path. Do not blindly transplant the main UUID-keyed tab processor/call-lock implementation. The remaining overlap must be reconciled deliberately and re-tested before merge.
+- No production Pages deployment was triggered. The active-app two-device chat/call E2E and final privacy audit remain release gates; the existing push-receipt E2E is not a substitute.
