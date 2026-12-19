@@ -786,6 +786,7 @@ export async function migrateLegacyDataToPairwise({ localUserId, mappings }) {
       contact_surrogate: mapping.contact_surrogate,
       conversation_context: mapping.conversation_context,
       display_name: String(local.name || "Contact").trim().slice(0, 40) || "Contact",
+      ...(Number.isFinite(Date.parse(local.last_interaction_at || "")) ? { last_interaction_at: new Date(local.last_interaction_at).toISOString() } : {}),
       created_at: local.created_at || new Date().toISOString(),
       updated_at: new Date().toISOString(),
       local_is_canonical_a: mapping.local_is_canonical_a
@@ -808,10 +809,10 @@ export async function migrateLegacyDataToPairwise({ localUserId, mappings }) {
   }
   for (const entry of history) {
     const legacyId = String(entry.contact_user_id || "").toLowerCase();
-    const mapping = byLegacyId.get(legacyId);
-    if (!mapping?.is_linked) { report.skipped_unmapped_records++; continue; }
+    const mapping = legacyId ? byLegacyId.get(legacyId) : null;
+    if (legacyId && !mapping?.is_linked) { report.skipped_unmapped_records++; continue; }
     const { contact_user_id, ...safeEntry } = entry;
-    targetHistory.put({ ...safeEntry, contact_surrogate: mapping.contact_surrogate });
+    targetHistory.put({ ...safeEntry, contact_surrogate: mapping?.contact_surrogate || null });
     report.call_history++;
   }
 
