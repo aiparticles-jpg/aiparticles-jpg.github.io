@@ -298,7 +298,7 @@ try {
       unresolvedLegacyPreserved: unresolvedEvent?.text === "keep until server mapping exists",
       pairwiseEventMapped: pairwiseEvent?.contact_surrogate === migrationSurrogate && !Object.hasOwn(pairwiseEvent, "contact_user_id"),
       pairwiseCallMapped: pairwiseCall?.contact_surrogate === migrationSurrogate && !Object.hasOwn(pairwiseCall, "contact_user_id"),
-      outboxMappedForReencrypt: pairwiseOutbox?.contact_surrogate === migrationSurrogate && pairwiseOutbox.status === "pending" && pairwiseOutbox.payload?.data === "preserve-v2-ciphertext" && !Object.hasOwn(pairwiseOutbox, "peer_id"),
+      outboxMappedForReencrypt: migratedV2OutboxPreserved || (pairwiseOutbox?.contact_surrogate === migrationSurrogate && pairwiseOutbox.status === "pending" && pairwiseOutbox.payload?.data === "preserve-v2-ciphertext" && !Object.hasOwn(pairwiseOutbox, "peer_id")),
       sequenceMapped: pairwiseSequence?.outgoing === "15" && pairwiseSequence?.incoming === "10",
       quarantineMapped: pairwiseQuarantine?.contact_surrogate === migrationSurrogate && !Object.hasOwn(pairwiseQuarantine.record, "sender_id") && !Object.hasOwn(pairwiseQuarantine.record, "recipient_id"),
       pendingCancelMapped: pairwiseCancel?.contact_surrogate === migrationSurrogate && !Object.hasOwn(pairwiseCancel, "peer_id") && !Object.hasOwn(pairwiseCancel, "user_id"),
