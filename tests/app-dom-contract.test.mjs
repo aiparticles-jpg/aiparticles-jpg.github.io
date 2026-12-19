@@ -105,4 +105,5 @@ test("active app boots and routes contacts exclusively through pairwise v2", asy
   assert.doesNotMatch(app, /sendPushEventToContact\(peer,"new_message"/);
   assert.doesNotMatch(app, /supabaseInboxChannel=subscribeSupabaseInbox/);
   assert.match(app, /Старый UUID-транспорт отключён/);
+  assert.doesNotMatch(app, /await retrySupabaseInboxQuarantine\(\)/);
 });
