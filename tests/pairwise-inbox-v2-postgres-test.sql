@@ -45,10 +45,6 @@ create table public.invitations (
 create table private.device_registrations (
   user_id uuid primary key references auth.users(id) on delete cascade
 );
-insert into private.device_registrations(user_id) values
-  ('11111111-1111-4111-8111-111111111111'),
-  ('22222222-2222-4222-8222-222222222222');
-
 create table realtime.messages (
   id bigint generated always as identity primary key,
   topic text not null,
@@ -128,6 +124,10 @@ insert into auth.users(id) values
   ('11111111-1111-4111-8111-111111111111'),
   ('22222222-2222-4222-8222-222222222222'),
   ('33333333-3333-4333-8333-333333333333');
+
+insert into private.device_registrations(user_id) values
+  ('11111111-1111-4111-8111-111111111111'),
+  ('22222222-2222-4222-8222-222222222222');
 
 insert into public.links(user_a, user_b)
 values (
