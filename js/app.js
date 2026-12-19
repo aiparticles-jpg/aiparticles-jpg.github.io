@@ -514,7 +514,7 @@ function updateCallButtons(){
  updateCallVideoStage();
  els.answerIncoming.disabled=state.connecting;
  els.dismissIncoming.disabled=state.connecting;
- const selectedPeer=isPairwiseUiPeer(els.peer.value)||(SupabaseSecureSignaling.validUserId(els.peer.value)&&els.peer.value!==state.me);
+ const selectedPeer=isPairwiseUiPeer(els.peer.value);
  const callBlocked=!state.incomingCall&&!selectedPeer;
  els.contactScreenCall.disabled=active||state.connecting||callBlocked;
  els.contactScreenCall.setAttribute("aria-label",state.incomingCall?"Ответить на звонок":callBlocked?"Выберите контакт":"Позвонить");
@@ -741,7 +741,7 @@ function startIncomingAttemptTimer(sid,receivedAt=performance.now()){
  },remaining);
 }
 function setCallPeer(peerId,fallbackLabel=""){
- state.callPeer=isPairwiseUiPeer(peerId)||(SupabaseSecureSignaling.validUserId(peerId)&&peerId!==state.me)?peerId:"";
+ state.callPeer=isPairwiseUiPeer(peerId)?peerId:"";
  const item=state.callPeer?Array.from(els.contactList.querySelectorAll(".contact-list-item[data-peer]")).find(node=>node.dataset.peer===state.callPeer):null;
  const label=item?.querySelector(".contact-list-name")?.textContent?.trim()||String(fallbackLabel||"").trim()||"Контакт";
  state.callPeerLabel=label;
@@ -878,9 +878,9 @@ function createWebRtcInstance(diagnosticPilot=els.pilot.checked,diagnosticCamera
   diagnosticPilot,
   diagnosticCamera,
   audioDiagnostics,
-  initiator:state.pairwiseCall?state.pairwiseCall.role==="outgoing":(SupabaseSecureSignaling.validUserId(me)&&SupabaseSecureSignaling.validUserId(peer)&&me<peer),
+  initiator:state.pairwiseCall?.role==="outgoing",
   onRemoteHangup:()=>handleRemoteHangup(),
-  sendSignal:payload=>state.pairwiseCall?.transport?state.pairwiseCall.transport.sendSignal(payload):state.secure.sendSignal(payload),
+  sendSignal:payload=>{if(!state.pairwiseCall?.transport)throw new Error("Pairwise call transport is not active.");return state.pairwiseCall.transport.sendSignal(payload)},
   onLocalVideoStream:stream=>{
    els.localVideo.srcObject=stream;
    els.localVideo.classList.toggle("is-front-camera",state.webrtc?.cameraFacingMode==="user");
@@ -1204,86 +1204,28 @@ async function startWebRtcOffer(){
 }
 
 async function connect(){
- if(state.pairwiseCall){
-  const call=state.pairwiseCall;setBusy(true);
-  try{await startPairwiseCall(call.contact,call.peerId,state.incomingCall);els.hangup.disabled=false;}
-  catch(error){await releasePairwiseCallOwnership();state.incomingCall=false;clearIncomingUi();stopRinging();showAppNotice(error.message||String(error),true);closeCallScreen();}
-  finally{setBusy(false);els.pilot.disabled=!!state.webrtc;}
+ if(!state.pairwiseCall){
+  try{
+   const contact=await resolvePairwiseUiContact(els.peer.value);
+   if(!contact)throw new Error("Выберите pairwise v2 контакт. Для старой записи попросите собеседника отправить новое приглашение.");
+   await startPairwiseCall(contact,els.peer.value,false);
+  }catch(error){
+   showAppNotice("Не удалось начать pairwise-вызов: "+(error.message||String(error)),true);
+  }
   return;
  }
- if(!state.incomingCall){
-  try{
-   const pairwiseContact=await resolvePairwiseUiContact(els.peer.value);
-   if(!pairwiseContact)throw new Error("Этот контакт ещё не переведён на pairwise v2. Попросите собеседника отправить новое приглашение.");
-   await startPairwiseCall(pairwiseContact,els.peer.value,false);
-   return;
-  }catch(error){
-   showAppNotice("Не удалось безопасно определить протокол контакта: "+(error.message||String(error)),true);
-   return;
-  }
- }
- const answering=state.incomingCall;
- if(!answering)setCallPeer(els.peer.value,els.contactScreenName.textContent);
- const peer=state.callPeer;
- openCallScreen();
- state.answeringCall=answering;
- if(answering){state.secure?.acceptIncoming();clearIncomingUi();stopRinging();els.callScreenStatus.textContent="Соединяемся…"}
- else{
-  els.callScreenStatus.textContent="Вызов…";
-  startRinging("outgoing"); // Start audio synchronously in the user's click gesture, before async signaling/WebRTC work.
- }
- clearError();setBusy(true);
+ const call=state.pairwiseCall;
+ setBusy(true);
  try{
-  const me=state.me;
-  // Keep a matching prepared PC even while its ICE gathering is still running.
-  if(state.webrtc){await state.webrtc.close({stopTracks:true});state.webrtc=null}
-  if(state.hangingUp)return;
-  state.callStarted=false;state.peerPresent=false;
-  if(!SupabaseSecureSignaling.validUserId(me)||!SupabaseSecureSignaling.validUserId(peer)||me===peer)throw Error("Выберите сохранённый контакт. Собеседник должен отличаться от вашей идентичности.");
-  
-  if(state.secure&&state.secure.me!==me){state.secure.close();state.secure=null}
-  if(!state.secure)state.secure=createSecureSignaling(me,peer);
-  else setSecurePeer(peer);
-  const secure=state.secure;
-  els.debugUrl.textContent="Supabase · "+(state.supabaseUserId||"недоступен");
-
-  // The caller does not request microphone access while ringing.
-  // The answerer requests it only after the user explicitly presses Answer.
-  await ensureWebRtc();
-  if(state.hangingUp||state.secure!==secure)return;
-  const webrtc=state.webrtc;
-  if(!webrtc)return;
-  webrtc.setMicEnabled(answering);
-  if(answering){
-   try {
-    await webrtc.ensureMedia();
-   } catch(e) {
-    if(state.hangingUp||state.secure!==secure||state.webrtc!==webrtc)return;
-    throw new Error("Не удалось получить доступ к микрофону: "+e.message);
-   }
-   if(state.hangingUp||state.secure!==secure||state.webrtc!==webrtc)return;
-  }
-  webrtc.setCallAccepted(answering);
-
-  if(secure.helloDirection==="outgoing"&&Date.now()>=Number(secure.hello?.expiresAt)){
-   debug("[signaling] перед новым вызовом очищаем предыдущую просроченную попытку.");
-   secure.resetSession();
-  }
-  const started=await secure.start();
-  if(state.hangingUp||state.secure!==secure||!started)return;
+  await startPairwiseCall(call.contact,call.peerId,state.incomingCall);
   els.hangup.disabled=false;
- }catch(e){
-  stopOutgoingCall();
-  const failureMessage=e.message||String(e);
-  setStatus("Не удалось подключиться","Проверьте разрешения и попробуйте снова.","error");
-  if(state.secure){if(answering)state.secure.dismissIncoming();state.secure.resetSession()}
-  if(state.webrtc){await state.webrtc.close({stopTracks:true});state.webrtc=null}
-  state.peerPresent=false;state.answeringCall=false;updateCallButtons();
-  if(answering){clearIncomingUi();stopRinging()}
-  closeCallScreen();
-  showAppNotice(failureMessage,true);
+ }catch(error){
+  await releasePairwiseCallOwnership();
+  state.incomingCall=false;clearIncomingUi();stopRinging();
+  showAppNotice(error.message||String(error),true);closeCallScreen();
+ }finally{
+  setBusy(false);els.pilot.disabled=!!state.webrtc;
  }
- finally{setBusy(false);els.pilot.disabled=!!state.webrtc}
 }
 async function hangup({notifyPeer=true,remote=false,failure=false,reason="unknown"}={}){
  const pairwiseCall=state.pairwiseCall;
@@ -3634,7 +3576,7 @@ let microphoneRecoveryLastAttempt=0;
 async function retryCallMicrophoneAfterReturn(reason){
  const webrtc=state.webrtc;
  if(microphoneRecoveryInProgress||Date.now()-microphoneRecoveryLastAttempt<3000||
-    state.hangingUp||!state.peerPresent||!state.secure?.ready||!webrtc)return;
+    state.hangingUp||!state.peerPresent||!(state.pairwiseCall||state.secure?.ready)||!webrtc)return;
  microphoneRecoveryInProgress=true;
  microphoneRecoveryLastAttempt=Date.now();
  try{
