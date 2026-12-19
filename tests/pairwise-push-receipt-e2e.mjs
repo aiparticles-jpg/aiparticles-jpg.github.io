@@ -190,6 +190,10 @@ async function sendAndAssert(sender, receiver, direction) {
       });
     } finally { db.close(); }
   }, callId, { timeout: 20000 });
+  await receiver.page.waitForFunction(id => {
+    const status = document.querySelector("#status")?.textContent || "";
+    return status.includes(id) && /PUSH ПОЛУЧЕН Service Worker/i.test(status);
+  }, callId, { timeout: 15000 });
   const notifications = await receiver.page.evaluate(async()=> (await navigator.serviceWorker.ready).getNotifications().then(items=>items.length));
   assert.equal(notifications,0,direction+": test page notification suppression failed.");
   const receiverStatus = await receiver.page.locator("#status").innerText();
