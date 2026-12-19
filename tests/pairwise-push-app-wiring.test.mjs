@@ -26,3 +26,10 @@ test("Service Worker push receipt explicitly wakes the pairwise SharedWorker Inb
  assert.match(app,/requestSupabaseInboxRecovery\("Service Worker push_received"\)/);
  assert.match(app,/requestSupabaseInboxRecovery\("Service Worker delivered stored push events"\)/);
 });
+
+
+test("Service Worker records but suppresses retired UUID contact-request pushes",async()=>{
+ const worker=await readFile(new URL("../OneSignalSDKWorker.js",import.meta.url),"utf8");
+ assert.match(worker,/if\(data\.event===\"contact_request\"\)\{[\s\S]*?legacy_contact_request_ignored[\s\S]*?return;/);
+ assert.match(worker,/await vlWriteLog\(\"push_received\"/);
+});
