@@ -401,3 +401,11 @@ The complete syntax/test workflow passed after integration (including the existi
 - Initial subscription recovery, scheduled retries, and page-requested recovery now drain only the pairwise Inbox cursor and retry the pairwise encrypted outbox.
 - The old UUID-based browser integration harness (messages table fixture, recipient_id cursor, and legacy ACK test) has been removed from the smoke workflow and deleted. The active pairwise processor has dedicated tests for text, delivery receipts, sequence gaps, call handling, durable cursor advancement, and now runtime-level pairwise-only routing.
 - Legacy UUID helper functions remain in the runtime file temporarily as migration-era code but are no longer reachable from active Realtime, startup recovery, scheduled retry, or page recovery paths. They will be removed after the remaining diagnostic and migration references are separated.
+
+## 38. Active pairwise bootstrap verification (2026-12-19)
+
+- Removed the legacy UUID quarantine retry from the active SharedWorker bootstrap. Pairwise quarantine/recovery belongs to the pairwise processor; legacy quarantine helpers are now reachable only from the dormant migration-era recovery functions.
+- Corrected the regression assertion to scope itself to the active bootstrap rather than rejecting the presence of dormant migration helpers elsewhere in the file.
+- Syntax/regression CI passed in [run 50532965843](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50532965843).
+- Chromium startup and pairwise local-store browser smoke passed in [run 50532913417](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50532913417).
+- These checks validate the branch app boot and local persistence path. They do not validate the pairwise SQL migration against a live Supabase project or a real two-device conversation/call/push.
