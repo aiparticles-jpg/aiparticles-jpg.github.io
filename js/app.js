@@ -2,7 +2,7 @@ import { WebRtcAudio } from "./webrtc.js?v=47";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
 import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=32";
 import { getCurrentSignalingIdentity } from "./local-identity.js?v=3";
-import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, touchContactActivity, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, getSupabaseInboxCursor, setSupabaseInboxCursor, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity, getPairwiseContact, listPairwiseContacts, savePairwiseContact, deletePairwiseContact, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState, migrateLegacyDataToPairwise } from "./local-store.js?v=40";
+import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, touchContactActivity, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, getSupabaseInboxCursor, setSupabaseInboxCursor, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity, getPairwiseContact, listPairwiseContacts, savePairwiseContact, touchPairwiseContactActivity, deletePairwiseContact, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState, migrateLegacyDataToPairwise } from "./local-store.js?v=41";
 import { INVITATION_FORMAT_VERSION, verifyContactPackage } from "./contact-exchange.js?v=18";
 import { createPairwiseInvitation, hashPairwiseInvitationId } from "./pairwise-identity-client.mjs";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveCreatedPairwiseContact, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs";
@@ -2322,6 +2322,7 @@ async function startSupabaseInbox(){
     }else if(message.type==="PAIRWISE_CALL_EVENT"){
      handlePairwiseCallEvent(message).catch(error=>{debug("[pairwise call] Event error: "+(error.message||String(error)));showAppNotice(error.message||String(error),true)});
     }else if(message.type==="PAIRWISE_CONVERSATION_UPDATED"){
+     touchPairwiseContactActivity(message.contactSurrogate).then(()=>refreshContactOptions(els.peer.value)).catch(error=>debug("[pairwise] Не удалось обновить активность контакта: "+(error.message||String(error))));
      const peer=els.peer.value;
      if(peer){
       resolvePairwiseUiContact(peer).then(contact=>{
@@ -3469,6 +3470,8 @@ async function sendChatMessage(){
   const pairwiseContact=await resolvePairwiseUiContact(peer);
   if(pairwiseContact){
    await publishPairwiseMessageInWorker(pairwiseContact,text);
+   await touchPairwiseContactActivity(pairwiseContact.contact_surrogate);
+   await refreshContactOptions(peer);
    debug("[pairwise] Исходящее сообщение передано SharedWorker; contact_surrogate="+pairwiseContact.contact_surrogate.slice(0,12)+"…");
    await renderConversation(peer);
   }else{
