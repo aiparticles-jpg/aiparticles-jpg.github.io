@@ -409,3 +409,11 @@ The complete syntax/test workflow passed after integration (including the existi
 - Syntax/regression CI passed in [run 50532965843](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50532965843).
 - Chromium startup and pairwise local-store browser smoke passed in [run 50532913417](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50532913417).
 - These checks validate the branch app boot and local persistence path. They do not validate the pairwise SQL migration against a live Supabase project or a real two-device conversation/call/push.
+
+## 39. Remove lazy UUID resolution from active UI (2026-12-19)
+
+- Legacy contacts are now mapped in one bounded startup migration. The active contact resolver accepts only the pairwise UI key and reads the native pairwise contact store; it no longer calls the legacy mapping RPC on individual selection or falls back to the UUID protocol.
+- Pairwise call-event lookup resolves the native surrogate directly and no longer searches legacy contact IDs.
+- Notification-click chat routing now accepts only the pairwise sender surrogate (or its local pairwise UI key); legacy UUID sender IDs are ignored.
+- Old local UUID records remain available for the one-time migration and unresolved contacts remain untouched, but active UI actions no longer resolve them as live contacts.
+- CI for this cleanup is running; production and live Supabase remain unchanged.
