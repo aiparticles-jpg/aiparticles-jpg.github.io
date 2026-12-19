@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { chooseInboxProcessorPort } from "../js/sharedworker-tab-routing.mjs";
 
 const runtime = readFileSync(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
 
@@ -46,4 +47,41 @@ test("index cache-busts bootstrap after its app import changes", async () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   assert.ok(html.includes("bootstrap.js?v=39"));
   assert.ok(!html.includes("bootstrap.js?v=31"));
+});
+
+test("active visible tab becomes the durable Inbox processor", () => {
+  const first = {}, second = {};
+  const activity = new Map([
+    [first, { visible: true, focused: false, updatedAt: 10 }],
+    [second, { visible: true, focused: true, updatedAt: 20 }]
+  ]);
+  assert.equal(chooseInboxProcessorPort([first, second], activity, first), second);
+});
+
+test("most recently focused tab wins and different contacts remain independent", () => {
+  const first = {}, second = {};
+  const activity = new Map([
+    [first, { visible: true, focused: true, updatedAt: 10 }],
+    [second, { visible: true, focused: true, updatedAt: 20 }]
+  ]);
+  assert.equal(chooseInboxProcessorPort([first, second], activity, first), second);
+});
+
+test("visible tab is fallback when focus is unavailable", () => {
+  const hidden = {}, visible = {};
+  const activity = new Map([
+    [hidden, { visible: false, focused: false, updatedAt: 20 }],
+    [visible, { visible: true, focused: false, updatedAt: 10 }]
+  ]);
+  assert.equal(chooseInboxProcessorPort([hidden, visible], activity, hidden), visible);
+});
+
+test("all-hidden state keeps a connected processor and no-tabs state returns null", () => {
+  const first = {}, second = {};
+  const activity = new Map([
+    [first, { visible: false, focused: false, updatedAt: 10 }],
+    [second, { visible: false, focused: false, updatedAt: 20 }]
+  ]);
+  assert.equal(chooseInboxProcessorPort([first, second], activity, first), first);
+  assert.equal(chooseInboxProcessorPort([], activity, null), null);
 });
