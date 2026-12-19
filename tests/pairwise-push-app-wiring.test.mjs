@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 const app=await readFile(new URL("../js/app.js",import.meta.url),"utf8");
 
 test("active app issues and refreshes directional pairwise push permissions",()=>{
- assert.match(app,/issuePairwisePushPermissions,\\s*loadMyPairwisePushPermissions/);
+ assert.match(app,/issuePairwisePushPermissions,\s*loadMyPairwisePushPermissions/);
  assert.match(app,/async function issuePairwisePushPermissionsForContact\(contact\)/);
  assert.match(app,/await issuePairwisePushPermissions\(getSupabaseClient\(\),contact\.contact_surrogate\)/);
  assert.match(app,/async function refreshPairwisePushPermissions\(\)/);
