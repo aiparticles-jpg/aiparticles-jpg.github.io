@@ -38,7 +38,11 @@ async function readPairwiseContactSurrogate(page) {
       return await new Promise((resolve, reject) => {
         const tx = db.transaction("pairwise_contacts", "readonly");
         const request = tx.objectStore("pairwise_contacts").getAll();
-        request.onsuccess = () => resolve(request.result?.[0]?.contact_surrogate || null);
+        request.onsuccess = () => {
+          const record = (request.result || []).find(item =>
+            /^[0-9a-f]{64}$/i.test(String(item?.contact_surrogate || "")));
+          resolve(record?.contact_surrogate || null);
+        };
         request.onerror = () => reject(request.error);
       });
     } finally { db.close(); }
@@ -74,8 +78,9 @@ async function waitForPairwiseContact(page, label) {
     try {
       return await new Promise((resolve, reject) => {
         const tx = db.transaction("pairwise_contacts", "readonly");
-        const request = tx.objectStore("pairwise_contacts").count();
-        request.onsuccess = () => resolve(request.result > 0);
+        const request = tx.objectStore("pairwise_contacts").getAll();
+        request.onsuccess = () => resolve((request.result || []).some(item =>
+          /^[0-9a-f]{64}$/i.test(String(item?.contact_surrogate || ""))));
         request.onerror = () => reject(request.error);
       });
     } finally { db.close(); }
@@ -198,6 +203,18 @@ async function dumpFailure(pages, pageErrors, rtpSnapshots) {
         secureContext: window.isSecureContext,
         sharedWorkerAvailable: typeof SharedWorker === "function",
         sharedWorkerEvents: window.__vlSharedWorkerEvents || [],
+        pairwiseContacts: await new Promise((resolve, reject) => {
+          const request = indexedDB.open("voicelink-local");
+          request.onsuccess = () => {
+            const db = request.result;
+            if (!db.objectStoreNames.contains("pairwise_contacts")) { db.close(); resolve([]); return; }
+            const tx = db.transaction("pairwise_contacts", "readonly");
+            const get = tx.objectStore("pairwise_contacts").getAll();
+            get.onsuccess = () => { const rows = get.result || []; db.close(); resolve(rows); };
+            get.onerror = () => { db.close(); reject(get.error); };
+          };
+          request.onerror = () => reject(request.error);
+        }),
         peerConnections: (window.__vlPeerConnections || []).map(pc => ({
           connectionState: pc.connectionState,
           iceConnectionState: pc.iceConnectionState,
