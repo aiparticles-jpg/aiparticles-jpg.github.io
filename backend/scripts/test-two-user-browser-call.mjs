@@ -405,7 +405,9 @@ try {
   const invitationUrl = (await userA.page.locator("#invite-url").textContent()).trim();
   assert.ok(invitationUrl.startsWith(BASE_URL.replace(/\/$/, "")) || invitationUrl.startsWith("https://"),
     "User A invitation URL is malformed.");
-  console.log("PASS: User A created a one-time invitation through the real app and Supabase RPC.");
+  assert.equal(await readPairwiseContactSurrogate(userA.page), null,
+    "The invitation owner must not create a pairwise contact before redemption.");
+  console.log("PASS: User A created a one-time invitation; no contact exists before redemption.");
 
   // User B imports the exact invitation through the production UI. This redeems
   // the invitation and sends the encrypted first contact_accept Inbox message.
