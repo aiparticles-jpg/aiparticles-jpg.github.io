@@ -1260,7 +1260,7 @@ async function hangup({notifyPeer=true,remote=false,failure=false,reason="unknow
  }
  stopOutgoingCall();stopRemoteAudioDiagnostics();if(state.incomingCall&&!pairwiseCall)state.secure?.dismissIncoming();clearIncomingUi();stopRinging();
  if(state.disconnectTimer){clearTimeout(state.disconnectTimer);state.disconnectTimer=null}
- if(!pairwiseCall)state.secure?.resetSession();
+ if(!pairwiseCall)if(!pairwiseCall)state.secure?.resetSession();
  if(state.webrtc){await state.webrtc.close({stopTracks:true});state.webrtc=null}
  els.audio.srcObject=null;els.remoteVideo.srcObject=null;els.localVideo.srcObject=null;updateCallVideoStage();try{if(typeof els.audio.setSinkId==="function")await els.audio.setSinkId("");}catch(error){debug("Не удалось вернуть аудиовыход по умолчанию: "+error.message)}state.speakerOutputId=null;els.pilot.disabled=false;els.transport.textContent="Не выбран";
  state.callStarted=false;state.peerPresent=false;state.answeringCall=false;state.hangingUp=false;if(pairwiseCall)await releasePairwiseCallOwnership();updateCallButtons();
@@ -3347,8 +3347,9 @@ async function handlePairwiseCallEvent(message){
   els.callScreenStatus.textContent="Соединяемся…";updateCallButtons();
   await ensureWebRtc();
   if(state.pairwiseCall!==current||!state.webrtc)return;
-  await state.webrtc.handleSignal({description:message.state.remote_description,candidates:message.state.ice_candidates||[]});
-  for(const item of message.state.ice_candidates||[])current.appliedIce.add(item.candidate);
+  const fresh=(message.state.ice_candidates||[]).filter(item=>!current.appliedIce.has(item.candidate));
+  await state.webrtc.handleSignal({description:message.state.remote_description,candidates:fresh});
+  for(const item of fresh)current.appliedIce.add(item.candidate);
  }else if(message.action==="ice"){
   const fresh=(message.state?.ice_candidates||[]).filter(item=>!current.appliedIce.has(item.candidate));
   if(!fresh.length||!state.webrtc)return;
