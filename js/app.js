@@ -1216,10 +1216,9 @@ async function connect(){
  if(!state.incomingCall){
   try{
    const pairwiseContact=await resolvePairwiseUiContact(els.peer.value);
-   if(pairwiseContact){
-    await startPairwiseCall(pairwiseContact,els.peer.value,false);
-    return;
-   }
+   if(!pairwiseContact)throw new Error("Этот контакт ещё не переведён на pairwise v2. Попросите собеседника отправить новое приглашение.");
+   await startPairwiseCall(pairwiseContact,els.peer.value,false);
+   return;
   }catch(error){
    showAppNotice("Не удалось безопасно определить протокол контакта: "+(error.message||String(error)),true);
    return;
@@ -1498,22 +1497,8 @@ function renderContactList(contacts){
  }
 }
 async function refreshContactOptions(selectUserId=""){
- let contacts=(await listContacts()).filter(isSupabaseContactActive);
  const pairwiseContacts=await listPairwiseContacts();
- const pairwiseUiContacts=pairwiseContacts.filter(contact=>typeof contact.shared_secret==="string"&&typeof contact.local_is_canonical_a==="boolean").map(contact=>({user_id:pairwiseUiPeerId(contact.contact_surrogate),name:contact.display_name||"Контакт",pairwise:true,contact_surrogate:contact.contact_surrogate,last_interaction_at:contact.last_interaction_at||contact.updated_at||contact.created_at||null}));
- contacts=[...contacts,...pairwiseUiContacts];
- // A contact request can only arrive as a response to an invitation we issued.
- // That invitation already represents our consent, so migrate legacy pending
- // entries and accept every newly verified response automatically.
- for(let i=0;i<contacts.length;i++){
-  if(contacts[i].request_pending===true){
-   const updated=await updateContact(contacts[i].user_id,{
-    request_pending:false,
-    last_interaction_at:contacts[i].last_interaction_at||contacts[i].request_received_at||new Date().toISOString()
-   });
-   if(updated)contacts[i]=updated;
-  }
- }
+ let contacts=pairwiseContacts.filter(contact=>typeof contact.shared_secret==="string"&&typeof contact.local_is_canonical_a==="boolean").map(contact=>({user_id:pairwiseUiPeerId(contact.contact_surrogate),name:contact.display_name||"Контакт",pairwise:true,contact_surrogate:contact.contact_surrogate,last_interaction_at:contact.last_interaction_at||contact.updated_at||contact.created_at||null}));
  const callOverlayOpen=!els.callScreen.classList.contains("hidden");
  const previousPeer=els.peer.value;
  const previousEditName=els.editContactName.value;
@@ -3347,18 +3332,24 @@ async function publishPairwiseTypedMessageInWorker(contact,messageType,body){
  });
 }
 async function findLegacyContactForPairwiseSurrogate(contactSurrogate){
- const native=await getPairwiseContact(contactSurrogate);
- if(native?.shared_secret&&typeof native.local_is_canonical_a==="boolean")return pairwiseUiPeerId(contactSurrogate);
- for(const [legacyId,contact] of pairwiseUiContactsByLegacyId.entries()){
-  if(contact?.contact_surrogate===contactSurrogate)return legacyId;
+ const contact=await getPairwiseContact(contactSurrogate);
+ return contact?.shared_secret&&typeof contact.local_is_canonical_a==="boolean"?pairwiseUiPeerId(contactSurrogate):"";
+}
+async function migrateAllLegacyContactsToPairwise(){
+ const legacyContacts=await listContacts();
+ const ids=[...new Set(legacyContacts.map(item=>String(item?.user_id||"").toLowerCase()).filter(id=>SupabaseSecureSignaling.validUserId(id)&&id!==String(state.supabaseUserId||"").toLowerCase()))];
+ let linked=0;const unresolved=[];
+ for(let offset=0;offset<ids.length;offset+=500){
+  const mappings=await mapLegacyPairwiseContacts(getSupabaseClient(),ids.slice(offset,offset+500));
+  await migrateLegacyDataToPairwise({localUserId:state.supabaseUserId,mappings});
+  for(const mapping of mappings){
+   if(!mapping.is_linked){unresolved.push(mapping.legacy_user_id);continue;}
+   const contact=await getPairwiseContact(mapping.contact_surrogate);
+   if(!contact||typeof contact.shared_secret!=="string"||typeof contact.local_is_canonical_a!=="boolean")throw new Error("Не удалось восстановить локальный pairwise-ключ контакта "+mapping.contact_surrogate.slice(0,12)+".");
+   pairwiseUiContactsByLegacyId.set(mapping.legacy_user_id,contact);linked++;
+  }
  }
- for(const item of allContacts){
-  const legacyId=item?.user_id;
-  if(!SupabaseSecureSignaling.validUserId(legacyId))continue;
-  const contact=await resolvePairwiseUiContact(legacyId);
-  if(contact?.contact_surrogate===contactSurrogate)return legacyId;
- }
- return "";
+ return {total:ids.length,linked,unresolved};
 }
 async function releasePairwiseCallOwnership(){
  const call=state.pairwiseCall;
@@ -3562,16 +3553,7 @@ async function sendChatMessage(){
    await refreshContactOptions(peer);
    debug("[pairwise] Исходящее сообщение передано SharedWorker; contact_surrogate="+pairwiseContact.contact_surrogate.slice(0,12)+"…");
    await renderConversation(peer);
-  }else{
-   if(!state.secure||state.secure.closed||!state.secure.identity){
-    const connected=await subscribeForUser(state.me);
-    if(!connected||!state.secure?.identity)throw Error("Не удалось подключиться к каналу сообщений. Повторите попытку.");
-   }
-   await state.secure.sendText(peer,text);
-   sendPushEventToContact(peer,"new_message",crypto.randomUUID(),Date.now()+24*60*60*1000,debug)
-    .then(()=>debug("OneSignal принял push о новом сообщении."))
-    .catch(error=>debug("Push о сообщении не отправлен (сообщение уже отправлено через Supabase): "+(error.message||String(error))));
-  }
+  }else{throw new Error("Контакт не переведён на pairwise v2. Старый протокол отправки отключён; требуется новое приглашение.");}
   if(els.chatMessage.value.trim()===text)els.chatMessage.value="";
   updateChatComposerState();
  }catch(error){
@@ -3887,8 +3869,10 @@ async function initializeApp(){
   await refreshContactOptions();
    if(deepLinkInvitation)await validateContactInvitation(els.contactPackage.value,"Ссылка-приглашение");
   if(!state.supabaseUserId)throw Error("Supabase Auth не инициализирован.");
-  const subscribed=await subscribeForUser(state.me);
-  try{await startSupabaseInbox()}catch(error){throw new Error("Не удалось запустить Supabase inbox: "+(error.message||String(error)))}
+  const pairwiseMigration=await migrateAllLegacyContactsToPairwise();
+  debug("[pairwise migration] локальные контакты: всего="+pairwiseMigration.total+"; перенесено="+pairwiseMigration.linked+"; требуют нового приглашения="+pairwiseMigration.unresolved.length+".");
+  if(pairwiseMigration.unresolved.length)debug("[pairwise migration] Старые записи сохранены в локальном хранилище, но v1 больше не используется; требуется повторное приглашение для "+pairwiseMigration.unresolved.length+" контактов.");
+  try{await startSupabaseInbox()}catch(error){throw new Error("Не удалось запустить Supabase Inbox v2: "+(error.message||String(error)))}
 
   const requestedChat=new URLSearchParams(window.location.search).get("openChat");
   if(requestedChat){
@@ -3898,11 +3882,9 @@ async function initializeApp(){
    window.history.replaceState(null,"",cleanUrl.href);
   }
 
-  const contacts=(await listContacts()).filter(isSupabaseContactActive);
-  els.debugUrl.textContent="Supabase · "+(state.supabaseUserId?state.supabaseUserId.slice(0,12)+"…":"недоступен");
-  setStatus("Локальная идентичность готова",contacts.length?"Выберите контакт для звонка.":migration.unresolved_contacts.length?
-   "Старые записи сохранены. Для восстановления связи потребуется новое приглашение.":
-   "Сохранённых контактов пока нет.","idle");
+  const contacts=await listPairwiseContacts();
+  els.debugUrl.textContent="Supabase · pairwise v2";
+  setStatus("Локальная идентичность готова",contacts.length?"Выберите pairwise-контакт для звонка.":pairwiseMigration.unresolved.length||migration.unresolved_contacts.length?"Старые записи сохранены. Для восстановления связи потребуется новое приглашение.":"Сохранённых контактов пока нет.","idle");
   document.documentElement.dataset.voicelinkBooted="true";
   updateWebPushStatus();
    checkServiceWorkerAvailability();
@@ -3935,7 +3917,7 @@ async function initializeApp(){
    debug("OneSignal пока недоступен: "+(error.message||String(error)));
    return false;
   });
-  if(subscribed)oneSignalReady.then(async ready=>{
+  oneSignalReady.then(async ready=>{
    if(!ready)return;
    try{
     const registration=await navigator.serviceWorker.getRegistration();
