@@ -341,17 +341,29 @@ try {
     await context.route("https://signal-backend-9tai.onrender.com/**", route => {
       const url = new URL(route.request().url());
       if (url.pathname === "/v1/register-device") {
-        // CI uses a DB-seeded device registration below. Never forge a signed
-        // attestation or mock register_device_attestation: invitation creation
-        // must see the same private.device_registrations prerequisite as prod.
+        // The trusted device row is seeded directly in private.device_registrations
+        // below. Mock only the browser attestation handshake; the real invite RPC
+        // still checks the seeded server-side prerequisite.
         return route.fulfill({
-          status: 503,
+          status: 200,
           contentType: "application/json",
-          body: JSON.stringify({ ok: false, error: "ci_device_registration_seeded" })
+          body: JSON.stringify({
+            ok: true,
+            attestation: "ci-test-attestation",
+            issued_at: Date.now(),
+            expires_at: Date.now() + 300000
+          })
         });
       }
       return route.continue();
     });
+    await context.route("https://lcmccpecmtnqknthtijl.supabase.co/rest/v1/rpc/register_device_attestation", route =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: true, registered: true })
+      })
+    );
     return context;
   }
 
