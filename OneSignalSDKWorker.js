@@ -92,9 +92,6 @@ const VL_APP_EVENTS=new Set([
  "call_ignored",
  "call_ended"
 ]);
-function vlIsContactUserId(value){
- return typeof value==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
-}
 function vlIsPairwiseSurrogate(value){
  return typeof value==="string"&&/^[0-9a-f]{64}$/.test(value);
 }
@@ -132,39 +129,6 @@ async function vlClearPushes(){
  }finally{db.close()}
 }
 
-const VL_CONTACT_REQUEST_DEDUP_DB="voicelink-contact-request-dedup-v1";
-function vlOpenContactRequestDedupDb(){
- return new Promise((resolve,reject)=>{
-  const request=indexedDB.open(VL_CONTACT_REQUEST_DEDUP_DB,1);
-  request.onupgradeneeded=()=>{
-   const db=request.result;
-   if(!db.objectStoreNames.contains("shown"))db.createObjectStore("shown",{keyPath:"invitationId"});
-  };
-  request.onsuccess=()=>resolve(request.result);
-  request.onerror=()=>reject(request.error||new Error("Contact request dedup database open failed"));
- });
-}
-async function vlClaimContactRequestNotification(invitationId){
- if(typeof invitationId!=="string"||!/^[0-9a-f-]{36}$/i.test(invitationId))return true;
- const db=await vlOpenContactRequestDedupDb();
- try{
-  return await new Promise((resolve,reject)=>{
-   let claimed=false;
-   const tx=db.transaction("shown","readwrite");
-   const store=tx.objectStore("shown");
-   const request=store.get(invitationId);
-   request.onsuccess=()=>{
-    if(request.result)return;
-    claimed=true;
-    store.put({invitationId,shownAt:Date.now()});
-   };
-   request.onerror=()=>{try{tx.abort()}catch{}};
-   tx.oncomplete=()=>resolve(claimed);
-   tx.onerror=()=>reject(tx.error||new Error("Contact request dedup transaction failed"));
-   tx.onabort=()=>reject(tx.error||new Error("Contact request dedup transaction aborted"));
-  });
- }finally{db.close()}
-}
 function vlDecodeData(value){
  if(typeof value==="string"){
   try{return JSON.parse(value)}catch{return {}}
@@ -184,17 +148,12 @@ function vlParsePushData(parsed){
  }
  return {};
 }
-function vlIsActiveContactRecord(userId,contact){
- return vlIsContactUserId(userId)&&!!contact&&contact.user_id===userId&&
-  typeof contact.invitation_id==="string"&&/^[A-Za-z0-9_-]{43}$/.test(contact.invitation_id);
-}
 function vlIsActivePairwiseContactRecord(surrogate,contact){
  return vlIsPairwiseSurrogate(surrogate)&&!!contact&&contact.contact_surrogate===surrogate&&
   typeof contact.conversation_context==="string"&&/^[0-9a-f]{64}$/.test(contact.conversation_context);
 }
-async function vlFindActiveContact(userId){
- const isPairwise=vlIsPairwiseSurrogate(userId);
- if(!isPairwise&&!vlIsContactUserId(userId))return null;
+async function vlFindActiveContact(contactSurrogate){
+ if(!vlIsPairwiseSurrogate(contactSurrogate))return null;
  let db;
  try{
   db=await new Promise((resolve,reject)=>{
@@ -202,52 +161,22 @@ async function vlFindActiveContact(userId){
    request.onsuccess=()=>resolve(request.result);
    request.onerror=()=>reject(request.error||new Error("IndexedDB open failed"));
   });
-  const storeName=isPairwise?"pairwise_contacts":"contacts";
-  if(!db.objectStoreNames.contains(storeName))return null;
+  if(!db.objectStoreNames.contains("pairwise_contacts"))return null;
   return await new Promise((resolve,reject)=>{
-   const tx=db.transaction(storeName,"readonly");
-   const request=tx.objectStore(storeName).get(userId);
+   const tx=db.transaction("pairwise_contacts","readonly");
+   const request=tx.objectStore("pairwise_contacts").get(contactSurrogate);
    request.onsuccess=()=>{
     const contact=request.result;
-    if(isPairwise){
-     // Pairwise notifications are accepted only while the recipient still
-     // has this opaque contact in the local pairwise address book.
-     resolve(vlIsActivePairwiseContactRecord(userId,contact)
-       ?{name:typeof contact.display_name==="string"?contact.display_name.trim():"",pairwise:true}
-       :null);
-     return;
-    }
-    // Legacy UUID contacts keep the existing active-contact validation rule.
-    resolve(vlIsActiveContactRecord(userId,contact)?contact:null);
+    resolve(vlIsActivePairwiseContactRecord(contactSurrogate,contact)
+      ?{name:typeof contact.display_name==="string"?contact.display_name.trim():"",pairwise:true}
+      :null);
    };
-   request.onerror=()=>reject(request.error||new Error("Contact lookup failed"));
+   request.onerror=()=>reject(request.error||new Error("Pairwise contact lookup failed"));
   });
  }catch{return null}finally{db?.close()}
 }
-async function vlFindInvitationName(invitationId){
- if(typeof invitationId!=="string"||!/^[0-9a-f-]{36}$/i.test(invitationId))return "";
- let db;
- try{
-  db=await new Promise((resolve,reject)=>{
-   const request=indexedDB.open("voicelink-local");
-   request.onsuccess=()=>resolve(request.result);
-   request.onerror=()=>reject(request.error||new Error("IndexedDB open failed"));
-  });
-  if(!db.objectStoreNames.contains("invitations"))return "";
-  return await new Promise((resolve,reject)=>{
-   const tx=db.transaction("invitations","readonly");
-   const request=tx.objectStore("invitations").get(invitationId);
-   request.onsuccess=()=>resolve(typeof request.result?.local_contact_name==="string"?request.result.local_contact_name.trim():"");
-   request.onerror=()=>reject(request.error||new Error("Invitation lookup failed"));
-  });
- }catch{return ""}finally{db?.close()}
-}
-function vlNotificationTitle(data,name){
- if(data.event==="contact_request"){
-  return (name||"Неизвестный контакт")+" откликнулся на ваше приглашение и добавил вас в контакты.";
- }
- return "VoiceLink";
-}
+
+function vlNotificationTitle(){return "VoiceLink";}
 function vlNotificationBody(data,name){
  const who=name||"неизвестный контакт";
  switch(data.event){
@@ -276,25 +205,17 @@ async function vlShouldSuppressNotification(data,windows){
  return results.some(Boolean);
 }
 async function vlShowCustomNotification(data,activeContact=null){
- if(data.event==="contact_request"){
-  const claimed=await vlClaimContactRequestNotification(data.invitation_id);
-  if(!claimed){
-   await vlWriteLog("contact_request_duplicate_ignored",{invitationId:data.invitation_id||null});
-   return false;
-  }
- }
- const localInvitationName=data.event==="contact_request"?await vlFindInvitationName(data.invitation_id):"";
- const senderName=data.event==="contact_request"&&typeof data.sender_name==="string"?data.sender_name.trim().slice(0,40):"";
- const name=data.event==="contact_request"?(localInvitationName||senderName):String(activeContact?.name||"").trim();
+ const name=String(activeContact?.name||"").trim();
  await vlWriteLog("contact_lookup",{event:data.event,found:!!name,name:name||null});
  const options={
   body:vlNotificationBody(data,name),
-  tag:data.event==="contact_request"&&typeof data.invitation_id==="string"?"voicelink-contact-request-"+data.invitation_id:"voicelink-"+String(data.event||"event")+"-"+String(data.sender_id||"unknown"),
-  data:{voicelink:true,event:data.event||"",sender_id:data.sender_id||"",call_id:data.call_id||"",invitation_id:data.invitation_id||"",expires_at:data.expires_at||0}
+  tag:"voicelink-"+String(data.event||"event")+"-"+String(data.sender_id||"unknown"),
+  data:{voicelink:true,event:data.event||"",sender_id:data.sender_id||"",call_id:data.call_id||"",expires_at:data.expires_at||0}
  };
  await self.registration.showNotification(vlNotificationTitle(data,name),options);
-  await vlWriteLog("notification_shown",{event:data.event,withName:!!name});
+ await vlWriteLog("notification_shown",{event:data.event,withName:!!name});
 }
+
 async function vlHandlePush(event){
  let payload="";
  let parsed={};
