@@ -161,6 +161,9 @@ try {
     });
     const activityTimestamp = "2026-12-19T12:34:56.000Z";
     const activityUpdated = await store.touchPairwiseContactActivity(surrogate, activityTimestamp);
+    const renamedAfterActivity = await store.savePairwiseContact({
+      contact_surrogate: surrogate, conversation_context: contextId, display_name: "Damir renamed"
+    });
     const loaded = await store.getPairwiseContact(surrogate);
     const list = await store.listPairwiseContacts();
     const event = await store.addPairwiseConversationEvent({
@@ -316,7 +319,7 @@ try {
       legacyContactPreserved: legacyContact?.name === "Legacy contact",
       legacyConversationPreserved: legacyEvent?.text === "preserve me",
       surrogateStored: saved.contact_surrogate === surrogate,
-      pairwiseActivityPersisted: activityUpdated?.last_interaction_at === activityTimestamp && loaded.last_interaction_at === activityTimestamp,
+      pairwiseActivityPersisted: activityUpdated?.last_interaction_at === activityTimestamp && renamedAfterActivity.last_interaction_at === activityTimestamp && loaded.last_interaction_at === activityTimestamp,
       permissionPreservedAcrossUpdate: updated.permission_ciphertext === permission && loaded.permission_ciphertext === permission,
       sharedSecretPreservedAcrossUpdate: updated.shared_secret === "F".repeat(43) && loaded.shared_secret === "F".repeat(43),
       pairwiseEventPersisted: pairwiseEvents.length === 1 && pairwiseEvents[0].delivery_status === "delivered" && deliveryUpdated,
