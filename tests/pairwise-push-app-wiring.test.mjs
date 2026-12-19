@@ -68,12 +68,15 @@ test("Pairwise push E2E page uses v2 invitation, permission and receipt APIs", a
  const harness=await readFile(new URL("../js/pairwise-v1-test.mjs",import.meta.url),"utf8");
  const page=await readFile(new URL("../pairwise-v1-test.html",import.meta.url),"utf8");
  const e2e=await readFile(new URL("./pairwise-push-receipt-e2e.mjs",import.meta.url),"utf8");
+ const worker=await readFile(new URL("../OneSignalSDKWorker.js",import.meta.url),"utf8");
  assert.match(harness,/loadMyPairwiseContacts/);
  assert.match(harness,/resolveRedeemedPairwiseContact/);
  assert.match(harness,/sendPairwisePushEvent/);
  assert.match(harness,/VL_PUSH_RECEIVED/);
+ assert.match(harness,/waitForPushWorkerBuild\("2026-12-19-push-receipt-journal-2"\)/);
+ assert.match(worker,/workerBuild:"2026-12-19-push-receipt-journal-2"/);
  assert.doesNotMatch(harness,/createIssuedInvitation|VL_PUSH_TEST_RECEIVED|VL_SET_PUSH_RECEIVER_TEST/);
- assert.match(page,/pairwise-v1-test\.mjs\?v=24/);
+ assert.match(page,/pairwise-v1-test\.mjs\?v=25/);
  assert.match(harness,/local-store\.js\?v=43/);
  assert.match(page,/#contact=…/);
  assert.match(e2e,/parsedInvite\.hash\.slice\(1\)/);
