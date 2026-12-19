@@ -143,14 +143,14 @@ async function commitCursor(recipientSeq) {
 }
 const recoveryRetryScheduler = createInboxRecoveryRetryScheduler({
   enqueue,
-  // A processor may become available after SUBSCRIBED already fired. Every
-  // scheduled startup recovery must therefore replay durable quarantine first.
+  // Pairwise v2 is the only active Inbox protocol. Retry its durable cursor
+  // and encrypted outbox; legacy UUID quarantine/recovery is migration-only.
   recover: async () => {
-    await retryInboxQuarantine();
-    await recoverRows();
+    await recoverPairwiseInbox("retry");
+    await retryPairwiseOutboxes();
   },
   onError: error => broadcast("WORKER_ERROR", {
-    message: "Повтор Inbox recovery: " + String(error?.message || error).slice(0, 300)
+    message: "Повтор pairwise Inbox recovery: " + String(error?.message || error).slice(0, 300)
   }),
   delayMs: 5000
 });
@@ -957,10 +957,13 @@ async function connect(port, id, token) {
         const record = event?.payload?.record || event?.record || null;
         if (!record) return;
         stats.realtime++;
-        const pairwise = typeof record.sender_surrogate === "string";
-        enqueue(() => pairwise ? recoverPairwiseInbox("Realtime") : processRealtimeRecord(record))
+        if (typeof record.sender_surrogate !== "string") {
+          broadcast("WORKER_DEBUG", { message: "[Pairwise Inbox] Legacy UUID Realtime row ignored; v1 transport is disabled." });
+          return;
+        }
+        enqueue(() => recoverPairwiseInbox("Realtime"))
           .catch(error => {
-            broadcast("WORKER_ERROR", { message: (pairwise ? "Pairwise Realtime queue: " : "Realtime queue: ") + String(error?.message || error).slice(0, 300) });
+            broadcast("WORKER_ERROR", { message: "Pairwise Realtime queue: " + String(error?.message || error).slice(0, 300) });
             scheduleRecoveryRetry();
           });
       })
@@ -969,12 +972,10 @@ async function connect(port, id, token) {
         broadcast("REALTIME_STATUS", { status, snapshot: snapshot() });
         if (status === "SUBSCRIBED") {
           enqueue(async () => {
-            await retryInboxQuarantine();
-            await recoverRows();
             await recoverPairwiseInbox("SUBSCRIBED");
             await retryPairwiseOutboxes();
           }).catch(error => {
-            broadcast("WORKER_ERROR", { message: "Initial quarantine/Inbox recovery: " + String(error?.message || error).slice(0, 300) });
+            broadcast("WORKER_ERROR", { message: "Initial pairwise Inbox recovery: " + String(error?.message || error).slice(0, 300) });
             scheduleRecoveryRetry();
           });
         }
@@ -1396,13 +1397,10 @@ function handlePortMessage(port, message) {
     }
   } else if (data.type === "RECOVER") {
     enqueue(async () => {
-      // Visibility/notification recovery must retry durable quarantine as well as
-      // fetch rows beyond the recipient cursor. Quarantined rows may already be
-      // behind that cursor, so recoverRows() alone can never replay them.
-      await retryInboxQuarantine();
-      await recoverRows();
+      await recoverPairwiseInbox("page-request");
+      await retryPairwiseOutboxes();
     }).catch(error =>
-      send(port, "WORKER_ERROR", { message: "Inbox recovery: " + String(error?.message || error).slice(0, 300) }));
+      send(port, "WORKER_ERROR", { message: "Pairwise Inbox recovery: " + String(error?.message || error).slice(0, 300) }));
   } else if (data.type === "STATUS") {
     send(port, "STATUS", { snapshot: snapshot() });
   } else if (data.type === "DISCONNECT") {
