@@ -282,3 +282,16 @@ Implementation contract for the next call milestone:
 6. Only after these pass, connect the state machine to the existing WebRTC media layer, recording pairwise call history by surrogate. Existing UUID call behavior remains untouched for non-pairwise contacts.
 
 No code in the existing UUID signaling class or live Supabase schema was changed during this audit. This is a documented implementation boundary, not a claim that pairwise calling is complete.
+
+## 22. Pairwise call protocol foundation implemented (2026-12-19)
+
+Branch-only implementation:
+- Added `js/pairwise-call-domain-v2.mjs`: strict validation for `call_offer`, `call_answer`, `call_reject`, `call_cancel`, `call_ice`, and `call_hangup`; bounded SDP/ICE payloads; 45-second offer expiry; deterministic crossed-call arbitration where canonical A keeps its outgoing attempt.
+- Added pure state transitions for incoming offer, answer, ICE deduplication, reject/cancel/hangup, stale messages, and wrong-call IDs.
+- Added per-contact durable call state in existing IndexedDB `pairwise_meta` (no schema bump and no server migration).
+- Extended the pairwise SharedWorker Inbox processor with a call-message handler hook. It advances sender sequence and recipient cursor only after the injected handler resolves; a failed local state write leaves both cursors unchanged.
+- Wired SharedWorker to reduce and persist incoming call transitions, quarantine malformed call messages, and broadcast sanitized-to-local-tabs `PAIRWISE_CALL_EVENT` updates. SDP/ICE remain inside the encrypted pairwise v2 payload on the server.
+- Added unit tests for protocol validation, crossed offers, duplicate offers/ICE, answer, reject, cancel, hangup, expiry, and durable Inbox ACK ordering.
+- Extended syntax CI to run the new module and tests.
+
+Boundary still in force: this is the transport/state-machine foundation, not end-to-end calling. Outgoing call creation, browser tab claim/lock, app incoming-call UI, WebRTC offer/answer/ICE plumbing, and two-device browser tests remain to be implemented before enabling pairwise calls. Existing UUID call path and production DB remain unchanged.
