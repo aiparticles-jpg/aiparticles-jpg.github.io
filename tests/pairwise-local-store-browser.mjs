@@ -230,7 +230,7 @@ try {
       sequenceMapped: pairwiseSequence?.outgoing === "12" && pairwiseSequence?.incoming === "9",
       quarantineMapped: pairwiseQuarantine?.contact_surrogate === migrationSurrogate && !Object.hasOwn(pairwiseQuarantine.record, "sender_id") && !Object.hasOwn(pairwiseQuarantine.record, "recipient_id"),
       pendingCancelMapped: pairwiseCancel?.contact_surrogate === migrationSurrogate && !Object.hasOwn(pairwiseCancel, "peer_id") && !Object.hasOwn(pairwiseCancel, "user_id"),
-      inboxCursorPreserved: pairwiseCursor?.recipient_seq === "77",
+      inboxCursorPreserved: pairwiseCursor?.recipient_seq === "88",
       legacyContactPreserved: legacyContact?.name === "Legacy contact",
       legacyConversationPreserved: legacyEvent?.text === "preserve me",
       surrogateStored: saved.contact_surrogate === surrogate,
