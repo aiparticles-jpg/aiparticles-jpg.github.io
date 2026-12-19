@@ -2414,7 +2414,6 @@ async function startSupabaseInbox(){
    }).data?.subscription||null;
    window.addEventListener("online",()=>{
     sharedInboxPort?.postMessage({type:"RECOVER"});
-    flushPendingSupabaseOutboxes("возврат сети");
    });
    window.addEventListener("pagehide",()=>{
     for(const [requestId,pending] of sharedInboxQuarantineRequests){
@@ -2456,75 +2455,10 @@ async function startSupabaseInbox(){
    sharedInboxTransportActive=false;
    try{sharedInboxPort?.close()}catch{}
    sharedInboxPort=null;sharedInboxWorker=null;
-   debug("[SharedWorker Inbox] переход на прежний транспорт: "+(error.message||String(error)));
+   throw new Error("Не удалось запустить обязательный SharedWorker Inbox v2: "+(error.message||String(error)));
   }
  }
- // Compatibility path: browsers without SharedWorker retain the existing
- // single-tab Realtime/recovery implementation and bootstrap lock.
- supabaseInboxChannel=subscribeSupabaseInbox(state.supabaseUserId,
-  record=>{
-   const meta="recipient_seq="+String(record?.recipient_seq??"нет")+"; sender="+String(record?.sender_id||"нет").slice(0,8)+"; created_at="+String(record?.created_at||"нет");   debug("[Supabase Realtime] запись передана в приложение: "+meta+".");
-   const task=enqueueSupabaseInboxRecord(record,"Realtime");
-   return task.then(processed=>{
-    debug("[Supabase Realtime] результат обработки: "+meta+"; result="+(processed===true?"SUCCESS":processed==="QUARANTINED"?"QUARANTINED":processed===false?"NOT_PROCESSED":"UNKNOWN")+".");
-    if(processed===false||processed==null)scheduleSupabaseInboxRecovery();
-    return processed;
-   });
-  },
-  status=>{
-   debug("Supabase Realtime status="+status+".");
-   if(status==="SUBSCRIBED"){
-    setServiceStatus(els.supabaseStatus,"Подписка активна");
-    scheduleSupabaseInboxRecovery();
-   }else if(status==="CHANNEL_ERROR")setServiceStatus(els.supabaseStatus,"Ошибка подписки");
-   else if(status==="TIMED_OUT")setServiceStatus(els.supabaseStatus,"Тайм-аут");
-   else if(status==="CLOSED")setServiceStatus(els.supabaseStatus,"Отключено");
-  },
-  (stage,meta)=>debug("[Supabase Realtime] "+stage+": "+JSON.stringify(meta)+"."));
-}
-async function redeemPendingSupabaseInvitations(){
- for(const contact of (await listContacts()).filter(isSupabaseContactActive)){
-  if(contact.invitation_id&&!contact.supabase_invitation_attempted_at&&!contact.supabase_invitation_redeemed_at&&!contact.request_pending){
-   await redeemSupabaseInvitationOnce(contact,"проверка сохранённых контактов");
-  }
- }
-}
-
-async function flushSupabaseOutboxInWorker(peerId){
- if(!sharedInboxTransportActive||!sharedInboxPort)return null;
- const requestId="outbox-flush-"+(++sharedInboxDecryptRequestCounter);
- return new Promise((resolve,reject)=>{
-  const timeout=setTimeout(()=>{
-   sharedInboxPublishRequests.delete(requestId);
-   reject(new Error("SharedWorker не ответил на повторную отправку outbox."));
-  },30000);
-  sharedInboxPublishRequests.set(requestId,{resolve,reject,timeout});
-  try{
-   sharedInboxPort.postMessage({type:"FLUSH_OUTBOX_FOR_PEER",requestId,peerId,localUserId:state.supabaseUserId});
-  }catch(error){clearTimeout(timeout);sharedInboxPublishRequests.delete(requestId);reject(error)}
- });
-}
-
-async function flushPendingSupabaseOutboxes(source="повторная отправка") {
- if(!state.supabaseUserId)return;
- for(const contact of (await listContacts()).filter(isSupabaseContactActive)){
-  if(!contact.user_id||!contact.invitation_id||
-     (!contact.supabase_invitation_redeemed_at&&!contact.supabase_contact_accepted_at))continue;
-  try{
-   const result=sharedInboxTransportActive
-    ?await flushSupabaseOutboxInWorker(contact.user_id)
-    :await flushSupabaseOutbox({contact});
-   if(result?.sent)debug("Supabase outbox ("+source+"): SharedWorker отправил сообщений контакту «"+contact.name+"»: "+result.sent+".");
-  }catch(error){
-   debug("Supabase outbox ("+source+"): очередь контакта «"+contact.name+"» сохранена для повтора: "+(error.message||String(error)));
-  }
- }
-}
-
-window.addEventListener("online",()=>{
- if(state.supabaseUserId)flushPendingSupabaseOutboxes("возврат сети");
-});
-
+ throw new Error("Этот браузер не поддерживает SharedWorker. Старый UUID-транспорт отключён; для VoiceLink v2 нужен браузер с SharedWorker.");
 function formatInvitationAge(timestamp){
  const elapsed=Math.max(0,Date.now()-Number(timestamp));
  if(elapsed<30000)return "только что";
