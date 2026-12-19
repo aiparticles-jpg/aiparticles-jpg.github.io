@@ -190,7 +190,7 @@ let appVersionLastCheckAt=0;
 function isVoiceLinkCallActive(){
  return !!(state.connecting||state.hangingUp||state.peerPresent||state.callStarted||
   state.answeringCall||state.outgoingCall||state.incomingCall||
-  state.pairwiseCall||state.secure?.active);
+  state.pairwiseCall);
 }
 function shouldCheckPublishedAppVersion(){
  try{
@@ -760,50 +760,23 @@ function reconcileOutgoingCallExpiry(){
 }
 
 async function rejectIncoming(){
- if(!state.incomingCall)return;
- if(state.pairwiseCall?.role==="incoming"){
-  const call=state.pairwiseCall;
-  try{await call.transport?.sendControl("call_reject","user_rejected");}
-  catch(error){showError("Не удалось отправить отказ: "+(error.message||String(error)));return;}
-  clearIncomingAttemptTimer();clearIncomingUi();stopRinging();await releasePairwiseCallOwnership();
-  setStatus("Вызов отклонён","Отказ отправлен через защищённый pairwise Inbox.","idle");closeCallScreen();return;
- }
- try{
-  await state.secure?.rejectIncoming();
-  clearIncomingAttemptTimer();
-  clearIncomingUi();stopRinging();
-  setStatus("Вызов отклонён","Вызывающий получил подтверждённое уведомление об отказе.","idle");
-  debug("Входящий вызов явно отклонён; подтверждённое сообщение отправлено через Supabase.");
-  closeCallScreen();
- }catch(error){showError("Не удалось отправить отказ: "+(error.message||String(error)));}
+ if(!state.incomingCall||state.pairwiseCall?.role!=="incoming")return;
+ const call=state.pairwiseCall;
+ try{await call.transport?.sendControl("call_reject","user_rejected");}
+ catch(error){showError("Не удалось отправить отказ: "+(error.message||String(error)));return;}
+ clearIncomingAttemptTimer();clearIncomingUi();stopRinging();await releasePairwiseCallOwnership();
+ setStatus("Вызов отклонён","Отказ отправлен через защищённый pairwise Inbox.","idle");closeCallScreen();
 }
 async function dismissIncoming(timedOut=false){
- if(!state.incomingCall)return;
- if(state.pairwiseCall?.role==="incoming"){
-  clearIncomingAttemptTimer();clearIncomingUi();stopRinging();await releasePairwiseCallOwnership();
-  setStatus(timedOut?"Вызов пропущен":"Вызов скрыт",timedOut?"Время ожидания истекло.":"Вызов скрыт без уведомления вызывающего.","idle");closeCallScreen();return;
- }
- clearIncomingAttemptTimer();
- clearIncomingUi();stopRinging();state.secure?.dismissIncoming();
- if(timedOut){
-  setStatus("Вызов скрыт","Время ожидания истекло. Вызывающий не получил уведомление об отклонении.","idle");
-  debug("Входящий вызов локально завершён по тайм-ауту; POST не отправлялся.");
- }else{
-  setStatus("Вызов скрыт","Вызывающий не уведомлён и продолжит ожидать до своего тайм-аута.","idle");
-  debug("Пользователь скрыл входящий вызов локально; POST не отправлялся.");
- }
+ if(!state.incomingCall||state.pairwiseCall?.role!=="incoming")return;
+ clearIncomingAttemptTimer();clearIncomingUi();stopRinging();await releasePairwiseCallOwnership();
+ setStatus(timedOut?"Вызов пропущен":"Вызов скрыт",timedOut?"Время ожидания истекло.":"Вызов скрыт без уведомления вызывающего.","idle");
  closeCallScreen();
 }
 async function finishNoAnswer(){
- if(!state.outgoingCall)return;
- if(state.pairwiseCall){await hangup({notifyPeer:false,reason:"pairwise-no-answer"});setStatus("Нет ответа","Время ожидания pairwise-вызова истекло.","idle");return;}
- stopRemoteAudioDiagnostics();stopOutgoingCall();clearIncomingUi();
- if(state.webrtc){await state.webrtc.close({stopTracks:true});state.webrtc=null}
- els.audio.srcObject=null;els.remoteVideo.srcObject=null;els.localVideo.srcObject=null;updateCallVideoStage();els.hangup.disabled=true;els.pilot.disabled=false;els.transport.textContent="Не выбран";
- state.callStarted=false;state.peerPresent=false;updateCallButtons();
- setStatus("Нет ответа","Время ожидания истекло. Вызов завершён только на этом устройстве; уведомление об отмене не отправлялось.","idle");
- debug("Локальное ожидание исходящего вызова истекло; signaling-сессия сохранена для принятия answer, созданного до expiresAt. Новые сообщения не отправлялись.");
- closeCallScreen();
+ if(!state.outgoingCall||!state.pairwiseCall)return;
+ await hangup({notifyPeer:false,reason:"pairwise-no-answer"});
+ setStatus("Нет ответа","Время ожидания pairwise-вызова истекло.","idle");
 }
 let remoteAudioDiagnosticTimer=null;
 function stopRemoteAudioDiagnostics(){
@@ -821,7 +794,7 @@ function logRemoteAudioPlayback(){
   "; track="+(track?("readyState="+track.readyState+",enabled="+track.enabled+",muted="+track.muted):"none")+
   "; error="+(audio.error?.code||"none"));}
 function createWebRtcInstance(diagnosticPilot=els.pilot.checked,diagnosticCamera=els.cameraPilot.checked){
- const me=state.me,peer=state.callPeer||state.secure?.peer||els.peer.value;
+ 
  const audioDiagnostics=els.debugMode.checked||diagnosticPilot||diagnosticCamera;
  return new WebRtcAudio({
   diagnosticPilot,
@@ -1041,13 +1014,6 @@ async function hangup({notifyPeer=true,remote=false,failure=false,reason="unknow
  debug("[call-end] source="+reason+"; notifyPeer="+notifyPeer+"; remote="+remote+"; failure="+failure+"; peerPresent="+state.peerPresent+"; pcState="+(state.webrtc?.pc?.connectionState||"none")+"; accepted="+(!state.hangingUp)); if(state.hangingUp)return;
  clearIncomingAttemptTimer();
  state.hangingUp=true;updateCallButtons();
- if(notifyPeer&&state.outgoingCall&&state.secure){
-  if(!pairwiseCall){
-   setStatus("Отменяем вызов","Уведомляем собеседника через Supabase.","wait");
-   try{const sent=await state.secure.cancelCall();debug(sent?"Отмена исходящего вызова отправлена через Supabase.":"У исходящего вызова не найден активный запрос для отмены.");}
-   catch(error){debug("Не удалось отправить отмену через Supabase: "+(error.message||String(error)));}
-  }
- }
  if(notifyPeer&&state.peerPresent){
   let acknowledged=false;
   if(state.webrtc?.isControlOpen()){
@@ -1057,14 +1023,12 @@ async function hangup({notifyPeer=true,remote=false,failure=false,reason="unknow
   }else debug("P2P DataChannel ещё не открыт; отправляем HANGUP через защищённую сигнализацию.");
   if(!acknowledged){
    try{
-    const sent=pairwiseCall?false:await state.secure?.sendSecureHangup();
-    debug(sent?"Аутентифицированный HANGUP отправлен через Supabase.":"Защищённая сессия недоступна для отправки HANGUP.");
+    debug("P2P DataChannel не подтвердил HANGUP; call_hangup уже отправлен через pairwise Inbox.");
    }catch(error){debug("Не удалось отправить HANGUP через Supabase: "+(error.message||String(error)));}
   }
  }
- stopOutgoingCall();stopRemoteAudioDiagnostics();if(state.incomingCall&&!pairwiseCall)state.secure?.dismissIncoming();clearIncomingUi();stopRinging();
+ stopOutgoingCall();stopRemoteAudioDiagnostics();clearIncomingUi();stopRinging();
  if(state.disconnectTimer){clearTimeout(state.disconnectTimer);state.disconnectTimer=null}
- if(!pairwiseCall)state.secure?.resetSession();
  if(state.webrtc){await state.webrtc.close({stopTracks:true});state.webrtc=null}
  els.audio.srcObject=null;els.remoteVideo.srcObject=null;els.localVideo.srcObject=null;updateCallVideoStage();try{if(typeof els.audio.setSinkId==="function")await els.audio.setSinkId("");}catch(error){debug("Не удалось вернуть аудиовыход по умолчанию: "+error.message)}state.speakerOutputId=null;els.pilot.disabled=false;els.transport.textContent="Не выбран";
  state.callStarted=false;state.peerPresent=false;state.answeringCall=false;state.hangingUp=false;
@@ -1555,7 +1519,7 @@ async function declineContactRequest(){
  els.declineContactRequest.disabled=true;
  try{
   await deleteContact(peer);
-  if(state.secure?.peer===peer)setSecurePeer("");
+ 
   await refreshContactOptions();
   closeContactScreen();
   clearError();
@@ -2660,11 +2624,7 @@ els.peer.addEventListener("change",()=>{
  const peer=els.peer.value;
  if(!els.contactScreen.classList.contains("hidden"))renderConversation(peer).catch(error=>debug("Не удалось обновить историю контакта: "+(error.message||String(error))));
  for(const item of els.contactList.querySelectorAll(".contact-list-item"))item.setAttribute("aria-pressed",String(item.dataset.peer===peer));
- if(state.incomingCall&&peer!==state.secure?.peer)dismissIncoming(false);
- if(state.secure&&!state.secure.active&&!state.connecting){
-  const me=state.me;
-  setSecurePeer(peer);
- }
+ if(state.incomingCall&&state.pairwiseCall?.peerId!==peer)dismissIncoming(false);
 
 });
 
@@ -2673,7 +2633,7 @@ let microphoneRecoveryLastAttempt=0;
 async function retryCallMicrophoneAfterReturn(reason){
  const webrtc=state.webrtc;
  if(microphoneRecoveryInProgress||Date.now()-microphoneRecoveryLastAttempt<3000||
-    state.hangingUp||!state.peerPresent||!(state.pairwiseCall||state.secure?.ready)||!webrtc)return;
+    state.hangingUp||!state.peerPresent||!state.pairwiseCall||!webrtc)return;
  microphoneRecoveryInProgress=true;
  microphoneRecoveryLastAttempt=Date.now();
  try{
