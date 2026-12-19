@@ -150,12 +150,13 @@ try {
     const dbVersion = db.version;
     const pairwiseStoreExists = db.objectStoreNames.contains("pairwise_contacts");
     const v8StoresExist = ["pairwise_conversation","pairwise_call_history","pairwise_outbox","pairwise_sequence","pairwise_quarantine","pairwise_pending_call_cancel","pairwise_meta"].every(name => db.objectStoreNames.contains(name));
-    const readTx = db.transaction(["contacts", "conversation", "pairwise_conversation", "pairwise_call_history", "pairwise_outbox", "pairwise_sequence", "pairwise_quarantine", "pairwise_pending_call_cancel", "pairwise_meta"], "readonly");
+    const readTx = db.transaction(["contacts", "conversation", "pairwise_contacts", "pairwise_conversation", "pairwise_call_history", "pairwise_outbox", "pairwise_sequence", "pairwise_quarantine", "pairwise_pending_call_cancel", "pairwise_meta"], "readonly");
     const readDone = transactionResult(readTx);
     const legacyContact = await requestResult(readTx.objectStore("contacts").get(legacyUserId));
     const legacyEvent = await requestResult(readTx.objectStore("conversation").get("legacy-event-1"));
     const unresolvedEvent = await requestResult(readTx.objectStore("conversation").get("unresolved-event-1"));
     const pairwiseEventCount = await requestResult(readTx.objectStore("pairwise_conversation").count());
+    const migratedContact = await requestResult(readTx.objectStore("pairwise_contacts").get(migrationSurrogate));
     const pairwiseEvent = await requestResult(readTx.objectStore("pairwise_conversation").get("legacy-event-1"));
     const pairwiseCall = await requestResult(readTx.objectStore("pairwise_call_history").get("legacy-call-1"));
     const pairwiseOutbox = await requestResult(readTx.objectStore("pairwise_outbox").get(migrationSurrogate + ":13"));
@@ -177,6 +178,7 @@ try {
       migration,
       migrationRepeat,
       pairwiseEventCount,
+      migratedSharedSecretPreserved: migratedContact?.shared_secret === legacyInvitationId && migratedContact?.local_is_canonical_a === true,
       unresolvedLegacyPreserved: unresolvedEvent?.text === "keep until server mapping exists",
       pairwiseEventMapped: pairwiseEvent?.contact_surrogate === migrationSurrogate && !Object.hasOwn(pairwiseEvent, "contact_user_id"),
       pairwiseCallMapped: pairwiseCall?.contact_surrogate === migrationSurrogate && !Object.hasOwn(pairwiseCall, "contact_user_id"),
@@ -206,6 +208,7 @@ try {
     migration: { linked_contacts: 1, unresolved_contacts: 1, conversations: 1, call_history: 1, outbox_requiring_reencrypt: 1, quarantined: 1, pending_call_cancels: 1, skipped_unmapped_records: 1 },
     migrationRepeat: { linked_contacts: 1, unresolved_contacts: 1, conversations: 1, call_history: 1, outbox_requiring_reencrypt: 1, quarantined: 1, pending_call_cancels: 1, skipped_unmapped_records: 1 },
     pairwiseEventCount: 1,
+    migratedSharedSecretPreserved: true,
     unresolvedLegacyPreserved: true,
     pairwiseEventMapped: true,
     pairwiseCallMapped: true,
