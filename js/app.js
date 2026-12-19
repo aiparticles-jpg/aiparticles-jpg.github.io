@@ -3287,6 +3287,10 @@ async function releasePairwiseCallOwnership(){
 }
 async function handlePairwiseCallEvent(message){
  if(message?.protocolVersion!==2||!message.contactSurrogate||!message.callId)return;
+ if(["ring","answer","reject","cancel","hangup"].includes(message.action)){
+  await touchPairwiseContactActivity(message.contactSurrogate);
+  await refreshContactOptions(els.peer.value);
+ }
  const peerId=await findLegacyContactForPairwiseSurrogate(message.contactSurrogate);
  if(!peerId)return;
  const contact=await resolvePairwiseUiContact(peerId);
