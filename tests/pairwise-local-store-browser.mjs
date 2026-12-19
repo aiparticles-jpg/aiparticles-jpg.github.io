@@ -204,6 +204,7 @@ try {
       );
     } catch { firstSendFailed = true; }
     const pendingAfterNetworkFailure = await store.listPairwiseOutboxMessages(surrogate);
+    const outgoingEventBeforeRetry = await store.listPairwiseConversationEvents(surrogate);
     const retryResults = await pairwiseClient.retryPairwiseOutboxMessagesV2(mockSupabase, sendContact);
     const outboxAfterRetry = await store.listPairwiseOutboxMessages(surrogate);
     const outgoingPairwiseEvents = await store.listPairwiseConversationEvents(surrogate);
@@ -277,6 +278,7 @@ try {
         pendingAfterNetworkFailure[0].status === "pending" && pendingAfterNetworkFailure[0].payload.v === 2 &&
         !Object.hasOwn(pendingAfterNetworkFailure[0], "body") && retryResults[0]?.status === "sent" &&
         rpcCalls.length === 2 && JSON.stringify(rpcCalls[0].args.p_payload) === JSON.stringify(rpcCalls[1].args.p_payload) &&
+        outgoingEventBeforeRetry.some(item => item.id === "pairwise-outgoing-message-1" && item.delivery_status === "sending") &&
         outboxAfterRetry.length === 0 && outgoingPairwiseEvents.some(item => item.id === "pairwise-outgoing-message-1" && item.text === "retry safely" && item.delivery_status === "sent"),
       legacyOutboxBlocked: legacyOutboxRetry.some(item => item.status === "blocked" && item.reason === "legacy_requires_reencrypt") && legacyOutboxRpcCalls === 0,
       pairwiseSequenceCorrect: nextOutgoing === "2" && gapHandled === false && contiguousHandled === true && sequenceState.outgoing === "2" && sequenceState.incoming === "2",
