@@ -136,3 +136,11 @@ test("SharedWorker active transport is pairwise-only and never recovers legacy U
   assert.match(runtime, /data\.type === "RECOVER"[\s\S]*?recoverPairwiseInbox\("page-request"\)[\s\S]*?retryPairwiseOutboxes\(\)/);
   assert.doesNotMatch(runtime, /enqueue\(\(\) => pairwise \? recoverPairwiseInbox\("Realtime"\) : processRealtimeRecord\(record\)\)/);
 });
+
+
+test("SharedWorker no longer carries unreachable legacy UUID recovery loops", () => {
+  const runtime = readFileSync(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
+  assert.doesNotMatch(runtime, /function processRealtimeRecord\\s*\\(/);
+  assert.doesNotMatch(runtime, /function retryInboxQuarantine\\s*\\(/);
+  assert.match(runtime, /const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor/);
+});
