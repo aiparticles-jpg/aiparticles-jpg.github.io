@@ -483,11 +483,22 @@ export async function savePairwisePushPermission(contactSurrogate, permissionCip
 
 export async function deletePairwiseContact(contactSurrogate) {
   if (typeof contactSurrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(contactSurrogate)) return false;
-  const tx = await openTransaction("pairwise_contacts", "readwrite");
+  const stores = ["pairwise_contacts", "pairwise_conversation", "pairwise_call_history",
+    "pairwise_outbox", "pairwise_sequence", "pairwise_quarantine",
+    "pairwise_pending_call_cancel", "pairwise_meta"];
+  const tx = await openTransaction(stores, "readwrite");
   const done = transactionDone(tx);
-  const store = tx.objectStore("pairwise_contacts");
-  const existing = await requestValue(store.get(contactSurrogate));
-  if (existing) store.delete(contactSurrogate);
+  const contactStore = tx.objectStore("pairwise_contacts");
+  const existing = await requestValue(contactStore.get(contactSurrogate));
+  if (existing) contactStore.delete(contactSurrogate);
+  for (const storeName of ["pairwise_conversation", "pairwise_call_history", "pairwise_outbox",
+    "pairwise_quarantine", "pairwise_pending_call_cancel"]) {
+    const store = tx.objectStore(storeName);
+    const keys = await requestValue(store.index("contact_surrogate").getAllKeys(IDBKeyRange.only(contactSurrogate)));
+    for (const key of keys) store.delete(key);
+  }
+  tx.objectStore("pairwise_sequence").delete(contactSurrogate);
+  tx.objectStore("pairwise_meta").delete("call_state:" + contactSurrogate);
   await done;
   return !!existing;
 }
