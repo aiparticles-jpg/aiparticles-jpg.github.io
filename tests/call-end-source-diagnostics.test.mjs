@@ -16,9 +16,11 @@ test("every call termination records its initiating source", async () => {
 });
 
 
-test("pre-answer outgoing cancellation is invoked for both supported signaling roles", async () => {
+test("pre-answer outgoing cancellation uses the pairwise call protocol", async () => {
   const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
 
-  assert.match(app, /if\(notifyPeer&&state\.outgoingCall&&state\.secure\)\{[\s\S]{0,260}state\.secure\.cancelCall\(\)/);
-  assert.doesNotMatch(app, /if\(notifyPeer&&state\.outgoingCall&&state\.secure\?\.role==="B"\)/);
+  assert.match(app, /const type=pairwiseCall\.role==="outgoing"&&!state\.peerPresent\?"call_cancel"/);
+  assert.match(app, /pairwiseCall\.transport\?\.sendControl\(type,/);
+  assert.match(app, /const pushEvent=type==="call_cancel"\?"call_cancelled"/);
+  assert.doesNotMatch(app, /state\.secure|cancelCall\(\)/);
 });
