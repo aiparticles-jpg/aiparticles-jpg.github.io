@@ -792,14 +792,7 @@ function reconcileOutgoingCallExpiry(){
   scheduleOutgoingCallExpiry();
  }
 }
-function startOutgoingCall({peer,expiresAt}){
- if(state.outgoingCall||state.incomingCall||state.secure?.ready||state.peerPresent)return;
- const remaining=Math.max(0,expiresAt-Date.now());
- if(!remaining)return;
- state.outgoingCall=true;state.outgoingCallExpiresAt=expiresAt;updateCallButtons();const peerLabel=state.callPeerLabel||"Контакт";els.callScreenStatus.textContent="Вызываем…";setStatus("Вызываем "+peerLabel,"Ожидаем ответа. Вызов завершится автоматически через 45 секунд.","wait");
- if(state.ringingKind!=="outgoing")startRinging("outgoing");
- scheduleOutgoingCallExpiry();
-}
+
 async function rejectIncoming(){
  if(!state.incomingCall)return;
  if(state.pairwiseCall?.role==="incoming"){
@@ -1040,19 +1033,7 @@ function createSecureSignaling(me,peer=""){
   onDebug:debug
  });
 }
-async function subscribeForUser(me){
- if(!SupabaseSecureSignaling.validUserId(me))return false;
- if(!state.supabaseUserId)throw Error("Supabase Auth недоступен. Для защищённого обмена требуется подключение к Supabase.");
- if(state.secure&&state.secure.me===me&&!state.secure.closed){await state.secure.subscribe();return true}
- if(state.secure){state.secure.close();state.secure=null}
- const peer=els.peer.value;
- const subscription=createSecureSignaling(me,SupabaseSecureSignaling.validUserId(peer)&&peer!==me?peer:"");
- state.secure=subscription;
- els.debugUrl.textContent="Supabase · "+state.supabaseUserId.slice(0,12)+"…";
- setStatus("Локальная идентичность готова","Входящие сообщения принимаются через Supabase inbox.","live");
- await subscription.subscribe();
- return true;
-}
+
 if("serviceWorker" in navigator){
  function requestServiceWorkerLog(target=navigator.serviceWorker.controller){
   if(!els.debugMode.checked)return;
@@ -1472,11 +1453,7 @@ els.contactSearchClear.addEventListener("click",()=>{
  els.contactSearch.focus();
 });
 
-function toBase64UrlBytes(bytes){
- let binary="";
- for(const byte of bytes)binary+=String.fromCharCode(byte);
- return btoa(binary).replaceAll("+","-").replaceAll("/","_").replace(/=+$/g,"");
-}
+
 async function ensureQrCodeLibrary(){
  if(window.QRCode)return;
  await new Promise((resolve,reject)=>{
@@ -1589,34 +1566,7 @@ async function pasteContactInvitation(event){
   debug("Не удалось вставить приглашение из буфера обмена: "+(error.message||String(error)));
  }}
 
-/**
- * One-shot migration of imported contacts to their Supabase route.
- * The attempt is recorded before sending so it is never duplicated.
- */
-async function redeemSupabaseInvitationOnce(contact,source="импорт"){
- if(!contact?.user_id||!contact.invitation_id||contact.supabase_invitation_attempted_at||
-    contact.supabase_invitation_redeemed_at||contact.request_pending)return false;
- await updateContact(contact.user_id,{supabase_invitation_attempted_at:new Date().toISOString()});
- try{
-  const identity=await getCurrentSignalingIdentity();
-  const pushSubscriptionId=await getOptionalOneSignalSubscriptionId();
-  const result=await submitSupabaseInvitationAcceptance({
-   contact,
-   sender:{
-    user_id:identity.user_id,
-    display_name:getProfileDisplayName(),
-    ...(pushSubscriptionId?{push_subscription_id:pushSubscriptionId}:{})
-   }
-  });
-  await ensureSupabaseOutgoingSequence(contact.user_id,"1");
-  await updateContact(contact.user_id,{supabase_invitation_redeemed_at:new Date().toISOString()});
-  debug("Supabase-приглашение погашено ("+source+"); связь создана, первое зашифрованное сообщение записано (created_at="+result.created_at+").");
-  return true;
- }catch(error){
-  debug("Не удалось погасить Supabase-приглашение ("+source+"): "+(error.message||String(error)));
-  return false;
- }
-}
+
 let supabaseInboxChannel=null;
 let sharedInboxTransportActive=false;
  // Temporary fault-injection hook for the two-tab processor failover test.
