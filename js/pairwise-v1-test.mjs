@@ -106,14 +106,26 @@ async function refreshPairwiseContacts() {
   for (const row of remoteContacts) {
     const existing = await getPairwiseContact(row.contact_surrogate);
     await saveTestPairwiseContact({
-      ...row,
-      display_name: existing?.display_name || "Pairwise contact"
+      contact_surrogate: row.contact_surrogate,
+      conversation_context: row.conversation_context,
+      display_name: existing?.display_name || "Pairwise contact",
+      shared_secret: row.shared_secret,
+      local_is_canonical_a: row.local_is_canonical_a,
+      invitation_key_hash: row.invitation_key_hash
     }, "refresh");
   }
   const permissions = await loadMyPairwisePushPermissions(supabase);
   for (const item of permissions) {
     const existing = await getPairwiseContact(item.contact_surrogate);
-    if (existing) await saveTestPairwiseContact({ ...existing, permission_ciphertext: item.permission_ciphertext }, "permission");
+    if (existing) await saveTestPairwiseContact({
+      contact_surrogate: existing.contact_surrogate,
+      conversation_context: existing.conversation_context,
+      display_name: existing.display_name,
+      permission_ciphertext: item.permission_ciphertext,
+      shared_secret: existing.shared_secret,
+      local_is_canonical_a: existing.local_is_canonical_a,
+      invitation_key_hash: existing.invitation_key_hash
+    }, "permission");
   }
   await renderContacts();
   setStatus("Обновлено: " + remoteContacts.length + " pairwise-контактов, " +
