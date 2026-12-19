@@ -295,3 +295,10 @@ Branch-only implementation:
 - Extended syntax CI to run the new module and tests.
 
 Boundary still in force: this is the transport/state-machine foundation, not end-to-end calling. Outgoing call creation, browser tab claim/lock, app incoming-call UI, WebRTC offer/answer/ICE plumbing, and two-device browser tests remain to be implemented before enabling pairwise calls. Existing UUID call path and production DB remain unchanged.
+
+
+## 23. WebRTC-to-pairwise signaling adapter (2026-12-19)
+
+Added `js/pairwise-call-signaling-v2.mjs` as a protocol adapter between the existing `WebRtcAudio` callback contract and the encrypted pairwise Inbox publisher. It maps SDP offers/answers and ICE candidate batches to `call_offer`, `call_answer`, and individual `call_ice` messages; it also provides validated reject/cancel/hangup controls. It accepts only a call ID, media flag, clock, and injected publisher—no peer UUID or account identity is part of its routing interface. Duplicate SDP descriptions and use-after-close are rejected.
+
+Added focused tests for ordering, expiry windows, candidate mapping, control messages, and absence of peer identity fields. This is a tested adapter foundation only: it is not yet wired into `app.js`, does not acquire a per-contact Web Lock, and does not enable pairwise calling in the UI. The UUID call path remains unchanged.
