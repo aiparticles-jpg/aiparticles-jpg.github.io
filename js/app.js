@@ -2,7 +2,7 @@ import { WebRtcAudio } from "./webrtc.js?v=47";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
 import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=32";
 import { getCurrentSignalingIdentity } from "./local-identity.js?v=3";
-import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, touchContactActivity, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, getSupabaseInboxCursor, setSupabaseInboxCursor, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity, getPairwiseContact, listPairwiseConversationEvents, listPairwiseCallHistory, migrateLegacyDataToPairwise } from "./local-store.js?v=39";
+import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, touchContactActivity, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, getSupabaseInboxCursor, setSupabaseInboxCursor, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity, getPairwiseContact, listPairwiseConversationEvents, listPairwiseCallHistory, getPairwiseCallState, setPairwiseCallState, migrateLegacyDataToPairwise } from "./local-store.js?v=39";
 import { INVITATION_FORMAT_VERSION, verifyContactPackage } from "./contact-exchange.js?v=18";
 import { isSupabaseContactActive } from "./supabase-contact-migration.mjs?v=1";
 import { loginOneSignalUser, enableOneSignalPush, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics } from "./onesignal.js?v=9";
@@ -16,6 +16,9 @@ import { createConversationRepositoryClient } from "./conversation-repository-cl
 import { acceptSupabaseInboxContact } from "./supabase-inbox-contact-domain.mjs?v=2";
 import { shouldPageAdvanceSupabaseSenderSequence } from "./supabase-inbox-sequence-domain.mjs?v=1";
 import { mapLegacyPairwiseContacts } from "./pairwise-identity-client.mjs";
+import { createPairwiseCallSignalingTransport } from "./pairwise-call-signaling-v2.mjs";
+import { acquirePairwiseCallTabLock } from "./pairwise-call-lock-v2.mjs";
+import { createPairwiseOutgoingCallState } from "./pairwise-call-domain-v2.mjs";
 
 const conversationRepository=createConversationRepositoryClient();
 const $=id=>document.getElementById(id);
@@ -176,7 +179,7 @@ function updateReplyInviteStatus(){
  const wasSent=!!sentContactRequests[peer]&&!completedContactRequests.has(peer);
  setInlineStatus(els.replyInviteStatus,wasSent?"Ответное приглашение этому контакту уже отправлялось. При необходимости его можно послать ещё раз.":"");
 }
-const state={secure:null,webrtc:null,supabaseUserId:null,role:null,peerPresent:false,connecting:false,hangingUp:false,disconnectTimer:null,callStarted:false,answeringCall:false,editingName:false,incomingCall:false,incomingTimer:null,callAttemptTimer:null,callAttemptSid:null,callTimer:null,outgoingCall:false,outgoingCallExpiresAt:null,ringingKind:null,ringContext:null,ringPulseTimer:null,ringOscillators:[],ringMasterGain:null,ringAnalyser:null,ringDiagnosticTimers:[],ringDiagnosticDone:false,ringResumePromise:null,callPeer:"",callPeerLabel:"",callReturnFocus:null,micMuted:false,speakerOutputId:null,audioOutputCount:null,audioOutputCheckPending:false};
+const state={secure:null,webrtc:null,supabaseUserId:null,role:null,peerPresent:false,connecting:false,hangingUp:false,disconnectTimer:null,callStarted:false,answeringCall:false,editingName:false,incomingCall:false,incomingTimer:null,callAttemptTimer:null,callAttemptSid:null,callTimer:null,outgoingCall:false,outgoingCallExpiresAt:null,ringingKind:null,ringContext:null,ringPulseTimer:null,ringOscillators:[],ringMasterGain:null,ringAnalyser:null,ringDiagnosticTimers:[],ringDiagnosticDone:false,ringResumePromise:null,callPeer:"",callPeerLabel:"",callReturnFocus:null,pairwiseCall:null,micMuted:false,speakerOutputId:null,audioOutputCount:null,audioOutputCheckPending:false};
 let diagnosticReportStartedPerf=null;
 const diagnosticLogAutoFollow={main:true,serviceWorker:true};
 const MAX_DIAGNOSTIC_LOG_LINES=200;
@@ -741,6 +744,13 @@ function startOutgoingCall({peer,expiresAt}){
 }
 async function rejectIncoming(){
  if(!state.incomingCall)return;
+ if(state.pairwiseCall?.role==="incoming"){
+  const call=state.pairwiseCall;
+  try{await call.transport?.sendControl("call_reject","user_rejected");}
+  catch(error){showError("Не удалось отправить отказ: "+(error.message||String(error)));return;}
+  clearIncomingAttemptTimer();clearIncomingUi();stopRinging();await releasePairwiseCallOwnership();
+  setStatus("Вызов отклонён","Отказ отправлен через защищённый pairwise Inbox.","idle");closeCallScreen();return;
+ }
  try{
   await state.secure?.rejectIncoming();
   clearIncomingAttemptTimer();
@@ -752,6 +762,10 @@ async function rejectIncoming(){
 }
 async function dismissIncoming(timedOut=false){
  if(!state.incomingCall)return;
+ if(state.pairwiseCall?.role==="incoming"){
+  clearIncomingAttemptTimer();clearIncomingUi();stopRinging();await releasePairwiseCallOwnership();
+  setStatus(timedOut?"Вызов пропущен":"Вызов скрыт",timedOut?"Время ожидания истекло.":"Вызов скрыт без уведомления вызывающего.","idle");closeCallScreen();return;
+ }
  clearIncomingAttemptTimer();
  clearIncomingUi();stopRinging();state.secure?.dismissIncoming();
  if(timedOut){
@@ -765,7 +779,7 @@ async function dismissIncoming(timedOut=false){
 }
 async function finishRejectedCall(info){
  if(!state.outgoingCall)return;
- stopRemoteAudioDiagnostics();stopOutgoingCall();clearIncomingUi();state.secure?.resetSession();
+ stopRemoteAudioDiagnostics();stopOutgoingCall();clearIncomingUi();if(!pairwiseCall)state.secure?.resetSession();
  if(state.webrtc){await state.webrtc.close({stopTracks:true});state.webrtc=null}
  els.audio.srcObject=null;els.remoteVideo.srcObject=null;els.localVideo.srcObject=null;updateCallVideoStage();els.hangup.disabled=true;els.pilot.disabled=false;els.transport.textContent="Не выбран";
  state.callStarted=false;state.peerPresent=false;updateCallButtons();
@@ -775,6 +789,7 @@ async function finishRejectedCall(info){
 }
 async function finishNoAnswer(){
  if(!state.outgoingCall)return;
+ if(state.pairwiseCall){await hangup({notifyPeer:false,reason:"pairwise-no-answer"});setStatus("Нет ответа","Время ожидания pairwise-вызова истекло.","idle");return;}
  stopRemoteAudioDiagnostics();stopOutgoingCall();clearIncomingUi();
  if(state.webrtc){await state.webrtc.close({stopTracks:true});state.webrtc=null}
  els.audio.srcObject=null;els.remoteVideo.srcObject=null;els.localVideo.srcObject=null;updateCallVideoStage();els.hangup.disabled=true;els.pilot.disabled=false;els.transport.textContent="Не выбран";
@@ -805,9 +820,9 @@ function createWebRtcInstance(diagnosticPilot=els.pilot.checked,diagnosticCamera
   diagnosticPilot,
   diagnosticCamera,
   audioDiagnostics,
-  initiator:SupabaseSecureSignaling.validUserId(me)&&SupabaseSecureSignaling.validUserId(peer)&&me<peer,
+  initiator:state.pairwiseCall?state.pairwiseCall.role==="outgoing":(SupabaseSecureSignaling.validUserId(me)&&SupabaseSecureSignaling.validUserId(peer)&&me<peer),
   onRemoteHangup:()=>handleRemoteHangup(),
-  sendSignal:payload=>state.secure.sendSignal(payload),
+  sendSignal:payload=>state.pairwiseCall?.transport?state.pairwiseCall.transport.sendSignal(payload):state.secure.sendSignal(payload),
   onLocalVideoStream:stream=>{
    els.localVideo.srcObject=stream;
    els.localVideo.classList.toggle("is-front-camera",state.webrtc?.cameraFacingMode==="user");
@@ -1132,11 +1147,18 @@ async function startWebRtcOffer(){
 }
 
 async function connect(){
+ if(state.pairwiseCall){
+  const call=state.pairwiseCall;setBusy(true);
+  try{await startPairwiseCall(call.contact,call.peerId,state.incomingCall);els.hangup.disabled=false;}
+  catch(error){await releasePairwiseCallOwnership();state.incomingCall=false;clearIncomingUi();stopRinging();showAppNotice(error.message||String(error),true);closeCallScreen();}
+  finally{setBusy(false);els.pilot.disabled=!!state.webrtc;}
+  return;
+ }
  if(!state.incomingCall){
   try{
    const pairwiseContact=await resolvePairwiseUiContact(els.peer.value);
    if(pairwiseContact){
-    showAppNotice("Переписка этого контакта уже использует pairwise v2. Голосовые вызовы v2 ещё не подключены; старый UUID-сигналинг не запускаем.",true);
+    await startPairwiseCall(pairwiseContact,els.peer.value,false);
     return;
    }
   }catch(error){
@@ -1208,10 +1230,16 @@ async function connect(){
  finally{setBusy(false);els.pilot.disabled=!!state.webrtc}
 }
 async function hangup({notifyPeer=true,remote=false,failure=false,reason="unknown"}={}){
+ const pairwiseCall=state.pairwiseCall;
+ if(pairwiseCall&&notifyPeer){
+  const type=pairwiseCall.role==="outgoing"&&!state.peerPresent?"call_cancel":pairwiseCall.role==="incoming"&&!state.peerPresent?"call_reject":"call_hangup";
+  try{await pairwiseCall.transport?.sendControl(type,reason==="unknown"?"user_ended":reason);}
+  catch(error){debug("[pairwise call] Не удалось отправить "+type+": "+(error.message||String(error)));}
+ }
  debug("[call-end] source="+reason+"; notifyPeer="+notifyPeer+"; remote="+remote+"; failure="+failure+"; peerPresent="+state.peerPresent+"; pcState="+(state.webrtc?.pc?.connectionState||"none")+"; accepted="+(!state.hangingUp)); if(state.hangingUp)return;
  clearIncomingAttemptTimer();
  state.hangingUp=true;updateCallButtons();
- if(notifyPeer&&state.outgoingCall&&state.secure){
+ if(!pairwiseCall&&notifyPeer&&state.outgoingCall&&state.secure){
   setStatus("Отменяем вызов","Уведомляем собеседника через Supabase.","wait");
   try{const sent=await state.secure.cancelCall();debug(sent?"Отмена исходящего вызова отправлена через Supabase.":"У исходящего вызова не найден активный запрос для отмены.");}
   catch(error){debug("Не удалось отправить отмену через Supabase: "+(error.message||String(error)));}
@@ -1225,7 +1253,7 @@ async function hangup({notifyPeer=true,remote=false,failure=false,reason="unknow
   }else debug("P2P DataChannel ещё не открыт; отправляем HANGUP через защищённую сигнализацию.");
   if(!acknowledged){
    try{
-    const sent=await state.secure?.sendSecureHangup();
+    const sent=pairwiseCall?false:await state.secure?.sendSecureHangup();
     debug(sent?"Аутентифицированный HANGUP отправлен через Supabase.":"Защищённая сессия недоступна для отправки HANGUP.");
    }catch(error){debug("Не удалось отправить HANGUP через Supabase: "+(error.message||String(error)));}
   }
@@ -1235,7 +1263,7 @@ async function hangup({notifyPeer=true,remote=false,failure=false,reason="unknow
  state.secure?.resetSession();
  if(state.webrtc){await state.webrtc.close({stopTracks:true});state.webrtc=null}
  els.audio.srcObject=null;els.remoteVideo.srcObject=null;els.localVideo.srcObject=null;updateCallVideoStage();try{if(typeof els.audio.setSinkId==="function")await els.audio.setSinkId("");}catch(error){debug("Не удалось вернуть аудиовыход по умолчанию: "+error.message)}state.speakerOutputId=null;els.pilot.disabled=false;els.transport.textContent="Не выбран";
- state.callStarted=false;state.peerPresent=false;state.answeringCall=false;state.hangingUp=false;updateCallButtons();
+ state.callStarted=false;state.peerPresent=false;state.answeringCall=false;state.hangingUp=false;if(pairwiseCall)await releasePairwiseCallOwnership();updateCallButtons();
  if(remote)setStatus("Собеседник завершил звонок","Удалённая сторона отправила P2P-сообщение HANGUP; звонок завершён.","idle");
  else if(failure)setStatus("Соединение потеряно","WebRTC не восстановил связь за отведённое время. Звонок завершён.","error");
  else setStatus("Звонок завершён","Подписка на ваше имя остаётся активной. Чтобы позвонить снова, нажмите кнопку звонка в карточке контакта.","idle");
