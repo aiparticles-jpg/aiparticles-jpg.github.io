@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createPairwiseSharedWorkerInboxProcessor } from "../js/pairwise-sharedworker-inbox-v2.mjs";
 
 const surrogate = "a".repeat(64);
@@ -125,4 +126,13 @@ test("pairwise call handler failure leaves both durable sequence cursors unchang
   await assert.rejects(processor.drain(), /persistence failed/);
   assert.equal(incoming, "0");
   assert.equal(cursor, "0");
+});
+
+test("SharedWorker active transport is pairwise-only and never recovers legacy UUID rows", () => {
+  const runtime = readFileSync(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
+  assert.match(runtime, /if \(typeof record\.sender_surrogate !== "string"\)[\s\S]*?Legacy UUID Realtime row ignored/);
+  assert.match(runtime, /recover: async \(\) => \{\s*await recoverPairwiseInbox\("retry"\);\s*await retryPairwiseOutboxes\(\);/);
+  assert.match(runtime, /if \(status === "SUBSCRIBED"\) \{\s*enqueue\(async \(\) => \{\s*await recoverPairwiseInbox\("SUBSCRIBED"\);\s*await retryPairwiseOutboxes\(\);/);
+  assert.match(runtime, /data\.type === "RECOVER"[\s\S]*?recoverPairwiseInbox\("page-request"\)[\s\S]*?retryPairwiseOutboxes\(\)/);
+  assert.doesNotMatch(runtime, /enqueue\(\(\) => pairwise \? recoverPairwiseInbox\("Realtime"\) : processRealtimeRecord\(record\)\)/);
 });
