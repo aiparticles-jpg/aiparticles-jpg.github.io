@@ -43,7 +43,7 @@ function showError(error) {
 }
 async function saveTestPairwiseContact(contact, stage) {
   try {
-    return await saveTestPairwiseContact(contact, "redeem");
+    return await savePairwiseContact(contact);
   } catch (error) {
     const details = {
       stage,
