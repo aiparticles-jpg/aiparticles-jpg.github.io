@@ -69,7 +69,7 @@ async function readPairwiseSequenceState(page, contactSurrogate) {
   }, contactSurrogate);
 }
 async function waitForPairwiseContact(page, label) {
-  await page.waitForFunction(async () => {
+  const handle = await page.waitForFunction(async () => {
     const db = await new Promise((resolve, reject) => {
       const request = indexedDB.open("voicelink-local");
       request.onsuccess = () => resolve(request.result);
@@ -79,14 +79,19 @@ async function waitForPairwiseContact(page, label) {
       return await new Promise((resolve, reject) => {
         const tx = db.transaction("pairwise_contacts", "readonly");
         const request = tx.objectStore("pairwise_contacts").getAll();
-        request.onsuccess = () => resolve((request.result || []).some(item =>
-          /^[0-9a-f]{64}$/i.test(String(item?.contact_surrogate || ""))));
+        request.onsuccess = () => {
+          const record = (request.result || []).find(item =>
+            /^[0-9a-f]{64}$/i.test(String(item?.contact_surrogate || "")));
+          resolve(record?.contact_surrogate || false);
+        };
         request.onerror = () => reject(request.error);
       });
     } finally { db.close(); }
   }, null, { timeout: 12000 });
-  const surrogate = await readPairwiseContactSurrogate(page);
-  assert.match(surrogate || "", /^[0-9a-f]{64}$/i, label + " did not persist a pairwise contact surrogate.");
+  const surrogate = await handle.jsonValue();
+  await handle.dispose();
+  assert.match(String(surrogate || ""), /^[0-9a-f]{64}$/i,
+    label + " did not persist a pairwise contact surrogate.");
   await page.waitForFunction(value =>
     !!document.querySelector('.contact-list-item[data-peer="pairwise:' + value + '"]'),
     surrogate, { timeout: 12000 });
@@ -434,7 +439,17 @@ try {
   await userB.page.locator("#contact-package").fill(invitationUrl);
   await userB.page.locator("#contact-invitation-details").waitFor({ state: "visible", timeout: 10000 });
   await userB.page.locator("#contact-name").fill("CI User A");
+  assert.equal(await userB.page.locator("#import-contact").isDisabled(), false,
+    "Recipient import button remained disabled after valid invitation input.");
   await userB.page.locator("#import-contact").click();
+  await userB.page.waitForFunction(() => {
+    const packageValue = document.querySelector("#contact-package")?.value || "";
+    const status = document.querySelector("#qr-status")?.textContent?.trim() || "";
+    return !packageValue || !!status;
+  }, null, { timeout: 12000 });
+  const redemptionStatus = await userB.page.locator("#qr-status").textContent();
+  assert.equal((await userB.page.locator("#contact-package").inputValue()).trim(), "",
+    "Recipient invitation import failed: " + (redemptionStatus || "no UI error reported"));
   // Confirm the recipient actually completed redemption before checking the
   // inviter's asynchronous reconciliation path.
   const surrogateB = await waitForPairwiseContact(userB.page, "User B");
