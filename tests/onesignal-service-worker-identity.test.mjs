@@ -122,3 +122,19 @@ test("pairwise push is shown only while the exact surrogate and pair context rem
   assert.equal(isActivePairwiseContactRecord("c".repeat(64), record), false);
   assert.equal(isActivePairwiseContactRecord(surrogate, { ...record, conversation_context: "bad" }), false);
 });
+
+test("Service Worker records actual push receipt before notification filtering", () => {
+  const start = source.indexOf("async function vlHandlePush(event)");
+  const end = source.indexOf('self.addEventListener("notificationclick"', start);
+  assert.ok(start >= 0 && end > start, "push handler must exist");
+  const handler = source.slice(start, end);
+  const received = handler.indexOf('vlWriteLog("push_received"');
+  const stored = handler.indexOf("vlStorePush(payload)");
+  const appMessage = handler.indexOf('client.postMessage({type:"VL_PUSH_RECEIVED"})');
+  const contactGate = handler.indexOf("let activeContact=null;");
+  assert.ok(received >= 0 && stored > received && appMessage > stored && contactGate > appMessage,
+    "receipt journal, durable payload storage, and app notification must precede contact/notification filtering");
+  assert.match(handler, /push_store_failed/);
+  assert.doesNotMatch(source, /push_receiver_test|VL_PUSH_TEST_RECEIVED|VL_PUSH_TEST_RECEIVER_ERROR|VL_SET_PUSH_RECEIVER_TEST/,
+    "the separate receiver-test mode must stay removed");
+});
