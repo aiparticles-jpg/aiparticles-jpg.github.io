@@ -309,3 +309,16 @@ Added focused tests for ordering, expiry windows, candidate mapping, control mes
 Added `js/pairwise-call-lock-v2.mjs`: an exclusive Web Locks lease scoped to a 64-hex contact surrogate. Acquisition is non-blocking (`ifAvailable`) and refuses hidden tabs; callers must release the lease on call end and when the owning tab becomes hidden. This prevents two same-origin tabs from independently starting/accepting calls for the same contact while allowing different contacts to remain independent.
 
 Tests cover exclusivity, release, hidden-tab refusal, an already-owned lock, and invalid inputs. The helper is not yet connected to the app lifecycle; UI call ownership remains disabled pending integration and multi-tab tests.
+
+
+## 25. Pairwise call UI/WebRTC integration (2026-12-19)
+
+Branch-only vertical integration added to `js/app.js`:
+- The call button now routes pairwise-linked contacts into the v2 call path and never falls back to UUID signaling for them.
+- The SharedWorker `PAIRWISE_CALL_EVENT` stream is mapped back to the local contact record; visible tabs attempt the per-contact Web Lock before presenting an incoming call.
+- Incoming calls now expose the existing Answer/Reject/Hide controls. Accepting an offer creates a WebRTC answer; outgoing calls create an offer. SDP and ICE use the pairwise encrypted Inbox publisher through the new signaling adapter.
+- ICE candidates arriving before SDP are queued by WebRTC; the UI tracks applied candidates to avoid replaying candidates already queued before the answer.
+- Reject/cancel/hangup controls use pairwise message types. Pairwise teardown releases the tab lock and does not reset the legacy UUID signaling session.
+- Existing UUID call routing remains on its previous signaling path.
+
+Validation is in progress in GitHub Actions. This is not yet an end-to-end certification: no two-device browser call has been performed, and call history/push wake-up for pairwise calls still needs verification. The live site and Supabase schema have not been changed.
