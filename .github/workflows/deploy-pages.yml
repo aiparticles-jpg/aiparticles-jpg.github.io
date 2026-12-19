@@ -77,15 +77,26 @@ jobs:
               raise SystemExit("Could not find the application version marker in index.html")
 
           html, cache_count = re.subn(
-              r'(src="./js/app\.js\?v=)[^"]+',
+              r'(src="./js/bootstrap\\.js\\?v=)[^"]+',
               lambda match: match.group(1) + cache_version,
               html,
               count=1,
           )
           if cache_count != 1:
-              raise SystemExit("Could not find the app.js cache-busting URL in index.html")
+              raise SystemExit("Could not find the bootstrap.js cache-busting URL in index.html")
+
+          bootstrap_path = Path("js/bootstrap.js")
+          bootstrap = bootstrap_path.read_text(encoding="utf-8")
+          bootstrap, app_cache_count = re.subn(
+              r'(\\./app\\.js\\?v=)[^"]+',
+              lambda match: match.group(1) + cache_version,
+              bootstrap,
+          )
+          if app_cache_count != 2:
+              raise SystemExit("Expected both bootstrap app.js imports to be cache-busted")
 
           path.write_text(html, encoding="utf-8")
+          bootstrap_path.write_text(bootstrap, encoding="utf-8")
           Path("version.json").write_text(
               __import__("json").dumps({"version": version, "commit": cache_version}, separators=(",", ":")) + chr(10),
               encoding="utf-8",
