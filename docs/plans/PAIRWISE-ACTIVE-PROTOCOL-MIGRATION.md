@@ -369,3 +369,11 @@ The complete syntax/test workflow passed after integration (including the existi
 - Updated the two-device E2E test to assert the actual Service Worker IndexedDB receipt and the normal notification-suppression path. Added a regression test that fixes the receipt → payload storage → app message ordering and prevents reintroduction of the obsolete receiver mode.
 - Removed the standalone `ntfy-test.html` and `ntfy-encrypted-test.html` prototypes and an empty root `test.txt`; these were disconnected experiments, not part of the active runtime. The syntax workflow already guards the active runtime against legacy ntfy transport references.
 - All changes remain on `pairwise-active-protocol-v1`. The real two-device push E2E has not yet been run; production Pages and live Supabase remain unchanged.
+
+## 34. Pairwise call wiring regression coverage (2026-12-19)
+
+- Added an active-app contract test for the pairwise call route: v2-only call events, per-contact Web Lock ownership, outgoing and incoming transport through the SharedWorker Inbox, call-control publication, and the matching push lifecycle event mapping.
+- The transport contract is also checked to contain no peer UUID or recipient-routing fields.
+- The test initially caught an incorrect assertion in the new test itself; that assertion was corrected and the full syntax/regression workflow passed in [run 50531751961](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50531751961).
+- The isolated Postgres migration/privacy/idempotency contract passed in [run 50514283304](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50514283304), and the IndexedDB v8 browser migration passed in [run 50518799592](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50518799592). These are local/CI tests, not a migration of the live Supabase project.
+- Remaining release gate: a real two-device test of active pairwise chat, calls, and app-originated push on the migrated Supabase schema. Production remains unchanged until explicitly approved.
