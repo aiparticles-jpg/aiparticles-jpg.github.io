@@ -328,7 +328,7 @@ The complete syntax/test workflow passed after integration (including the existi
 
 - Invitation format mismatches now fail with the concise Russian message: “Приглашение устарело. Попросите собеседника отправить новое.”
 - The Pages build now publishes `version.json` containing the deployed app version and commit identifier.
-- Each open client checks the published version immediately and then once per minute using a cache-bypassing request. When a newer version is detected, the app reloads automatically. If a call is active, reload is deferred until the call ends to avoid dropping it.
+- The initial implementation checked immediately and once per minute. This was superseded by section 27: the final behavior checks at most once per 24 hours and only on visible-tab activation.
 - This is a branch-only change until Pages is explicitly deployed; live Supabase and production remain untouched.
 
 
@@ -338,3 +338,14 @@ The complete syntax/test workflow passed after integration (including the existi
 - A successful version check is throttled to at most once per 24 hours using a local timestamp. Failed requests do not consume the 24-hour interval.
 - If a newer version is found while any call state is active, the app records a pending reload and does not poll in the background. If the call ends while the tab is visible, it reloads immediately after teardown; if the tab is hidden, it reloads on the next activation.
 - No version checks run during a call unless the user activates the tab and the 24-hour check is due. No live production deployment or Supabase change.
+
+
+## 28. Pairwise invitation RPC privilege hardening (2026-12-19)
+
+- Audited the pairwise v2 invitation RPCs in the branch-only Inbox migration. Both `create_pairwise_invitation_v2()` and `redeem_pairwise_invitation_v2(text)` are SECURITY DEFINER functions and previously had no explicit EXECUTE ACL statements in that migration.
+- Added explicit revocation from PUBLIC, anon, and authenticated, then granted EXECUTE only to authenticated. The functions still enforce anonymous-auth session and device-registration checks internally.
+- Added a rollback-only SQL integration test requiring two registered anonymous users. It checks effective anon/authenticated EXECUTE privileges, server-generated invitation format, hashed binding creation, one-time redemption, pairwise link creation, returned opaque metadata, and replay rejection.
+- Added a Node SQL-contract test to the syntax workflow. It verifies the ACL statements and that the SQL integration test retains its privilege/replay assertions; it does not replace running the SQL test against PostgreSQL.
+- This migration and SQL test remain branch-only. No production Supabase migration was applied.
+
+**Invitation cutover remains incomplete:** the visible app still creates and imports the older UUID-bearing invitation package through `contact-exchange.js`. The pairwise v2 invitation client exists, but the main app has not yet been switched to it. Therefore do not claim that all old invitations are rejected by the active app yet. The next required milestone is the full pairwise invitation UI cutover, including local contact storage and first-contact key establishment, followed by rejecting the legacy package format.
