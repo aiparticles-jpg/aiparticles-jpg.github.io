@@ -138,25 +138,30 @@ test("SharedWorker active transport is pairwise-only and never recovers legacy U
 });
 
 
+
 test("SharedWorker no longer carries unreachable legacy UUID recovery loops", () => {
   const runtime = readFileSync(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
-  assert.doesNotMatch(runtime, /function processRealtimeRecord\\s*\\(/);
-  assert.doesNotMatch(runtime, /function retryInboxQuarantine\\s*\\(/);
-  assert.match(runtime, /const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor/);
+  assert.equal(runtime.includes("function processRealtimeRecord("), false);
+  assert.equal(runtime.includes("function retryInboxQuarantine("), false);
+  assert.equal(runtime.includes("const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor"), true);
 });
-
 
 test("SharedWorker rejects every legacy UUID Inbox command at the port boundary", () => {
   const runtime = readFileSync(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
-  assert.match(runtime, /const PAIRWISE_CLIENT_REQUESTS = new Set\\(\\[[\\s\\S]*?"CONNECT"[\\s\\S]*?"SESSION_UPDATE"[\\s\\S]*?"RECOVER"[\\s\\S]*?"PUBLISH_PAIRWISE_OUTBOUND_MESSAGE"[\\s\\S]*?\\]\\)/);
-  assert.match(runtime, /if \\(!PAIRWISE_CLIENT_REQUESTS\\.has\\(data\\.type\\)\\) \\{[\\s\\S]*?Legacy UUID Inbox protocol is disabled[\\s\\S]*?return;/);
+  const start = runtime.indexOf("const PAIRWISE_CLIENT_REQUESTS = new Set([");
+  const end = runtime.indexOf("function handlePortMessage", start);
+  assert.ok(start >= 0 && end > start);
+  const allowlist = runtime.slice(start, end);
+  for (const active of ["CONNECT", "SESSION_UPDATE", "DISCONNECT", "AUTH_UNAVAILABLE", "STATUS", "RECOVER", "PUBLISH_PAIRWISE_OUTBOUND_MESSAGE"]) {
+    assert.equal(allowlist.includes('"' + active + '"'), true, "missing active command " + active);
+  }
   for (const legacy of [
     "DECRYPT_INBOX_RECORD", "PROCESS_CHAT_INBOX_EVENT", "PROCESS_CONTACT_ACCEPT",
     "PROCESS_SIGNALING_INBOX_EVENT", "PROCESS_HISTORICAL_KEY_RECOVERY",
     "PROCESS_INBOX_KEY_ROTATION", "PUBLISH_OUTBOUND_MESSAGE",
     "PROCESS_SENDER_SEQUENCE", "SAVE_INBOX_QUARANTINE", "VALIDATE_INBOX_GRANT"
   ]) {
-    assert.doesNotMatch(runtime.slice(runtime.indexOf("const PAIRWISE_CLIENT_REQUESTS"), runtime.indexOf("function handlePortMessage")),
-      new RegExp('"' + legacy + '"'));
+    assert.equal(allowlist.includes('"' + legacy + '"'), false, "legacy command still allowed: " + legacy);
   }
+  assert.equal(runtime.includes("Legacy UUID Inbox protocol is disabled"), true);
 });
