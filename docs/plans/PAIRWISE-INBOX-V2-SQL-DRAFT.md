@@ -169,3 +169,16 @@ No DDL has been applied to the live Supabase project.
 - The script deleted its temporary anonymous Auth user and Broadcast row. A read-only SQL query confirmed zero leftover rows for PAIRWISE_PRIVATE_BROADCAST_PROBE.
 - Live realtime.send(jsonb,text,text,boolean) is SECURITY INVOKER, owned by supabase_realtime_admin; postgres has EXECUTE and INSERT privileges. The pairwise trigger must therefore remain SECURITY DEFINER and run as postgres.
 - The existing realtime_read_own_inbox_topic policy authorizes only the own inbox topic. Realtime server-side topic filtering is separate from direct SQL SELECT on realtime.messages; the PostgreSQL test harness models the topic filter explicitly.
+
+## 11. Invitation-to-pair key binding (implemented in branch migration)
+
+The v2 E2EE client needs both participants to retain the same 256-bit invitation secret while neither the server nor the public contact list exposes that secret. The original v1 redemption deletes the invitation row and does not retain a link between the invitation hash and the created pair.
+
+The branch migration therefore adds:
+
+- `private.pairwise_invitation_bindings`: server-only rows keyed by SHA-256 invitation hash, with owner/redeemer UUIDs and timestamps. Direct client table privileges are revoked.
+- `public.create_pairwise_invitation_v2()`: creates the one-time invitation and stores the hash-to-owner binding.
+- `public.redeem_pairwise_invitation_v2(text)`: atomically consumes the invitation, binds its hash to the canonical pair, creates the link, and returns the redeemer-view surrogate/context plus the non-secret hash.
+- `public.get_pairwise_contacts_v2()` now also returns the latest redeemed invitation hash for each linked pair. Both participants receive the same hash; neither receives the raw invitation secret or peer UUID.
+
+The browser retains the raw secret locally on invitation creation/redemption and matches it to the returned SHA-256 hash. PostgreSQL 17 contract test workflow [50470352002](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50470352002) passed. This SQL remains branch-only and is not applied to live Supabase.
