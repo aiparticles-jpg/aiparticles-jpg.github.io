@@ -24,7 +24,7 @@ for (const [name, signature] of [
     name + " invitation RPC must be granted only to authenticated"
   );
 }
-assert.match(integration, /has_function_privilege\\('anon'/);
+assert.ok(integration.includes("has_function_privilege('anon'"));
 assert.match(integration, /test_requires_two_registered_anonymous_users/);
 assert.match(integration, /pairwise_invitation_replay_was_not_rejected/);
 assert.match(integration, /rollback;/i);
