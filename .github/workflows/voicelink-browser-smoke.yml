@@ -1,4 +1,5 @@
 name: VoiceLink Chromium startup smoke test
+# Pairwise migration gate: browser startup plus IndexedDB v7-to-v8 migration.
 
 on:
   push:
