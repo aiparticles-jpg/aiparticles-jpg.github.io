@@ -458,3 +458,11 @@ The complete syntax/test workflow passed after integration (including the existi
 - The push_received journal, IndexedDB receipt store, and VL_PUSH_RECEIVED wake-up are unchanged; pairwise message/call notifications continue through the 64-hex contact surrogate path.
 - Added a regression test in tests/pairwise-push-app-wiring.test.mjs. Syntax CI passed for the Service Worker change [run 50534993332](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50534993332); the combined regression run for the test addition is [run 50534996957](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50534996957) and is still running.
 - Corrected the migration file header to record that pairwise Inbox v2 was applied to the existing voicelink Supabase project on 2026-12-19; only the Pages app rollout remains branch-only.
+
+
+## 45. Remove stale app imports (2026-12-19)
+
+- Removed imports that had no remaining call sites after the UUID invitation/subscription helpers were retired: createIssuedInvitation, deleteUnusedIssuedInvitation, ensureSupabaseOutgoingSequence, enableOneSignalPush, createSupabaseInvitation, subscribeSupabaseInbox, and flushSupabaseOutbox.
+- The local IndexedDB legacy-contact migration, pairwise invitation creation/redemption, Supabase Auth, diagnostics, and pairwise push permission flows remain imported and unchanged.
+- The retired contact_request Service Worker behavior passed syntax/regression CI [run 50534996957](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50534996957); Chromium startup smoke passed after the preceding cleanup [run 50534875549](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50534875549).
+- The import-only cleanup commit is now in the branch; its syntax/browser CI is being checked separately.
