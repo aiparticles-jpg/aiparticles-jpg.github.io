@@ -2,55 +2,28 @@
 
 **Branch:** pairwise-active-protocol-v1  
 **Baseline:** main at 29b2bc94a0d699ed6b0f6fe1321692314f875583  
-**Status:** branch-only implementation in progress. Pairwise IndexedDB v8, SharedWorker Inbox and durable outbound worker path exist; the active composer/contact/invitation UI is not yet switched. No live SQL migration or production protocol cutover has been performed.
+**Status (2026-12-19):** the active app on this branch now has pairwise v2 invitations, native pairwise contacts, chat routing, SharedWorker Inbox processing, pairwise call signaling/UI, and pairwise push-sender integration. IndexedDB schema v8 and cross-tab activity/call ownership are in place. This remains branch-only: the pairwise SQL migration has not been applied to live Supabase, and no production Pages/Render cutover has been made.
 
-## 1. Verified prerequisite
+## 1. Current implementation and verification boundary
 
-The isolated pairwise invitation + push gate passed in GitHub Actions run [50411250325](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50411250325):
+- **Invitations/contacts:** the visible app creates and redeems strict pairwise v2 invitation packages. UUID-bearing legacy invitation packages are rejected. Pairwise contacts use the opaque local UI key `pairwise:<contact_surrogate>`; no peer UUID is fabricated.
+- **Messaging:** outgoing pairwise text and delivery events use the encrypted v2 envelope and durable Supabase Inbox through the SharedWorker. Incoming rows are processed in sequence, persisted locally, and reflected in every open tab.
+- **Calls:** incoming/outgoing pairwise call offers, answers, ICE candidates, reject/cancel/hangup, per-contact tab locking, and local call history are connected to the active UI. Call signaling is carried as encrypted pairwise Inbox messages.
+- **Push:** the active app sends best-effort `/v2/push` events using directional encrypted permissions. Push does not replace durable Inbox signaling and does not roll back a sent message/call on failure.
+- **Service Worker receipt:** the normal `push` handler journals `push_received`, stores the payload, and sends `VL_PUSH_RECEIVED`; the page separately journals `push_event_received`. The redundant special receiver mode has been removed.
+- **Cross-tab behavior:** SharedWorker owns Inbox processing; tabs receive contact activity updates. A same-contact Web Lock prevents multiple tabs from owning the same call, while different contacts may be open in separate tabs.
+- **Verification:** syntax/regression and Chromium SharedWorker/browser smoke workflows pass on the branch. The earlier isolated pairwise invitation/push gate passed in run [50411250325](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50411250325). The latest app-level `/v2/push` sender wiring is covered by source tests, but a real two-device test of the migrated active chat/call/push path is still outstanding.
+- **Cutover boundary:** the pairwise SQL migration remains branch-only. Do not apply it to live Supabase or deploy the branch to production without explicit approval. Until the full pairwise end-to-end gate passes, keep production on the existing UUID protocol.
 
-- Two independent persistent Chromium profiles, anonymous Supabase Auth users, real OneSignal subscriptions, Render device attestation.
-- Server-issued invitation, atomic redemption, directional encrypted permissions.
-- Real Service Worker receipt and matching call_id ACK in both directions.
-- Local deletion suppresses notification display in both directions; the Service Worker still persists the push.
-- Refresh/re-add restores the same stable surrogate and permission in both directions.
-- No test push called showNotification; both temporary Auth users were removed.
+## 2. Historical baseline: UUID coupling before the active-app migration
 
-This proves the pairwise push foundation. It does not migrate active messaging, call signaling, or the active UUID-based contact store.
+This inventory describes the baseline at `29b2bc94a0d699ed6b0f6fe1321692314f875583`, not the current branch implementation. It is retained to explain why the migration was required; sections 29–33 document the subsequent active-app cutover work.
 
-## 2. Current active-app UUID coupling (source inventory)
-
-### Push sender and notification click
-
-- js/push-api.js is still protocol v1: it loads contact.push_subscription_id, includes raw recipient_subscription_id in the browser request, and posts to Render /v1/push.
-- js/app.js imports sendPushEventToContact and calls it for outgoing incoming_call (around line 954) and new_message (around line 3287). These are the active push send paths found in the current app.
-- OneSignalSDKWorker.js currently validates sender IDs as UUIDs for notification routing and writes sender_id into notification data. The notificationclick handler places that UUID in openChat.
-- js/app.js handles VL_NOTIFICATION_CLICKED; openChatFromNotification(senderId) expects the sender's UUID. This path must move to the recipient-view pairwise surrogate, including call recovery.
-
-### Invitation and contact model
-
-- js/contact-exchange.js still requires user_id (Supabase Auth UUID) and optionally accepts push_subscription_id in the invitation package.
-- js/app.js invitation creation registers OneSignal, then creates the old package containing user_id and push_subscription_id.
-- Contact import and Supabase invitation redemption are keyed by verified.user_id.
-- js/local-store.js DB version is 7. The active contacts object store is keyed by user_id; contact validation requires UUID. Conversation history, outbox, quarantine, and call history also carry UUID peer identifiers.
-- An additive pairwise_contacts object store already exists, but only the isolated pairwise test page currently uses it. Do not mistake that store's existence for active-app migration.
-
-### Inbox, E2EE, and call signaling
-
-- js/supabase-client.js sendSupabaseMessage() validates contact.user_id as UUID and routes to the raw recipient UUID.
-- js/supabase-envelope-routing.mjs validates record.sender_id === contact.user_id and emits from/to UUIDs in the page-bound event.
-- Existing Supabase messages rows contain real sender_id and recipient_id; the active client receives Postgres Changes from that table. RLS on rows does not hide individual columns, so simply adding a surrogate to the payload is insufficient: a browser that can read the row can still see the peer UUID.
-- js/supabase-signaling.js validates peers as UUIDs, uses real IDs in E2EE key fingerprints/routing, and uses lexical UUID ordering for call role/arbitration.
-- js/supabase-call-signal-worker-domain.mjs rejects non-UUID peer IDs.
-- The SharedWorker conversation repository and page/worker message contracts are currently keyed around the existing local contact ID. They must be migrated as one protocol version, not patched only at the UI.
-
-### Already-deployed pairwise building blocks
-
-- js/pairwise-identity-client.mjs: package parse/create/redeem, permission issuance, and own permission loading.
-- Supabase RPCs: create_invitation_v1, redeem_invitation_v1, get_pairwise_contacts_v1, get_my_push_permissions_v1, and server-only pair-material/storage functions.
-- Supabase private.push_permissions: permanent directional AEAD ciphertexts.
-- Render /v2/push: decrypts permission server-side, validates authenticated sender binding, resolves recipient subscription server-side, and sends the recipient-view sender surrogate.
-- js/local-store.js: additive pairwise_contacts store.
-- OneSignalSDKWorker.js: pairwise contact gate and silent test receiver.
+- The original push client sent raw recipient subscription IDs to Render `/v1/push`; pairwise push now uses opaque directional permission ciphertext and `/v2/push`.
+- The original invitation package carried the peer Supabase Auth UUID and optional OneSignal subscription ID; the active UI now uses the strict pairwise v2 package.
+- The original contact store, inbox routing, and call signaling used peer UUIDs; the active pairwise path uses viewer-specific contact surrogates, conversation context, encrypted Inbox messages, and pairwise call state.
+- Existing UUID-based modules remain for legacy contacts and the production baseline. They must not be used as a fallback for a pairwise contact or invitation.
+- The key security constraint remains: after pairwise cutover, a browser may know its own Supabase Auth UUID but must not receive or persist another user raw UUID, OneSignal subscription ID, pairwise HMAC key, or server-side permission AEAD key.
 
 ## 3. Non-negotiable protocol boundaries
 
