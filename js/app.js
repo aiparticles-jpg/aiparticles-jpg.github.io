@@ -1697,8 +1697,6 @@ const sharedInboxContactAcceptRequests=new Map();
 const sharedInboxHistoryRecoveryRequests=new Map();
 const sharedInboxChatRequests=new Map();
 const sharedInboxPublishRequests=new Map();
-const pairwiseUiContactsByLegacyId=new Map();
-const pairwiseUiContactPromises=new Map();
 const enqueueSupabaseInboxTask=createSerialTaskQueue();
 let supabaseRecoveryScheduled=false;
 let supabaseRecoveryRunning=false;
@@ -3157,31 +3155,11 @@ function conversationEventLabel(event){
  return "Событие";
 }function pairwiseUiPeerId(contactSurrogate){return "pairwise:"+contactSurrogate;}
 function isPairwiseUiPeer(peerId){return typeof peerId==="string"&&/^pairwise:[0-9a-f]{64}$/.test(peerId);}
-async function resolvePairwiseUiContact(contactUserId){
- if(isPairwiseUiPeer(contactUserId))return getPairwiseContact(contactUserId.slice(8));
- if(pairwiseUiContactsByLegacyId.has(contactUserId))return pairwiseUiContactsByLegacyId.get(contactUserId);
- if(pairwiseUiContactPromises.has(contactUserId))return pairwiseUiContactPromises.get(contactUserId);
- const attempt=(async()=>{
-  if(!state.supabaseUserId||!SupabaseSecureSignaling.validUserId(contactUserId))return null;
-  let mappings;
-  try{mappings=await mapLegacyPairwiseContacts(getSupabaseClient(),[contactUserId]);}
-  catch(error){
-   const unavailable=error?.code==="PGRST202"||error?.code==="42883"||/map_legacy_pairwise_contacts_v1.*(not found|schema cache|does not exist)/i.test(String(error?.message||error));
-   if(unavailable){debug("[pairwise] Серверная v2 mapping RPC пока недоступна; используем прежний протокол для этого контакта.");return null;}
-   throw error;
-  }
-  const mapping=mappings[0];
-  if(!mapping?.is_linked)return null;
-  await migrateLegacyDataToPairwise({localUserId:state.supabaseUserId,mappings});
-  const contact=await getPairwiseContact(mapping.contact_surrogate);
-  if(!contact||typeof contact.shared_secret!=="string"||typeof contact.local_is_canonical_a!=="boolean")
-   throw new Error("Контакт уже связан по pairwise v2, но локальный ключ или роль отсутствует. Отправка по старому протоколу запрещена.");
-  pairwiseUiContactsByLegacyId.set(contactUserId,contact);
-  debug("[pairwise] Контакт «"+(contact.display_name||"Контакт")+"» сопоставлен; локальная история перенесена без удаления UUID-данных.");
-  return contact;
- })();
- pairwiseUiContactPromises.set(contactUserId,attempt);
- try{return await attempt;}catch(error){pairwiseUiContactPromises.delete(contactUserId);throw error;}
+async function resolvePairwiseUiContact(peerKey){
+ if(!isPairwiseUiPeer(peerKey))return null;
+ const contact=await getPairwiseContact(peerKey.slice(8));
+ if(!contact||typeof contact.shared_secret!=="string"||typeof contact.local_is_canonical_a!=="boolean")return null;
+ return contact;
 }
 let pairwisePushRefreshPromise=null;
 let pairwisePushDeviceRegistrationKey="";
@@ -3264,7 +3242,7 @@ async function publishPairwiseTypedMessageInWorker(contact,messageType,body){
   return result;
  });
 }
-async function findLegacyContactForPairwiseSurrogate(contactSurrogate){
+async function findPairwiseUiPeerForSurrogate(contactSurrogate){
  const contact=await getPairwiseContact(contactSurrogate);
  return contact?.shared_secret&&typeof contact.local_is_canonical_a==="boolean"?pairwiseUiPeerId(contactSurrogate):"";
 }
@@ -3279,7 +3257,7 @@ async function migrateAllLegacyContactsToPairwise(){
    if(!mapping.is_linked){unresolved.push(mapping.legacy_user_id);continue;}
    const contact=await getPairwiseContact(mapping.contact_surrogate);
    if(!contact||typeof contact.shared_secret!=="string"||typeof contact.local_is_canonical_a!=="boolean")throw new Error("Не удалось восстановить локальный pairwise-ключ контакта "+mapping.contact_surrogate.slice(0,12)+".");
-   pairwiseUiContactsByLegacyId.set(mapping.legacy_user_id,contact);linked++;
+   linked++;
   }
  }
  return {total:ids.length,linked,unresolved};
@@ -3297,7 +3275,7 @@ async function handlePairwiseCallEvent(message){
   await touchPairwiseContactActivity(message.contactSurrogate);
   await refreshContactOptions(els.peer.value);
  }
- const peerId=await findLegacyContactForPairwiseSurrogate(message.contactSurrogate);
+ const peerId=await findPairwiseUiPeerForSurrogate(message.contactSurrogate);
  if(!peerId)return;
  const contact=await resolvePairwiseUiContact(peerId);
  if(!contact||contact.contact_surrogate!==message.contactSurrogate)return;
@@ -3544,8 +3522,7 @@ function openContactScreen(item,preserveSelection=false,{returnTo="main"}={}){
 }
 async function openChatFromNotification(senderId){
  if(typeof senderId==="string"&&/^[0-9a-f]{64}$/.test(senderId))senderId=pairwiseUiPeerId(senderId);
- const pairwise=isPairwiseUiPeer(senderId);
- if(!pairwise&&(!SupabaseSecureSignaling.validUserId(senderId)||senderId===state.me))return false;
+ if(!isPairwiseUiPeer(senderId))return false;
  let item=Array.from(els.contactList.querySelectorAll(".contact-list-item[data-peer]")).find(node=>node.dataset.peer===senderId);
  if(!item){
   await refreshContactOptions();
