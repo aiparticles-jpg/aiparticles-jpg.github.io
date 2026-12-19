@@ -138,7 +138,7 @@ async function sendAndAssertSuppressed(sender, receiver, direction) {
       const events = await new Promise((resolve,reject) => {const r=db.transaction("events","readonly").objectStore("events").getAll();r.onsuccess=()=>resolve(r.result||[]);r.onerror=()=>reject(r.error)});
       return events.some(item => {try {const p=typeof item.payload==="string"?JSON.parse(item.payload):item.payload;let d=p?.custom?.a||p?.data||p?.additionalData||{};if(typeof d==="string"){try{d=JSON.parse(d)}catch{return false}}return d.call_id===id}catch{return false}});
     } finally {db.close()}
-  }, callId, {timeout:90000});
+  }, callId, {timeout:30000});
   await receiver.page.waitForTimeout(300);
   const notifications = await receiver.page.evaluate(async()=> (await navigator.serviceWorker.ready).getNotifications().then(items=>items.length));
   assert.equal(notifications,0,direction+": deleted local contact displayed a notification");
@@ -155,8 +155,8 @@ async function deleteLocalPairwiseContact(user,label) {
 }
 async function refreshAndAssertSameContact(user,label,suffix) {
   await user.page.locator("#refresh-contacts").click();
-  await user.page.waitForFunction(()=>/Обновлено:/i.test(document.querySelector("#status")?.textContent||""),null,{timeout:45000});
-  await user.page.waitForFunction(()=>[...document.querySelectorAll("#contacts button")].some(b=>b.textContent.includes("Отправить тестовый push")&&!b.disabled),null,{timeout:45000});
+  await user.page.waitForFunction(()=>/Обновлено:/i.test(document.querySelector("#status")?.textContent||""),null,{timeout:20000});
+  await user.page.waitForFunction(()=>[...document.querySelectorAll("#contacts button")].some(b=>b.textContent.includes("Отправить тестовый push")&&!b.disabled),null,{timeout:20000});
   const meta=await user.page.locator("#contacts .contact .muted").first().innerText();
   assert.ok(meta.includes("Surrogate …"+suffix),label+": surrogate changed after refresh: "+meta);
   console.log(`PASS ${label}: refresh restored stable surrogate …${suffix} and permission.`);
