@@ -1262,7 +1262,7 @@ async function hangup({notifyPeer=true,remote=false,failure=false,reason="unknow
  }
  stopOutgoingCall();stopRemoteAudioDiagnostics();if(state.incomingCall&&!pairwiseCall)state.secure?.dismissIncoming();clearIncomingUi();stopRinging();
  if(state.disconnectTimer){clearTimeout(state.disconnectTimer);state.disconnectTimer=null}
- if(!pairwiseCall)if(!pairwiseCall)if(!pairwiseCall)state.secure?.resetSession();
+ if(!pairwiseCall)state.secure?.resetSession();
  if(state.webrtc){await state.webrtc.close({stopTracks:true});state.webrtc=null}
  els.audio.srcObject=null;els.remoteVideo.srcObject=null;els.localVideo.srcObject=null;updateCallVideoStage();try{if(typeof els.audio.setSinkId==="function")await els.audio.setSinkId("");}catch(error){debug("Не удалось вернуть аудиовыход по умолчанию: "+error.message)}state.speakerOutputId=null;els.pilot.disabled=false;els.transport.textContent="Не выбран";
  state.callStarted=false;state.peerPresent=false;state.answeringCall=false;state.hangingUp=false;if(pairwiseCall)await releasePairwiseCallOwnership();updateCallButtons();
