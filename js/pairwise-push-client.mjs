@@ -1,5 +1,5 @@
 const UUID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const PERMISSION_RE=/^v1\\.[A-Za-z0-9_-]{16}\\.[A-Za-z0-9_-]{22,4096}$/;
+const PERMISSION_RE=/^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}$/;
 const ALLOWED_EVENTS=new Set(["incoming_call","new_message","call_cancelled","call_ignored","call_ended"]);
 
 export async function sendPairwisePushEvent({
@@ -11,7 +11,7 @@ export async function sendPairwisePushEvent({
   if(!ALLOWED_EVENTS.has(event))throw new TypeError("invalid_pairwise_push_event");
   if(typeof callId!=="string"||!UUID_RE.test(callId))throw new TypeError("invalid_pairwise_push_call_id");
   if(!Number.isSafeInteger(expiresAt)||expiresAt<=now)throw new TypeError("invalid_pairwise_push_expiry");
-  if(typeof senderName!=="string"||senderName.length>40||senderName.trim()!==senderName||/[\\u0000-\\u001f\\u007f]/.test(senderName))
+  if(typeof senderName!=="string"||senderName.length>40||senderName.trim()!==senderName||/[\u0000-\u001f\u007f]/.test(senderName))
     throw new TypeError("invalid_pairwise_push_sender_name");
   if(typeof fetchImpl!=="function")throw new TypeError("fetch_unavailable");
   const response=await fetchImpl("https://signal-backend-9tai.onrender.com/v2/push",{
