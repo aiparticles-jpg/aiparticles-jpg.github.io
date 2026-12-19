@@ -1278,9 +1278,15 @@ async function reconcileMyPairwiseInvitationContact(){
   const url=await getMyInvitation();
   if(!url)return false;
   const invitation=decodePairwiseInvitationInput(url);
-  const contact=await resolveCreatedPairwiseContact(
-   getSupabaseClient(),invitation,getInviteContactName()||"Контакт"
-  );
+  let contact;
+  try{
+   contact=await resolveCreatedPairwiseContact(
+    getSupabaseClient(),invitation,getInviteContactName()||"Контакт"
+   );
+  }catch(error){
+   if(error?.message==="created_pairwise_contact_not_resolved")return false;
+   throw error;
+  }
   await savePairwiseContact(contact);
   const peerId=pairwiseUiPeerId(contact.contact_surrogate);
   try{await issuePairwisePushPermissionsForContact(contact);}
