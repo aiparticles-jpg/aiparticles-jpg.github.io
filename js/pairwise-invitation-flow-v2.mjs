@@ -3,7 +3,7 @@ import {
   redeemPairwiseInvitation,
   hashPairwiseInvitationId,
   loadMyPairwiseContacts
-} from "./pairwise-identity-client.mjs";
+} from "./pairwise-identity-client.mjs?v=2";
 
 const SURROGATE_RE = /^[0-9a-f]{64}$/;
 const CONTEXT_RE = /^[0-9a-f]{64}$/;
