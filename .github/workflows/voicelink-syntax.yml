@@ -147,6 +147,7 @@ jobs:
           node --test tests/pairwise-call-signaling-v2.test.mjs
           node --check js/pairwise-call-lock-v2.mjs
           node --test tests/pairwise-call-lock-v2.test.mjs
+          node --test tests/pairwise-active-call-routing.test.mjs
           node --input-type=module --check < js/pairwise-v1-test.mjs
           node --test tests/pairwise-identity-client.test.mjs
           node --check js/pairwise-push-client.mjs
