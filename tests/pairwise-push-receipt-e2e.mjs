@@ -133,7 +133,7 @@ async function sendAndAssertSuppressed(sender, receiver, direction) {
   const callId = status.match(/call_id:\s*([0-9a-f-]{36})/i)?.[1];
   assert.ok(callId, direction + ": no call_id");
   await receiver.page.waitForFunction(async id => {
-    const db = await new Promise((resolve,reject) => {const r=indexedDB.open("voicelink-push-events-v1",1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
+    const db = await new Promise((resolve,reject) => {const r=indexedDB.open("voicelink-push-events-v1",2);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains("events"))r.result.createObjectStore("events",{autoIncrement:true})};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
     try {
       const events = await new Promise((resolve,reject) => {const r=db.transaction("events","readonly").objectStore("events").getAll();r.onsuccess=()=>resolve(r.result||[]);r.onerror=()=>reject(r.error)});
       return events.some(item => {try {const p=typeof item.payload==="string"?JSON.parse(item.payload):item.payload;let d=p?.custom?.a||p?.data||p?.additionalData||{};if(typeof d==="string"){try{d=JSON.parse(d)}catch{return false}}return d.call_id===id}catch{return false}});
@@ -175,7 +175,7 @@ async function sendAndAssert(sender, receiver, direction) {
   const callId = senderStatus.match(/call_id:\s*([0-9a-f-]{36})/i)?.[1];
   assert.ok(callId, direction + ": sender did not expose the unique test call_id.");
   await receiver.page.waitForFunction(async id => {
-    const db = await new Promise((resolve,reject) => {const r=indexedDB.open("voicelink-push-events-v1",1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
+    const db = await new Promise((resolve,reject) => {const r=indexedDB.open("voicelink-push-events-v1",2);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains("events"))r.result.createObjectStore("events",{autoIncrement:true})};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
     try {
       const events = await new Promise((resolve,reject) => {const r=db.transaction("events","readonly").objectStore("events").getAll();r.onsuccess=()=>resolve(r.result||[]);r.onerror=()=>reject(r.error)});
       return events.some(item => {
