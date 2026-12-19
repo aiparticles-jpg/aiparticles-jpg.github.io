@@ -394,9 +394,13 @@ try {
   await userA.page.locator("#create-invite").click();
   await userA.page.waitForFunction(() => {
     const value = document.querySelector("#invite-url")?.textContent?.trim() || "";
-    return !document.querySelector("#invitation-screen")?.classList.contains("hidden") &&
-      value.startsWith("https://") && value.includes("#contact=");
+    const status = document.querySelector("#invite-status")?.textContent?.trim() || "";
+    return (value.startsWith("https://") && value.includes("#contact=")) || Boolean(status);
   }, null, { timeout: 45000 });
+  const inviteStatus = await userA.page.locator("#invite-status").textContent();
+  const inviteUrlText = (await userA.page.locator("#invite-url").textContent()).trim();
+  assert.ok(inviteUrlText.startsWith("https://") && inviteUrlText.includes("#contact="),
+    "Pairwise invitation creation failed in UI: " + (inviteStatus || "no URL or error status"));
   const invitationUrl = (await userA.page.locator("#invite-url").textContent()).trim();
   assert.ok(invitationUrl.startsWith(BASE_URL.replace(/\/$/, "")) || invitationUrl.startsWith("https://"),
     "User A invitation URL is malformed.");
