@@ -202,3 +202,5 @@ References checked: [Supabase Broadcast](https://supabase.com/docs/guides/realti
 - Added bidirectional client contract tests using two complementary contact views and one shared secret. Tests verify A→B and B→A round trips, no Auth UUID in submit arguments, contact/context mismatch rejection, and out-of-order Inbox rejection.
 - Browser module/unit workflow [50470477909](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50470477909) passed. Chromium app startup and SharedWorker Inbox ACK/failover workflow [50470460996](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50470460996) passed.
 - The adapter is not yet wired into the production SharedWorker. Its SQL contract remains branch-only and has not been applied to live Supabase.
+
+- Strengthened the SQL invitation-binding test with direct-table privilege checks and one-time replay rejection. PostgreSQL 17 workflow [50470660106](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50470660106) passed; browser syntax/unit workflow [50470670497](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50470670497) passed.
