@@ -15,19 +15,19 @@ import {
   issuePairwisePushPermissions,
   loadMyPairwiseContacts,
   loadMyPairwisePushPermissions
-} from "./pairwise-identity-client.mjs";
+} from "./pairwise-identity-client.mjs?v=2";
 import {
   decodePairwiseInvitationInput,
   encodePairwiseInvitationUrl,
   resolveRedeemedPairwiseContact
-} from "./pairwise-invitation-flow-v2.mjs";
+} from "./pairwise-invitation-flow-v2.mjs?v=2";
 import {
   savePairwiseContact,
   getPairwiseContact,
   listPairwiseContacts,
   deletePairwiseContact
 } from "./local-store.js?v=43";
-import { sendPairwisePushEvent } from "./pairwise-push-client.mjs";
+import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=2";
 
 const $ = id => document.getElementById(id);
 const supabase = getSupabaseClient();
