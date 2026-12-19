@@ -51,3 +51,30 @@ test("contact menu places edit before delete and header identity opens the same 
   assert.match(app, /for\(const trigger of \[els\.contactScreenAvatar,els\.contactScreenName\]\)[\s\S]*?trigger\.addEventListener\("click",openContactEditScreen\)/);
   assert.match(app, /trigger\.addEventListener\("keydown",event=>\{if\(event\.key==="Enter"\|\|event\.key===" "\)/);
 });
+
+
+test("pairwise-native contacts and v2 invitations are wired into the visible app", async () => {
+  const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+
+  assert.match(app, /decodePairwiseInvitationInput/);
+  assert.match(app, /resolveCreatedPairwiseContact/);
+  assert.match(app, /resolveRedeemedPairwiseContact/);
+  assert.match(app, /listPairwiseContacts\(\)/);
+  assert.match(app, /function pairwiseUiPeerId\(contactSurrogate\)/);
+  assert.match(app, /function isPairwiseUiPeer\(peerId\)/);
+  assert.match(app, /if\(isPairwiseUiPeer\(contactUserId\)\)return getPairwiseContact/);
+  assert.match(app, /if\(pairwiseContact\)\{[\s\S]*?publishPairwiseMessageInWorker/);
+  assert.match(app, /if\(state\.pairwiseCall\)\{[\s\S]*?startPairwiseCall/);
+  assert.doesNotMatch(app, /contact-exchange\.js/);
+});
+
+test("pairwise activity and version checks are updated on tab activation", async () => {
+  const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+  const store = await readFile(new URL("../js/local-store.js", import.meta.url), "utf8");
+
+  assert.match(store, /export async function touchPairwiseContactActivity/);
+  assert.match(app, /touchPairwiseContactActivity\(message\.contactSurrogate\)/);
+  assert.match(app, /window\.addEventListener\("focus",handleAppVersionTabActivation\)/);
+  assert.match(app, /APP_VERSION_CHECK_INTERVAL_MS=24\*60\*60\*1000/);
+  assert.doesNotMatch(app, /setInterval\([^)]*checkPublishedAppVersion/);
+});
