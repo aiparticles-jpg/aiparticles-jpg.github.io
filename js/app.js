@@ -773,7 +773,7 @@ function reconcileOutgoingCallExpiry(){
 function startOutgoingCall({peer,expiresAt}){
  if(state.outgoingCall||state.incomingCall||state.secure?.ready||state.peerPresent)return;
  const remaining=Math.max(0,expiresAt-Date.now());
- if(!remaining)return;
+ if(!remaining){releasePeerCallLock();return;}
  state.outgoingCall=true;state.outgoingCallExpiresAt=expiresAt;updateCallButtons();const peerLabel=state.callPeerLabel||"Контакт";els.callScreenStatus.textContent="Вызываем…";setStatus("Вызываем "+peerLabel,"Ожидаем ответа. Вызов завершится автоматически через 45 секунд.","wait");
  if(state.ringingKind!=="outgoing")startRinging("outgoing");
  scheduleOutgoingCallExpiry();
@@ -1235,7 +1235,7 @@ async function connect(){
   if(state.webrtc){await state.webrtc.close({stopTracks:true});state.webrtc=null}
   state.peerPresent=false;state.answeringCall=false;updateCallButtons();
   if(answering){clearIncomingUi();stopRinging()}
-  closeCallScreen();
+  closeCallScreen();releasePeerCallLock();
   showAppNotice(failureMessage,true);
  }
  finally{setBusy(false);els.pilot.disabled=!!state.webrtc}
@@ -1272,7 +1272,7 @@ async function hangup({notifyPeer=true,remote=false,failure=false,reason="unknow
  if(remote)setStatus("Собеседник завершил звонок","Удалённая сторона отправила P2P-сообщение HANGUP; звонок завершён.","idle");
  else if(failure)setStatus("Соединение потеряно","WebRTC не восстановил связь за отведённое время. Звонок завершён.","error");
  else setStatus("Звонок завершён","Подписка на ваше имя остаётся активной. Чтобы позвонить снова, нажмите кнопку звонка в карточке контакта.","idle");
- closeCallScreen();
+ closeCallScreen();releasePeerCallLock();
 
 }
 function handleRemoteHangup(){
