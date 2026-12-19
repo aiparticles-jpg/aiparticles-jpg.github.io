@@ -317,7 +317,7 @@ function handlePortMessage(port, message) {
   const data = message || {};
   if (!PAIRWISE_CLIENT_REQUESTS.has(data.type)) {
     send(port, "WORKER_ERROR", {
-      message: "Legacy UUID Inbox protocol is disabled; pairwise v2 is the only active transport."
+      message: "Unsupported Inbox request; pairwise v2 is the only active transport."
     });
     return;
   }
