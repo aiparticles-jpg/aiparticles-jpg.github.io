@@ -1614,7 +1614,7 @@ async function startSupabaseInbox(){
    sharedInboxTransportActive=true;
    sharedInboxPort.onmessage=async event=>{
     const message=event.data||{};
-    else if(message.type==="PAIRWISE_OUTBOUND_MESSAGE_RESULT"){
+    if(message.type==="PAIRWISE_OUTBOUND_MESSAGE_RESULT"){
      const pending=sharedInboxPublishRequests.get(message.requestId);
      if(pending){
       clearTimeout(pending.timeout);sharedInboxPublishRequests.delete(message.requestId);
