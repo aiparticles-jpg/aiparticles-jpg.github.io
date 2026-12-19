@@ -397,7 +397,7 @@ const PAIRWISE_PERMISSION_RE = /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}$/
 
 export async function savePairwiseContact(contact) {
   if (!contact || typeof contact !== "object" || Array.isArray(contact)) throw new TypeError("A pairwise contact object is required.");
-  const allowedKeys = new Set(["contact_surrogate", "conversation_context", "display_name", "permission_ciphertext"]);
+  const allowedKeys = new Set(["contact_surrogate", "conversation_context", "display_name", "permission_ciphertext", "shared_secret"]);
   if (Object.keys(contact).some(key => !allowedKeys.has(key)) ||
       typeof contact.contact_surrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(contact.contact_surrogate) ||
       typeof contact.conversation_context !== "string" || !PAIRWISE_SURROGATE_RE.test(contact.conversation_context)) {
@@ -413,6 +413,11 @@ export async function savePairwiseContact(contact) {
     throw new TypeError("Encrypted directional push permission is invalid.");
   }
 
+  if (contact.shared_secret !== undefined && contact.shared_secret !== null &&
+      (typeof contact.shared_secret !== "string" || !PAIRWISE_SECRET_RE.test(contact.shared_secret))) {
+    throw new TypeError("Pairwise shared secret must be a 256-bit Base64URL value.");
+  }
+
   const tx = await openTransaction("pairwise_contacts", "readwrite");
   const done = transactionDone(tx);
   const store = tx.objectStore("pairwise_contacts");
@@ -421,8 +426,10 @@ export async function savePairwiseContact(contact) {
     created_at: existing?.created_at || new Date().toISOString(), updated_at: new Date().toISOString() };
   const displayName = contact.display_name === undefined ? existing?.display_name : (contact.display_name || undefined);
   const permission = contact.permission_ciphertext === undefined ? existing?.permission_ciphertext : (contact.permission_ciphertext || undefined);
+  const sharedSecret = contact.shared_secret === undefined ? existing?.shared_secret : (contact.shared_secret || undefined);
   if (displayName) record.display_name = displayName;
   if (permission) record.permission_ciphertext = permission;
+  if (sharedSecret) record.shared_secret = sharedSecret;
   store.put(record);
   await done;
   return record;
