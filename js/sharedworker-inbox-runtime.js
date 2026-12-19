@@ -17,6 +17,7 @@ import { replaySupabaseSenderSequenceBackfill } from "./supabase-inbox-sequence-
 import { awaitInboxProcessorAckAndCommit } from "./supabase-inbox-processing-coordinator.mjs?v=2";
 import { createInboxRecoveryRetryScheduler, runInboxRecoveryPass } from "./supabase-inbox-recovery-retry.mjs?v=1";
 import { shouldRetrySupabaseInboxQuarantine } from "./supabase-inbox-quarantine-domain.mjs?v=1";
+import { chooseInboxProcessorPort } from "./sharedworker-tab-routing.mjs?v=1";
 
 const INSTANCE_ID = crypto.randomUUID();
 const SUPABASE_URL = "https://lcmccpecmtnqknthtijl.supabase.co";
@@ -30,6 +31,7 @@ const pendingSessionUpdates = new Map();
 const seenChatEvents = new Set();
 let processorPort = null;
 const connectedPorts = new Set();
+const portActivity = new Map();
 let client = null;
 let channel = null;
 let userId = null;
@@ -62,6 +64,19 @@ function snapshot() {
     realtimeStatus,
     stats: { ...stats }
   };
+}
+function selectProcessorPort(force = false) {
+  if (!force && pendingProcessors.size) return;
+  const next = chooseInboxProcessorPort(connectedPorts, portActivity, processorPort);
+  if (next === processorPort) return;
+  processorPort = next;
+  for (const port of ports) {
+    send(port, "PROCESSOR_CHANGED", {
+      isProcessor: port === processorPort,
+      connectedTabs: connectedPorts.size
+    });
+  }
+  if (processorPort) scheduleRecoveryRetry();
 }
 
 // Realtime.setAuth() does not set the Authorization header used by PostgREST.
@@ -919,7 +934,9 @@ async function connect(port, id, token) {
   // A port becomes eligible only after the entire handshake, including cursor
   // access, has completed successfully.
   connectedPorts.add(port);
+  if (!portActivity.has(port)) portActivity.set(port, { visible: false, focused: false, updatedAt: Date.now() });
   processorPort ||= port;
+  selectProcessorPort();
   // A processor may connect after an earlier recovery attempt had no eligible
   // page to acknowledge records. Retry now that one is available.
   if (processorPort === port) scheduleRecoveryRetry();
@@ -929,9 +946,10 @@ function detachPort(port, reason = "MessagePort отключён.") {
   const wasProcessor = processorPort === port;
   ports.delete(port);
   connectedPorts.delete(port);
+  portActivity.delete(port);
   pendingSessionUpdates.delete(port);
   if (wasProcessor) {
-    processorPort = connectedPorts.values().next().value || null;
+    processorPort = null;
     for (const [id, pending] of pendingProcessors) {
       clearTimeout(pending.timeout);
       pendingProcessors.delete(id);
@@ -941,12 +959,23 @@ function detachPort(port, reason = "MessagePort отключён.") {
       message: "[SharedWorker Inbox] обработчик отключён (" + reason + "); новый обработчик=" +
         (processorPort ? "выбран" : "ожидается подключение") + ". Durable cursor не продвинут незавершённым подтверждением."
     });
+    selectProcessorPort(true);
     if (processorPort) scheduleRecoveryRetry();
+  } else {
+    selectProcessorPort();
   }
 }
 function handlePortMessage(port, message) {
   const data = message || {};
-  if (data.type === "CONNECT") {
+  if (data.type === "TAB_ACTIVITY") {
+    if (!connectedPorts.has(port)) return;
+    portActivity.set(port, {
+      visible: data.visible === true,
+      focused: data.focused === true,
+      updatedAt: Date.now()
+    });
+    selectProcessorPort();
+  } else if (data.type === "CONNECT") {
     // Serialize CONNECT handshakes: setAuth is client-wide, not port-local.
     const attempt = connectTail.then(() => connect(port, data.userId, data.accessToken));
     connectTail = attempt.catch(() => {});
@@ -1284,6 +1313,7 @@ function handlePortMessage(port, message) {
       clearTimeout(pending.timeout);
       pendingProcessors.delete(data.requestId);
       pending.resolve(data.result);
+      selectProcessorPort();
     }
   } else if (data.type === "RECOVER") {
     enqueue(async () => {

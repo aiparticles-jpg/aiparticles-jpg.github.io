@@ -175,7 +175,7 @@ function updateReplyInviteStatus(){
  const wasSent=!!sentContactRequests[peer]&&!completedContactRequests.has(peer);
  setInlineStatus(els.replyInviteStatus,wasSent?"Ответное приглашение этому контакту уже отправлялось. При необходимости его можно послать ещё раз.":"");
 }
-const state={secure:null,webrtc:null,supabaseUserId:null,role:null,peerPresent:false,connecting:false,hangingUp:false,disconnectTimer:null,callStarted:false,answeringCall:false,editingName:false,incomingCall:false,incomingTimer:null,callAttemptTimer:null,callAttemptSid:null,callTimer:null,outgoingCall:false,outgoingCallExpiresAt:null,ringingKind:null,ringContext:null,ringPulseTimer:null,ringOscillators:[],ringMasterGain:null,ringAnalyser:null,ringDiagnosticTimers:[],ringDiagnosticDone:false,ringResumePromise:null,callPeer:"",callPeerLabel:"",callReturnFocus:null,micMuted:false,speakerOutputId:null,audioOutputCount:null,audioOutputCheckPending:false};
+const state={secure:null,webrtc:null,supabaseUserId:null,role:null,peerPresent:false,connecting:false,hangingUp:false,disconnectTimer:null,callStarted:false,answeringCall:false,editingName:false,incomingCall:false,incomingLockPending:false,incomingTimer:null,callAttemptTimer:null,callAttemptSid:null,callTimer:null,outgoingCall:false,outgoingCallExpiresAt:null,ringingKind:null,ringContext:null,ringPulseTimer:null,ringOscillators:[],ringMasterGain:null,ringAnalyser:null,ringDiagnosticTimers:[],ringDiagnosticDone:false,ringResumePromise:null,callPeer:"",callPeerLabel:"",callReturnFocus:null,callLockPeer:"",callLockRelease:null,micMuted:false,speakerOutputId:null,audioOutputCount:null,audioOutputCheckPending:false};
 let diagnosticReportStartedPerf=null;
 const diagnosticLogAutoFollow={main:true,serviceWorker:true};
 const MAX_DIAGNOSTIC_LOG_LINES=200;
@@ -687,10 +687,50 @@ function setCallPeer(peerId,fallbackLabel=""){
  els.callScreenAvatar.textContent=contactInitials(label);
  els.callScreenAvatar.style.backgroundColor=contactAvatarColor(state.callPeer);
 }
-function showIncomingCall({peer,peerId,sid,receivedAt}){
- if(state.connecting||state.callStarted||state.incomingCall||!sid)return;
+function releasePeerCallLock(){
+ const release=state.callLockRelease;
+ state.callLockRelease=null;
+ state.callLockPeer="";
+ try{release?.()}catch{}
+}
+async function acquirePeerCallLock(peerId){
+ if(!SupabaseSecureSignaling.validUserId(peerId)||peerId===state.me)return false;
+ if(state.callLockRelease)return state.callLockPeer===peerId;
+ if(!navigator.locks?.request)return true;
+ let resolveAcquired;
+ const acquired=new Promise(resolve=>{resolveAcquired=resolve});
+ let releaseHold;
+ const hold=new Promise(resolve=>{releaseHold=resolve});
+ navigator.locks.request("voicelink-call:"+peerId,{mode:"exclusive",ifAvailable:true},async lock=>{
+  if(!lock){resolveAcquired(false);return;}
+  state.callLockPeer=peerId;
+  state.callLockRelease=()=>{
+   if(state.callLockPeer!==peerId)return;
+   state.callLockPeer="";
+   state.callLockRelease=null;
+   releaseHold();
+  };
+  resolveAcquired(true);
+  await hold;
+ }).catch(error=>{
+  resolveAcquired(false);
+  debug("[call-lock] не удалось получить блокировку контакта: "+(error.message||String(error)));
+ });
+ return acquired;
+}
+async function showIncomingCall({peer,peerId,sid,receivedAt}){
+ if(state.connecting||state.callStarted||state.incomingCall||state.incomingLockPending||!sid)return;
  const incomingPeer=peerId||state.secure?.peer||"";
  if(!SupabaseSecureSignaling.validUserId(incomingPeer)||incomingPeer===state.me)return;
+ state.incomingLockPending=true;
+ const lockAcquired=await acquirePeerCallLock(incomingPeer);
+ state.incomingLockPending=false;
+ if(!lockAcquired){
+  debug("[call-lock] входящий вызов отклонён: контакт уже обрабатывается в другой вкладке; peer="+incomingPeer.slice(0,8)+".");
+  state.secure?.dismissIncoming();
+  return;
+ }
+ if(state.connecting||state.callStarted||state.incomingCall){releasePeerCallLock();return;}
  if(state.outgoingCall){
   if(state.secure?.role!=="A"||state.secure?.hello)return;
   stopOutgoingCall();
@@ -733,7 +773,7 @@ function reconcileOutgoingCallExpiry(){
 function startOutgoingCall({peer,expiresAt}){
  if(state.outgoingCall||state.incomingCall||state.secure?.ready||state.peerPresent)return;
  const remaining=Math.max(0,expiresAt-Date.now());
- if(!remaining)return;
+ if(!remaining){releasePeerCallLock();return;}
  state.outgoingCall=true;state.outgoingCallExpiresAt=expiresAt;updateCallButtons();const peerLabel=state.callPeerLabel||"Контакт";els.callScreenStatus.textContent="Вызываем…";setStatus("Вызываем "+peerLabel,"Ожидаем ответа. Вызов завершится автоматически через 45 секунд.","wait");
  if(state.ringingKind!=="outgoing")startRinging("outgoing");
  scheduleOutgoingCallExpiry();
@@ -746,7 +786,7 @@ async function rejectIncoming(){
   clearIncomingUi();stopRinging();
   setStatus("Вызов отклонён","Вызывающий получил подтверждённое уведомление об отказе.","idle");
   debug("Входящий вызов явно отклонён; подтверждённое сообщение отправлено через Supabase.");
-  closeCallScreen();
+  closeCallScreen();releasePeerCallLock();
  }catch(error){showError("Не удалось отправить отказ: "+(error.message||String(error)));}
 }
 async function dismissIncoming(timedOut=false){
@@ -760,7 +800,7 @@ async function dismissIncoming(timedOut=false){
   setStatus("Вызов скрыт","Вызывающий не уведомлён и продолжит ожидать до своего тайм-аута.","idle");
   debug("Пользователь скрыл входящий вызов локально; POST не отправлялся.");
  }
- closeCallScreen();
+ closeCallScreen();releasePeerCallLock();
 }
 async function finishRejectedCall(info){
  if(!state.outgoingCall)return;
@@ -770,7 +810,7 @@ async function finishRejectedCall(info){
  state.callStarted=false;state.peerPresent=false;updateCallButtons();
  setStatus("Вызов отклонён",(info.peer||"Контакт")+" отклонил входящий вызов.","idle");
  debug("Получен подписанный отказ от вызова "+info.sid+".");
- closeCallScreen();
+ closeCallScreen();releasePeerCallLock();
 }
 async function finishNoAnswer(){
  if(!state.outgoingCall)return;
@@ -780,7 +820,7 @@ async function finishNoAnswer(){
  state.callStarted=false;state.peerPresent=false;updateCallButtons();
  setStatus("Нет ответа","Время ожидания истекло. Вызов завершён только на этом устройстве; уведомление об отмене не отправлялось.","idle");
  debug("Локальное ожидание исходящего вызова истекло; signaling-сессия сохранена для принятия answer, созданного до expiresAt. Новые сообщения не отправлялись.");
- closeCallScreen();
+ closeCallScreen();releasePeerCallLock();
 }
 let remoteAudioDiagnosticTimer=null;
 function stopRemoteAudioDiagnostics(){
@@ -1134,6 +1174,12 @@ async function connect(){
  const answering=state.incomingCall;
  if(!answering)setCallPeer(els.peer.value,els.contactScreenName.textContent);
  const peer=state.callPeer;
+ const lockAcquired=await acquirePeerCallLock(peer);
+ if(!lockAcquired){
+  setStatus("Контакт занят в другой вкладке","Этот контакт уже обрабатывается в другой вкладке VoiceLink. Выберите другой контакт или переключитесь на активный вызов.","wait");
+  debug("[call-lock] попытка вызова отклонена: peer="+String(peer).slice(0,8)+" уже занят другой вкладкой.");
+  return;
+ }
  openCallScreen();
  state.answeringCall=answering;
  if(answering){state.secure?.acceptIncoming();clearIncomingUi();stopRinging();els.callScreenStatus.textContent="Соединяемся…"}
@@ -1179,7 +1225,7 @@ async function connect(){
    secure.resetSession();
   }
   const started=await secure.start();
-  if(state.hangingUp||state.secure!==secure||!started)return;
+  if(state.hangingUp||state.secure!==secure||!started){if(!state.hangingUp)releasePeerCallLock();return;}
   els.hangup.disabled=false;
  }catch(e){
   stopOutgoingCall();
@@ -1189,7 +1235,7 @@ async function connect(){
   if(state.webrtc){await state.webrtc.close({stopTracks:true});state.webrtc=null}
   state.peerPresent=false;state.answeringCall=false;updateCallButtons();
   if(answering){clearIncomingUi();stopRinging()}
-  closeCallScreen();
+  closeCallScreen();releasePeerCallLock();
   showAppNotice(failureMessage,true);
  }
  finally{setBusy(false);els.pilot.disabled=!!state.webrtc}
@@ -1226,7 +1272,7 @@ async function hangup({notifyPeer=true,remote=false,failure=false,reason="unknow
  if(remote)setStatus("Собеседник завершил звонок","Удалённая сторона отправила P2P-сообщение HANGUP; звонок завершён.","idle");
  else if(failure)setStatus("Соединение потеряно","WebRTC не восстановил связь за отведённое время. Звонок завершён.","error");
  else setStatus("Звонок завершён","Подписка на ваше имя остаётся активной. Чтобы позвонить снова, нажмите кнопку звонка в карточке контакта.","idle");
- closeCallScreen();
+ closeCallScreen();releasePeerCallLock();
 
 }
 function handleRemoteHangup(){
@@ -2216,7 +2262,7 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=61",{
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=62",{
     name:"voicelink-inbox-runtime-v1",type:"module"
    });
    sharedInboxPort=sharedInboxWorker.port;
@@ -2300,6 +2346,9 @@ async function startSupabaseInbox(){
      sharedInboxPort.postMessage({type:"CONNECT",userId:state.supabaseUserId,accessToken:data.session.access_token});
     }else if(message.type==="CONNECTED"){
      debug("[SharedWorker Inbox] общий транспорт подключён; instance="+message.instanceId+"; processor="+(message.isProcessor?"эта вкладка":"другая вкладка")+"; cursor="+String(message.cursor||"0")+".");
+      sharedInboxPort.postMessage({type:"TAB_ACTIVITY",visible:document.visibilityState==="visible",focused:document.hasFocus()});
+    }else if(message.type==="PROCESSOR_CHANGED"){
+      debug("[SharedWorker Inbox] обработчик переключён: "+(message.isProcessor?"эта вкладка":"другая вкладка")+"; connectedTabs="+String(message.connectedTabs)+".");
     }else if(message.type==="SESSION_UPDATE_RESULT"){
      debug("[SharedWorker Auth] обновление JWT "+(message.ok?"принято":"не принято")+"; realtime="+String(message.realtimeStatus||"unknown")+(message.reason?"; причина="+String(message.reason):"")+".");
     }else if(message.type==="REALTIME_STATUS"){
@@ -3471,7 +3520,11 @@ async function retryCallMicrophoneAfterReturn(reason){
   }
  }finally{microphoneRecoveryInProgress=false}
 }
+function reportSharedInboxTabActivity(){
+ try{sharedInboxPort?.postMessage({type:"TAB_ACTIVITY",visible:document.visibilityState==="visible",focused:document.hasFocus()})}catch{}
+}
 document.addEventListener("visibilitychange",()=>{
+  reportSharedInboxTabActivity();
  debug("Изменение visibilityState: "+JSON.stringify({visibilityState:document.visibilityState,hidden:document.hidden,hasFocus:document.hasFocus()}));
  if(!document.hidden){
   syncContactScreenOpenClass();
@@ -3481,6 +3534,7 @@ document.addEventListener("visibilitychange",()=>{
  }
 });
 window.addEventListener("pageshow",event=>{
+  reportSharedInboxTabActivity();
  debug("Событие pageshow: "+JSON.stringify({persisted:event.persisted,visibilityState:document.visibilityState,hasFocus:document.hasFocus()}));
  syncContactScreenOpenClass();
  reconcileOutgoingCallExpiry();
@@ -3490,12 +3544,14 @@ window.addEventListener("pageshow",event=>{
  }
 });
 window.addEventListener("focus",()=>{
+  reportSharedInboxTabActivity();
  debug("Окно получило focus: "+JSON.stringify({visibilityState:document.visibilityState,hasFocus:document.hasFocus()}));
  syncContactScreenOpenClass();
  reconcileOutgoingCallExpiry();
  if(document.visibilityState==="visible")retryCallMicrophoneAfterReturn("focus");
 });
 window.addEventListener("blur",()=>{
+  reportSharedInboxTabActivity();
  debug("Окно потеряло focus: "+JSON.stringify({visibilityState:document.visibilityState,hasFocus:document.hasFocus()}));
 });
 
