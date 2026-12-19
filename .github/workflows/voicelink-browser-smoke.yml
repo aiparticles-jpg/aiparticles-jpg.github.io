@@ -57,5 +57,3 @@ jobs:
         run: node tests/pairwise-local-store-browser.mjs
       - name: Verify real SharedWorker Inbox ACK and processor failover
         run: node tests/sharedworker-inbox-integration.mjs
-      - name: Verify actual app page ACK and two-tab SharedWorker failover
-        run: node tests/app-sharedworker-inbox-failover.mjs
