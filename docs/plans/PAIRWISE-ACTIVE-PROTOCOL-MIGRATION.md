@@ -322,3 +322,11 @@ Branch-only vertical integration added to `js/app.js`:
 - Existing UUID call routing remains on its previous signaling path.
 
 The complete syntax/test workflow passed after integration (including the existing call-end diagnostics contract). Pairwise call outcomes are now also written to the existing local call-history store and shown in the conversation timeline. Chromium startup smoke is still running; no two-device browser call has been performed, and push wake-up for pairwise calls still needs verification. The live site and Supabase schema have not been changed.
+
+
+## 26. Invitation expiry message and automatic app-version refresh (2026-12-19)
+
+- Invitation format mismatches now fail with the concise Russian message: “Приглашение устарело. Попросите собеседника отправить новое.”
+- The Pages build now publishes `version.json` containing the deployed app version and commit identifier.
+- Each open client checks the published version immediately and then once per minute using a cache-bypassing request. When a newer version is detected, the app reloads automatically. If a call is active, reload is deferred until the call ends to avoid dropping it.
+- This is a branch-only change until Pages is explicitly deployed; live Supabase and production remain untouched.
