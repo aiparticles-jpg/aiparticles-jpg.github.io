@@ -22,6 +22,8 @@ on:
       - "js/pairwise-identity-client.mjs"
       - "js/pairwise-local-migration.mjs"
       - "js/pairwise-envelope-v2.mjs"
+      - "js/pairwise-inbox-client-v2.mjs"
+      - "tests/pairwise-inbox-client-v2.test.mjs"
       - "tests/pairwise-envelope-v2.test.mjs"
       - "tests/pairwise-local-store-browser.mjs"
       - "tests/pairwise-identity-client.test.mjs"
@@ -123,6 +125,8 @@ jobs:
           node --input-type=module --check < js/pairwise-local-migration.mjs
           node --check js/pairwise-envelope-v2.mjs
           node --test tests/pairwise-envelope-v2.test.mjs
+          node --check js/pairwise-inbox-client-v2.mjs
+          node --test tests/pairwise-inbox-client-v2.test.mjs
           node --input-type=module --check < js/pairwise-v1-test.mjs
           node --test tests/pairwise-identity-client.test.mjs
           node backend/scripts/test-push-permission.js
