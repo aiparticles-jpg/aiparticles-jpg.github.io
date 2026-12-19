@@ -1,7 +1,7 @@
 import { partitionContactsForSupabaseMigration } from "./supabase-contact-migration.mjs";
 import { isActiveInvitationGrant, resolveActiveInvitationGrant as resolveActiveInvitationGrantRecord } from "./supabase-grant-validation.mjs";
 const DB_NAME = "voicelink-local";
-const DB_VERSION = 7;
+const DB_VERSION = 8;
 const HISTORY_LIMIT = 10;
 const USER_ID_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const INVITATION_ID_RE = /^(?:[A-Za-z0-9_-]{43}|[0-9a-f-]{36})$/i;
@@ -45,6 +45,36 @@ function openDatabase() {
       if (!db.objectStoreNames.contains("pairwise_contacts")) {
         const pairwise = db.createObjectStore("pairwise_contacts", { keyPath: "contact_surrogate" });
         pairwise.createIndex("updated_at", "updated_at");
+      }
+      // Pairwise-native data stores. Legacy UUID-keyed stores remain intact
+      // until an explicit, server-authorized mapping migration has completed.
+      if (!db.objectStoreNames.contains("pairwise_conversation")) {
+        const store = db.createObjectStore("pairwise_conversation", { keyPath: "id" });
+        store.createIndex("contact_surrogate", "contact_surrogate");
+        store.createIndex("created_at", "created_at");
+      }
+      if (!db.objectStoreNames.contains("pairwise_call_history")) {
+        const store = db.createObjectStore("pairwise_call_history", { keyPath: "id" });
+        store.createIndex("contact_surrogate", "contact_surrogate");
+        store.createIndex("created_at", "created_at");
+      }
+      if (!db.objectStoreNames.contains("pairwise_outbox")) {
+        const store = db.createObjectStore("pairwise_outbox", { keyPath: "id" });
+        store.createIndex("contact_surrogate", "contact_surrogate");
+        store.createIndex("status", "status");
+      }
+      if (!db.objectStoreNames.contains("pairwise_sequence")) {
+        db.createObjectStore("pairwise_sequence", { keyPath: "contact_surrogate" });
+      }
+      if (!db.objectStoreNames.contains("pairwise_quarantine")) {
+        const store = db.createObjectStore("pairwise_quarantine", { keyPath: "id" });
+        store.createIndex("contact_surrogate", "contact_surrogate");
+        store.createIndex("recipient_seq", "recipient_seq");
+      }
+      if (!db.objectStoreNames.contains("pairwise_pending_call_cancel")) {
+        const store = db.createObjectStore("pairwise_pending_call_cancel", { keyPath: "id" });
+        store.createIndex("contact_surrogate", "contact_surrogate");
+        store.createIndex("valid_until", "valid_until");
       }
     };
 
@@ -677,6 +707,186 @@ export async function clearCallHistory() {
   const done = transactionDone(tx);
   tx.objectStore("history").clear();
   await done;
+}
+
+
+/**
+ * Copy legacy UUID-keyed local data to pairwise-native stores.
+ * The mapping must come from map_legacy_pairwise_contacts_v1 after Auth.
+ * Legacy stores are intentionally retained; this operation is idempotent.
+ */
+export async function migrateLegacyDataToPairwise({ localUserId, mappings }) {
+  if (typeof localUserId !== "string" || !USER_ID_UUID_RE.test(localUserId) ||
+      !Array.isArray(mappings) || mappings.length > 500) {
+    throw new TypeError("A local Auth UUID and verified legacy contact mappings are required.");
+  }
+  const byLegacyId = new Map();
+  const bySurrogate = new Map();
+  for (const item of mappings) {
+    if (!item || typeof item !== "object" ||
+        typeof item.legacy_user_id !== "string" || !USER_ID_UUID_RE.test(item.legacy_user_id) ||
+        typeof item.is_linked !== "boolean") {
+      throw new TypeError("Each legacy mapping must contain a UUID and linked status.");
+    }
+    const legacyId = item.legacy_user_id.toLowerCase();
+    if (byLegacyId.has(legacyId)) throw new TypeError("Duplicate legacy contact mapping.");
+    if (item.is_linked) {
+      if (typeof item.contact_surrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(item.contact_surrogate) ||
+          typeof item.conversation_context !== "string" || !PAIRWISE_SURROGATE_RE.test(item.conversation_context) ||
+          typeof item.local_is_canonical_a !== "boolean") {
+        throw new TypeError("A linked mapping requires pairwise surrogate, context and role.");
+      }
+      if (bySurrogate.has(item.contact_surrogate)) throw new TypeError("Pairwise surrogate collision in migration input.");
+      bySurrogate.set(item.contact_surrogate, legacyId);
+    } else if (item.contact_surrogate != null || item.conversation_context != null) {
+      throw new TypeError("An unlinked mapping must not contain pairwise identity material.");
+    }
+    byLegacyId.set(legacyId, item);
+  }
+
+  const stores = [
+    "contacts", "conversation", "history", "meta", "supabase_outbox",
+    "supabase_inbox_quarantine", "pairwise_contacts", "pairwise_conversation",
+    "pairwise_call_history", "pairwise_outbox", "pairwise_sequence",
+    "pairwise_quarantine", "pairwise_pending_call_cancel"
+  ];
+  const tx = await openTransaction(stores, "readwrite");
+  const done = transactionDone(tx);
+  const readAll = name => requestValue(tx.objectStore(name).getAll());
+  const [contacts, conversations, history, metaRecords, outbox, quarantine] = await Promise.all([
+    readAll("contacts"), readAll("conversation"), readAll("history"),
+    readAll("meta"), readAll("supabase_outbox"), readAll("supabase_inbox_quarantine")
+  ]);
+  const targetContacts = tx.objectStore("pairwise_contacts");
+  const targetConversation = tx.objectStore("pairwise_conversation");
+  const targetHistory = tx.objectStore("pairwise_call_history");
+  const targetOutbox = tx.objectStore("pairwise_outbox");
+  const targetSequence = tx.objectStore("pairwise_sequence");
+  const targetQuarantine = tx.objectStore("pairwise_quarantine");
+  const targetCancels = tx.objectStore("pairwise_pending_call_cancel");
+
+  const report = {
+    linked_contacts: 0, unresolved_contacts: 0, conversations: 0,
+    call_history: 0, outbox_requiring_reencrypt: 0, quarantined: 0,
+    pending_call_cancels: 0, skipped_unmapped_records: 0
+  };
+  const localContacts = new Map(contacts.map(item => [String(item.user_id || "").toLowerCase(), item]));
+  for (const [legacyId, mapping] of byLegacyId) {
+    const local = localContacts.get(legacyId);
+    if (!mapping.is_linked) {
+      report.unresolved_contacts++;
+      continue;
+    }
+    if (!local) continue;
+    const record = {
+      contact_surrogate: mapping.contact_surrogate,
+      conversation_context: mapping.conversation_context,
+      display_name: String(local.name || "Contact").trim().slice(0, 40) || "Contact",
+      created_at: local.created_at || new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+      local_is_canonical_a: mapping.local_is_canonical_a
+    };
+    const existing = await requestValue(targetContacts.get(mapping.contact_surrogate));
+    targetContacts.put({ ...record, ...(existing || {}),
+      contact_surrogate: mapping.contact_surrogate,
+      conversation_context: mapping.conversation_context,
+      local_is_canonical_a: mapping.local_is_canonical_a,
+      display_name: record.display_name });
+    report.linked_contacts++;
+  }
+
+  for (const event of conversations) {
+    const mapping = byLegacyId.get(String(event.contact_user_id || "").toLowerCase());
+    if (!mapping?.is_linked) { report.skipped_unmapped_records++; continue; }
+    const { contact_user_id, ...safeEvent } = event;
+    targetConversation.put({ ...safeEvent, contact_surrogate: mapping.contact_surrogate });
+    report.conversations++;
+  }
+  for (const entry of history) {
+    const legacyId = String(entry.contact_user_id || "").toLowerCase();
+    const mapping = byLegacyId.get(legacyId);
+    if (!mapping?.is_linked) { report.skipped_unmapped_records++; continue; }
+    const { contact_user_id, ...safeEntry } = entry;
+    targetHistory.put({ ...safeEntry, contact_surrogate: mapping.contact_surrogate });
+    report.call_history++;
+  }
+
+  const metaByKey = new Map(metaRecords.map(item => [item.key, item]));
+  for (const [legacyId, mapping] of byLegacyId) {
+    if (!mapping.is_linked) continue;
+    const state = metaByKey.get("supabase_sequence:" + legacyId);
+    if (state) {
+      targetSequence.put({
+        contact_surrogate: mapping.contact_surrogate,
+        outgoing: String(state.outgoing || "0"),
+        incoming: String(state.incoming || "0"),
+        updated_at: Date.now()
+      });
+    }
+    const skips = metaByKey.get("supabase_sequence_skips:" + legacyId);
+    if (skips && Array.isArray(skips.sequences)) {
+      const current = await requestValue(targetSequence.get(mapping.contact_surrogate));
+      targetSequence.put({ ...(current || { contact_surrogate: mapping.contact_surrogate, outgoing: "0", incoming: "0" }),
+        handled_out_of_order: [...new Set(skips.sequences.map(String))], updated_at: Date.now() });
+    }
+  }
+
+  for (const item of outbox) {
+    const mapping = byLegacyId.get(String(item.peer_id || "").toLowerCase());
+    if (!mapping?.is_linked) { report.skipped_unmapped_records++; continue; }
+    const { peer_id, ...safeItem } = item;
+    const id = mapping.contact_surrogate + ":" + String(item.sequence);
+    targetOutbox.put({
+      ...safeItem, id, contact_surrogate: mapping.contact_surrogate,
+      status: "legacy_requires_reencrypt",
+      legacy_envelope_version: item.payload?.v ?? null,
+      migrated_at: Date.now()
+    });
+    report.outbox_requiring_reencrypt++;
+  }
+
+  for (const item of quarantine) {
+    const record = item.record || {};
+    const legacyPeer = String(record.sender_id || "").toLowerCase() === localUserId.toLowerCase()
+      ? String(record.recipient_id || "").toLowerCase()
+      : String(record.sender_id || "").toLowerCase();
+    const mapping = byLegacyId.get(legacyPeer);
+    if (!mapping?.is_linked) { report.skipped_unmapped_records++; continue; }
+    const { sender_id, recipient_id, ...safeRecord } = record;
+    targetQuarantine.put({
+      id: mapping.contact_surrogate + ":" + String(item.recipient_seq),
+      contact_surrogate: mapping.contact_surrogate,
+      recipient_seq: String(item.recipient_seq),
+      record: safeRecord,
+      reason: item.reason,
+      key_fingerprints: Array.isArray(item.key_fingerprints) ? item.key_fingerprints : [],
+      first_seen_at: item.first_seen_at,
+      updated_at: item.updated_at,
+      attempts: item.attempts
+    });
+    report.quarantined++;
+  }
+
+  const pendingPrefix = "supabase_pending_call_cancel:" + localUserId.toLowerCase() + ":";
+  for (const item of metaRecords) {
+    if (typeof item.key !== "string" || !item.key.startsWith(pendingPrefix) ||
+        !item.value || typeof item.value !== "object") continue;
+    const legacyPeer = String(item.value.peer_id || "").toLowerCase();
+    const mapping = byLegacyId.get(legacyPeer);
+    if (!mapping?.is_linked) { report.skipped_unmapped_records++; continue; }
+    const { user_id, peer_id, ...safeValue } = item.value;
+    targetCancels.put({
+      id: mapping.contact_surrogate + ":" + String(item.value.sid || ""),
+      contact_surrogate: mapping.contact_surrogate,
+      ...safeValue,
+      valid_until: Number(item.value.valid_until) || 0,
+      migrated_at: Date.now()
+    });
+    report.pending_call_cancels++;
+  }
+
+  await done;
+  return report;
 }
 
 const SUPABASE_UUID_SEQUENCE_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
