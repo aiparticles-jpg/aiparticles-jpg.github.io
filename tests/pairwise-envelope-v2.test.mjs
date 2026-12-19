@@ -88,6 +88,11 @@ test("pairwise v2 enforces a strict envelope and message schema", async () => {
     sharedSecret: secret, conversationContext: "not-a-context",
     localIsCanonicalA: true, message
   }));
+  await assert.rejects(encryptPairwiseEnvelopeV2({
+    sharedSecret: secret, conversationContext: context,
+    localIsCanonicalA: true,
+    message: { ...message, body: { nested: { recipient_id: "11111111-1111-4111-8111-111111111111" } } }
+  }));
 });
 
 console.log("PASS: UUID-free pairwise AES-GCM v2 envelope tests.");
