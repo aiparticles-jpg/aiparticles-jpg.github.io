@@ -377,3 +377,13 @@ The complete syntax/test workflow passed after integration (including the existi
 - The test initially caught an incorrect assertion in the new test itself; that assertion was corrected and the full syntax/regression workflow passed in [run 50531751961](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50531751961).
 - The isolated Postgres migration/privacy/idempotency contract passed in [run 50514283304](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50514283304), and the IndexedDB v8 browser migration passed in [run 50518799592](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50518799592). These are local/CI tests, not a migration of the live Supabase project.
 - Remaining release gate: a real two-device test of active pairwise chat, calls, and app-originated push on the migrated Supabase schema. Production remains unchanged until explicitly approved.
+
+## 35. Active application cutover: pairwise-only contact and messaging path (2026-12-19)
+
+- Startup now performs a bounded server-confirmed mapping of the browser's existing legacy contact IDs through `map_legacy_pairwise_contacts_v1`, then migrates linked local conversation, call-history, outbox, and quarantine records into pairwise IndexedDB stores.
+- The active contact list is now populated exclusively from native pairwise contacts. Legacy records that cannot be linked remain preserved in the old local store but are not offered as callable/chat contacts; they require a fresh pairwise invitation.
+- The active boot path no longer redeems legacy UUID invitations, flushes legacy UUID outboxes, or opens the old per-peer UUID signaling subscription. It starts the SharedWorker Inbox after local migration.
+- The active message sender no longer falls back to UUID-routed Supabase messaging or the old `/v1/push` sender. A non-pairwise contact is rejected with an explicit re-invitation requirement.
+- The old modules and stores remain in the repository for one-time local data migration and diagnostic inspection; they are not active transport fallbacks.
+- This is a branch-only application cutover. It depends on the pairwise Inbox SQL migration (including the legacy-contact mapping RPC) being applied to a dedicated test Supabase project before real-user validation. It has not been applied to the live project.
+- The regression suite now asserts pairwise-only boot, contact listing, and message routing. CI is running against this change; do not treat the branch as production-ready until the browser smoke passes and a real two-user chat/call/push run is completed.
