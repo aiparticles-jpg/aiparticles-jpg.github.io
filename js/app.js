@@ -1279,6 +1279,13 @@ async function reconcileMyPairwiseInvitationContact(){
   const url=await getMyInvitation();
   if(!url)return false;
   const invitation=decodePairwiseInvitationInput(url);
+  const invitationHash=await hashPairwiseInvitationId(invitation.invitation_id);
+  const existing=(await listPairwiseContacts()).find(item=>item.invitation_key_hash===invitationHash);
+  if(existing){
+   await refreshContactOptions(pairwiseUiPeerId(existing.contact_surrogate));
+   if(pairwiseInvitationReconcileTimer){clearTimeout(pairwiseInvitationReconcileTimer);pairwiseInvitationReconcileTimer=null;}
+   return true;
+  }
   let contact;
   try{
    contact=await resolveCreatedPairwiseContact(
@@ -1293,6 +1300,7 @@ async function reconcileMyPairwiseInvitationContact(){
   try{await issuePairwisePushPermissionsForContact(contact);}
   catch(error){debug("[pairwise push] Контакт создан после погашения приглашения; выдача push-разрешений отложена: "+(error.message||String(error)));}
   await refreshContactOptions(peerId);
+  if(pairwiseInvitationReconcileTimer){clearTimeout(pairwiseInvitationReconcileTimer);pairwiseInvitationReconcileTimer=null;}
   sharedInboxPort?.postMessage({type:"RECOVER"});
   debug("[pairwise invitation] Получатель погасил приглашение; локальный контакт создан по направленному surrogate "+contact.contact_surrogate.slice(0,12)+"…");
   return true;
