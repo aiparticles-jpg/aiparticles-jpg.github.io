@@ -14,7 +14,7 @@ export async function verifyContactPackage(input){
  if(!c||typeof c!=="object"||Array.isArray(c))throw Error("Некорректный формат приглашения.");
  if(c.version!==INVITATION_FORMAT_VERSION){
   const received=typeof c.version==="string"||typeof c.version==="number"?String(c.version):"не указана";
-  throw Error("Версия приглашения «"+received+"» не поддерживается. Актуальная версия: "+INVITATION_FORMAT_VERSION+". Попросите собеседника создать новую ссылку.");
+  throw Error("Приглашение устарело. Попросите собеседника отправить новое.");
  }
  if(typeof c.user_id!=="string"||!UUID_RE.test(c.user_id))throw Error("Приглашение не содержит корректный Supabase Auth UUID.");
  if(c.push_subscription_id!==undefined&&c.push_subscription_id!==null&&

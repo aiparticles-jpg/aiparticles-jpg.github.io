@@ -1,0 +1,79 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const app=await readFile(new URL("../js/app.js",import.meta.url),"utf8");
+
+test("pairwise UI peer IDs strip the complete pairwise: prefix",()=>{
+ assert.match(app,/function pairwiseUiPeerId\(contactSurrogate\)\{return "pairwise:"\+contactSurrogate;\}/);
+ assert.match(app,/peerKey\.slice\("pairwise:".length\)/);
+ assert.match(app,/peer\.slice\("pairwise:".length\)/);
+ assert.doesNotMatch(app,/peer(?:Key|Id)?\.slice\(8\)/);
+});
+
+test("active app issues and refreshes directional pairwise push permissions",()=>{
+ assert.match(app,/issuePairwisePushPermissions,\s*loadMyPairwisePushPermissions/);
+ assert.match(app,/async function issuePairwisePushPermissionsForContact\(contact\)/);
+ assert.match(app,/await issuePairwisePushPermissions\(getSupabaseClient\(\),contact\.contact_surrogate\)/);
+ assert.match(app,/async function refreshPairwisePushPermissions\(\)/);
+ assert.match(app,/void refreshPairwisePushPermissions\(\)/);
+ assert.match(app,/await issuePairwisePushPermissionsForContact\(contact\)/);
+});
+
+test("pairwise message and outgoing call paths send v2 pushes after durable signaling succeeds",()=>{
+ assert.match(app,/sendPairwisePush\(pairwiseContact,"new_message",crypto\.randomUUID\(\)/);
+ assert.match(app,/if\(messageType==="call_offer"\)/);
+ assert.match(app,/sendPairwisePush\(contact,"incoming_call"/);
+ assert.match(app,/const pushEvent=type==="call_cancel"\?"call_cancelled":type==="call_reject"\?"call_ignored":"call_ended"/);
+ assert.match(app,/sendPairwisePush\(pairwiseCall\.contact,pushEvent,pairwiseCall\.callId/);
+ assert.match(app,/publishPairwiseTypedMessageInWorker\(contact,messageType,body\)/);
+});
+
+test("Service Worker push receipt explicitly wakes the pairwise SharedWorker Inbox",()=>{
+ assert.match(app,/requestSupabaseInboxRecovery\("Service Worker push_received"\)/);
+ assert.match(app,/requestSupabaseInboxRecovery\("Service Worker delivered stored push events"\)/);
+});
+
+
+test("Service Worker records but suppresses retired UUID contact-request pushes",async()=>{
+ const worker=await readFile(new URL("../OneSignalSDKWorker.js",import.meta.url),"utf8");
+ assert.match(worker,/if\(data\.event===\"contact_request\"\)\{[\s\S]*?legacy_contact_request_ignored[\s\S]*?return;/);
+ assert.match(worker,/await vlWriteLog\(\"push_received\"/);
+});
+
+
+test("Service Worker resolves push senders only through pairwise contacts",async()=>{
+ const worker=await readFile(new URL("../OneSignalSDKWorker.js",import.meta.url),"utf8");
+ const lookup=worker.match(/async function vlFindActiveContact\([\s\S]*?\n\}/)?.[0]||"";
+ assert.match(lookup,/vlIsPairwiseSurrogate\(contactSurrogate\)/);
+ assert.match(lookup,/objectStore\("pairwise_contacts"\)/);
+ assert.doesNotMatch(lookup,/objectStore\("contacts"\)|user_id|invitation_id/);
+ assert.doesNotMatch(worker,/function vlIsContactUserId|function vlIsActiveContactRecord|function vlFindInvitationName/);
+});
+
+
+test("App never falls back to the retired UUID Inbox when SharedWorker is unavailable", async () => {
+ const app=await readFile(new URL("../js/app.js",import.meta.url),"utf8");
+ const start=app.indexOf("function scheduleSupabaseInboxRecovery(){");
+ const end=app.indexOf("\n}",start);
+ assert.ok(start>=0&&end>start);
+ const scheduler=app.slice(start,end);
+ assert.match(scheduler,/legacy UUID recovery is disabled/);
+ assert.doesNotMatch(scheduler,/recoverSupabaseInbox\(\)|setTimeout|supabaseRecoveryRequested/);
+ assert.match(app,/function requestSupabaseInboxRecovery\(reason\)[\s\S]*?sharedInboxPort\.postMessage\(\{type:"RECOVER"\}\)/);
+});
+
+
+test("Pairwise push E2E page uses v2 invitation, permission and receipt APIs", async () => {
+ const harness=await readFile(new URL("../js/pairwise-v1-test.mjs",import.meta.url),"utf8");
+ const page=await readFile(new URL("../pairwise-v1-test.html",import.meta.url),"utf8");
+ const e2e=await readFile(new URL("./pairwise-push-receipt-e2e.mjs",import.meta.url),"utf8");
+ assert.match(harness,/loadMyPairwiseContacts/);
+ assert.match(harness,/resolveRedeemedPairwiseContact/);
+ assert.match(harness,/sendPairwisePushEvent/);
+ assert.match(harness,/VL_PUSH_RECEIVED/);
+ assert.doesNotMatch(harness,/createIssuedInvitation|VL_PUSH_TEST_RECEIVED|VL_SET_PUSH_RECEIVER_TEST/);
+ assert.match(page,/pairwise-v1-test\.mjs\?v=14/);
+ assert.match(page,/#contact=…/);
+ assert.match(e2e,/parsedInvite\.hash\.slice\(1\)/);
+});

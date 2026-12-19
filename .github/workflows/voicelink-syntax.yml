@@ -20,6 +20,24 @@ on:
       - "js/supabase-client.js"
       - "js/device-registration-client.mjs"
       - "js/pairwise-identity-client.mjs"
+      - "js/pairwise-push-client.mjs"
+      - "tests/pairwise-push-client.test.mjs"
+      - "tests/pairwise-push-app-wiring.test.mjs"
+      - "js/pairwise-invitation-flow-v2.mjs"
+      - "tests/pairwise-invitation-flow-v2.test.mjs"
+      - "js/pairwise-local-migration.mjs"
+      - "js/pairwise-envelope-v2.mjs"
+      - "js/pairwise-inbox-client-v2.mjs"
+      - "js/pairwise-sharedworker-inbox-v2.mjs"
+      - "js/pairwise-call-domain-v2.mjs"
+      - "js/pairwise-call-signaling-v2.mjs"
+      - "tests/pairwise-call-signaling-v2.test.mjs"
+      - "js/pairwise-call-lock-v2.mjs"
+      - "tests/pairwise-call-lock-v2.test.mjs"
+      - "tests/pairwise-sharedworker-inbox-v2.test.mjs"
+      - "tests/pairwise-inbox-client-v2.test.mjs"
+      - "tests/pairwise-envelope-v2.test.mjs"
+      - "tests/pairwise-local-store-browser.mjs"
       - "tests/pairwise-identity-client.test.mjs"
       - "tests/device-registration-client.test.mjs"
       - "js/supabase-signaling.js"
@@ -116,8 +134,29 @@ jobs:
           node --check backend/device-registration.js
           node --check backend/push-permission.js
           node --check js/pairwise-identity-client.mjs
+          node --input-type=module --check < js/pairwise-local-migration.mjs
+          node --check js/pairwise-envelope-v2.mjs
+          node --test tests/pairwise-envelope-v2.test.mjs
+          node --check js/pairwise-inbox-client-v2.mjs
+          node --test tests/pairwise-inbox-client-v2.test.mjs
+          node --check js/pairwise-sharedworker-inbox-v2.mjs
+          node --test tests/pairwise-sharedworker-inbox-v2.test.mjs
+          node --check js/pairwise-call-domain-v2.mjs
+          node --test tests/pairwise-call-domain-v2.test.mjs
+          node --check js/pairwise-call-signaling-v2.mjs
+          node --test tests/pairwise-call-signaling-v2.test.mjs
+          node --check js/pairwise-call-lock-v2.mjs
+          node --test tests/pairwise-call-lock-v2.test.mjs
+          node --test tests/pairwise-active-call-routing.test.mjs
+          node --test tests/pages-deploy-cache-bust.test.mjs
           node --input-type=module --check < js/pairwise-v1-test.mjs
           node --test tests/pairwise-identity-client.test.mjs
+          node --check js/pairwise-push-client.mjs
+          node --test tests/pairwise-push-client.test.mjs
+          node --test tests/pairwise-push-app-wiring.test.mjs
+          node --check js/pairwise-invitation-flow-v2.mjs
+          node --test tests/pairwise-invitation-flow-v2.test.mjs
+          node --test tests/pairwise-invitation-sql-contract.test.mjs
           node backend/scripts/test-push-permission.js
           node backend/scripts/test-device-registration.js
           node backend/scripts/test-supabase-envelope.mjs
@@ -146,9 +185,8 @@ jobs:
           node --test tests/supabase-inbox-ack-domain.test.mjs
           node --test tests/supabase-inbox-processing-coordinator.test.mjs
           node --test tests/supabase-inbox-recovery-retry.test.mjs
-          node --test tests/historical-key-recovery-sequence.test.mjs
           node --test tests/notification-click-inbox-recovery.test.mjs
-          node --test tests/supabase-inbox-quarantine-domain.test.mjs
+          node --test tests/pairwise-notification-routing.test.mjs
           node --test tests/webrtc-lifecycle.test.mjs
           node --test tests/supabase-conversation-events.test.mjs
           node --test tests/supabase-conversation-repository.test.mjs

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { Client } from "pg";
+import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 
 // End-to-end test uses two isolated browser contexts and real production services.
@@ -12,6 +13,9 @@ const BASE_URL = process.env.VOICELINK_BASE_URL || "https://aiparticles-jpg.gith
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY;
 const SUPABASE_DB_URL = process.env.SUPABASE_DB_URL;
+const INDEX_HTML = await readFile(new URL("../../index.html", import.meta.url), "utf8");
+const APP_VERSION = INDEX_HTML.match(/id="app-version"[^>]*>Версия\s+([^<]+)/)?.[1]?.trim();
+assert.ok(APP_VERSION, "Could not read the app version from index.html.");
 
 function requireConfig() {
   assert.equal(new URL(SUPABASE_URL || "https://invalid.example").origin, SUPABASE_ORIGIN,
@@ -27,26 +31,76 @@ function requireConfig() {
 }
 
 
-async function readPeerSequenceState(page, peerId) {
-  return page.evaluate(async peer => {
-    const db = await new Promise((resolve, reject) => { const r=indexedDB.open("voicelink-local"); r.onsuccess=()=>resolve(r.result); r.onerror=()=>reject(r.error); });
-    try { return await new Promise((resolve,reject)=>{ const tx=db.transaction("meta","readonly"); const r=tx.objectStore("meta").get("supabase_sequence:"+peer); r.onsuccess=()=>resolve({outgoing:String(r.result?.outgoing||"0"),incoming:String(r.result?.incoming||"0")}); r.onerror=()=>reject(r.error); }); }
-    finally { db.close(); }
-  }, peerId);
+async function readPairwiseContactSurrogate(page) {
+  return page.evaluate(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("voicelink-local");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction("pairwise_contacts", "readonly");
+        const request = tx.objectStore("pairwise_contacts").getAll();
+        request.onsuccess = () => {
+          const record = (request.result || []).find(item =>
+            /^[0-9a-f]{64}$/i.test(String(item?.contact_surrogate || "")));
+          resolve(record?.contact_surrogate || null);
+        };
+        request.onerror = () => reject(request.error);
+      });
+    } finally { db.close(); }
+  });
 }
-async function setPeerIncomingSequence(page, peerId, incoming) {
-  await page.evaluate(async ({peer,value}) => {
-    const db=await new Promise((resolve,reject)=>{const r=indexedDB.open("voicelink-local");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
-    try { await new Promise((resolve,reject)=>{const tx=db.transaction("meta","readwrite"),s=tx.objectStore("meta"),r=s.get("supabase_sequence:"+peer);r.onsuccess=()=>{const v=r.result||{key:"supabase_sequence:"+peer,outgoing:"0",incoming:"0"};v.incoming=value;s.put(v);};tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error("Sequence transaction aborted."));}); }
-    finally {db.close();}
-  },{peer:peerId,value:String(incoming)});
+async function readPairwiseSequenceState(page, contactSurrogate) {
+  return page.evaluate(async surrogate => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("voicelink-local");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction("pairwise_sequence", "readonly");
+        const request = tx.objectStore("pairwise_sequence").get(surrogate);
+        request.onsuccess = () => resolve({
+          outgoing: String(request.result?.outgoing || "0"),
+          incoming: String(request.result?.incoming || "0")
+        });
+        request.onerror = () => reject(request.error);
+      });
+    } finally { db.close(); }
+  }, contactSurrogate);
 }
-async function readPeerQuarantine(page, recipientId) {
-  return page.evaluate(async recipient => {
-    const db=await new Promise((resolve,reject)=>{const r=indexedDB.open("voicelink-local");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
-    try {return await new Promise((resolve,reject)=>{const tx=db.transaction("supabase_inbox_quarantine","readonly"),r=tx.objectStore("supabase_inbox_quarantine").index("recipient_id").getAll(recipient);r.onsuccess=()=>resolve(r.result||[]);r.onerror=()=>reject(r.error);});}
-    finally {db.close();}
-  },recipientId);
+async function waitForPairwiseContact(page, label) {
+  const handle = await page.waitForFunction(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("voicelink-local");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction("pairwise_contacts", "readonly");
+        const request = tx.objectStore("pairwise_contacts").getAll();
+        request.onsuccess = () => {
+          const record = (request.result || []).find(item =>
+            /^[0-9a-f]{64}$/i.test(String(item?.contact_surrogate || "")));
+          resolve(record?.contact_surrogate || false);
+        };
+        request.onerror = () => reject(request.error);
+      });
+    } finally { db.close(); }
+  }, null, { timeout: 12000 });
+  const surrogate = await handle.jsonValue();
+  await handle.dispose();
+  assert.match(String(surrogate || ""), /^[0-9a-f]{64}$/i,
+    label + " did not persist a pairwise contact surrogate.");
+  await page.waitForFunction(value =>
+    !!document.querySelector('.contact-list-item[data-peer="pairwise:' + value + '"]'),
+    surrogate, { timeout: 12000 });
+  console.log(`PASS: ${label} saved the contact under its own viewer-specific surrogate.`);
+  return surrogate;
 }
 
 function authUserId(page) {
@@ -62,8 +116,19 @@ async function bootUser(context, label, failures, pages, temporaryUserIds) {
   const page = await context.newPage();
   pages.push([label, page]);
   page.on("pageerror", error => failures.push(label + " pageerror: " + (error.stack || error.message)));
+  let expectedHealthFailurePending = 0;
   page.on("console", message => {
-    if (message.type() === "error") failures.push(label + " console: " + message.text());
+    if (message.type() !== "error") return;
+    const text = message.text();
+    if (/signal-backend-9tai\.onrender\.com\/api\/health/.test(text)) {
+      expectedHealthFailurePending++;
+      return;
+    }
+    if (text === "Failed to load resource: net::ERR_FAILED" && expectedHealthFailurePending > 0) {
+      expectedHealthFailurePending--;
+      return;
+    }
+    failures.push(label + " console: " + text);
   });
   page.on("requestfailed", request => {
     if (/sharedworker|conversation-repository|supabase\.co|jsdelivr\.net/.test(request.url())) {
@@ -75,22 +140,22 @@ async function bootUser(context, label, failures, pages, temporaryUserIds) {
       failures.push(label + " worker module HTTP " + response.status() + ": " + response.url());
     }
   });
-  await page.goto(BASE_URL, { waitUntil: "domcontentloaded", timeout: 45000 });
+  await page.goto(BASE_URL, { waitUntil: "domcontentloaded", timeout: 10000 });
   await page.waitForFunction(
     () => document.documentElement.dataset.voicelinkBooted === "true",
     null,
-    { timeout: 60000 }
+    { timeout: 10000 }
   );
   await page.waitForFunction(() => {
     const raw = localStorage.getItem("voicelink-supabase-auth-v1");
     try { return !!JSON.parse(raw || "null")?.user?.id; } catch { return false; }
-  }, null, { timeout: 45000 });
+  }, null, { timeout: 10000 });
   const userId = await authUserId(page);
   if (userId) temporaryUserIds.push(userId);
   await page.waitForFunction(
     () => (window.__vlSharedWorkerEvents || []).some(event => event.type === "CONNECTED"),
     null,
-    { timeout: 20000 }
+    { timeout: 10000 }
   );
   assert.match(userId || "", /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, label + " did not receive an anonymous Supabase Auth UUID.");
   assert.equal(await page.locator("#vl-startup-failure").isVisible(), false, label + " showed startup failure.");
@@ -102,7 +167,7 @@ async function waitForContact(page, peerId, label) {
   await page.waitForFunction(id =>
     !!document.querySelector(`.contact-list-item[data-peer="${id}"]`),
     peerId,
-    { timeout: 90000 }
+    { timeout: 12000 }
   );
   console.log(`PASS: ${label} saved the other user as a contact.`);
 }
@@ -144,10 +209,12 @@ async function callDiagnostics(page) {
 async function dumpFailure(pages, pageErrors, rtpSnapshots) {
   for (const [label, page] of pages) {
     try {
-      const details = await page.evaluate(() => ({
+      const details = await page.evaluate(async () => ({
         booted: document.documentElement.dataset.voicelinkBooted,
         appNotice: document.querySelector("#app-notice")?.textContent || "",
         callError: document.querySelector("#call-error-message")?.textContent || "",
+        invitationStatus: document.querySelector("#invite-status")?.textContent || "",
+        redemptionStatus: document.querySelector("#qr-status")?.textContent || "",
         incomingVisible: !!document.querySelector("#answer-incoming") &&
           !document.querySelector("#answer-incoming").classList.contains("hidden"),
         callScreenVisible: !!document.querySelector("#call-screen") &&
@@ -156,6 +223,31 @@ async function dumpFailure(pages, pageErrors, rtpSnapshots) {
         secureContext: window.isSecureContext,
         sharedWorkerAvailable: typeof SharedWorker === "function",
         sharedWorkerEvents: window.__vlSharedWorkerEvents || [],
+        pairwiseContacts: await new Promise((resolve, reject) => {
+          const request = indexedDB.open("voicelink-local");
+          request.onsuccess = () => {
+            const db = request.result;
+            if (!db.objectStoreNames.contains("pairwise_contacts")) { db.close(); resolve([]); return; }
+            const tx = db.transaction("pairwise_contacts", "readonly");
+            const get = tx.objectStore("pairwise_contacts").getAll();
+            get.onsuccess = () => {
+              const rows = (get.result || []).map(item => ({
+                contact_surrogate: item.contact_surrogate,
+                conversation_context: item.conversation_context,
+                display_name: item.display_name,
+                local_is_canonical_a: item.local_is_canonical_a,
+                invitation_key_hash: item.invitation_key_hash,
+                shared_secret_present: typeof item.shared_secret === "string",
+                permission_ciphertext_present: typeof item.permission_ciphertext === "string",
+                last_interaction_at: item.last_interaction_at || null
+              }));
+              db.close();
+              resolve(rows);
+            };
+            get.onerror = () => { db.close(); reject(get.error); };
+          };
+          request.onerror = () => reject(request.error);
+        }),
         peerConnections: (window.__vlPeerConnections || []).map(pc => ({
           connectionState: pc.connectionState,
           iceConnectionState: pc.iceConnectionState,
@@ -201,7 +293,13 @@ try {
 
   async function createIndependentContext(label) {
     const context = await browser.newContext({ ignoreHTTPSErrors: true });
-    await context.grantPermissions(["microphone", "notifications"], { origin: new URL(BASE_URL).origin });
+    const testOrigin = new URL(BASE_URL).origin;
+    // The version manifest is generated by the production Pages workflow;
+    // supply the same checked-out version in the local HTTPS test server.
+    await context.route("**/version.json**", route => route.fulfill({
+      status: 200, contentType: "application/json", body: JSON.stringify({ version: APP_VERSION })
+    }));
+    await context.grantPermissions(["microphone"], { origin: testOrigin });
     context.on("weberror", webError => {
       let detail = String(webError);
       try {
@@ -225,7 +323,7 @@ try {
       // push delivery is not the call transport under test.
       const pushSubscription = {
         id: label === "A" ? "31ebe68c-faa7-4c2e-8363-5003c1556b97" : "6f2c44c8-c6a0-40b5-bd94-2b8bd1d200ee",
-        optedIn: true,
+        optedIn: false,
         optIn: async () => {}
       };
       const oneSignal = {
@@ -241,9 +339,9 @@ try {
       if (window.Notification) {
         Object.defineProperty(window.Notification, "permission", {
           configurable: true,
-          get: () => "granted"
+          get: () => "denied"
         });
-        window.Notification.requestPermission = async () => "granted";
+        window.Notification.requestPermission = async () => "denied";
       }
 
       if (window.top === window) {
@@ -301,6 +399,9 @@ try {
     await context.route("https://signal-backend-9tai.onrender.com/**", route => {
       const url = new URL(route.request().url());
       if (url.pathname === "/v1/register-device") {
+        // The trusted device row is seeded directly in private.device_registrations
+        // below. Mock only the browser attestation handshake; the real invite RPC
+        // still checks the seeded server-side prerequisite.
         return route.fulfill({
           status: 200,
           contentType: "application/json",
@@ -312,7 +413,7 @@ try {
           })
         });
       }
-      return route.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true}' });
+      return route.continue();
     });
     await context.route("https://lcmccpecmtnqknthtijl.supabase.co/rest/v1/rpc/register_device_attestation", route =>
       route.fulfill({
@@ -331,6 +432,19 @@ try {
   assert.notEqual(userA.userId, userB.userId,
     "The two browser contexts unexpectedly share one Supabase Auth identity.");
 
+  // Seed the trusted server-side device prerequisite for these isolated test
+  // users. The browser never gets a forged attestation; production RPC checks
+  // the real private registration row before issuing an invitation.
+  await db.query(
+    `insert into private.device_registrations(user_id, subscription_id)
+     values ($1::uuid, $2::uuid), ($3::uuid, $4::uuid)
+     on conflict (user_id) do update
+       set subscription_id = excluded.subscription_id, updated_at = clock_timestamp()`,
+    [userA.userId, "31ebe68c-faa7-4c2e-8363-5003c1556b97",
+     userB.userId, "6f2c44c8-c6a0-40b5-bd94-2b8bd1d200ee"]
+  );
+  console.log("PASS: isolated test users have trusted server-side device-registration fixtures.");
+
   // User A creates a real one-time invitation through the production UI and RPC.
   await userA.page.locator("#profile-dock-button").click();
   await userA.page.locator("#profile-screen").waitFor({ state: "visible" });
@@ -338,138 +452,126 @@ try {
   await userA.page.locator("#create-invite").click();
   await userA.page.waitForFunction(() => {
     const value = document.querySelector("#invite-url")?.textContent?.trim() || "";
-    return !document.querySelector("#invitation-screen")?.classList.contains("hidden") &&
-      value.startsWith("https://") && value.includes("#contact=");
-  }, null, { timeout: 45000 });
+    const status = document.querySelector("#invite-status")?.textContent?.trim() || "";
+    const failed = /^(Приглашение не создано|Ошибка|Не удалось)/i.test(status);
+    return (value.startsWith("https://") && value.includes("#contact=")) || failed;
+  }, null, { timeout: 15000 });
+  const inviteStatus = await userA.page.locator("#invite-status").textContent();
+  const inviteUrlText = (await userA.page.locator("#invite-url").textContent()).trim();
+  assert.ok(inviteUrlText.startsWith("https://") && inviteUrlText.includes("#contact="),
+    "Pairwise invitation creation failed in UI: " + (inviteStatus || "no URL or error status"));
   const invitationUrl = (await userA.page.locator("#invite-url").textContent()).trim();
   assert.ok(invitationUrl.startsWith(BASE_URL.replace(/\/$/, "")) || invitationUrl.startsWith("https://"),
     "User A invitation URL is malformed.");
-  console.log("PASS: User A created a one-time invitation through the real app and Supabase RPC.");
+  assert.equal(await readPairwiseContactSurrogate(userA.page), null,
+    "The invitation owner must not create a pairwise contact before redemption.");
+  console.log("PASS: User A created a one-time invitation; no contact exists before redemption.");
 
   // User B imports the exact invitation through the production UI. This redeems
   // the invitation and sends the encrypted first contact_accept Inbox message.
   await userB.page.locator("#add-contact-fab").click();
   await userB.page.locator("#contact-package").fill(invitationUrl);
-  await userB.page.locator("#contact-invitation-details").waitFor({ state: "visible", timeout: 45000 });
+  await userB.page.locator("#contact-invitation-details").waitFor({ state: "visible", timeout: 10000 });
   await userB.page.locator("#contact-name").fill("CI User A");
+  assert.equal(await userB.page.locator("#import-contact").isDisabled(), false,
+    "Recipient import button remained disabled after valid invitation input.");
   await userB.page.locator("#import-contact").click();
-  await waitForContact(userB.page, userA.userId, "User B");
-  await waitForContact(userA.page, userB.userId, "User A");
+  await userB.page.waitForFunction(() => {
+    const packageValue = document.querySelector("#contact-package")?.value || "";
+    const status = document.querySelector("#qr-status")?.textContent?.trim() || "";
+    return !packageValue || !!status;
+  }, null, { timeout: 12000 });
+  const redemptionStatus = await userB.page.locator("#qr-status").textContent();
+  assert.equal((await userB.page.locator("#contact-package").inputValue()).trim(), "",
+    "Recipient invitation import failed: " + (redemptionStatus || "no UI error reported"));
+  // Confirm the recipient actually completed redemption before checking the
+  // inviter's asynchronous reconciliation path.
+  const surrogateB = await waitForPairwiseContact(userB.page, "User B");
+  const surrogateA = await waitForPairwiseContact(userA.page, "User A");
+  assert.notEqual(surrogateA, surrogateB,
+    "Each viewer must receive a distinct directional contact surrogate.");
   console.log("PASS: invitation redemption and encrypted contact acceptance completed in both independent contexts.");
 
-  // Leave the invitation screen and open the actual contact cards.
+  // Open the contact card using each viewer's own directional surrogate.
   await userA.page.locator("#invitation-screen-back").click();
   await userA.page.locator("#profile-screen-back").click();
-  await userA.page.locator(`.contact-list-item[data-peer="${userB.userId}"]`).click();
+  await userA.page.locator(`.contact-list-item[data-peer="pairwise:${surrogateA}"]`).click();
+  await userA.page.locator("#contact-screen").waitFor({ state: "visible" });
+  if (!await userB.page.locator("#contact-screen").isVisible()) {
+    await userB.page.locator(`.contact-list-item[data-peer="pairwise:${surrogateB}"]`).click();
+  }
   await userB.page.locator("#contact-screen").waitFor({ state: "visible" });
 
-  // Establish a real first sender sequence through the ordinary chat UI.
-  const baselineMessage = "CI sequence baseline " + crypto.randomUUID();
-  await userA.page.locator("#chat-message").fill(baselineMessage);
+  // Verify encrypted messages in both directions through the active pairwise UI.
+  const messageA = "CI pairwise A to B " + crypto.randomUUID();
+  await userA.page.locator("#chat-message").fill(messageA);
   await userA.page.locator("#send-chat-message").click();
-  await userA.page.waitForFunction(() => document.querySelector("#chat-message")?.value === "", null, { timeout: 15000 });
-  await userB.page.waitForFunction(text => (document.querySelector("#chat-events")?.textContent || "").includes(text), baselineMessage, { timeout: 45000 });
+  await userA.page.waitForFunction(() => document.querySelector("#chat-message")?.value === "", null, { timeout: 10000 });
+  await userB.page.waitForFunction(value => (document.querySelector("#chat-events")?.textContent || "").includes(value), messageA, { timeout: 10000 });
+  const messageB = "CI pairwise B to A " + crypto.randomUUID();
+  await userB.page.locator("#chat-message").fill(messageB);
+  await userB.page.locator("#send-chat-message").click();
+  await userB.page.waitForFunction(() => document.querySelector("#chat-message")?.value === "", null, { timeout: 10000 });
+  await userA.page.waitForFunction(value => (document.querySelector("#chat-events")?.textContent || "").includes(value), messageB, { timeout: 10000 });
+  console.log("PASS: bidirectional pairwise encrypted chat delivered through the active UI.");
 
-  // Cause a genuine sender_seq gap while keeping the encrypted message and Supabase row real.
-  const sequenceA = await readPeerSequenceState(userA.page, userB.userId);
-  if (BigInt(sequenceA.outgoing) <= 0n) throw new Error("User A has no established outgoing sender sequence after baseline message.");
-  // Wait for the recipient's durable ACK of the baseline before changing its counter;
-  // otherwise the baseline processor can legitimately commit over the test mutation.
-  await userB.page.waitForFunction(async ({ peer, expected }) => {
-    const db = await new Promise((resolve, reject) => { const r=indexedDB.open("voicelink-local"); r.onsuccess=()=>resolve(r.result); r.onerror=()=>reject(r.error); });
-    try { return await new Promise((resolve,reject) => { const tx=db.transaction("meta","readonly"), r=tx.objectStore("meta").get("supabase_sequence:"+peer); r.onsuccess=()=>resolve(String(r.result?.incoming||"0")===expected); r.onerror=()=>reject(r.error); }); }
-    finally { db.close(); }
-  }, { peer: userA.userId, expected: sequenceA.outgoing }, { timeout: 15000 });
-  await userB.page.waitForTimeout(1200);
-  const settledBaselineState = await readPeerSequenceState(userB.page, userA.userId);
-  if (settledBaselineState.incoming !== sequenceA.outgoing) throw new Error("Recipient sequence did not settle at the baseline: " + JSON.stringify({ sequenceA, settledBaselineState }));
-  const gapMessage = "CI quarantine recovery " + crypto.randomUUID();
-  const forcedIncoming = (BigInt(sequenceA.outgoing) - 1n).toString();
-  await setPeerIncomingSequence(userB.page, userA.userId, forcedIncoming);
-  const verifiedForcedState = await readPeerSequenceState(userB.page, userA.userId);
-  console.log("Sequence-gap setup:", JSON.stringify({ sender: sequenceA, recipient: verifiedForcedState, forcedIncoming }));
-  if (verifiedForcedState.incoming !== forcedIncoming) throw new Error("Failed to set recipient incoming sender sequence; expected " + forcedIncoming + ", got " + verifiedForcedState.incoming);
-  await userB.page.waitForTimeout(1000);
-  const stableForcedState = await readPeerSequenceState(userB.page, userA.userId);
-  if (stableForcedState.incoming !== forcedIncoming) throw new Error("A delayed Inbox processor overwrote the forced gap before send: " + JSON.stringify(stableForcedState));
-  await userA.page.locator("#chat-message").fill(gapMessage);
-  await userA.page.waitForFunction(() => {
-    const button = document.querySelector("#send-chat-message");
-    return !!button && !button.disabled && document.querySelector("#chat-message")?.value.trim().length > 0;
-  }, null, { timeout: 10000 });
-  await userA.page.locator("#send-chat-message").click();
-  await userA.page.waitForFunction(() => document.querySelector("#chat-message")?.value === "", null, { timeout: 15000 });
-  await userB.page.waitForFunction(() => (document.querySelector("#debug-log")?.textContent || "").includes("помещено в карантин из-за пропуска sender_seq"), null, { timeout: 45000 });
-  const quarantined = await readPeerQuarantine(userB.page, userB.userId);
-  if (!quarantined.some(item => item.reason === "sender_sequence_gap" && item.record?.sender_id === userA.userId)) throw new Error("Real encrypted chat event was not persisted in sender_sequence_gap quarantine.");
-  console.log("PASS: real encrypted chat event was durably quarantined for sender_seq gap.");
+  // The active pairwise sequence state is keyed only by each viewer's surrogate.
+  const [sequenceA, sequenceB] = await Promise.all([
+    readPairwiseSequenceState(userA.page, surrogateA),
+    readPairwiseSequenceState(userB.page, surrogateB)
+  ]);
+  assert.ok(BigInt(sequenceA.outgoing) > 0n && BigInt(sequenceB.outgoing) > 0n,
+    "Pairwise outgoing sequence counters did not advance in both directions.");
 
-  // Keep the sender sequence genuinely behind. RECOVER must backfill the
-  // missing baseline event from durable Supabase Inbox history itself.
-  const preRecoverState = await readPeerSequenceState(userB.page, userA.userId);
-  if (preRecoverState.incoming !== forcedIncoming) {
-    throw new Error("Sender sequence gap was repaired before explicit recovery: " + JSON.stringify({ forcedIncoming, preRecoverState }));
+  // Assert that the other user's raw Auth UUID is absent from peer-facing pairwise stores.
+  for (const [label, page, peerAuthId] of [["A", userA.page, userB.userId], ["B", userB.page, userA.userId]]) {
+    const serialized = await page.evaluate(async () => {
+      const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open("voicelink-local");
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      try {
+        const names = ["pairwise_contacts", "pairwise_conversation", "pairwise_call_history", "pairwise_outbox", "pairwise_sequence", "pairwise_quarantine"];
+        const records = {};
+        for (const name of names) {
+          records[name] = await new Promise((resolve, reject) => {
+            const tx = db.transaction(name, "readonly");
+            const request = tx.objectStore(name).getAll();
+            request.onsuccess = () => resolve(request.result || []);
+            request.onerror = () => reject(request.error);
+          });
+        }
+        return JSON.stringify(records);
+      } finally { db.close(); }
+    });
+    assert.equal(serialized.toLowerCase().includes(peerAuthId.toLowerCase()), false,
+      label + " pairwise IndexedDB stores contain the peer's raw Auth UUID.");
   }
-  // Simulate the exact Service Worker message delivered by OneSignalSDKWorker.js
-  // after notificationclick. Do not dispatch visibilitychange: Firefox may leave
-  // the app tab hidden.
-  const subscribedCountBeforeRecover = await userB.page.evaluate(() =>
-    (window.__vlSharedWorkerEvents || []).filter(event => event.type === "REALTIME_STATUS" && event.status === "SUBSCRIBED").length);
-  await userB.page.evaluate(() => navigator.serviceWorker.dispatchEvent(new MessageEvent("message", {
-    data: { type: "VL_NOTIFICATION_CLICKED", data: { event: "incoming_call", sender_id: "e2e-notification-click" } }
-  })));
-  await userB.page.waitForFunction(() =>
-    (document.querySelector("#debug-log")?.textContent || "").includes("Получено сообщение VL_NOTIFICATION_CLICKED"),
-    null, { timeout: 10000 });
-  await userB.page.waitForFunction(() =>
-    (document.querySelector("#debug-log")?.textContent || "").includes("запрос durable recovery: notificationclick"),
-    null, { timeout: 10000 });
-  await userB.page.waitForFunction(() =>
-    (document.querySelector("#debug-log")?.textContent || "").includes("Карантинная запись восстановлена:"),
-    null, { timeout: 15000 });
-  const subscribedCountAfterRecover = await userB.page.evaluate(() =>
-    (window.__vlSharedWorkerEvents || []).filter(event => event.type === "REALTIME_STATUS" && event.status === "SUBSCRIBED").length);
-  if (subscribedCountAfterRecover !== subscribedCountBeforeRecover) throw new Error("Realtime re-subscribed during the RECOVER assertion; recovery was not isolated to the explicit request.");
-  await userB.page.waitForFunction(text => (document.querySelector("#chat-events")?.textContent || "").includes(text), gapMessage, { timeout: 45000 });
-  const expectedRecoveredIncoming = (BigInt(sequenceA.outgoing) + 1n).toString();
-  await userB.page.waitForFunction(async ({ peer, expected }) => {
-    const db = await new Promise((resolve, reject) => { const r=indexedDB.open("voicelink-local"); r.onsuccess=()=>resolve(r.result); r.onerror=()=>reject(r.error); });
-    try { return await new Promise((resolve, reject) => { const tx=db.transaction("meta","readonly"), r=tx.objectStore("meta").get("supabase_sequence:"+peer); r.onsuccess=()=>resolve(String(r.result?.incoming||"0")===expected); r.onerror=()=>reject(r.error); }); }
-    finally { db.close(); }
-  }, { peer: userA.userId, expected: expectedRecoveredIncoming }, { timeout: 15000 });
-  const recoveredSequenceState = await readPeerSequenceState(userB.page, userA.userId);
-  if (recoveredSequenceState.incoming !== expectedRecoveredIncoming) {
-    throw new Error("RECOVER did not backfill the missing sender sequence before delivering the quarantined message: " + JSON.stringify({ expectedRecoveredIncoming, recoveredSequenceState }));
-  }
-  await userB.page.waitForFunction(async () => {
-    const db=await new Promise((resolve,reject)=>{const r=indexedDB.open("voicelink-local");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
-    try{return await new Promise((resolve,reject)=>{const tx=db.transaction("supabase_inbox_quarantine","readonly"),r=tx.objectStore("supabase_inbox_quarantine").getAll();r.onsuccess=()=>resolve(!(r.result||[]).some(item=>item.reason==="sender_sequence_gap"));r.onerror=()=>reject(r.error);});}
-    finally{db.close();}
-  }, null, { timeout: 45000 });
-  console.log("PASS: RECOVER replayed the quarantined message and cleared sender_seq quarantine.");
+  console.log("PASS: pairwise IndexedDB stores contain no peer raw Auth UUID.");
 
   await userA.page.locator("#contact-screen-call").click();
 
   // The callee must receive the real durable Inbox hello before accepting.
-  await userB.page.locator("#answer-incoming").waitFor({ state: "visible", timeout: 90000 });
+  await userB.page.locator("#answer-incoming").waitFor({ state: "visible", timeout: 12000 });
   console.log("PASS: User B received User A's authenticated incoming-call event.");
   await userB.page.locator("#answer-incoming").click();
 
   // Both pages must construct real RTCPeerConnections and exchange SDP/ICE
   // over the actual encrypted Supabase Inbox signaling path.
   await Promise.all([
-    userA.page.waitForFunction(() => (window.__vlPeerConnections || []).length > 0, null, { timeout: 45000 }),
-    userB.page.waitForFunction(() => (window.__vlPeerConnections || []).length > 0, null, { timeout: 45000 })
+    userA.page.waitForFunction(() => (window.__vlPeerConnections || []).length > 0, null, { timeout: 10000 }),
+    userB.page.waitForFunction(() => (window.__vlPeerConnections || []).length > 0, null, { timeout: 10000 })
   ]);
   await Promise.all([
-    userA.page.waitForFunction(() => window.__vlPeerConnections.some(pc => pc.connectionState === "connected"), null, { timeout: 90000 }),
-    userB.page.waitForFunction(() => window.__vlPeerConnections.some(pc => pc.connectionState === "connected"), null, { timeout: 90000 })
+    userA.page.waitForFunction(() => window.__vlPeerConnections.some(pc => pc.connectionState === "connected"), null, { timeout: 12000 }),
+    userB.page.waitForFunction(() => window.__vlPeerConnections.some(pc => pc.connectionState === "connected"), null, { timeout: 12000 })
   ]);
   console.log("PASS: both real RTCPeerConnections reached connectionState=connected.");
 
   // Require actual bidirectional audio RTP, not merely a successful SDP exchange.
   async function waitForBidirectionalAudio(page, label) {
-    const deadline = Date.now() + 45000;
+    const deadline = Date.now() + 20000;
     let last = null;
     while (Date.now() < deadline) {
       last = await page.evaluate(async () => {
@@ -506,9 +608,9 @@ try {
           last.localTrackReadyState === "live" && last.remoteTrackReadyState === "live") {
         return last;
       }
-      await page.waitForTimeout(250);
+      await page.waitForTimeout(150);
     }
-    throw new Error(label + " did not produce bidirectional audio RTP within 45s; last snapshot=" + JSON.stringify(last));
+    throw new Error(label + " did not produce bidirectional audio RTP within 20s; last snapshot=" + JSON.stringify(last));
   }
 
   const [rtpA, rtpB] = await Promise.all([
@@ -538,8 +640,8 @@ try {
   // End the call through the app UI and confirm both pages close the peer session.
   await userA.page.locator("#hangup").click();
   await Promise.all([
-    userA.page.waitForFunction(() => (window.__vlPeerConnections || []).every(pc => pc.connectionState === "closed"), null, { timeout: 15000 }),
-    userB.page.waitForFunction(() => (window.__vlPeerConnections || []).every(pc => pc.connectionState === "closed"), null, { timeout: 20000 })
+    userA.page.waitForFunction(() => (window.__vlPeerConnections || []).every(pc => pc.connectionState === "closed"), null, { timeout: 10000 }),
+    userB.page.waitForFunction(() => (window.__vlPeerConnections || []).every(pc => pc.connectionState === "closed"), null, { timeout: 10000 })
   ]);
   console.log("PASS: hangup propagated and both PeerConnections closed.");
   console.log("ALL TWO-USER VOICELINK CALL E2E CHECKS PASSED.");

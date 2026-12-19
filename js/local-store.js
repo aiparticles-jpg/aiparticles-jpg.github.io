@@ -1,7 +1,7 @@
 import { partitionContactsForSupabaseMigration } from "./supabase-contact-migration.mjs";
 import { isActiveInvitationGrant, resolveActiveInvitationGrant as resolveActiveInvitationGrantRecord } from "./supabase-grant-validation.mjs";
 const DB_NAME = "voicelink-local";
-const DB_VERSION = 7;
+const DB_VERSION = 8;
 const HISTORY_LIMIT = 10;
 const USER_ID_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const INVITATION_ID_RE = /^(?:[A-Za-z0-9_-]{43}|[0-9a-f-]{36})$/i;
@@ -45,6 +45,39 @@ function openDatabase() {
       if (!db.objectStoreNames.contains("pairwise_contacts")) {
         const pairwise = db.createObjectStore("pairwise_contacts", { keyPath: "contact_surrogate" });
         pairwise.createIndex("updated_at", "updated_at");
+      }
+      // Pairwise-native data stores. Legacy UUID-keyed stores remain intact
+      // until an explicit, server-authorized mapping migration has completed.
+      if (!db.objectStoreNames.contains("pairwise_conversation")) {
+        const store = db.createObjectStore("pairwise_conversation", { keyPath: "id" });
+        store.createIndex("contact_surrogate", "contact_surrogate");
+        store.createIndex("created_at", "created_at");
+      }
+      if (!db.objectStoreNames.contains("pairwise_call_history")) {
+        const store = db.createObjectStore("pairwise_call_history", { keyPath: "id" });
+        store.createIndex("contact_surrogate", "contact_surrogate");
+        store.createIndex("created_at", "created_at");
+      }
+      if (!db.objectStoreNames.contains("pairwise_outbox")) {
+        const store = db.createObjectStore("pairwise_outbox", { keyPath: "id" });
+        store.createIndex("contact_surrogate", "contact_surrogate");
+        store.createIndex("status", "status");
+      }
+      if (!db.objectStoreNames.contains("pairwise_sequence")) {
+        db.createObjectStore("pairwise_sequence", { keyPath: "contact_surrogate" });
+      }
+      if (!db.objectStoreNames.contains("pairwise_quarantine")) {
+        const store = db.createObjectStore("pairwise_quarantine", { keyPath: "id" });
+        store.createIndex("contact_surrogate", "contact_surrogate");
+        store.createIndex("recipient_seq", "recipient_seq");
+      }
+      if (!db.objectStoreNames.contains("pairwise_pending_call_cancel")) {
+        const store = db.createObjectStore("pairwise_pending_call_cancel", { keyPath: "id" });
+        store.createIndex("contact_surrogate", "contact_surrogate");
+        store.createIndex("valid_until", "valid_until");
+      }
+      if (!db.objectStoreNames.contains("pairwise_meta")) {
+        db.createObjectStore("pairwise_meta", { keyPath: "key" });
       }
     };
 
@@ -361,10 +394,11 @@ export async function migrateContactsToSupabaseIdentity(currentUserId) {
 
 const PAIRWISE_SURROGATE_RE = /^[0-9a-f]{64}$/;
 const PAIRWISE_PERMISSION_RE = /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}$/;
+const PAIRWISE_SECRET_RE = /^[A-Za-z0-9_-]{43}$/;
 
 export async function savePairwiseContact(contact) {
   if (!contact || typeof contact !== "object" || Array.isArray(contact)) throw new TypeError("A pairwise contact object is required.");
-  const allowedKeys = new Set(["contact_surrogate", "conversation_context", "display_name", "permission_ciphertext"]);
+  const allowedKeys = new Set(["contact_surrogate", "conversation_context", "display_name", "permission_ciphertext", "shared_secret", "local_is_canonical_a", "invitation_key_hash"]);
   if (Object.keys(contact).some(key => !allowedKeys.has(key)) ||
       typeof contact.contact_surrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(contact.contact_surrogate) ||
       typeof contact.conversation_context !== "string" || !PAIRWISE_SURROGATE_RE.test(contact.conversation_context)) {
@@ -380,16 +414,36 @@ export async function savePairwiseContact(contact) {
     throw new TypeError("Encrypted directional push permission is invalid.");
   }
 
+  if (contact.shared_secret !== undefined && contact.shared_secret !== null &&
+      (typeof contact.shared_secret !== "string" || !PAIRWISE_SECRET_RE.test(contact.shared_secret))) {
+    throw new TypeError("Pairwise shared secret must be a 256-bit Base64URL value.");
+  }
+
+  if (contact.local_is_canonical_a !== undefined && typeof contact.local_is_canonical_a !== "boolean") {
+    throw new TypeError("Pairwise canonical role must be boolean.");
+  }
+  if (contact.invitation_key_hash !== undefined && contact.invitation_key_hash !== null &&
+      (typeof contact.invitation_key_hash !== "string" || !/^[0-9a-f]{64}$/.test(contact.invitation_key_hash))) {
+    throw new TypeError("Pairwise invitation key hash must be 256-bit lowercase hex.");
+  }
+
   const tx = await openTransaction("pairwise_contacts", "readwrite");
   const done = transactionDone(tx);
   const store = tx.objectStore("pairwise_contacts");
   const existing = await requestValue(store.get(contact.contact_surrogate));
   const record = { contact_surrogate: contact.contact_surrogate, conversation_context: contact.conversation_context,
-    created_at: existing?.created_at || new Date().toISOString(), updated_at: new Date().toISOString() };
+    created_at: existing?.created_at || new Date().toISOString(), updated_at: new Date().toISOString(),
+    ...(existing?.last_interaction_at ? { last_interaction_at: existing.last_interaction_at } : {}) };
   const displayName = contact.display_name === undefined ? existing?.display_name : (contact.display_name || undefined);
   const permission = contact.permission_ciphertext === undefined ? existing?.permission_ciphertext : (contact.permission_ciphertext || undefined);
+  const sharedSecret = contact.shared_secret === undefined ? existing?.shared_secret : (contact.shared_secret || undefined);
+  const canonicalRole = contact.local_is_canonical_a === undefined ? existing?.local_is_canonical_a : contact.local_is_canonical_a;
+  const invitationHash = contact.invitation_key_hash === undefined ? existing?.invitation_key_hash : (contact.invitation_key_hash || undefined);
   if (displayName) record.display_name = displayName;
   if (permission) record.permission_ciphertext = permission;
+  if (sharedSecret) record.shared_secret = sharedSecret;
+  if (canonicalRole !== undefined) record.local_is_canonical_a = canonicalRole;
+  if (invitationHash) record.invitation_key_hash = invitationHash;
   store.put(record);
   await done;
   return record;
@@ -412,6 +466,30 @@ export async function listPairwiseContacts() {
   return records.sort((a, b) => String(a.display_name || "").localeCompare(String(b.display_name || "")));
 }
 
+export async function touchPairwiseContactActivity(contactSurrogate, timestamp = new Date().toISOString()) {
+  if (typeof contactSurrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(contactSurrogate) ||
+      typeof timestamp !== "string" || !Number.isFinite(Date.parse(timestamp))) {
+    throw new TypeError("A valid pairwise contact and activity timestamp are required.");
+  }
+  const tx = await openTransaction("pairwise_contacts", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_contacts");
+  const contact = await requestValue(store.get(contactSurrogate));
+  if (!contact) {
+    tx.abort();
+    try { await done; } catch {}
+    return null;
+  }
+  const activity = new Date(timestamp).toISOString();
+  if (!contact.last_interaction_at || Date.parse(activity) > Date.parse(contact.last_interaction_at)) {
+    contact.last_interaction_at = activity;
+    contact.updated_at = new Date().toISOString();
+    store.put(contact);
+  }
+  await done;
+  return contact;
+}
+
 export async function savePairwisePushPermission(contactSurrogate, permissionCiphertext) {
   if (typeof contactSurrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(contactSurrogate) ||
       typeof permissionCiphertext !== "string" || !PAIRWISE_PERMISSION_RE.test(permissionCiphertext)) {
@@ -430,14 +508,478 @@ export async function savePairwisePushPermission(contactSurrogate, permissionCip
 
 export async function deletePairwiseContact(contactSurrogate) {
   if (typeof contactSurrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(contactSurrogate)) return false;
-  const tx = await openTransaction("pairwise_contacts", "readwrite");
+  const stores = ["pairwise_contacts", "pairwise_conversation", "pairwise_call_history",
+    "pairwise_outbox", "pairwise_sequence", "pairwise_quarantine",
+    "pairwise_pending_call_cancel", "pairwise_meta"];
+  const tx = await openTransaction(stores, "readwrite");
   const done = transactionDone(tx);
-  const store = tx.objectStore("pairwise_contacts");
-  const existing = await requestValue(store.get(contactSurrogate));
-  if (existing) store.delete(contactSurrogate);
+  const contactStore = tx.objectStore("pairwise_contacts");
+  const existing = await requestValue(contactStore.get(contactSurrogate));
+  if (existing) contactStore.delete(contactSurrogate);
+  for (const storeName of ["pairwise_conversation", "pairwise_call_history", "pairwise_outbox",
+    "pairwise_quarantine", "pairwise_pending_call_cancel"]) {
+    const store = tx.objectStore(storeName);
+    const keys = await requestValue(store.index("contact_surrogate").getAllKeys(IDBKeyRange.only(contactSurrogate)));
+    for (const key of keys) store.delete(key);
+  }
+  tx.objectStore("pairwise_sequence").delete(contactSurrogate);
+  tx.objectStore("pairwise_meta").delete("call_state:" + contactSurrogate);
   await done;
   return !!existing;
 }
+function validatePairwiseSurrogate(value) {
+  if (typeof value !== "string" || !PAIRWISE_SURROGATE_RE.test(value)) {
+    throw new TypeError("A valid pairwise contact surrogate is required.");
+  }
+  return value;
+}
+function validatePairwiseSequence(value, allowZero = true) {
+  const sequence = String(value);
+  if (!(allowZero ? /^(0|[1-9][0-9]{0,19})$/ : /^[1-9][0-9]{0,19}$/).test(sequence) ||
+      BigInt(sequence) > 18446744073709551615n) {
+    throw new TypeError("Invalid pairwise uint64 sequence.");
+  }
+  return sequence;
+}
+const PAIRWISE_FORBIDDEN_FIELDS = new Set([
+  "user_id", "peer_id", "sender_id", "recipient_id", "contact_user_id",
+  "from", "to", "subscription_id", "push_subscription_id", "recipient_subscription_id"
+]);
+function validatePairwiseJsonObject(value, label = "pairwise body") {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new TypeError("A JSON object is required for " + label + ".");
+  }
+  const seen = new WeakSet();
+  const visit = item => {
+    if (!item || typeof item !== "object") return;
+    if (seen.has(item)) throw new TypeError("Pairwise data must be acyclic JSON.");
+    seen.add(item);
+    if (Array.isArray(item)) {
+      for (const child of item) visit(child);
+    } else {
+      for (const [key, child] of Object.entries(item)) {
+        if (PAIRWISE_FORBIDDEN_FIELDS.has(key.toLowerCase())) {
+          throw new TypeError("Pairwise data cannot contain legacy UUID-routing fields.");
+        }
+        visit(child);
+      }
+    }
+    seen.delete(item);
+  };
+  visit(value);
+  return JSON.parse(JSON.stringify(value));
+}
+
+export async function addPairwiseConversationEvent(event) {
+  const contact = validatePairwiseSurrogate(event?.contact_surrogate);
+  if (!event || typeof event.id !== "string" || !event.id ||
+      !/^[a-z][a-z0-9_]{0,63}$/.test(event.type) ||
+      !["incoming", "outgoing", "system"].includes(event.direction) ||
+      !Number.isFinite(Date.parse(event.created_at))) {
+    throw new TypeError("A pairwise conversation event requires an id, type, direction and timestamp.");
+  }
+  const text = event.type === "text" ? String(event.text || "").trim() : "";
+  if (event.type === "text" && (!text || text.length > 2000)) {
+    throw new TypeError("A pairwise text message must contain between 1 and 2000 characters.");
+  }
+  const record = {
+    id: event.id, contact_surrogate: contact, type: event.type,
+    direction: event.direction, text,
+    created_at: new Date(event.created_at).toISOString(),
+    ...(event.type === "text" && event.direction === "outgoing"
+      ? { delivery_status: ["sending", "sent", "delivered"].includes(event.delivery_status) ? event.delivery_status : "sent" }
+      : {})
+  };
+  const tx = await openTransaction("pairwise_conversation", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_conversation");
+  const request = store.index("contact_surrogate").getAll(contact);
+  request.onsuccess = () => {
+    const records = request.result.filter(item => item.id !== record.id);
+    records.push(record);
+    records.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+    const retained = records.slice(-100);
+    const retainedIds = new Set(retained.map(item => item.id));
+    for (const old of request.result) if (!retainedIds.has(old.id)) store.delete(old.id);
+    if (retainedIds.has(record.id)) store.put(record);
+  };
+  await done;
+  return record;
+}
+
+export async function listPairwiseConversationEvents(contactSurrogate) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  const tx = await openTransaction("pairwise_conversation", "readonly");
+  const done = transactionDone(tx);
+  const records = await requestValue(tx.objectStore("pairwise_conversation").index("contact_surrogate").getAll(contact));
+  await done;
+  return records.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)).slice(-100);
+}
+
+export async function updatePairwiseConversationDeliveryStatus(contactSurrogate, messageId, status, updatedAt = new Date().toISOString()) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  if (typeof messageId !== "string" || !messageId || !["sent", "delivered"].includes(status) ||
+      !Number.isFinite(Date.parse(updatedAt))) throw new TypeError("Invalid pairwise delivery status update.");
+  const tx = await openTransaction("pairwise_conversation", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_conversation");
+  const record = await requestValue(store.get(messageId));
+  if (record && record.contact_surrogate === contact && record.type === "text" && record.direction === "outgoing") {
+    if (status === "delivered" || record.delivery_status !== "delivered") {
+      record.delivery_status = status;
+      record[status === "delivered" ? "delivered_at" : "sent_at"] = new Date(updatedAt).toISOString();
+      store.put(record);
+    }
+  }
+  await done;
+  return !!record && record.contact_surrogate === contact;
+}
+
+export async function addPairwiseCallHistoryEntry(entry) {
+  if (!entry || !entry.outcome || !Number.isFinite(Date.parse(entry.created_at))) {
+    throw new TypeError("A pairwise call-history entry requires an outcome and valid timestamp.");
+  }
+  const contact = entry.contact_surrogate == null ? null : validatePairwiseSurrogate(entry.contact_surrogate);
+  const record = {
+    id: entry.id || crypto.randomUUID(),
+    contact_surrogate: contact,
+    contact_name: String(entry.contact_name || "Unknown contact"),
+    outcome: String(entry.outcome),
+    created_at: new Date(entry.created_at).toISOString()
+  };
+  const tx = await openTransaction("pairwise_call_history", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_call_history");
+  const getAll = store.getAll();
+  getAll.onsuccess = () => {
+    const records = [...getAll.result.filter(item => item.id !== record.id), record]
+      .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+    const retained = records.slice(0, HISTORY_LIMIT);
+    const retainedIds = new Set(retained.map(item => item.id));
+    if (retainedIds.has(record.id)) store.put(record);
+    for (const old of records) if (!retainedIds.has(old.id)) store.delete(old.id);
+  };
+  await done;
+  return record;
+}
+
+export async function listPairwiseCallHistory() {
+  const tx = await openTransaction("pairwise_call_history", "readonly");
+  const done = transactionDone(tx);
+  const records = await requestValue(tx.objectStore("pairwise_call_history").getAll());
+  await done;
+  return records.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)).slice(0, HISTORY_LIMIT);
+}
+
+export async function getPairwiseSequenceState(contactSurrogate) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  const tx = await openTransaction("pairwise_sequence", "readonly");
+  const done = transactionDone(tx);
+  const state = await requestValue(tx.objectStore("pairwise_sequence").get(contact));
+  await done;
+  return {
+    outgoing: validatePairwiseSequence(state?.outgoing ?? "0"),
+    incoming: validatePairwiseSequence(state?.incoming ?? "0"),
+    handled_out_of_order: Array.isArray(state?.handled_out_of_order)
+      ? state.handled_out_of_order.map(value => validatePairwiseSequence(value, false)) : []
+  };
+}
+
+export async function allocatePairwiseOutgoingSequence(contactSurrogate) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  const tx = await openTransaction("pairwise_sequence", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_sequence");
+  let allocated = null;
+  const request = store.get(contact);
+  request.onsuccess = () => {
+    const state = request.result || { contact_surrogate: contact, outgoing: "0", incoming: "0" };
+    const current = BigInt(validatePairwiseSequence(state.outgoing ?? "0"));
+    if (current >= 18446744073709551615n) { tx.abort(); return; }
+    allocated = (current + 1n).toString();
+    state.outgoing = allocated;
+    state.incoming = validatePairwiseSequence(state.incoming ?? "0");
+    state.updated_at = Date.now();
+    store.put(state);
+  };
+  await done;
+  if (allocated === null) throw new Error("Could not reserve a pairwise outgoing sequence.");
+  return allocated;
+}
+
+export async function ensurePairwiseOutgoingSequence(contactSurrogate, minimumValue) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  const minimum = validatePairwiseSequence(minimumValue, false);
+  const tx = await openTransaction("pairwise_sequence", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_sequence");
+  const request = store.get(contact);
+  request.onsuccess = () => {
+    const state = request.result || { contact_surrogate: contact, outgoing: "0", incoming: "0" };
+    if (BigInt(validatePairwiseSequence(state.outgoing ?? "0")) < BigInt(minimum)) state.outgoing = minimum;
+    state.incoming = validatePairwiseSequence(state.incoming ?? "0");
+    state.updated_at = Date.now();
+    store.put(state);
+  };
+  await done;
+  return minimum;
+}
+
+export async function advancePairwiseIncomingSequence(contactSurrogate, sequenceValue) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  const sequence = validatePairwiseSequence(sequenceValue, false);
+  const tx = await openTransaction("pairwise_sequence", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_sequence");
+  const request = store.get(contact);
+  let advanced = false;
+  request.onsuccess = () => {
+    const state = request.result || { contact_surrogate: contact, outgoing: "0", incoming: "0", handled_out_of_order: [] };
+    let incoming = BigInt(validatePairwiseSequence(state.incoming ?? "0"));
+    const value = BigInt(sequence);
+    if (value <= incoming) return;
+    const handled = new Set((Array.isArray(state.handled_out_of_order) ? state.handled_out_of_order : [])
+      .map(item => validatePairwiseSequence(item, false)));
+    if (value > incoming + 1n) {
+      handled.add(sequence);
+    } else {
+      incoming = value;
+      while (handled.has((incoming + 1n).toString())) {
+        handled.delete((incoming + 1n).toString());
+        incoming += 1n;
+      }
+      advanced = true;
+    }
+    state.incoming = incoming.toString();
+    state.handled_out_of_order = [...handled].sort((a, b) => BigInt(a) < BigInt(b) ? -1 : 1);
+    state.updated_at = Date.now();
+    store.put(state);
+  };
+  await done;
+  return advanced;
+}
+
+export async function enqueuePairwiseOutboxMessage(contactSurrogate, type, body, dedupeKey = null) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  if (typeof type !== "string" || !/^[a-z][a-z0-9_]{0,63}$/.test(type) ||
+      (dedupeKey !== null && (typeof dedupeKey !== "string" || !dedupeKey || dedupeKey.length > 256))) {
+    throw new TypeError("Invalid pairwise outbox message type or dedupe key.");
+  }
+  const bodyCopy = validatePairwiseJsonObject(body, "pairwise outbox body");
+  const tx = await openTransaction(["pairwise_sequence", "pairwise_outbox"], "readwrite");
+  const done = transactionDone(tx);
+  const sequences = tx.objectStore("pairwise_sequence");
+  const outbox = tx.objectStore("pairwise_outbox");
+  let queued = null;
+  const existingRequest = outbox.index("contact_surrogate").getAll(contact);
+  existingRequest.onsuccess = () => {
+    const existing = existingRequest.result || [];
+    const duplicate = dedupeKey ? existing.find(item => item.dedupe_key === dedupeKey) : null;
+    if (duplicate) { queued = duplicate; return; }
+    const request = sequences.get(contact);
+    request.onsuccess = () => {
+      const state = request.result || { contact_surrogate: contact, outgoing: "0", incoming: "0" };
+      const current = BigInt(validatePairwiseSequence(state.outgoing ?? "0"));
+      if (current >= 18446744073709551615n) { tx.abort(); return; }
+      const sequence = (current + 1n).toString();
+      state.outgoing = sequence;
+      state.incoming = validatePairwiseSequence(state.incoming ?? "0");
+      state.updated_at = Date.now();
+      sequences.put(state);
+      const id = contact + ":" + sequence;
+      queued = { id, contact_surrogate: contact, sequence, type, body: bodyCopy,
+        ...(type === "text" && typeof bodyCopy.message_id === "string" ? { message_id: bodyCopy.message_id } : {}),
+        status: "preparing", created_at: Date.now(), ...(dedupeKey ? { dedupe_key: dedupeKey } : {}) };
+      outbox.add(queued);
+    };
+  };
+  await done;
+  if (!queued) throw new Error("Could not reserve and persist pairwise outgoing message.");
+  return queued;
+}
+
+export async function listPairwiseOutboxMessages(contactSurrogate) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  const tx = await openTransaction("pairwise_outbox", "readonly");
+  const done = transactionDone(tx);
+  const records = await requestValue(tx.objectStore("pairwise_outbox").index("contact_surrogate").getAll(contact));
+  await done;
+  return records.sort((a, b) => BigInt(a.sequence) < BigInt(b.sequence) ? -1 : BigInt(a.sequence) > BigInt(b.sequence) ? 1 : 0);
+}
+
+export async function savePairwiseOutboxEnvelope(messageId, payload, keyMetadata = {}) {
+  if (typeof messageId !== "string" || !payload || typeof payload !== "object" ||
+      Array.isArray(payload) || payload.v !== 2 || typeof payload.data !== "string" ||
+      !/^[A-Za-z0-9_-]+$/.test(payload.data)) {
+    throw new TypeError("A valid pairwise v2 encrypted envelope is required.");
+  }
+  const tx = await openTransaction("pairwise_outbox", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_outbox");
+  const record = await requestValue(store.get(messageId));
+  if (!record) { tx.abort(); try { await done; } catch {} throw new Error("Pairwise outbox reservation no longer exists."); }
+  record.payload = payload;
+  if (typeof keyMetadata.keyFingerprint === "string" && /^[0-9a-f]{16}$/.test(keyMetadata.keyFingerprint)) {
+    record.key_fingerprint = keyMetadata.keyFingerprint;
+    record.key_slot = typeof keyMetadata.keySlot === "string" ? keyMetadata.keySlot : "unknown";
+  }
+  delete record.body;
+  record.status = "pending";
+  record.encrypted_at = Date.now();
+  store.put(record);
+  await done;
+  return record;
+}
+
+export async function deletePairwiseOutboxMessage(messageId) {
+  if (typeof messageId !== "string" || !messageId) return false;
+  const tx = await openTransaction("pairwise_outbox", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_outbox");
+  const exists = await requestValue(store.getKey(messageId));
+  if (exists !== undefined) store.delete(messageId);
+  await done;
+  return exists !== undefined;
+}
+
+export async function getPairwiseInboxCursor() {
+  const tx = await openTransaction("pairwise_meta", "readonly");
+  const done = transactionDone(tx);
+  const record = await requestValue(tx.objectStore("pairwise_meta").get("inbox_cursor"));
+  await done;
+  return validatePairwiseSequence(record?.recipient_seq ?? "0");
+}
+
+export async function setPairwiseInboxCursor(value) {
+  const cursor = validatePairwiseSequence(value);
+  const tx = await openTransaction("pairwise_meta", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_meta");
+  const existing = await requestValue(store.get("inbox_cursor"));
+  if (BigInt(cursor) < BigInt(existing?.recipient_seq ?? "0")) {
+    tx.abort(); try { await done; } catch {}
+    throw new Error("Pairwise Inbox cursor cannot move backwards.");
+  }
+  store.put({ key: "inbox_cursor", recipient_seq: cursor, updated_at: Date.now() });
+  await done;
+  return cursor;
+}
+
+export async function getPairwiseCallState(contactSurrogate) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  const key = "call_state:" + contact;
+  const tx = await openTransaction("pairwise_meta", "readonly");
+  const done = transactionDone(tx);
+  const record = await requestValue(tx.objectStore("pairwise_meta").get(key));
+  await done;
+  return record?.value && typeof record.value === "object" ? record.value : null;
+}
+
+export async function setPairwiseCallState(contactSurrogate, value) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  if (value !== null && (!value || typeof value !== "object" || Array.isArray(value))) {
+    throw new TypeError("A pairwise call state object is required.");
+  }
+  const key = "call_state:" + contact;
+  const tx = await openTransaction("pairwise_meta", "readwrite");
+  const done = transactionDone(tx);
+  tx.objectStore("pairwise_meta").put({ key, value, updated_at: Date.now() });
+  await done;
+  return value;
+}
+
+export async function savePairwiseInboxQuarantine({ contactSurrogate, recipientSeq, payload, reason }) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  const sequence = validatePairwiseSequence(recipientSeq, false);
+  if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
+      typeof reason !== "string" || !reason.trim()) {
+    throw new TypeError("A pairwise encrypted Inbox row and quarantine reason are required.");
+  }
+  const id = contact + ":" + sequence;
+  const tx = await openTransaction("pairwise_quarantine", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_quarantine");
+  const previous = await requestValue(store.get(id));
+  store.put({
+    id, contact_surrogate: contact, recipient_seq: sequence, payload,
+    reason: reason.trim(), first_seen_at: previous?.first_seen_at || Date.now(),
+    updated_at: Date.now(), attempts: Number(previous?.attempts || 0) + 1
+  });
+  await done;
+  return id;
+}
+
+export async function listPairwiseInboxQuarantine(contactSurrogate) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  const tx = await openTransaction("pairwise_quarantine", "readonly");
+  const done = transactionDone(tx);
+  const records = await requestValue(tx.objectStore("pairwise_quarantine").index("contact_surrogate").getAll(contact));
+  await done;
+  return records.sort((a, b) => BigInt(a.recipient_seq) < BigInt(b.recipient_seq) ? -1 : 1);
+}
+
+export async function deletePairwiseInboxQuarantine(contactSurrogate, recipientSeq) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  const sequence = validatePairwiseSequence(recipientSeq, false);
+  const tx = await openTransaction("pairwise_quarantine", "readwrite");
+  const done = transactionDone(tx);
+  const id = contact + ":" + sequence;
+  const store = tx.objectStore("pairwise_quarantine");
+  const exists = await requestValue(store.getKey(id));
+  if (exists !== undefined) store.delete(id);
+  await done;
+  return exists !== undefined;
+}
+
+export async function savePairwisePendingCallCancel({ contactSurrogate, sid, expiresAt, receivedAt, kind = "cancel" }) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  if (typeof sid !== "string" || !sid || sid.length > 128 ||
+      !Number.isFinite(Number(expiresAt)) || !Number.isFinite(Number(receivedAt)) ||
+      !["cancel", "reject"].includes(kind)) {
+    throw new TypeError("A valid pairwise pending call cancellation is required.");
+  }
+  const id = contact + ":" + sid;
+  const tx = await openTransaction("pairwise_pending_call_cancel", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_pending_call_cancel");
+  const now = Date.now();
+  const existing = await requestValue(store.get(id));
+  store.put({
+    id, contact_surrogate: contact, sid, expires_at: Number(expiresAt),
+    received_at: Number(receivedAt), kind, valid_until: Number(receivedAt) + 10 * 60 * 1000,
+    updated_at: now, attempts: Number(existing?.attempts || 0) + 1
+  });
+  await done;
+  return id;
+}
+
+export async function getPairwisePendingCallCancel(contactSurrogate, sid) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  if (typeof sid !== "string" || !sid || sid.length > 128) return null;
+  const tx = await openTransaction("pairwise_pending_call_cancel", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_pending_call_cancel");
+  const record = await requestValue(store.get(contact + ":" + sid));
+  if (record && Number(record.valid_until) <= Date.now()) store.delete(record.id);
+  await done;
+  if (!record || Number(record.valid_until) <= Date.now()) return null;
+  return { sid: record.sid, expiresAt: Number(record.expires_at),
+    receivedAt: Number(record.received_at), kind: record.kind === "reject" ? "reject" : "cancel" };
+}
+
+export async function deletePairwisePendingCallCancel(contactSurrogate, sid) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  if (typeof sid !== "string" || !sid || sid.length > 128) return false;
+  const tx = await openTransaction("pairwise_pending_call_cancel", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_pending_call_cancel");
+  const id = contact + ":" + sid;
+  const exists = await requestValue(store.getKey(id));
+  if (exists !== undefined) store.delete(id);
+  await done;
+  return exists !== undefined;
+}
+
 export async function saveContact(contact) {
   if (!contact || typeof contact !== "object" ||
       typeof contact.user_id !== "string" || !USER_ID_UUID_RE.test(contact.user_id) ||
@@ -677,6 +1219,233 @@ export async function clearCallHistory() {
   const done = transactionDone(tx);
   tx.objectStore("history").clear();
   await done;
+}
+
+
+/**
+ * Copy legacy UUID-keyed local data to pairwise-native stores.
+ * The mapping must come from map_legacy_pairwise_contacts_v1 after Auth.
+ * Legacy stores are intentionally retained; this operation is idempotent.
+ */
+export async function migrateLegacyDataToPairwise({ localUserId, mappings }) {
+  if (typeof localUserId !== "string" || !USER_ID_UUID_RE.test(localUserId) ||
+      !Array.isArray(mappings) || mappings.length > 500) {
+    throw new TypeError("A local Auth UUID and verified legacy contact mappings are required.");
+  }
+  const byLegacyId = new Map();
+  const bySurrogate = new Map();
+  for (const item of mappings) {
+    if (!item || typeof item !== "object" ||
+        typeof item.legacy_user_id !== "string" || !USER_ID_UUID_RE.test(item.legacy_user_id) ||
+        typeof item.is_linked !== "boolean") {
+      throw new TypeError("Each legacy mapping must contain a UUID and linked status.");
+    }
+    const legacyId = item.legacy_user_id.toLowerCase();
+    if (byLegacyId.has(legacyId)) throw new TypeError("Duplicate legacy contact mapping.");
+    if (item.is_linked) {
+      if (typeof item.contact_surrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(item.contact_surrogate) ||
+          typeof item.conversation_context !== "string" || !PAIRWISE_SURROGATE_RE.test(item.conversation_context) ||
+          typeof item.local_is_canonical_a !== "boolean") {
+        throw new TypeError("A linked mapping requires pairwise surrogate, context and role.");
+      }
+      if (bySurrogate.has(item.contact_surrogate)) throw new TypeError("Pairwise surrogate collision in migration input.");
+      bySurrogate.set(item.contact_surrogate, legacyId);
+    } else if (item.contact_surrogate != null || item.conversation_context != null) {
+      throw new TypeError("An unlinked mapping must not contain pairwise identity material.");
+    }
+    byLegacyId.set(legacyId, item);
+  }
+
+  const stores = [
+    "contacts", "conversation", "history", "meta", "supabase_outbox",
+    "supabase_inbox_quarantine", "pairwise_contacts", "pairwise_conversation",
+    "pairwise_call_history", "pairwise_outbox", "pairwise_sequence",
+    "pairwise_quarantine", "pairwise_pending_call_cancel", "pairwise_meta"
+  ];
+  const tx = await openTransaction(stores, "readwrite");
+  const done = transactionDone(tx);
+  const readAll = name => requestValue(tx.objectStore(name).getAll());
+  const [contacts, conversations, history, metaRecords, outbox, quarantine,
+    existingConversations, existingHistory, existingOutbox, existingQuarantine,
+    existingCancels, existingMeta] = await Promise.all([
+    readAll("contacts"), readAll("conversation"), readAll("history"),
+    readAll("meta"), readAll("supabase_outbox"), readAll("supabase_inbox_quarantine"),
+    readAll("pairwise_conversation"), readAll("pairwise_call_history"),
+    readAll("pairwise_outbox"), readAll("pairwise_quarantine"),
+    readAll("pairwise_pending_call_cancel"), readAll("pairwise_meta")
+  ]);
+  const existingConversationIds = new Set(existingConversations.map(item => item.id));
+  const existingHistoryIds = new Set(existingHistory.map(item => item.id));
+  const existingOutboxIds = new Set(existingOutbox.map(item => item.id));
+  const existingQuarantineIds = new Set(existingQuarantine.map(item => item.id));
+  const existingCancelIds = new Set(existingCancels.map(item => item.id));
+  const existingMetaByKey = new Map(existingMeta.map(item => [item.key, item]));
+  const targetContacts = tx.objectStore("pairwise_contacts");
+  const targetConversation = tx.objectStore("pairwise_conversation");
+  const targetHistory = tx.objectStore("pairwise_call_history");
+  const targetOutbox = tx.objectStore("pairwise_outbox");
+  const targetSequence = tx.objectStore("pairwise_sequence");
+  const targetQuarantine = tx.objectStore("pairwise_quarantine");
+  const targetCancels = tx.objectStore("pairwise_pending_call_cancel");
+  const targetMeta = tx.objectStore("pairwise_meta");
+
+  const report = {
+    linked_contacts: 0, unresolved_contacts: 0, conversations: 0,
+    call_history: 0, outbox_requiring_reencrypt: 0, quarantined: 0,
+    pending_call_cancels: 0, skipped_unmapped_records: 0
+  };
+  const localContacts = new Map(contacts.map(item => [String(item.user_id || "").toLowerCase(), item]));
+  for (const [legacyId, mapping] of byLegacyId) {
+    const local = localContacts.get(legacyId);
+    if (!mapping.is_linked) {
+      report.unresolved_contacts++;
+      continue;
+    }
+    if (!local) continue;
+    const record = {
+      contact_surrogate: mapping.contact_surrogate,
+      conversation_context: mapping.conversation_context,
+      display_name: String(local.name || "Contact").trim().slice(0, 40) || "Contact",
+      ...(typeof local.invitation_id === "string" && PAIRWISE_SECRET_RE.test(local.invitation_id) ? { shared_secret: local.invitation_id } : {}),
+      ...(Number.isFinite(Date.parse(local.last_interaction_at || "")) ? { last_interaction_at: new Date(local.last_interaction_at).toISOString() } : {}),
+      created_at: local.created_at || new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+      local_is_canonical_a: mapping.local_is_canonical_a
+    };
+    const existing = await requestValue(targetContacts.get(mapping.contact_surrogate));
+    targetContacts.put({ ...record, ...(existing || {}),
+      contact_surrogate: mapping.contact_surrogate,
+      conversation_context: mapping.conversation_context,
+      local_is_canonical_a: mapping.local_is_canonical_a,
+      display_name: record.display_name });
+    report.linked_contacts++;
+  }
+
+  for (const event of conversations) {
+    const mapping = byLegacyId.get(String(event.contact_user_id || "").toLowerCase());
+    if (!mapping?.is_linked) { report.skipped_unmapped_records++; continue; }
+    const { contact_user_id, ...safeEvent } = event;
+    if (!existingConversationIds.has(safeEvent.id)) {
+      targetConversation.put({ ...safeEvent, contact_surrogate: mapping.contact_surrogate });
+      existingConversationIds.add(safeEvent.id);
+      report.conversations++;
+    }
+  }
+  for (const entry of history) {
+    const legacyId = String(entry.contact_user_id || "").toLowerCase();
+    const mapping = legacyId ? byLegacyId.get(legacyId) : null;
+    if (legacyId && !mapping?.is_linked) { report.skipped_unmapped_records++; continue; }
+    const { contact_user_id, ...safeEntry } = entry;
+    if (!existingHistoryIds.has(safeEntry.id)) {
+      targetHistory.put({ ...safeEntry, contact_surrogate: mapping?.contact_surrogate || null });
+      existingHistoryIds.add(safeEntry.id);
+      report.call_history++;
+    }
+  }
+
+  const metaByKey = new Map(metaRecords.map(item => [item.key, item]));
+  for (const [legacyId, mapping] of byLegacyId) {
+    if (!mapping.is_linked) continue;
+    const state = metaByKey.get("supabase_sequence:" + legacyId);
+    const existingState = await requestValue(targetSequence.get(mapping.contact_surrogate));
+    if (state || existingState) {
+      const legacyOutgoing = BigInt(String(state?.outgoing || "0"));
+      const legacyIncoming = BigInt(String(state?.incoming || "0"));
+      const currentOutgoing = BigInt(String(existingState?.outgoing || "0"));
+      const currentIncoming = BigInt(String(existingState?.incoming || "0"));
+      targetSequence.put({
+        ...(existingState || {}),
+        contact_surrogate: mapping.contact_surrogate,
+        outgoing: (legacyOutgoing > currentOutgoing ? legacyOutgoing : currentOutgoing).toString(),
+        incoming: (legacyIncoming > currentIncoming ? legacyIncoming : currentIncoming).toString(),
+        updated_at: Date.now()
+      });
+    }
+    const skips = metaByKey.get("supabase_sequence_skips:" + legacyId);
+    if (skips && Array.isArray(skips.sequences)) {
+      const current = await requestValue(targetSequence.get(mapping.contact_surrogate));
+      const mergedSkips = new Set([...(Array.isArray(current?.handled_out_of_order) ? current.handled_out_of_order : []), ...skips.sequences.map(String)]);
+      targetSequence.put({ ...(current || { contact_surrogate: mapping.contact_surrogate, outgoing: "0", incoming: "0" }),
+        handled_out_of_order: [...mergedSkips], updated_at: Date.now() });
+    }
+  }
+
+  for (const item of outbox) {
+    const mapping = byLegacyId.get(String(item.peer_id || "").toLowerCase());
+    if (!mapping?.is_linked) { report.skipped_unmapped_records++; continue; }
+    const { peer_id, ...safeItem } = item;
+    const id = mapping.contact_surrogate + ":" + String(item.sequence);
+    if (!existingOutboxIds.has(id)) {
+      targetOutbox.put({
+        ...safeItem, id, contact_surrogate: mapping.contact_surrogate,
+        status: "legacy_requires_reencrypt",
+        legacy_envelope_version: item.payload?.v ?? null,
+        migrated_at: Date.now()
+      });
+      existingOutboxIds.add(id);
+      report.outbox_requiring_reencrypt++;
+    }
+  }
+
+  for (const item of quarantine) {
+    const record = item.record || {};
+    const legacyPeer = String(record.sender_id || "").toLowerCase() === localUserId.toLowerCase()
+      ? String(record.recipient_id || "").toLowerCase()
+      : String(record.sender_id || "").toLowerCase();
+    const mapping = byLegacyId.get(legacyPeer);
+    if (!mapping?.is_linked) { report.skipped_unmapped_records++; continue; }
+    const { sender_id, recipient_id, ...safeRecord } = record;
+    const quarantineId = mapping.contact_surrogate + ":" + String(item.recipient_seq);
+    if (existingQuarantineIds.has(quarantineId)) continue;
+    targetQuarantine.put({
+      id: quarantineId,
+      contact_surrogate: mapping.contact_surrogate,
+      recipient_seq: String(item.recipient_seq),
+      record: safeRecord,
+      reason: item.reason,
+      key_fingerprints: Array.isArray(item.key_fingerprints) ? item.key_fingerprints : [],
+      first_seen_at: item.first_seen_at,
+      updated_at: item.updated_at,
+      attempts: item.attempts
+    });
+    existingQuarantineIds.add(quarantineId);
+    report.quarantined++;
+  }
+
+  const inboxCursor = metaByKey.get("supabase_inbox_cursor:" + localUserId.toLowerCase());
+  if (inboxCursor) {
+    const currentCursor = String(existingMetaByKey.get("inbox_cursor")?.recipient_seq ?? "0");
+    const legacyCursor = String(inboxCursor.recipient_seq ?? "0");
+    targetMeta.put({
+      key: "inbox_cursor",
+      recipient_seq: (BigInt(legacyCursor) > BigInt(currentCursor) ? legacyCursor : currentCursor),
+      updated_at: Date.now()
+    });
+  }
+
+  const pendingPrefix = "supabase_pending_call_cancel:" + localUserId.toLowerCase() + ":";
+  for (const item of metaRecords) {
+    if (typeof item.key !== "string" || !item.key.startsWith(pendingPrefix) ||
+        !item.value || typeof item.value !== "object") continue;
+    const legacyPeer = String(item.value.peer_id || "").toLowerCase();
+    const mapping = byLegacyId.get(legacyPeer);
+    if (!mapping?.is_linked) { report.skipped_unmapped_records++; continue; }
+    const { user_id, peer_id, ...safeValue } = item.value;
+    const cancelId = mapping.contact_surrogate + ":" + String(item.value.sid || "");
+    if (existingCancelIds.has(cancelId)) continue;
+    targetCancels.put({
+      id: cancelId,
+      contact_surrogate: mapping.contact_surrogate,
+      ...safeValue,
+      valid_until: Number(item.value.valid_until) || 0,
+      migrated_at: Date.now()
+    });
+    existingCancelIds.add(cancelId);
+    report.pending_call_cancels++;
+  }
+
+  await done;
+  return report;
 }
 
 const SUPABASE_UUID_SEQUENCE_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

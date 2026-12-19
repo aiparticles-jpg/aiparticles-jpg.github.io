@@ -8,17 +8,18 @@ test("every call termination records its initiating source", async () => {
   assert.match(app, /async function hangup\(\{[^}]*reason\s*=\s*"unknown"/);
   assert.match(app, /\[call-end\] source=/);
   assert.match(app, /els\.hangup\.addEventListener\("click",\s*\(\)\s*=>\s*hangup\(\{\s*reason:\s*"user-button"/);
-  assert.match(app, /reason:\s*"incoming-timeout"/);
+  assert.match(app, /reason:\s*"pairwise-no-answer"/);
   assert.match(app, /reason:\s*"ice-failed"/);
   assert.match(app, /reason:\s*"connection-disconnected-timeout"/);
-  assert.match(app, /reason:\s*"remote-supabase-hangup"/);
   assert.match(app, /reason:\s*"remote-p2p-hangup"/);
 });
 
 
-test("pre-answer outgoing cancellation is invoked for both supported signaling roles", async () => {
+test("pre-answer outgoing cancellation uses the pairwise call protocol", async () => {
   const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
 
-  assert.match(app, /if\(notifyPeer&&state\.outgoingCall&&state\.secure\)\{[\s\S]{0,260}state\.secure\.cancelCall\(\)/);
-  assert.doesNotMatch(app, /if\(notifyPeer&&state\.outgoingCall&&state\.secure\?\.role==="B"\)/);
+  assert.match(app, /const type=pairwiseCall\.role==="outgoing"&&!state\.peerPresent\?"call_cancel"/);
+  assert.match(app, /pairwiseCall\.transport\?\.sendControl\(type,/);
+  assert.match(app, /const pushEvent=type==="call_cancel"\?"call_cancelled"/);
+  assert.doesNotMatch(app, /state\.secure|cancelCall\(\)/);
 });

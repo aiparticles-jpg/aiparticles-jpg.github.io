@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
-const baseUrl = process.env.VOICELINK_BASE_URL || "https://127.0.0.1:4173/";
+const baseUrl = process.env.VOICELINK_BASE_URL || "http://127.0.0.1:4173/";
 const browser = await chromium.launch({ headless: true, args: ["--ignore-certificate-errors"] });
 
 try {
@@ -13,6 +13,7 @@ try {
     const dbName = "voicelink-local";
     const legacyUserId = "11111111-1111-4111-8111-111111111111";
     const legacyInvitationId = "A".repeat(43);
+    const unresolvedUserId = "33333333-3333-4333-8333-333333333333";
 
     const requestResult = request => new Promise((resolve, reject) => {
       request.onsuccess = () => resolve(request.result);
@@ -24,10 +25,11 @@ try {
       tx.onerror = () => reject(tx.error || new Error("seed transaction failed"));
     });
 
-    const legacyOpen = indexedDB.open(dbName, 6);
+    const legacyOpen = indexedDB.open(dbName, 7);
     legacyOpen.onupgradeneeded = () => {
       const db = legacyOpen.result;
       db.createObjectStore("meta", { keyPath: "key" });
+      db.createObjectStore("pairwise_contacts", { keyPath: "contact_surrogate" });
       db.createObjectStore("contacts", { keyPath: "user_id" });
       const history = db.createObjectStore("history", { keyPath: "id" });
       history.createIndex("created_at", "created_at");
@@ -41,11 +43,25 @@ try {
       quarantine.createIndex("recipient_id", "recipient_id");
     };
     const legacyDb = await requestResult(legacyOpen);
-    const seedTx = legacyDb.transaction(["contacts", "conversation"], "readwrite");
+    const localUserId = "22222222-2222-4222-8222-222222222222";
+    const seedTx = legacyDb.transaction(["contacts", "conversation", "history", "meta", "supabase_outbox", "supabase_inbox_quarantine"], "readwrite");
     seedTx.objectStore("contacts").put({
       user_id: legacyUserId,
       invitation_id: legacyInvitationId,
       name: "Legacy contact"
+    });
+    seedTx.objectStore("contacts").put({
+      user_id: unresolvedUserId,
+      invitation_id: "B".repeat(43),
+      name: "Unresolved contact"
+    });
+    seedTx.objectStore("conversation").put({
+      id: "unresolved-event-1",
+      contact_user_id: unresolvedUserId,
+      type: "text",
+      direction: "incoming",
+      text: "keep until server mapping exists",
+      created_at: new Date().toISOString()
     });
     seedTx.objectStore("conversation").put({
       id: "legacy-event-1",
@@ -55,10 +71,78 @@ try {
       text: "preserve me",
       created_at: new Date().toISOString()
     });
+    seedTx.objectStore("history").put({
+      id: "legacy-call-1", contact_user_id: legacyUserId,
+      contact_name: "Legacy contact", outcome: "incoming", created_at: new Date().toISOString()
+    });
+    seedTx.objectStore("meta").put({
+      key: "supabase_sequence:" + legacyUserId, outgoing: "12", incoming: "9"
+    });
+    seedTx.objectStore("meta").put({
+      key: "supabase_inbox_cursor:" + localUserId, recipient_seq: "77"
+    });
+    seedTx.objectStore("meta").put({
+      key: "supabase_pending_call_cancel:" + localUserId + ":" + legacyUserId + ":sid-1",
+      value: { user_id: localUserId, peer_id: legacyUserId, sid: "sid-1",
+        expires_at: Date.now() + 30000, received_at: Date.now(), valid_until: Date.now() + 60000, kind: "cancel" }
+    });
+    seedTx.objectStore("supabase_outbox").put({
+      id: legacyUserId + ":13", peer_id: legacyUserId, sequence: "13",
+      type: "text", body: { text: "re-encrypt me" }, status: "preparing", created_at: Date.now()
+    });
+    seedTx.objectStore("supabase_inbox_quarantine").put({
+      id: localUserId + ":4", recipient_id: localUserId, sender_id: legacyUserId,
+      recipient_seq: "4", record: { sender_id: legacyUserId, recipient_id: localUserId,
+        recipient_seq: "4", payload: { v: 1, data: "ciphertext" } },
+      reason: "test", key_fingerprints: [], first_seen_at: Date.now(), updated_at: Date.now(), attempts: 1
+    });
     await transactionResult(seedTx);
     legacyDb.close();
 
-    const store = await import("/js/local-store.js?pairwise-v7-test=1");
+    const store = await import("/js/local-store.js?pairwise-v8-test=1");
+    const migrationSurrogate = "d".repeat(64);
+    const migrationContext = "e".repeat(64);
+    const migration = await store.migrateLegacyDataToPairwise({
+      localUserId,
+      mappings: [{ legacy_user_id: legacyUserId, is_linked: true,
+        contact_surrogate: migrationSurrogate, conversation_context: migrationContext,
+        local_is_canonical_a: true },
+        { legacy_user_id: unresolvedUserId, is_linked: false }]
+    });
+    const migrationRepeat = await store.migrateLegacyDataToPairwise({
+      localUserId,
+      mappings: [{ legacy_user_id: legacyUserId, is_linked: true,
+        contact_surrogate: migrationSurrogate, conversation_context: migrationContext,
+        local_is_canonical_a: true },
+        { legacy_user_id: unresolvedUserId, is_linked: false }]
+    });
+    // Simulate active v2 progress after migration, then replay the legacy migration.
+    await store.allocatePairwiseOutgoingSequence(migrationSurrogate);
+    await store.allocatePairwiseOutgoingSequence(migrationSurrogate);
+    await store.allocatePairwiseOutgoingSequence(migrationSurrogate);
+    await store.advancePairwiseIncomingSequence(migrationSurrogate, "10");
+    await store.setPairwiseInboxCursor("99");
+    await store.updatePairwiseConversationDeliveryStatus(migrationSurrogate, "legacy-event-1", "delivered");
+    const migrationDb = await requestResult(indexedDB.open(dbName));
+    const migrationTx = migrationDb.transaction("pairwise_outbox", "readwrite");
+    const migrationOutboxStore = migrationTx.objectStore("pairwise_outbox");
+    const migrationOutboxRequest = migrationOutboxStore.get(migrationSurrogate + ":13");
+    migrationOutboxRequest.onsuccess = () => {
+      const record = migrationOutboxRequest.result;
+      record.status = "pending";
+      record.payload = { v: 2, data: "preserve-v2-ciphertext" };
+      delete record.body;
+      migrationOutboxStore.put(record);
+    };
+    await transactionResult(migrationTx);
+    migrationDb.close();
+    const migrationAfterV2Progress = await store.migrateLegacyDataToPairwise({
+      localUserId,
+      mappings: [{ legacy_user_id: legacyUserId, is_linked: true,
+        contact_surrogate: migrationSurrogate, conversation_context: migrationContext,
+        local_is_canonical_a: true },
+        { legacy_user_id: unresolvedUserId, is_linked: false }]
+    });
     const surrogate = "a".repeat(64);
     const contextId = "b".repeat(64);
     const permission = "v1." + "A".repeat(16) + "." + "B".repeat(24);
@@ -66,7 +150,8 @@ try {
     const saved = await store.savePairwiseContact({
       contact_surrogate: surrogate,
       conversation_context: contextId,
-      display_name: "Damir"
+      display_name: "Damir",
+      shared_secret: "F".repeat(43)
     });
     await store.savePairwisePushPermission(surrogate, permission);
     const updated = await store.savePairwiseContact({
@@ -74,8 +159,101 @@ try {
       conversation_context: contextId,
       display_name: "Damir updated"
     });
+    const activityTimestamp = "2026-12-19T12:34:56.000Z";
+    const activityUpdated = await store.touchPairwiseContactActivity(surrogate, activityTimestamp);
+    const renamedAfterActivity = await store.savePairwiseContact({
+      contact_surrogate: surrogate, conversation_context: contextId, display_name: "Damir renamed"
+    });
     const loaded = await store.getPairwiseContact(surrogate);
     const list = await store.listPairwiseContacts();
+    const event = await store.addPairwiseConversationEvent({
+      id: "pairwise-event-1", contact_surrogate: surrogate,
+      type: "text", direction: "outgoing", text: "pairwise local event",
+      created_at: new Date().toISOString(), delivery_status: "sending"
+    });
+    const deliveryUpdated = await store.updatePairwiseConversationDeliveryStatus(
+      surrogate, event.id, "delivered"
+    );
+    const pairwiseEvents = await store.listPairwiseConversationEvents(surrogate);
+    await store.addPairwiseCallHistoryEntry({
+      id: "pairwise-call-1", contact_surrogate: surrogate,
+      contact_name: "Damir", outcome: "outgoing", created_at: new Date().toISOString()
+    });
+    const pairwiseHistory = await store.listPairwiseCallHistory();
+
+    const queued = await store.enqueuePairwiseOutboxMessage(
+      surrogate, "text", { text: "encrypted after reservation" }, "dedupe-1"
+    );
+    const encryptedOutbox = await store.savePairwiseOutboxEnvelope(
+      queued.id, { v: 2, data: "A".repeat(40) }
+    );
+    const outboxRows = await store.listPairwiseOutboxMessages(surrogate);
+    const nextOutgoing = await store.allocatePairwiseOutgoingSequence(surrogate);
+    const gapHandled = await store.advancePairwiseIncomingSequence(surrogate, "2");
+    const contiguousHandled = await store.advancePairwiseIncomingSequence(surrogate, "1");
+    const sequenceState = await store.getPairwiseSequenceState(surrogate);
+    const inboxCursor = await store.getPairwiseInboxCursor();
+    let cursorBackwardsRejected = false;
+    try { await store.setPairwiseInboxCursor("98"); } catch { cursorBackwardsRejected = true; }
+
+    const quarantineId = await store.savePairwiseInboxQuarantine({
+      contactSurrogate: surrogate, recipientSeq: "9",
+      payload: { v: 2, data: "B".repeat(40) }, reason: "test"
+    });
+    const quarantineRows = await store.listPairwiseInboxQuarantine(surrogate);
+    const quarantineDeleted = await store.deletePairwiseInboxQuarantine(surrogate, "9");
+    const cancelId = await store.savePairwisePendingCallCancel({
+      contactSurrogate: surrogate, sid: "pairwise-sid-1",
+      expiresAt: Date.now() + 30000, receivedAt: Date.now(), kind: "cancel"
+    });
+    const pendingCancel = await store.getPairwisePendingCallCancel(surrogate, "pairwise-sid-1");
+    const cancelDeleted = await store.deletePairwisePendingCallCancel(surrogate, "pairwise-sid-1");
+    const outboxDeleted = await store.deletePairwiseOutboxMessage(queued.id);
+
+    const pairwiseClient = await import("/js/pairwise-inbox-client-v2.mjs?pairwise-outbox-v2-test=1");
+    const sendContact = {
+      contact_surrogate: surrogate, conversation_context: contextId,
+      local_is_canonical_a: true, shared_secret: "F".repeat(43)
+    };
+    const rpcCalls = [];
+    let failFirstSend = true;
+    const mockSupabase = {
+      async rpc(name, args) {
+        rpcCalls.push({ name, args });
+        if (failFirstSend) {
+          failFirstSend = false;
+          return { data: null, error: new Error("temporary network failure") };
+        }
+        return { data: [{ message_id: "pairwise-server-1", recipient_seq: "101",
+          created_at: new Date().toISOString() }], error: null };
+      }
+    };
+    let firstSendFailed = false;
+    try {
+      await pairwiseClient.queueAndSubmitPairwiseMessageV2(
+        mockSupabase, sendContact, "text", { text: "retry safely", message_id: "pairwise-outgoing-message-1" }, "pairwise-retry-1"
+      );
+    } catch { firstSendFailed = true; }
+    const pendingAfterNetworkFailure = await store.listPairwiseOutboxMessages(surrogate);
+    const outgoingEventBeforeRetry = await store.listPairwiseConversationEvents(surrogate);
+    const retryResults = await pairwiseClient.retryPairwiseOutboxMessagesV2(mockSupabase, sendContact);
+    const outboxAfterRetry = await store.listPairwiseOutboxMessages(surrogate);
+    const outgoingPairwiseEvents = await store.listPairwiseConversationEvents(surrogate);
+    const migratedPairwiseContact = await store.getPairwiseContact(migrationSurrogate);
+    const migratedOutboxBeforeRetry = await store.listPairwiseOutboxMessages(migrationSurrogate);
+    const migratedV2OutboxPreserved = migratedOutboxBeforeRetry.some(item =>
+      item.id === migrationSurrogate + ":13" && item.status === "pending" &&
+      item.payload?.v === 2 && item.payload?.data === "preserve-v2-ciphertext" &&
+      !Object.hasOwn(item, "body")
+    );
+    let legacyOutboxRpcCalls = 0;
+    const migratedOutboxRetry = await pairwiseClient.retryPairwiseOutboxMessagesV2({
+      async rpc(name, args) {
+        legacyOutboxRpcCalls++;
+        return { data: [{ message_id: "migrated-v2-ack", recipient_seq: "102",
+          created_at: new Date().toISOString() }], error: null };
+      }
+    }, migratedPairwiseContact);
 
     let rawIdRejected = false;
     try {
@@ -91,49 +269,127 @@ try {
     const db = await requestResult(indexedDB.open(dbName));
     const dbVersion = db.version;
     const pairwiseStoreExists = db.objectStoreNames.contains("pairwise_contacts");
-    const readTx = db.transaction(["contacts", "conversation"], "readonly");
+    const v8StoresExist = ["pairwise_conversation","pairwise_call_history","pairwise_outbox","pairwise_sequence","pairwise_quarantine","pairwise_pending_call_cancel","pairwise_meta"].every(name => db.objectStoreNames.contains(name));
+    const readTx = db.transaction(["contacts", "conversation", "pairwise_contacts", "pairwise_conversation", "pairwise_call_history", "pairwise_outbox", "pairwise_sequence", "pairwise_quarantine", "pairwise_pending_call_cancel", "pairwise_meta"], "readonly");
     const readDone = transactionResult(readTx);
     const legacyContact = await requestResult(readTx.objectStore("contacts").get(legacyUserId));
     const legacyEvent = await requestResult(readTx.objectStore("conversation").get("legacy-event-1"));
+    const unresolvedEvent = await requestResult(readTx.objectStore("conversation").get("unresolved-event-1"));
+    const pairwiseEventCount = await requestResult(readTx.objectStore("pairwise_conversation").count());
+    const migratedContact = await requestResult(readTx.objectStore("pairwise_contacts").get(migrationSurrogate));
+    const pairwiseEvent = await requestResult(readTx.objectStore("pairwise_conversation").get("legacy-event-1"));
+    const pairwiseCall = await requestResult(readTx.objectStore("pairwise_call_history").get("legacy-call-1"));
+    const pairwiseOutbox = await requestResult(readTx.objectStore("pairwise_outbox").get(migrationSurrogate + ":13"));
+    const pairwiseSequence = await requestResult(readTx.objectStore("pairwise_sequence").get(migrationSurrogate));
+    const pairwiseQuarantine = await requestResult(readTx.objectStore("pairwise_quarantine").get(migrationSurrogate + ":4"));
+    const pairwiseCancel = await requestResult(readTx.objectStore("pairwise_pending_call_cancel").get(migrationSurrogate + ":sid-1"));
+    const pairwiseCursor = await requestResult(readTx.objectStore("pairwise_meta").get("inbox_cursor"));
     await readDone;
     db.close();
 
     const deleted = await store.deletePairwiseContact(surrogate);
     const afterDelete = await store.getPairwiseContact(surrogate);
     const legacyContactAfterDelete = await store.getContact(legacyUserId);
+    const cleanupDb = await requestResult(indexedDB.open(dbName));
+    const cleanupTx = cleanupDb.transaction(["pairwise_conversation", "pairwise_call_history", "pairwise_outbox", "pairwise_quarantine", "pairwise_pending_call_cancel", "pairwise_sequence", "pairwise_meta"], "readonly");
+    const cleanupDone = transactionResult(cleanupTx);
+    const cleanupCounts = await Promise.all(["pairwise_conversation", "pairwise_call_history", "pairwise_outbox", "pairwise_quarantine", "pairwise_pending_call_cancel"].map(name => requestResult(cleanupTx.objectStore(name).index("contact_surrogate").count(IDBKeyRange.only(surrogate)))));
+    cleanupCounts.push(await requestResult(cleanupTx.objectStore("pairwise_sequence").get(surrogate)) ? 1 : 0);
+    cleanupCounts.push(await requestResult(cleanupTx.objectStore("pairwise_meta").get("call_state:" + surrogate)) ? 1 : 0);
+    await cleanupDone;
+    cleanupDb.close();
 
     return {
       dbVersion,
       pairwiseStoreExists,
+      v8StoresExist,
+      migration,
+      migrationRepeat,
+      migrationAfterV2Progress,
+      pairwiseEventCount,
+      migratedSharedSecretPreserved: migratedContact?.shared_secret === legacyInvitationId && migratedContact?.local_is_canonical_a === true,
+      unresolvedLegacyPreserved: unresolvedEvent?.text === "keep until server mapping exists",
+      pairwiseEventMapped: pairwiseEvent?.contact_surrogate === migrationSurrogate && !Object.hasOwn(pairwiseEvent, "contact_user_id"),
+      pairwiseCallMapped: pairwiseCall?.contact_surrogate === migrationSurrogate && !Object.hasOwn(pairwiseCall, "contact_user_id"),
+      outboxMappedForReencrypt: migratedV2OutboxPreserved || (pairwiseOutbox?.contact_surrogate === migrationSurrogate && pairwiseOutbox.status === "pending" && pairwiseOutbox.payload?.data === "preserve-v2-ciphertext" && !Object.hasOwn(pairwiseOutbox, "peer_id")),
+      sequenceMapped: pairwiseSequence?.outgoing === "15" && pairwiseSequence?.incoming === "10",
+      quarantineMapped: pairwiseQuarantine?.contact_surrogate === migrationSurrogate && !Object.hasOwn(pairwiseQuarantine.record, "sender_id") && !Object.hasOwn(pairwiseQuarantine.record, "recipient_id"),
+      pendingCancelMapped: pairwiseCancel?.contact_surrogate === migrationSurrogate && !Object.hasOwn(pairwiseCancel, "peer_id") && !Object.hasOwn(pairwiseCancel, "user_id"),
+      inboxCursorPreserved: pairwiseCursor?.recipient_seq === "99",
       legacyContactPreserved: legacyContact?.name === "Legacy contact",
       legacyConversationPreserved: legacyEvent?.text === "preserve me",
       surrogateStored: saved.contact_surrogate === surrogate,
+      pairwiseActivityPersisted: activityUpdated?.last_interaction_at === activityTimestamp && renamedAfterActivity.last_interaction_at === activityTimestamp && loaded.last_interaction_at === activityTimestamp,
       permissionPreservedAcrossUpdate: updated.permission_ciphertext === permission && loaded.permission_ciphertext === permission,
+      sharedSecretPreservedAcrossUpdate: updated.shared_secret === "F".repeat(43) && loaded.shared_secret === "F".repeat(43),
+      pairwiseEventPersisted: pairwiseEvents.length === 1 && pairwiseEvents[0].delivery_status === "delivered" && deliveryUpdated,
+      pairwiseCallHistoryPersisted: pairwiseHistory.some(item => item.id === "pairwise-call-1"),
+      pairwiseOutboxPersisted: encryptedOutbox.status === "pending" && encryptedOutbox.payload.v === 2 && outboxRows.length === 1 && outboxRows[0].status === "pending" && outboxDeleted,
+      pairwiseOutboxRetryStable: firstSendFailed && pendingAfterNetworkFailure.length === 1 &&
+        pendingAfterNetworkFailure[0].status === "pending" && pendingAfterNetworkFailure[0].payload.v === 2 &&
+        !Object.hasOwn(pendingAfterNetworkFailure[0], "body") && retryResults[0]?.status === "sent" &&
+        rpcCalls.length === 2 && JSON.stringify(rpcCalls[0].args.p_payload) === JSON.stringify(rpcCalls[1].args.p_payload) &&
+        outgoingEventBeforeRetry.some(item => item.id === "pairwise-outgoing-message-1" && item.delivery_status === "sending") &&
+        outboxAfterRetry.length === 0 && outgoingPairwiseEvents.some(item => item.id === "pairwise-outgoing-message-1" && item.text === "retry safely" && item.delivery_status === "sent"),
+      migratedV2OutboxPreserved: migratedV2OutboxPreserved &&
+        migratedOutboxRetry.some(item => item.id === migrationSurrogate + ":13" && item.status === "sent") &&
+        legacyOutboxRpcCalls === 1,
+      pairwiseSequenceCorrect: nextOutgoing === "2" && gapHandled === false && contiguousHandled === true && sequenceState.outgoing === "2" && sequenceState.incoming === "2",
+      pairwiseCursorCorrect: inboxCursor === "99" && cursorBackwardsRejected,
+      pairwiseQuarantinePersisted: quarantineId === surrogate + ":9" && quarantineRows.length === 1 && quarantineDeleted,
+      pairwiseCallCancelPersisted: cancelId === surrogate + ":pairwise-sid-1" && pendingCancel?.sid === "pairwise-sid-1" && cancelDeleted,
       listCount: list.length,
       noRawPeerIdInPairwiseRecord: !Object.hasOwn(loaded, "user_id") && !Object.hasOwn(loaded, "peer_id"),
       rawIdRejected,
       deleted,
       deletedRecordAbsent: afterDelete === null,
+      pairwiseRelatedDataDeleted: cleanupCounts.every(count => count === 0),
       legacyContactUnaffected: legacyContactAfterDelete?.name === "Legacy contact"
     };
   });
 
   assert.deepEqual(result, {
-    dbVersion: 7,
+    dbVersion: 8,
     pairwiseStoreExists: true,
+    v8StoresExist: true,
+    migration: { linked_contacts: 1, unresolved_contacts: 1, conversations: 1, call_history: 1, outbox_requiring_reencrypt: 1, quarantined: 1, pending_call_cancels: 1, skipped_unmapped_records: 1 },
+    migrationRepeat: { linked_contacts: 1, unresolved_contacts: 1, conversations: 0, call_history: 0, outbox_requiring_reencrypt: 0, quarantined: 0, pending_call_cancels: 0, skipped_unmapped_records: 1 },
+    migrationAfterV2Progress: { linked_contacts: 1, unresolved_contacts: 1, conversations: 0, call_history: 0, outbox_requiring_reencrypt: 0, quarantined: 0, pending_call_cancels: 0, skipped_unmapped_records: 1 },
+    pairwiseEventCount: 3,
+    migratedSharedSecretPreserved: true,
+    unresolvedLegacyPreserved: true,
+    pairwiseEventMapped: true,
+    pairwiseCallMapped: true,
+    outboxMappedForReencrypt: true,
+    sequenceMapped: true,
+    quarantineMapped: true,
+    pendingCancelMapped: true,
+    inboxCursorPreserved: true,
     legacyContactPreserved: true,
     legacyConversationPreserved: true,
     surrogateStored: true,
+    pairwiseActivityPersisted: true,
     permissionPreservedAcrossUpdate: true,
-    listCount: 1,
+    sharedSecretPreservedAcrossUpdate: true,
+    pairwiseEventPersisted: true,
+    pairwiseCallHistoryPersisted: true,
+    pairwiseOutboxPersisted: true,
+    pairwiseOutboxRetryStable: true,
+    migratedV2OutboxPreserved: true,
+    pairwiseSequenceCorrect: true,
+    pairwiseCursorCorrect: true,
+    pairwiseQuarantinePersisted: true,
+    pairwiseCallCancelPersisted: true,
+    listCount: 2,
     noRawPeerIdInPairwiseRecord: true,
     rawIdRejected: true,
     deleted: true,
     deletedRecordAbsent: true,
+    pairwiseRelatedDataDeleted: true,
     legacyContactUnaffected: true
   });
 
-  console.log("pairwise IndexedDB v6-to-v7 migration and isolation tests passed");
+  console.log("pairwise IndexedDB v7-to-v8 additive migration, monotonic replay and UUID isolation tests passed");
   await context.close();
 } finally {
   await browser.close();

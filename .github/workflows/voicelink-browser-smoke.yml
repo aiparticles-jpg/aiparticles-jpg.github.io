@@ -1,4 +1,5 @@
 name: VoiceLink Chromium startup smoke test
+# Pairwise migration gate: browser startup plus IndexedDB v7-to-v8 migration.
 
 on:
   push:
@@ -7,10 +8,10 @@ on:
       - "css/**"
       - "js/**"
       - "tests/browser-startup-smoke.mjs"
-      - "tests/sharedworker-inbox-*"
       - "tests/sharedworker-supabase-client-mock.mjs"
       - "tests/sharedworker-supabase-realtime-mock.mjs"
-      - "tests/app-sharedworker-inbox-failover.mjs"
+      - "tests/pairwise-local-store-browser.mjs"
+      - "tests/pairwise-local-store-harness.html"
       - ".github/workflows/voicelink-browser-smoke.yml"
   workflow_dispatch:
 
@@ -51,7 +52,5 @@ jobs:
           exit 1
       - name: Launch app and verify browser startup
         run: node tests/browser-startup-smoke.mjs
-      - name: Verify real SharedWorker Inbox ACK and processor failover
-        run: node tests/sharedworker-inbox-integration.mjs
-      - name: Verify actual app page ACK and two-tab SharedWorker failover
-        run: node tests/app-sharedworker-inbox-failover.mjs
+      - name: Verify pairwise local store migration, activity, and deletion
+        run: node tests/pairwise-local-store-browser.mjs

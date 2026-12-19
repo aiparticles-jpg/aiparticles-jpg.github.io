@@ -1,0 +1,196 @@
+import {
+  enqueuePairwiseOutboxMessage,
+  savePairwiseOutboxEnvelope,
+  deletePairwiseOutboxMessage,
+  listPairwiseOutboxMessages,
+  addPairwiseConversationEvent,
+  updatePairwiseConversationDeliveryStatus
+} from "./local-store.js?v=38";
+import {
+  encryptPairwiseEnvelopeV2,
+  decryptPairwiseEnvelopeV2
+} from "./pairwise-envelope-v2.mjs";
+
+const SURROGATE_RE = /^[0-9a-f]{64}$/;
+const CONTEXT_RE = /^[0-9a-f]{64}$/;
+
+function validateContact(contact) {
+  if (!contact || typeof contact !== "object" ||
+      !SURROGATE_RE.test(contact.contact_surrogate) ||
+      !CONTEXT_RE.test(contact.conversation_context) ||
+      typeof contact.local_is_canonical_a !== "boolean" ||
+      typeof contact.shared_secret !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(contact.shared_secret)) {
+    throw new TypeError("A complete pairwise contact with shared key and canonical role is required.");
+  }
+  return contact;
+}
+function validateRpcClient(supabase) {
+  if (!supabase || typeof supabase.rpc !== "function") {
+    throw new TypeError("A Supabase RPC client is required.");
+  }
+}
+function decimal(value, label, allowZero = false) {
+  const text = String(value);
+  const pattern = allowZero ? /^(0|[1-9][0-9]{0,19})$/ : /^[1-9][0-9]{0,19}$/;
+  if (!pattern.test(text)) throw new TypeError("Invalid " + label + ".");
+  return text;
+}
+
+async function submitEnvelope(supabase, contact, senderSeq, envelope) {
+  const { data, error } = await supabase.rpc("submit_pairwise_message_v1", {
+    p_contact_surrogate: contact.contact_surrogate,
+    p_conversation_context: contact.conversation_context,
+    p_sender_seq: senderSeq,
+    p_payload: envelope
+  });
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row || row.message_id == null || row.recipient_seq == null ||
+      typeof row.created_at !== "string" || Number.isNaN(Date.parse(row.created_at))) {
+    throw new Error("Invalid pairwise submit acknowledgement.");
+  }
+  return Object.freeze({
+    message_id: String(row.message_id),
+    recipient_seq: decimal(row.recipient_seq, "recipient sequence"),
+    created_at: row.created_at
+  });
+}
+
+/** Encrypt and submit through the surrogate-only server RPC (non-durable convenience path). */
+export async function submitPairwiseMessageV2(supabase, contactInput, message) {
+  validateRpcClient(supabase);
+  const contact = validateContact(contactInput);
+  const senderSeq = decimal(message?.seq, "sender sequence");
+  const envelope = await encryptPairwiseEnvelopeV2({
+    sharedSecret: contact.shared_secret,
+    conversationContext: contact.conversation_context,
+    localIsCanonicalA: contact.local_is_canonical_a,
+    message
+  });
+  return submitEnvelope(supabase, contact, senderSeq, envelope);
+}
+
+/** Persist plaintext, encrypt once, persist the stable envelope, then submit. */
+export async function queueAndSubmitPairwiseMessageV2(supabase, contactInput, type, body, dedupeKey = null) {
+  validateRpcClient(supabase);
+  const contact = validateContact(contactInput);
+  const queued = await enqueuePairwiseOutboxMessage(contact.contact_surrogate, type, body, dedupeKey);
+  if (queued.type === "text" && queued.body && typeof queued.message_id === "string") {
+    await addPairwiseConversationEvent({
+      id: queued.message_id, contact_surrogate: contact.contact_surrogate,
+      type: "text", direction: "outgoing", text: queued.body.text,
+      delivery_status: "sending", created_at: new Date(queued.created_at).toISOString()
+    });
+  }
+  const result = await submitPairwiseOutboxMessageV2(supabase, contact, queued);
+  return Object.freeze({ ...result, message_id: queued.message_id || queued.body?.message_id || null });
+}
+
+/** Retry one durable pairwise outbox item without changing its ciphertext or sender_seq. */
+export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queuedInput) {
+  validateRpcClient(supabase);
+  const contact = validateContact(contactInput);
+  if (!queuedInput || typeof queuedInput !== "object" ||
+      queuedInput.contact_surrogate !== contact.contact_surrogate ||
+      typeof queuedInput.id !== "string") {
+    throw new TypeError("A matching pairwise outbox item is required.");
+  }
+  let queued = queuedInput;
+  const senderSeq = decimal(queued.sequence, "sender sequence");
+  let envelope = queued.payload;
+  if (queued.status === "preparing" && queued.body && typeof queued.body === "object") {
+    const message = { type: queued.type, seq: senderSeq, body: queued.body };
+    envelope = await encryptPairwiseEnvelopeV2({
+      sharedSecret: contact.shared_secret,
+      conversationContext: contact.conversation_context,
+      localIsCanonicalA: contact.local_is_canonical_a,
+      message
+    });
+    queued = await savePairwiseOutboxEnvelope(queued.id, envelope);
+  } else if (queued.status !== "pending" || !envelope || envelope.v !== 2) {
+    throw new Error("pairwise_outbox_requires_reencrypt");
+  }
+  const acknowledgement = await submitEnvelope(supabase, contact, senderSeq, envelope);
+  if (queued.type === "text" && typeof queued.message_id === "string") {
+    await updatePairwiseConversationDeliveryStatus(
+      contact.contact_surrogate, queued.message_id, "sent", acknowledgement.created_at
+    );
+  }
+  await deletePairwiseOutboxMessage(queued.id);
+  return Object.freeze({ ...acknowledgement, outbox_id: queued.id });
+}
+
+/** Retry every sendable item; legacy envelopes stay quarantined for explicit re-encryption. */
+export async function retryPairwiseOutboxMessagesV2(supabase, contactInput) {
+  validateRpcClient(supabase);
+  const contact = validateContact(contactInput);
+  const records = await listPairwiseOutboxMessages(contact.contact_surrogate);
+  const results = [];
+  for (const record of records) {
+    if (record.status === "legacy_requires_reencrypt") {
+      results.push({ id: record.id, status: "blocked", reason: "legacy_requires_reencrypt" });
+      continue;
+    }
+    try {
+      const acknowledgement = await submitPairwiseOutboxMessageV2(supabase, contact, record);
+      results.push({ id: record.id, status: "sent", acknowledgement });
+    } catch (error) {
+      results.push({ id: record.id, status: "pending", error: String(error?.message || error) });
+    }
+  }
+  return Object.freeze(results);
+}
+
+/** Fetch and decrypt sanitized v2 Inbox rows using recipient-view surrogates. */
+export async function fetchPairwiseInboxV2(supabase, contacts, afterRecipientSeq = "0", limit = 500) {
+  validateRpcClient(supabase);
+  if (!Array.isArray(contacts)) throw new TypeError("Pairwise contacts must be an array.");
+  const cursor = decimal(afterRecipientSeq, "recipient cursor", true);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw new TypeError("Invalid pairwise Inbox page size.");
+  const bySurrogate = new Map();
+  for (const item of contacts) {
+    const contact = validateContact(item);
+    if (bySurrogate.has(contact.contact_surrogate)) throw new TypeError("Duplicate pairwise contact surrogate.");
+    bySurrogate.set(contact.contact_surrogate, contact);
+  }
+  const { data, error } = await supabase.rpc("fetch_pairwise_inbox_v1", {
+    p_after_recipient_seq: cursor,
+    p_limit: limit
+  });
+  if (error) throw error;
+  if (!Array.isArray(data)) throw new Error("Invalid pairwise Inbox response.");
+  const result = [];
+  let previous = BigInt(cursor);
+  for (const row of data) {
+    if (!row || row.message_id == null ||
+        !SURROGATE_RE.test(row.sender_surrogate) ||
+        !CONTEXT_RE.test(row.conversation_context)) {
+      throw new Error("Malformed pairwise Inbox row.");
+    }
+    const recipientSeq = decimal(row.recipient_seq, "recipient sequence");
+    const seqBig = BigInt(recipientSeq);
+    if (seqBig <= previous) throw new Error("Pairwise Inbox rows are not strictly ordered.");
+    previous = seqBig;
+    const contact = bySurrogate.get(row.sender_surrogate);
+    if (!contact || contact.conversation_context !== row.conversation_context) {
+      throw new Error("pairwise_inbox_contact_context_mismatch");
+    }
+    const message = await decryptPairwiseEnvelopeV2({
+      sharedSecret: contact.shared_secret,
+      conversationContext: contact.conversation_context,
+      localIsCanonicalA: contact.local_is_canonical_a,
+      senderSeq: decimal(row.sender_seq, "sender sequence"),
+      envelope: row.payload
+    });
+    result.push(Object.freeze({
+      message_id: String(row.message_id),
+      recipient_seq: recipientSeq,
+      sender_surrogate: row.sender_surrogate,
+      conversation_context: row.conversation_context,
+      sender_seq: String(row.sender_seq),
+      created_at: row.created_at,
+      message
+    }));
+  }
+  return Object.freeze(result);
+}

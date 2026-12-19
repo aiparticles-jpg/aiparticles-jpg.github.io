@@ -88,8 +88,10 @@ import { readFileSync } from "node:fs";
 
 const runtime = readFileSync(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
 
-// Regression: SUBSCRIBED can fire before CONNECT elects the page processor.
-test("processor connection retry replays quarantine before fetching the durable Inbox", () => {
-  assert.match(runtime, /recover:\s*async\s*\(\)\s*=>\s*\{\s*await retryInboxQuarantine\(\);\s*await recoverRows\(\);\s*\}/s);
-  assert.match(runtime, /if \(processorPort === port\) scheduleRecoveryRetry\(\);/);
+// Regression: active recovery retries the pairwise cursor and encrypted outbox only.
+test("processor connection retry replays pairwise Inbox and outbox without legacy UUID recovery", () => {
+  assert.match(runtime, /recover:\s*async\s*\(\)\s*=>\s*\{\s*await recoverPairwiseInbox\("retry"\);\s*await retryPairwiseOutboxes\(\);\s*\}/s);
+  assert.doesNotMatch(runtime, /recover:\s*async\s*\(\)\s*=>\s*\{\s*await retryInboxQuarantine\(\);\s*await recoverRows\(\);\s*\}/s);
+  assert.match(runtime, /scheduleRecoveryRetry\(\);\s*send\(port, "CONNECTED"/);
+  assert.doesNotMatch(runtime, /processorPort|pendingProcessors/);
 });

@@ -81,10 +81,13 @@ try {
     window.__voiceLinkSharedWorkerCreated = false;
     window.__voiceLinkSharedWorkerConnected = false;
     window.__voiceLinkSharedWorkerStatus = null;
+    window.__voiceLinkSharedWorkerError = null;
     function TrackedSharedWorker(...args) {
       const workerUrl = new URL("/tests/sharedworker-inbox-runtime.startup.generated.mjs", window.location.href).href;
       const worker = new NativeSharedWorker(workerUrl, args[1] || { name: "voicelink-inbox-runtime-v1", type: "module" });
       window.__voiceLinkSharedWorkerCreated = true;
+      worker.addEventListener("error", event => { window.__voiceLinkSharedWorkerError = event.message || "worker error"; });
+      worker.port.addEventListener("messageerror", () => { window.__voiceLinkSharedWorkerError = "port messageerror"; });
       worker.port.addEventListener("message", event => {
         if (event.data?.type === "CONNECTED") {
           window.__voiceLinkSharedWorkerConnected = true;
@@ -102,19 +105,46 @@ try {
   });
 
   await page.goto(baseURL, { waitUntil: "domcontentloaded", timeout: 30000 });
-  await page.waitForFunction(
-    () => document.documentElement.dataset.voicelinkBooted === "true",
-    { timeout: 45000 }
-  );
+  try {
+    await page.waitForFunction(
+      () => document.documentElement.dataset.voicelinkBooted === "true",
+      { timeout: 45000 }
+    );
+  } catch (error) {
+    const diagnostics = await page.evaluate(() => ({
+      booted: document.documentElement.dataset.voicelinkBooted || null,
+      title: document.title,
+      startupFailureVisible: !!document.querySelector("#vl-startup-failure") &&
+        getComputedStyle(document.querySelector("#vl-startup-failure")).display !== "none",
+      startupFailureText: document.querySelector("#vl-startup-failure")?.textContent?.slice(0, 1200) || "",
+      bodyText: document.body?.innerText?.slice(0, 1800) || ""
+    }));
+    throw new Error("VoiceLink startup did not complete: " + JSON.stringify({
+      diagnostics, pageErrors, timeout: error.message
+    }));
+  }
 
   const startupFailure = await page.locator("#vl-startup-failure").isVisible();
   assert.equal(startupFailure, false, "VoiceLink displayed its startup-failure screen");
   assert.equal(await page.title(), "Voice Link — голосовой звонок");
   assert.equal(await page.locator("#contacts-list").count(), 1);
-  await page.waitForFunction(
-    () => window.__voiceLinkSharedWorkerConnected === true,
-    { timeout: 30000 }
-  );
+  try {
+    await page.waitForFunction(
+      () => window.__voiceLinkSharedWorkerConnected === true,
+      { timeout: 30000 }
+    );
+  } catch (error) {
+    const diagnostics = await page.evaluate(() => ({
+      created: window.__voiceLinkSharedWorkerCreated,
+      connected: window.__voiceLinkSharedWorkerConnected,
+      status: window.__voiceLinkSharedWorkerStatus,
+      workerError: window.__voiceLinkSharedWorkerError,
+      bodyText: document.body?.innerText?.slice(0, 1600) || ""
+    }));
+    throw new Error("SharedWorker handshake did not complete: " + JSON.stringify({
+      diagnostics, pageErrors, timeout: error.message
+    }));
+  }
   assert.equal(await page.evaluate(() => window.__voiceLinkSharedWorkerCreated), true,
     "The app did not construct its SharedWorker");
   await page.waitForFunction(

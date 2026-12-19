@@ -51,3 +51,64 @@ test("contact menu places edit before delete and header identity opens the same 
   assert.match(app, /for\(const trigger of \[els\.contactScreenAvatar,els\.contactScreenName\]\)[\s\S]*?trigger\.addEventListener\("click",openContactEditScreen\)/);
   assert.match(app, /trigger\.addEventListener\("keydown",event=>\{if\(event\.key==="Enter"\|\|event\.key===" "\)/);
 });
+
+
+test("pairwise-native contacts and v2 invitations are wired into the visible app", async () => {
+  const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+
+  assert.match(app, /decodePairwiseInvitationInput/);
+  assert.match(app, /resolveCreatedPairwiseContact/);
+  assert.match(app, /resolveRedeemedPairwiseContact/);
+  assert.match(app, /listPairwiseContacts\(\)/);
+  assert.match(app, /function pairwiseUiPeerId\(contactSurrogate\)/);
+  assert.match(app, /function isPairwiseUiPeer\(peerId\)/);
+  assert.match(app, /if\(pairwiseContact\)\{[\s\S]*?publishPairwiseMessageInWorker/);
+  assert.match(app, /if\(!state\.pairwiseCall\)[\s\S]*?resolvePairwiseUiContact[\s\S]*?startPairwiseCall/);
+  assert.doesNotMatch(app, /contact-exchange\.js/);
+});
+
+test("pairwise activity and version checks are updated on tab activation", async () => {
+  const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+  const store = await readFile(new URL("../js/local-store.js", import.meta.url), "utf8");
+
+  assert.match(store, /export async function touchPairwiseContactActivity/);
+  assert.match(app, /touchPairwiseContactActivity\(message\.contactSurrogate\)/);
+  assert.match(app, /window\.addEventListener\("focus",handleAppVersionTabActivation\)/);
+  assert.match(app, /APP_VERSION_CHECK_INTERVAL_MS=24\*60\*60\*1000/);
+  assert.doesNotMatch(app, /setInterval\([^)]*checkPublishedAppVersion/);
+});
+
+test("pairwise calls use the v2 Inbox transport and same-contact tab ownership", async () => {
+  const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+  const signaling = await readFile(new URL("../js/pairwise-call-signaling-v2.mjs", import.meta.url), "utf8");
+
+  assert.match(app, /import \{ createPairwiseCallSignalingTransport \} from "\.\/pairwise-call-signaling-v2\.mjs"/);
+  assert.match(app, /import \{ acquirePairwiseCallTabLock \} from "\.\/pairwise-call-lock-v2\.mjs"/);
+  assert.match(app, /async function handlePairwiseCallEvent\(message\)[\s\S]*?message\?\.protocolVersion!==2/);
+  assert.match(app, /message\.action==="ring"[\s\S]*?acquirePairwiseCallTabLock\(contact\.contact_surrogate\)/);
+  assert.match(app, /async function startPairwiseCall\(contact,peerId,answering=false\)[\s\S]*?publishPairwiseTypedMessageInWorker\(contact,type,body\)/);
+  assert.match(app, /async function connect\(\)[\s\S]*?if\(!state\.pairwiseCall\)[\s\S]*?resolvePairwiseUiContact[\s\S]*?startPairwiseCall/);
+  assert.match(app, /if\(pairwiseCall&&\(notifyPeer\|\|failure\)&&!remote\)\{[\s\S]*?sendControl\(type,/);
+  assert.match(app, /const pushEvent=type==="call_cancel"\?"call_cancelled":type==="call_reject"\?"call_ignored":"call_ended"/);
+  assert.match(signaling, /Worker-backed publish\(type, body\)/);
+  assert.doesNotMatch(signaling, /peerId|recipient_id|sender_id|user_id/);
+});
+
+test("active app boots and routes contacts exclusively through pairwise v2", async () => {
+  const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+  assert.match(app, /async function migrateAllLegacyContactsToPairwise\(\)/);
+  assert.match(app, /async function refreshContactOptions\(selectUserId=""\)[\s\S]*?const pairwiseContacts=await listPairwiseContacts\(\)/);
+  assert.doesNotMatch(app, /const subscribed=await subscribeForUser\(state\.me\)/);
+  assert.match(app, /migrateAllLegacyContactsToPairwise\(\)[\s\S]*?startSupabaseInbox\(\)/);
+  assert.match(app, /Старый протокол отправки отключён/);
+  assert.doesNotMatch(app, /sendPushEventToContact\(peer,"new_message"/);
+  assert.doesNotMatch(app, /supabaseInboxChannel=subscribeSupabaseInbox/);
+  assert.match(app, /Старый UUID-транспорт отключён/);
+  const inboxBootstrap = app.slice(app.indexOf("async function startSupabaseInbox"), app.indexOf("function formatInvitationAge"));
+  assert.doesNotMatch(inboxBootstrap, /retrySupabaseInboxQuarantine/);
+  const pairwiseResolver = app.slice(app.indexOf("async function resolvePairwiseUiContact"), app.indexOf("let pairwisePushRefreshPromise"));
+  assert.doesNotMatch(pairwiseResolver, /mapLegacyPairwiseContacts|SupabaseSecureSignaling|legacy_user_id/);
+  const notificationRouter = app.slice(app.indexOf("async function openChatFromNotification"), app.indexOf("function closeContactEditScreen"));
+  assert.match(notificationRouter, /if\(!isPairwiseUiPeer\(senderId\)\)return false/);
+
+});
