@@ -1225,7 +1225,7 @@ async function connect(){
    secure.resetSession();
   }
   const started=await secure.start();
-  if(state.hangingUp||state.secure!==secure||!started)return;
+  if(state.hangingUp||state.secure!==secure||!started){if(!state.hangingUp)releasePeerCallLock();return;}
   els.hangup.disabled=false;
  }catch(e){
   stopOutgoingCall();
