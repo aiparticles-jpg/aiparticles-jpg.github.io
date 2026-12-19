@@ -74,6 +74,37 @@ function encodePackageForDisplay(pkg) {
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
+async function waitForPushWorkerBuild(expectedBuild, timeoutMs = 30000) {
+  const registration = await navigator.serviceWorker.ready;
+  await registration.update().catch(() => {});
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const worker = registration.active;
+    if (worker?.state === "activated") {
+      const status = await new Promise(resolve => {
+        let settled = false;
+        let timer;
+        const finish = value => {
+          if (settled) return;
+          settled = true;
+          navigator.serviceWorker.removeEventListener("message", onMessage);
+          clearTimeout(timer);
+          resolve(value);
+        };
+        const onMessage = event => {
+          if (event.data?.type === "VL_SW_STATUS" && event.data?.requestRole === "pairwise-push-e2e") finish(event.data);
+        };
+        timer = setTimeout(() => finish(null), 1000);
+        navigator.serviceWorker.addEventListener("message", onMessage);
+        worker.postMessage({ type: "VL_GET_SW_STATUS", role: "pairwise-push-e2e" });
+      });
+      if (status?.workerBuild === expectedBuild) return status;
+    }
+    await new Promise(resolve => setTimeout(resolve, 500));
+  }
+  throw new Error("Expected push Service Worker " + expectedBuild + " did not become active.");
+}
+
 async function ensureDeviceRegistered(requestPermission = false) {
   let subscriptionId = null;
   if (requestPermission) subscriptionId = await enableOneSignalPush();
@@ -93,9 +124,8 @@ async function ensureDeviceRegistered(requestPermission = false) {
     }
     await deviceRegistrationPromise;
   }
-  const registration = await navigator.serviceWorker.ready;
-  await registration.update().catch(() => {});
-  $("device").textContent = "Устройство зарегистрировано. Subscription ID не раскрывается.";
+  const workerStatus = await waitForPushWorkerBuild("2026-12-19-push-receipt-journal-2");
+  $("device").textContent = "Устройство зарегистрировано · Service Worker " + workerStatus.workerBuild + ". Subscription ID не раскрывается.";
   $("identity").textContent = "Анонимная сессия готова · UUID заканчивается на " + identity.user_id.slice(-8);
   return identity;
 }
