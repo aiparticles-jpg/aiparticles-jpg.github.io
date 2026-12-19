@@ -1,4 +1,4 @@
-import { validatePairwiseCallMessage } from "./pairwise-call-domain-v2.mjs";
+import { validatePairwiseCallMessage } from "./pairwise-call-domain-v2.mjs?v=2";
 
 const OFFER_TTL_MS = 45_000;
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
