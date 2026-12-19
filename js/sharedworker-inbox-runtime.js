@@ -753,7 +753,7 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
       });
       return;
     }
-    if (transition.state && transition.state !== await getPairwiseCallState(contact.contact_surrogate)) {
+    if (transition.state && !["ignore", "duplicate", "duplicate_ice", "busy"].includes(transition.action)) {
       await setPairwiseCallState(contact.contact_surrogate, transition.state);
     }
     if (!["ignore", "duplicate", "duplicate_ice", "busy"].includes(transition.action)) {
