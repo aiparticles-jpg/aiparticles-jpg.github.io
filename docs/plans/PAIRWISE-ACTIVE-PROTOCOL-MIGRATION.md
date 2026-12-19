@@ -466,3 +466,11 @@ The complete syntax/test workflow passed after integration (including the existi
 - The local IndexedDB legacy-contact migration, pairwise invitation creation/redemption, Supabase Auth, diagnostics, and pairwise push permission flows remain imported and unchanged.
 - The retired contact_request Service Worker behavior passed syntax/regression CI [run 50534996957](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50534996957); Chromium startup smoke passed after the preceding cleanup [run 50534875549](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50534875549).
 - The import-only cleanup commit is now in the branch; its syntax/browser CI is being checked separately.
+
+
+## 46. Pairwise-only Service Worker push identity (2026-12-19)
+
+- Removed the Service Worker's UUID contact validator, UUID contact-record validator, legacy contacts-store lookup, invitation-name lookup, and contact-request dedup database. Push sender eligibility now checks only the 64-hex surrogate in pairwise_contacts and requires the matching 64-hex conversation_context.
+- Retired contact_request pushes are still recognized and stopped before OneSignal's generic fallback; the Service Worker writes push_received, persists the payload, wakes the page, journals legacy_contact_request_ignored, and returns without showing a notification.
+- Pairwise app notifications still require an active local pairwise contact. The fallback notification path no longer contains invitation-specific/UUID tags.
+- Replaced the old UUID-oriented Service Worker identity tests with pairwise-only tests covering surrogate validation, context binding, UUID suppression, actual receipt ordering, and no duplicate notification-click tabs. Syntax/regression CI passed [run 50535347253](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50535347253).
