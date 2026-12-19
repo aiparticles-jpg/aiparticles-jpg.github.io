@@ -5,7 +5,7 @@ import {
   listPairwiseOutboxMessages,
   addPairwiseConversationEvent,
   updatePairwiseConversationDeliveryStatus
-} from "./local-store.js?v=38";
+} from "./local-store.js?v=43";
 import {
   encryptPairwiseEnvelopeV2,
   decryptPairwiseEnvelopeV2
