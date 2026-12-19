@@ -165,3 +165,36 @@ test("SharedWorker rejects every legacy UUID Inbox command at the port boundary"
   }
   assert.equal(runtime.includes("Legacy UUID Inbox protocol is disabled"), true);
 });
+
+
+test("SharedWorker runtime contains only the pairwise Inbox engine", () => {
+  const runtime = readFileSync(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
+  for (const legacy of [
+    "decryptSupabaseInboxEnvelope", "resolveSupabaseInboxSenderGrant",
+    "processSupabaseInboxKeyRotation", "sendSupabaseOutboxMessage",
+    "processSupabaseHistoricalKeyRecovery", "processSupabaseChatInboxEvent",
+    "processSignalingInboxRecord", "processContiguous", "recoverRows",
+    "requestPageProcessing", "PUBLISH_OUTBOUND_MESSAGE", "PROCESS_INBOX_RECORD",
+    "DECRYPT_INBOX_RECORD", "PROCESS_RESULT", "legacy UUID"
+  ]) {
+    assert.equal(runtime.includes(legacy), false, "legacy runtime residue: " + legacy);
+  }
+  assert.match(runtime, /createPairwiseSharedWorkerInboxProcessor/);
+  assert.match(runtime, /fetchPairwiseInboxV2/);
+  assert.match(runtime, /queueAndSubmitPairwiseMessageV2/);
+});
+
+test("Page runtime no longer implements legacy UUID Inbox recovery", () => {
+  const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
+  for (const legacy of [
+    "processSupabaseInboxRecord", "enqueueSupabaseInboxRecord",
+    "recoverSupabaseInbox", "PROCESS_INBOX_RECORD", "PROCESS_RESULT",
+    "PUBLISH_OUTBOUND_MESSAGE", "SAVE_INBOX_QUARANTINE",
+    "DECRYPT_INBOX_RECORD", "PROCESS_CHAT_INBOX_EVENT",
+    "PROCESS_SIGNALING_INBOX_EVENT", "PROCESS_CONTACT_ACCEPT"
+  ]) {
+    assert.equal(app.includes(legacy), false, "legacy page runtime residue: " + legacy);
+  }
+  assert.match(app, /sharedworker-inbox-runtime\.js\?v=62/);
+  assert.match(app, /PAIRWISE_OUTBOUND_MESSAGE_RESULT/);
+});
