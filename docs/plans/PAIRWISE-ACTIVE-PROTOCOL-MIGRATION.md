@@ -2,7 +2,7 @@
 
 **Branch:** pairwise-active-protocol-v1  
 **Baseline:** main at 29b2bc94a0d699ed6b0f6fe1321692314f875583  
-**Status:** design/inventory only. No active UUID protocol files have been changed on this branch yet.
+**Status:** branch-only implementation in progress. Pairwise IndexedDB v8, SharedWorker Inbox and durable outbound worker path exist; the active composer/contact/invitation UI is not yet switched. No live SQL migration or production protocol cutover has been performed.
 
 ## 1. Verified prerequisite
 
@@ -238,3 +238,12 @@ References checked: [Supabase Broadcast](https://supabase.com/docs/guides/realti
 - Browser IndexedDB v8 workflow [50479820652](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50479820652) passed after extending the test to check outgoing event persistence across a simulated network failure and retry. Module/unit workflow [50479820674](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50479820674) also passed. The earlier first attempt [50479724391](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50479724391) exposed that the test expected an outgoing history event before the implementation persisted it; the implementation and test were corrected, and the subsequent run passed.
 
 - Chromium startup/SharedWorker workflow [50479808493](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50479808493) passed after the worker outbound-path changes. Existing app startup, Inbox ACK, processor failover, and two-tab SharedWorker checks all completed successfully.
+
+
+## 18. Idempotent legacy-to-pairwise migration replay
+
+- Review of the migration replay path found that a second run could overwrite pairwise-native progress with stale legacy state: sender/recipient sequence values could roll back, a v2-encrypted outbox item could be reset to `legacy_requires_reencrypt`, and already-updated conversation/call/quarantine/cancel records could be overwritten.
+- Updated `migrateLegacyDataToPairwise` to insert conversation and call-history rows only when absent; preserve existing pairwise outbox, quarantine, and pending-cancel rows; merge outgoing/incoming sequence counters monotonically using the larger value; union handled-out-of-order sequence markers; and preserve the larger Inbox cursor.
+- Extended the browser migration test to replay migration after pairwise state has advanced: outgoing sequence 12→15, incoming 9→10, cursor 88→99, a legacy conversation event marked delivered, and a migrated outbox item replaced with a pending v2 ciphertext. The replay must preserve all of those newer values and must not reintroduce legacy outbox state.
+- CI triggered by this change: IndexedDB v8 workflow [50480494761](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50480494761) and syntax workflow [50480494769](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50480494769). At documentation time both were still running/queued; results are not yet claimed.
+- This is a branch-only safety correction. The migration RPC and active UI are still not wired into the production app, and no live Supabase schema was changed.
