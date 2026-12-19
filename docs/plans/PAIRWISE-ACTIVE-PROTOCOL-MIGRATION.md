@@ -423,3 +423,14 @@ The complete syntax/test workflow passed after integration (including the existi
 - The Service Worker now creates new-message click routes only when the payload sender is a 64-hex pairwise surrogate. UUID sender IDs are no longer accepted for new-message chat navigation.
 - The app's notification-click handler likewise accepts only the local pairwise UI key or a pairwise surrogate and ignores legacy UUID sender IDs.
 - This keeps notification navigation aligned with the pairwise-only contact list and avoids a stale push payload reopening the disabled UUID chat path.
+
+## 41. Live Supabase pairwise Inbox v2 activation (2026-12-19)
+
+- The user approved continuing on the existing `voicelink` Supabase project; no second project will be created.
+- Applied migration `20261219200757_pairwise_inbox_v2` to project `lcmccpecmtnqknthtijl`. The migration is additive: it creates private pairwise Inbox/counter/invitation-binding tables, RPCs, and the sanitized private Realtime broadcast trigger. It does not alter or delete the legacy UUID tables or rows.
+- Before applying, added the missing authenticated EXECUTE grant for `public.get_pairwise_contacts_v2()`; verified anon has no EXECUTE while authenticated does.
+- Live DB verification: authenticated anonymous-user simulation successfully read pairwise contacts and cursor; transactional rollback smoke exercised pairwise invitation create/redeem/replay rejection, pairwise message submit/idempotent retry, and recipient Inbox fetch. The entire smoke transaction was rolled back.
+- Post-test counts remain: pairwise Inbox rows 0, pairwise recipient counters 0, pairwise invitation bindings 0; legacy invitations 20 and legacy messages 651 remain unchanged.
+- Existing Realtime authorization policy `realtime_read_own_inbox_topic` already permits authenticated users to subscribe only to `inbox:<their auth.uid()>`; no policy change was needed.
+- Supabase security advisor reports existing anonymous-access warnings on the legacy diagnostic/messages tables and SECURITY DEFINER RPCs executable by authenticated users. The pairwise RPCs intentionally require authenticated anonymous users and explicitly validate `auth.uid()` plus the anonymous JWT claim; legacy RPCs remain during rollout. Do not revoke the legacy RPCs until the old app path is retired.
+- The pairwise schema is live, but the app is not yet switched in production. The existing edge function `issue-push-permissions` is deployed (v1); no live push permissions have been issued yet (table currently empty). Real device-to-device message, push, and call E2E remains pending.
