@@ -62,7 +62,7 @@ test("pairwise-native contacts and v2 invitations are wired into the visible app
   assert.match(app, /listPairwiseContacts\(\)/);
   assert.match(app, /function pairwiseUiPeerId\(contactSurrogate\)/);
   assert.match(app, /function isPairwiseUiPeer\(peerId\)/);
-  assert.match(app, /async function resolvePairwiseUiContact\(peerKey\)[\s\S]*?if\(!isPairwiseUiPeer\(peerKey\)\)return null/);
+  assert.ok(app.includes("async function resolvePairwiseUiContact(peerKey){\\n if(!isPairwiseUiPeer(peerKey))return null;"));
   assert.match(app, /if\(pairwiseContact\)\{[\s\S]*?publishPairwiseMessageInWorker/);
   assert.match(app, /if\(state\.pairwiseCall\)\{[\s\S]*?startPairwiseCall/);
   assert.doesNotMatch(app, /contact-exchange\.js/);
