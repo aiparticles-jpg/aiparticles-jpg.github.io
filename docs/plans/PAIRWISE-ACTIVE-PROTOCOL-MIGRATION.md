@@ -387,3 +387,10 @@ The complete syntax/test workflow passed after integration (including the existi
 - The old modules and stores remain in the repository for one-time local data migration and diagnostic inspection; they are not active transport fallbacks.
 - This is a branch-only application cutover. It depends on the pairwise Inbox SQL migration (including the legacy-contact mapping RPC) being applied to a dedicated test Supabase project before real-user validation. It has not been applied to the live project.
 - The regression suite now asserts pairwise-only boot, contact listing, and message routing. CI is running against this change; do not treat the branch as production-ready until the browser smoke passes and a real two-user chat/call/push run is completed.
+
+## 36. Remove UUID transport fallback from active Inbox bootstrap (2026-12-19)
+
+- SharedWorker is now mandatory for the active pairwise v2 Inbox. If the browser lacks SharedWorker or the Worker cannot initialize, startup fails with an explicit error rather than silently switching to the old UUID-routed Realtime path.
+- Removed legacy invitation redemption and UUID outbox replay from startup and online-recovery handling. Pairwise outbox/recovery remains owned by the SharedWorker runtime.
+- Removed the old app-level UUID Inbox failover test. It seeded legacy `messages(recipient_id, sender_id)` rows and asserted UUID cursor advancement, so it no longer represented the active pairwise Inbox contract. Existing pairwise SharedWorker integration and browser startup ACK/STATUS tests remain in the smoke workflow.
+- Production remains unchanged. The pairwise SQL migration, local migration behavior with real linked/unlinked contacts, and real two-user message/call/push flow still require a dedicated Supabase test project and device validation.
