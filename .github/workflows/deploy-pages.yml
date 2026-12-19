@@ -86,6 +86,10 @@ jobs:
               raise SystemExit("Could not find the app.js cache-busting URL in index.html")
 
           path.write_text(html, encoding="utf-8")
+          Path("version.json").write_text(
+              __import__("json").dumps({"version": version, "commit": cache_version}, separators=(",", ":")) + "\\n",
+              encoding="utf-8",
+          )
           print(f"Application version: {version}")
           print(f"JavaScript cache key: {cache_version}")
           PY
