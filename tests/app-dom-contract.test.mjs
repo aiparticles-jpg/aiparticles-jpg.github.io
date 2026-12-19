@@ -100,7 +100,7 @@ test("active app boots and routes contacts exclusively through pairwise v2", asy
   assert.match(app, /async function migrateAllLegacyContactsToPairwise\(\)/);
   assert.match(app, /async function refreshContactOptions\(selectUserId=""\)[\s\S]*?const pairwiseContacts=await listPairwiseContacts\(\)/);
   assert.doesNotMatch(app, /const subscribed=await subscribeForUser\(state\.me\)/);
-  assert.match(app, /startSupabaseInbox\(\)[\s\S]*?migrateAllLegacyContactsToPairwise/);
+  assert.match(app, /migrateAllLegacyContactsToPairwise\(\)[\s\S]*?startSupabaseInbox\(\)/);
   assert.match(app, /Старый протокол отправки отключён/);
   assert.doesNotMatch(app, /sendPushEventToContact\(peer,"new_message"/);
 });
