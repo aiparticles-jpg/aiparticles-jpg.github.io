@@ -3547,7 +3547,9 @@ function openContactScreen(item,preserveSelection=false,{returnTo="main"}={}){
  els.contactScreenBack.focus();
 }
 async function openChatFromNotification(senderId){
- if(!SupabaseSecureSignaling.validUserId(senderId)||senderId===state.me)return false;
+ if(typeof senderId==="string"&&/^[0-9a-f]{64}$/.test(senderId))senderId=pairwiseUiPeerId(senderId);
+ const pairwise=isPairwiseUiPeer(senderId);
+ if(!pairwise&&(!SupabaseSecureSignaling.validUserId(senderId)||senderId===state.me))return false;
  let item=Array.from(els.contactList.querySelectorAll(".contact-list-item[data-peer]")).find(node=>node.dataset.peer===senderId);
  if(!item){
   await refreshContactOptions();
