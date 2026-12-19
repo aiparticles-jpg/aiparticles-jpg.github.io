@@ -219,7 +219,20 @@ async function dumpFailure(pages, pageErrors, rtpSnapshots) {
             if (!db.objectStoreNames.contains("pairwise_contacts")) { db.close(); resolve([]); return; }
             const tx = db.transaction("pairwise_contacts", "readonly");
             const get = tx.objectStore("pairwise_contacts").getAll();
-            get.onsuccess = () => { const rows = get.result || []; db.close(); resolve(rows); };
+            get.onsuccess = () => {
+              const rows = (get.result || []).map(item => ({
+                contact_surrogate: item.contact_surrogate,
+                conversation_context: item.conversation_context,
+                display_name: item.display_name,
+                local_is_canonical_a: item.local_is_canonical_a,
+                invitation_key_hash: item.invitation_key_hash,
+                shared_secret_present: typeof item.shared_secret === "string",
+                permission_ciphertext_present: typeof item.permission_ciphertext === "string",
+                last_interaction_at: item.last_interaction_at || null
+              }));
+              db.close();
+              resolve(rows);
+            };
             get.onerror = () => { db.close(); reject(get.error); };
           };
           request.onerror = () => reject(request.error);
