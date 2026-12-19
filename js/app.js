@@ -2,7 +2,7 @@ import { WebRtcAudio } from "./webrtc.js?v=47";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
 import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=32";
 import { getCurrentSignalingIdentity } from "./local-identity.js?v=3";
-import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, touchContactActivity, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, getSupabaseInboxCursor, setSupabaseInboxCursor, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity, getPairwiseContact, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState, migrateLegacyDataToPairwise } from "./local-store.js?v=39";
+import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, touchContactActivity, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, getSupabaseInboxCursor, setSupabaseInboxCursor, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity, getPairwiseContact, listPairwiseContacts, deletePairwiseContact, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState, migrateLegacyDataToPairwise } from "./local-store.js?v=39";
 import { INVITATION_FORMAT_VERSION, verifyContactPackage } from "./contact-exchange.js?v=18";
 import { isSupabaseContactActive } from "./supabase-contact-migration.mjs?v=1";
 import { loginOneSignalUser, enableOneSignalPush, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics } from "./onesignal.js?v=9";
@@ -506,7 +506,7 @@ function updateCallButtons(){
  updateCallVideoStage();
  els.answerIncoming.disabled=state.connecting;
  els.dismissIncoming.disabled=state.connecting;
- const selectedPeer=SupabaseSecureSignaling.validUserId(els.peer.value)&&els.peer.value!==state.me;
+ const selectedPeer=isPairwiseUiPeer(els.peer.value)||(SupabaseSecureSignaling.validUserId(els.peer.value)&&els.peer.value!==state.me);
  const callBlocked=!state.incomingCall&&!selectedPeer;
  els.contactScreenCall.disabled=active||state.connecting||callBlocked;
  els.contactScreenCall.setAttribute("aria-label",state.incomingCall?"Ответить на звонок":callBlocked?"Выберите контакт":"Позвонить");
@@ -733,7 +733,7 @@ function startIncomingAttemptTimer(sid,receivedAt=performance.now()){
  },remaining);
 }
 function setCallPeer(peerId,fallbackLabel=""){
- state.callPeer=SupabaseSecureSignaling.validUserId(peerId)&&peerId!==state.me?peerId:"";
+ state.callPeer=isPairwiseUiPeer(peerId)||(SupabaseSecureSignaling.validUserId(peerId)&&peerId!==state.me)?peerId:"";
  const item=state.callPeer?Array.from(els.contactList.querySelectorAll(".contact-list-item[data-peer]")).find(node=>node.dataset.peer===state.callPeer):null;
  const label=item?.querySelector(".contact-list-name")?.textContent?.trim()||String(fallbackLabel||"").trim()||"Контакт";
  state.callPeerLabel=label;
@@ -1472,11 +1472,11 @@ function renderContactList(contacts){
   item.setAttribute("aria-pressed",String(els.peer.value===contact.user_id));
   const avatar=document.createElement("span");
   avatar.className="contact-avatar";avatar.textContent=contactInitials(contact.name);
-  avatar.style.backgroundColor=isPendingRequest?"#80602f":contactAvatarColor(contact.user_id);
+  avatar.style.backgroundColor=isPendingRequest?"#80602f":contactAvatarColor(contact.pairwise?contact.contact_surrogate:contact.user_id);
   const details=document.createElement("span");details.className="contact-list-details";
   const name=document.createElement("span");name.className="contact-list-name";name.textContent=contact.name;
   const status=document.createElement("span");status.className="contact-list-status";
-  status.textContent=isPendingRequest?"Новый запрос · "+formatLastInteraction(contact.request_received_at):"Контакт добавлен";
+  status.textContent=isPendingRequest?"Новый запрос · "+formatLastInteraction(contact.request_received_at):contact.pairwise?"Защищённый контакт · v2":"Контакт добавлен";
   status.dataset.statusType=isPendingRequest?"pending":"normal";
   details.append(name,status);
   const last=document.createElement("span");last.className="contact-list-last";last.textContent=formatLastInteraction(contact.last_interaction_at);
@@ -1486,6 +1486,9 @@ function renderContactList(contacts){
 }
 async function refreshContactOptions(selectUserId=""){
  let contacts=(await listContacts()).filter(isSupabaseContactActive);
+ const pairwiseContacts=await listPairwiseContacts();
+ const pairwiseUiContacts=pairwiseContacts.filter(contact=>typeof contact.shared_secret==="string"&&typeof contact.local_is_canonical_a==="boolean").map(contact=>({user_id:pairwiseUiPeerId(contact.contact_surrogate),name:contact.display_name||"Контакт",pairwise:true,contact_surrogate:contact.contact_surrogate,last_interaction_at:contact.last_interaction_at||contact.updated_at||contact.created_at||null}));
+ contacts=[...contacts,...pairwiseUiContacts];
  // A contact request can only arrive as a response to an invitation we issued.
  // That invitation already represents our consent, so migrate legacy pending
  // entries and accept every newly verified response automatically.
@@ -2652,14 +2655,20 @@ async function declineContactRequest(){
 async function saveSelectedContactName(){
  const peer=els.peer.value;
  const name=els.editContactName.value.trim();
- if(!SupabaseSecureSignaling.validUserId(peer)||peer===state.me){showError("Сначала выберите сохранённый контакт.");return}
+ if(!isPairwiseUiPeer(peer)&&(!SupabaseSecureSignaling.validUserId(peer)||peer===state.me)){showError("Сначала выберите сохранённый контакт.");return}
  if(!name){showError("Укажите имя контакта.");els.editContactName.focus();return}
  if(state.connecting||state.callStarted||state.peerPresent||state.outgoingCall||state.incomingCall){showError("Завершите текущий вызов, чтобы изменить имя контакта.");return}
  els.saveContactName.disabled=true;
  try{
-  const contact=await getContact(peer);
-  if(!contact)throw Error("Контакт не найден в локальной адресной книге.");
-  await saveContact({...contact,name});
+  if(isPairwiseUiPeer(peer)){
+   const contact=await getPairwiseContact(peer.slice(8));
+   if(!contact)throw Error("Pairwise-контакт не найден в локальной адресной книге.");
+   await savePairwiseContact({...contact,display_name:name});
+  }else{
+   const contact=await getContact(peer);
+   if(!contact)throw Error("Контакт не найден в локальной адресной книге.");
+   await saveContact({...contact,name});
+  }
   await refreshContactOptions(peer);
   els.contactScreenName.textContent=name;
   const updatedItem=Array.from(els.contactList.querySelectorAll(".contact-list-item")).find(item=>item.dataset.peer===peer);
@@ -2681,7 +2690,7 @@ async function saveSelectedContactName(){
 
 async function deleteSelectedContact(){
  const peer=els.peer.value;
- if(!SupabaseSecureSignaling.validUserId(peer)){
+ if(!isPairwiseUiPeer(peer)&&!SupabaseSecureSignaling.validUserId(peer)){
   showError("Сначала выберите сохранённый контакт.");
   return;
  }
@@ -2692,8 +2701,8 @@ async function deleteSelectedContact(){
  const name=els.peer.selectedOptions[0]?.textContent||"контакт";
  els.confirmDeleteContact.disabled=true;
  try{
-  await deleteContact(peer);
-  clearSentContactRequest(peer);
+  if(isPairwiseUiPeer(peer))await deletePairwiseContact(peer.slice(8));
+  else{await deleteContact(peer);clearSentContactRequest(peer);}
   if(state.secure?.peer===peer)setSecurePeer("");
   await refreshContactOptions();
   closeContactScreen();
@@ -3315,7 +3324,10 @@ function conversationEventLabel(event){
  if(event.type==="answer")return event.direction==="outgoing"?"Вы ответили на звонок":"Собеседник ответил на звонок";
  if(event.type==="reject")return event.direction==="outgoing"?"Вы отклонили вызов":"Собеседник отклонил вызов";
  return "Событие";
-}async function resolvePairwiseUiContact(contactUserId){
+}function pairwiseUiPeerId(contactSurrogate){return "pairwise:"+contactSurrogate;}
+function isPairwiseUiPeer(peerId){return typeof peerId==="string"&&/^pairwise:[0-9a-f]{64}$/.test(peerId);}
+async function resolvePairwiseUiContact(contactUserId){
+ if(isPairwiseUiPeer(contactUserId))return getPairwiseContact(contactUserId.slice(8));
  if(pairwiseUiContactsByLegacyId.has(contactUserId))return pairwiseUiContactsByLegacyId.get(contactUserId);
  if(pairwiseUiContactPromises.has(contactUserId))return pairwiseUiContactPromises.get(contactUserId);
  const attempt=(async()=>{
@@ -3355,6 +3367,8 @@ async function publishPairwiseTypedMessageInWorker(contact,messageType,body){
  });
 }
 async function findLegacyContactForPairwiseSurrogate(contactSurrogate){
+ const native=await getPairwiseContact(contactSurrogate);
+ if(native?.shared_secret&&typeof native.local_is_canonical_a==="boolean")return pairwiseUiPeerId(contactSurrogate);
  for(const [legacyId,contact] of pairwiseUiContactsByLegacyId.entries()){
   if(contact?.contact_surrogate===contactSurrogate)return legacyId;
  }
@@ -3463,7 +3477,7 @@ async function startPairwiseCall(contact,peerId,answering=false){
 }
 
 async function renderConversation(contactUserId){
- if(!els.chatEvents||!SupabaseSecureSignaling.validUserId(contactUserId))return;
+ if(!els.chatEvents||(!isPairwiseUiPeer(contactUserId)&&!SupabaseSecureSignaling.validUserId(contactUserId)))return;
  const pairwiseContact=await resolvePairwiseUiContact(contactUserId);
  let events=pairwiseContact?await listPairwiseConversationEvents(pairwiseContact.contact_surrogate):await conversationRepository.listEvents(contactUserId);
  if(pairwiseContact){
