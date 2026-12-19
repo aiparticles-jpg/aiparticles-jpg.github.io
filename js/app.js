@@ -1293,8 +1293,12 @@ async function hangup({notifyPeer=true,remote=false,failure=false,reason="unknow
  const pairwiseHadPeer=state.peerPresent,pairwiseWasOutgoing=state.outgoingCall,pairwiseWasIncoming=state.incomingCall;
  if(pairwiseCall&&(notifyPeer||failure)&&!remote){
   const type=pairwiseCall.role==="outgoing"&&!state.peerPresent?"call_cancel":pairwiseCall.role==="incoming"&&!state.peerPresent?"call_reject":"call_hangup";
-  try{await pairwiseCall.transport?.sendControl(type,reason==="unknown"?"user_ended":reason);}
-  catch(error){debug("[pairwise call] Не удалось отправить "+type+": "+(error.message||String(error)));}
+  try{
+   await pairwiseCall.transport?.sendControl(type,reason==="unknown"?"user_ended":reason);
+   const pushEvent=type==="call_cancel"?"call_cancelled":type==="call_reject"?"call_ignored":"call_ended";
+   void sendPairwisePush(pairwiseCall.contact,pushEvent,pairwiseCall.callId,Date.now()+120_000)
+    .catch(error=>debug("[pairwise push] Не удалось отправить "+pushEvent+": "+(error.message||String(error))));
+  }catch(error){debug("[pairwise call] Не удалось отправить "+type+": "+(error.message||String(error)));}
  }
  debug("[call-end] source="+reason+"; notifyPeer="+notifyPeer+"; remote="+remote+"; failure="+failure+"; peerPresent="+state.peerPresent+"; pcState="+(state.webrtc?.pc?.connectionState||"none")+"; accepted="+(!state.hangingUp)); if(state.hangingUp)return;
  clearIncomingAttemptTimer();
