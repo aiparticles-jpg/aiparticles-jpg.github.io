@@ -107,4 +107,9 @@ test("active app boots and routes contacts exclusively through pairwise v2", asy
   assert.match(app, /Старый UUID-транспорт отключён/);
   const inboxBootstrap = app.slice(app.indexOf("async function startSupabaseInbox"), app.indexOf("function formatInvitationAge"));
   assert.doesNotMatch(inboxBootstrap, /retrySupabaseInboxQuarantine/);
+  const pairwiseResolver = app.slice(app.indexOf("async function resolvePairwiseUiContact"), app.indexOf("let pairwisePushRefreshPromise"));
+  assert.doesNotMatch(pairwiseResolver, /mapLegacyPairwiseContacts|SupabaseSecureSignaling|legacy_user_id/);
+  const notificationRouter = app.slice(app.indexOf("async function openChatFromNotification"), app.indexOf("function closeContactEditScreen"));
+  assert.match(notificationRouter, /if\(!isPairwiseUiPeer\(senderId\)\)return false/);
+
 });
