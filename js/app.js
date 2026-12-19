@@ -1012,13 +1012,8 @@ async function hangup({notifyPeer=true,remote=false,failure=false,reason="unknow
   if(state.webrtc?.isControlOpen()){
    setStatus("Завершаем звонок","Отправляем собеседнику P2P-уведомление и ждём подтверждение.","wait");
    acknowledged=await state.webrtc.sendHangup(1200);
-   debug(acknowledged?"P2P HANGUP подтверждён собеседником.":"P2P HANGUP не подтверждён; используем защищённую сигнализацию.");
-  }else debug("P2P DataChannel ещё не открыт; отправляем HANGUP через защищённую сигнализацию.");
-  if(!acknowledged){
-   try{
-    debug("P2P DataChannel не подтвердил HANGUP; call_hangup уже отправлен через pairwise Inbox.");
-   }catch(error){debug("Не удалось отправить HANGUP через Supabase: "+(error.message||String(error)));}
-  }
+   debug(acknowledged?"P2P HANGUP подтверждён собеседником.":"P2P HANGUP не подтверждён; call_hangup уже отправлен через pairwise Inbox.");
+  }else debug("P2P DataChannel не открыт; call_hangup уже отправлен через pairwise Inbox.");
  }
  stopOutgoingCall();stopRemoteAudioDiagnostics();clearIncomingUi();stopRinging();
  if(state.disconnectTimer){clearTimeout(state.disconnectTimer);state.disconnectTimer=null}
