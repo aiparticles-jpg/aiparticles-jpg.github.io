@@ -134,6 +134,50 @@ try {
     });
     const loaded = await store.getPairwiseContact(surrogate);
     const list = await store.listPairwiseContacts();
+    const event = await store.addPairwiseConversationEvent({
+      id: "pairwise-event-1", contact_surrogate: surrogate,
+      type: "text", direction: "outgoing", text: "pairwise local event",
+      created_at: new Date().toISOString(), delivery_status: "sending"
+    });
+    const deliveryUpdated = await store.updatePairwiseConversationDeliveryStatus(
+      surrogate, event.id, "delivered"
+    );
+    const pairwiseEvents = await store.listPairwiseConversationEvents(surrogate);
+    await store.addPairwiseCallHistoryEntry({
+      id: "pairwise-call-1", contact_surrogate: surrogate,
+      contact_name: "Damir", outcome: "outgoing", created_at: new Date().toISOString()
+    });
+    const pairwiseHistory = await store.listPairwiseCallHistory();
+
+    const queued = await store.enqueuePairwiseOutboxMessage(
+      surrogate, "text", { text: "encrypted after reservation" }, "dedupe-1"
+    );
+    const encryptedOutbox = await store.savePairwiseOutboxEnvelope(
+      queued.id, { v: 2, data: "A".repeat(40) }
+    );
+    const outboxRows = await store.listPairwiseOutboxMessages(surrogate);
+    const nextOutgoing = await store.allocatePairwiseOutgoingSequence(surrogate);
+    const gapHandled = await store.advancePairwiseIncomingSequence(surrogate, "2");
+    const contiguousHandled = await store.advancePairwiseIncomingSequence(surrogate, "1");
+    const sequenceState = await store.getPairwiseSequenceState(surrogate);
+    await store.setPairwiseInboxCursor("88");
+    const inboxCursor = await store.getPairwiseInboxCursor();
+    let cursorBackwardsRejected = false;
+    try { await store.setPairwiseInboxCursor("87"); } catch { cursorBackwardsRejected = true; }
+
+    const quarantineId = await store.savePairwiseInboxQuarantine({
+      contactSurrogate: surrogate, recipientSeq: "9",
+      payload: { v: 2, data: "B".repeat(40) }, reason: "test"
+    });
+    const quarantineRows = await store.listPairwiseInboxQuarantine(surrogate);
+    const quarantineDeleted = await store.deletePairwiseInboxQuarantine(surrogate, "9");
+    const cancelId = await store.savePairwisePendingCallCancel({
+      contactSurrogate: surrogate, sid: "pairwise-sid-1",
+      expiresAt: Date.now() + 30000, receivedAt: Date.now(), kind: "cancel"
+    });
+    const pendingCancel = await store.getPairwisePendingCallCancel(surrogate, "pairwise-sid-1");
+    const cancelDeleted = await store.deletePairwisePendingCallCancel(surrogate, "pairwise-sid-1");
+    const outboxDeleted = await store.deletePairwiseOutboxMessage(queued.id);
 
     let rawIdRejected = false;
     try {
@@ -192,6 +236,13 @@ try {
       surrogateStored: saved.contact_surrogate === surrogate,
       permissionPreservedAcrossUpdate: updated.permission_ciphertext === permission && loaded.permission_ciphertext === permission,
       sharedSecretPreservedAcrossUpdate: updated.shared_secret === "F".repeat(43) && loaded.shared_secret === "F".repeat(43),
+      pairwiseEventPersisted: pairwiseEvents.length === 1 && pairwiseEvents[0].delivery_status === "delivered" && deliveryUpdated,
+      pairwiseCallHistoryPersisted: pairwiseHistory.some(item => item.id === "pairwise-call-1"),
+      pairwiseOutboxPersisted: encryptedOutbox.status === "pending" && encryptedOutbox.payload.v === 2 && outboxRows.length === 1 && outboxRows[0].status === "pending" && outboxDeleted,
+      pairwiseSequenceCorrect: nextOutgoing === "2" && gapHandled === false && contiguousHandled === true && sequenceState.outgoing === "2" && sequenceState.incoming === "2",
+      pairwiseCursorCorrect: inboxCursor === "88" && cursorBackwardsRejected,
+      pairwiseQuarantinePersisted: quarantineId === surrogate + ":9" && quarantineRows.length === 1 && quarantineDeleted,
+      pairwiseCallCancelPersisted: cancelId === surrogate + ":pairwise-sid-1" && pendingCancel?.sid === "pairwise-sid-1" && cancelDeleted,
       listCount: list.length,
       noRawPeerIdInPairwiseRecord: !Object.hasOwn(loaded, "user_id") && !Object.hasOwn(loaded, "peer_id"),
       rawIdRejected,
@@ -222,6 +273,13 @@ try {
     surrogateStored: true,
     permissionPreservedAcrossUpdate: true,
     sharedSecretPreservedAcrossUpdate: true,
+    pairwiseEventPersisted: true,
+    pairwiseCallHistoryPersisted: true,
+    pairwiseOutboxPersisted: true,
+    pairwiseSequenceCorrect: true,
+    pairwiseCursorCorrect: true,
+    pairwiseQuarantinePersisted: true,
+    pairwiseCallCancelPersisted: true,
     listCount: 2,
     noRawPeerIdInPairwiseRecord: true,
     rawIdRejected: true,
