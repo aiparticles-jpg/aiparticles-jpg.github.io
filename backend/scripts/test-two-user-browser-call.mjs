@@ -79,12 +79,12 @@ async function waitForPairwiseContact(page, label) {
         request.onerror = () => reject(request.error);
       });
     } finally { db.close(); }
-  }, null, { timeout: 90000 });
+  }, null, { timeout: 12000 });
   const surrogate = await readPairwiseContactSurrogate(page);
   assert.match(surrogate || "", /^[0-9a-f]{64}$/i, label + " did not persist a pairwise contact surrogate.");
   await page.waitForFunction(value =>
     !!document.querySelector('.contact-list-item[data-peer="pairwise:' + value + '"]'),
-    surrogate, { timeout: 30000 });
+    surrogate, { timeout: 12000 });
   console.log(`PASS: ${label} saved the contact under its own viewer-specific surrogate.`);
   return surrogate;
 }
@@ -115,22 +115,22 @@ async function bootUser(context, label, failures, pages, temporaryUserIds) {
       failures.push(label + " worker module HTTP " + response.status() + ": " + response.url());
     }
   });
-  await page.goto(BASE_URL, { waitUntil: "domcontentloaded", timeout: 45000 });
+  await page.goto(BASE_URL, { waitUntil: "domcontentloaded", timeout: 10000 });
   await page.waitForFunction(
     () => document.documentElement.dataset.voicelinkBooted === "true",
     null,
-    { timeout: 60000 }
+    { timeout: 10000 }
   );
   await page.waitForFunction(() => {
     const raw = localStorage.getItem("voicelink-supabase-auth-v1");
     try { return !!JSON.parse(raw || "null")?.user?.id; } catch { return false; }
-  }, null, { timeout: 45000 });
+  }, null, { timeout: 10000 });
   const userId = await authUserId(page);
   if (userId) temporaryUserIds.push(userId);
   await page.waitForFunction(
     () => (window.__vlSharedWorkerEvents || []).some(event => event.type === "CONNECTED"),
     null,
-    { timeout: 20000 }
+    { timeout: 10000 }
   );
   assert.match(userId || "", /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, label + " did not receive an anonymous Supabase Auth UUID.");
   assert.equal(await page.locator("#vl-startup-failure").isVisible(), false, label + " showed startup failure.");
@@ -142,7 +142,7 @@ async function waitForContact(page, peerId, label) {
   await page.waitForFunction(id =>
     !!document.querySelector(`.contact-list-item[data-peer="${id}"]`),
     peerId,
-    { timeout: 90000 }
+    { timeout: 12000 }
   );
   console.log(`PASS: ${label} saved the other user as a contact.`);
 }
@@ -395,8 +395,9 @@ try {
   await userA.page.waitForFunction(() => {
     const value = document.querySelector("#invite-url")?.textContent?.trim() || "";
     const status = document.querySelector("#invite-status")?.textContent?.trim() || "";
-    return (value.startsWith("https://") && value.includes("#contact=")) || Boolean(status);
-  }, null, { timeout: 45000 });
+    const failed = /^(Приглашение не создано|Ошибка|Не удалось)/i.test(status);
+    return (value.startsWith("https://") && value.includes("#contact=")) || failed;
+  }, null, { timeout: 15000 });
   const inviteStatus = await userA.page.locator("#invite-status").textContent();
   const inviteUrlText = (await userA.page.locator("#invite-url").textContent()).trim();
   assert.ok(inviteUrlText.startsWith("https://") && inviteUrlText.includes("#contact="),
@@ -410,7 +411,7 @@ try {
   // the invitation and sends the encrypted first contact_accept Inbox message.
   await userB.page.locator("#add-contact-fab").click();
   await userB.page.locator("#contact-package").fill(invitationUrl);
-  await userB.page.locator("#contact-invitation-details").waitFor({ state: "visible", timeout: 45000 });
+  await userB.page.locator("#contact-invitation-details").waitFor({ state: "visible", timeout: 10000 });
   await userB.page.locator("#contact-name").fill("CI User A");
   await userB.page.locator("#import-contact").click();
   const surrogateA = await waitForPairwiseContact(userA.page, "User A");
@@ -433,13 +434,13 @@ try {
   const messageA = "CI pairwise A to B " + crypto.randomUUID();
   await userA.page.locator("#chat-message").fill(messageA);
   await userA.page.locator("#send-chat-message").click();
-  await userA.page.waitForFunction(() => document.querySelector("#chat-message")?.value === "", null, { timeout: 15000 });
-  await userB.page.waitForFunction(value => (document.querySelector("#chat-events")?.textContent || "").includes(value), messageA, { timeout: 45000 });
+  await userA.page.waitForFunction(() => document.querySelector("#chat-message")?.value === "", null, { timeout: 10000 });
+  await userB.page.waitForFunction(value => (document.querySelector("#chat-events")?.textContent || "").includes(value), messageA, { timeout: 10000 });
   const messageB = "CI pairwise B to A " + crypto.randomUUID();
   await userB.page.locator("#chat-message").fill(messageB);
   await userB.page.locator("#send-chat-message").click();
-  await userB.page.waitForFunction(() => document.querySelector("#chat-message")?.value === "", null, { timeout: 15000 });
-  await userA.page.waitForFunction(value => (document.querySelector("#chat-events")?.textContent || "").includes(value), messageB, { timeout: 45000 });
+  await userB.page.waitForFunction(() => document.querySelector("#chat-message")?.value === "", null, { timeout: 10000 });
+  await userA.page.waitForFunction(value => (document.querySelector("#chat-events")?.textContent || "").includes(value), messageB, { timeout: 10000 });
   console.log("PASS: bidirectional pairwise encrypted chat delivered through the active UI.");
 
   // The active pairwise sequence state is keyed only by each viewer's surrogate.
@@ -480,25 +481,25 @@ try {
   await userA.page.locator("#contact-screen-call").click();
 
   // The callee must receive the real durable Inbox hello before accepting.
-  await userB.page.locator("#answer-incoming").waitFor({ state: "visible", timeout: 90000 });
+  await userB.page.locator("#answer-incoming").waitFor({ state: "visible", timeout: 12000 });
   console.log("PASS: User B received User A's authenticated incoming-call event.");
   await userB.page.locator("#answer-incoming").click();
 
   // Both pages must construct real RTCPeerConnections and exchange SDP/ICE
   // over the actual encrypted Supabase Inbox signaling path.
   await Promise.all([
-    userA.page.waitForFunction(() => (window.__vlPeerConnections || []).length > 0, null, { timeout: 45000 }),
-    userB.page.waitForFunction(() => (window.__vlPeerConnections || []).length > 0, null, { timeout: 45000 })
+    userA.page.waitForFunction(() => (window.__vlPeerConnections || []).length > 0, null, { timeout: 10000 }),
+    userB.page.waitForFunction(() => (window.__vlPeerConnections || []).length > 0, null, { timeout: 10000 })
   ]);
   await Promise.all([
-    userA.page.waitForFunction(() => window.__vlPeerConnections.some(pc => pc.connectionState === "connected"), null, { timeout: 90000 }),
-    userB.page.waitForFunction(() => window.__vlPeerConnections.some(pc => pc.connectionState === "connected"), null, { timeout: 90000 })
+    userA.page.waitForFunction(() => window.__vlPeerConnections.some(pc => pc.connectionState === "connected"), null, { timeout: 12000 }),
+    userB.page.waitForFunction(() => window.__vlPeerConnections.some(pc => pc.connectionState === "connected"), null, { timeout: 12000 })
   ]);
   console.log("PASS: both real RTCPeerConnections reached connectionState=connected.");
 
   // Require actual bidirectional audio RTP, not merely a successful SDP exchange.
   async function waitForBidirectionalAudio(page, label) {
-    const deadline = Date.now() + 45000;
+    const deadline = Date.now() + 20000;
     let last = null;
     while (Date.now() < deadline) {
       last = await page.evaluate(async () => {
@@ -535,9 +536,9 @@ try {
           last.localTrackReadyState === "live" && last.remoteTrackReadyState === "live") {
         return last;
       }
-      await page.waitForTimeout(250);
+      await page.waitForTimeout(150);
     }
-    throw new Error(label + " did not produce bidirectional audio RTP within 45s; last snapshot=" + JSON.stringify(last));
+    throw new Error(label + " did not produce bidirectional audio RTP within 20s; last snapshot=" + JSON.stringify(last));
   }
 
   const [rtpA, rtpB] = await Promise.all([
@@ -567,8 +568,8 @@ try {
   // End the call through the app UI and confirm both pages close the peer session.
   await userA.page.locator("#hangup").click();
   await Promise.all([
-    userA.page.waitForFunction(() => (window.__vlPeerConnections || []).every(pc => pc.connectionState === "closed"), null, { timeout: 15000 }),
-    userB.page.waitForFunction(() => (window.__vlPeerConnections || []).every(pc => pc.connectionState === "closed"), null, { timeout: 20000 })
+    userA.page.waitForFunction(() => (window.__vlPeerConnections || []).every(pc => pc.connectionState === "closed"), null, { timeout: 10000 }),
+    userB.page.waitForFunction(() => (window.__vlPeerConnections || []).every(pc => pc.connectionState === "closed"), null, { timeout: 10000 })
   ]);
   console.log("PASS: hangup propagated and both PeerConnections closed.");
   console.log("ALL TWO-USER VOICELINK CALL E2E CHECKS PASSED.");
