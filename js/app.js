@@ -8,7 +8,6 @@ import { sendPairwisePushEvent } from "./pairwise-push-client.mjs";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveCreatedPairwiseContact, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs";
 import { isSupabaseContactActive } from "./supabase-contact-migration.mjs?v=1";
 import { loginOneSignalUser, enableOneSignalPush, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics } from "./onesignal.js?v=9";
-import { sendPushEventToContact } from "./push-api.js?v=7";
 import { getSupabaseIdentity, getSupabaseClient, registerOneSignalDevice, createSupabaseInvitation, submitSupabaseInvitationAcceptance, submitSupabaseDiagnosticSnapshot, subscribeSupabaseInbox, fetchSupabaseInbox, decryptSupabaseInboxRecord, flushSupabaseOutbox } from "./supabase-client.js?v=18";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { createSerialTaskQueue } from "./supabase-inbox-queue.mjs?v=1";
@@ -1026,7 +1025,6 @@ function createSecureSignaling(me,peer=""){
    }
   },
   onRejectOutgoing:info=>{finishRejectedCall(info).catch(error=>showError(error.message||String(error)))},
-  onDialing:info=>{if(!state.answeringCall){startOutgoingCall(info);sendPushEventToContact(state.callPeer||state.secure?.peer||info.peer,"incoming_call",info.callId,info.expiresAt,debug).then(()=>debug("OneSignal принял push входящего вызова.")).catch(error=>debug("Push не отправлен (сигнализация звонка работает через Supabase): "+error.message))}},
   onReady:()=>{
    const secure=state.secure;
    const lateOutgoingAnswer=!state.outgoingCall&&secure?.helloDirection==="outgoing";
@@ -3864,8 +3862,7 @@ async function initializeApp(){
   if(migration.unresolved_contacts.length){   debug("Старые контакты сохранены без изменений и временно исключены из звонков: "+
     migration.unresolved_contacts.map(contact=>contact.name+" ("+contact.reason+")").join("; ")+".");
   }
-  await redeemPendingSupabaseInvitations();
-  await flushPendingSupabaseOutboxes("запуск приложения");
+  // Legacy UUID invitations and outboxes are intentionally not replayed; linked local data is migrated below.
   await refreshContactOptions();
    if(deepLinkInvitation)await validateContactInvitation(els.contactPackage.value,"Ссылка-приглашение");
   if(!state.supabaseUserId)throw Error("Supabase Auth не инициализирован.");
