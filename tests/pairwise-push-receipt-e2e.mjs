@@ -211,7 +211,7 @@ try {
   assert.ok(invitationUrl, "Pairwise invitation URL was not created.");
   const parsedInvite = new URL(invitationUrl);
   assert.equal(parsedInvite.origin, new URL(PAGE_URL).origin, "Invitation URL has unexpected origin.");
-  assert.ok(parsedInvite.searchParams.has("invite"), "Invitation URL has no package.");
+  assert.ok(new URLSearchParams(parsedInvite.hash.slice(1)).has("contact"), "Invitation URL has no pairwise contact package.");
   console.log("PASS: A created a pairwise invitation package.");
 
   // Keep B in the already-registered page; parse the exact invitation URL
