@@ -68,7 +68,8 @@ assert.throws(() => parsePairwiseInvitationPackage({ version: pkg.version, invit
 const redeemed = await redeemPairwiseInvitation(supabase, pkg);
 assert.deepEqual(redeemed, {
   contact_surrogate: surrogate,
-  conversation_context: context
+  conversation_context: context,
+  invitation_key_hash: invitationHash
 });
 assert.equal(Object.hasOwn(redeemed, "peer_id"), false);
 assert.equal(rpcCalls[1].name, "redeem_pairwise_invitation_v2");
