@@ -19,12 +19,13 @@ function showStartupMessage(title, message, details = "") {
 }
 
 async function startVoiceLink() {
-  // Explicit opt-in for the real two-tab SharedWorker failover test only.
-  // The normal single-instance lock remains unchanged for every ordinary launch.
+  // SharedWorker + Web Locks provide the shared Inbox owner and per-contact call exclusion.
+  // Browsers without both capabilities retain the safe single-tab fallback.
   const testMultiTab = new URLSearchParams(location.search).get("vl-inbox-test-multi-tab") === "1";
-  if (testMultiTab) {
+  const sharedMultiTabSupported = typeof SharedWorker === "function" && !!navigator.locks?.request;
+  if (testMultiTab || sharedMultiTabSupported) {
     try {
-      await import("./app.js?v=382");
+      await import("./app.js?v=383");
     } catch (error) {
       showStartupMessage(
         "Не удалось запустить тестовую вкладку VoiceLink",
@@ -57,7 +58,7 @@ async function startVoiceLink() {
           return;
         }
 
-        await import("./app.js?v=382");
+        await import("./app.js?v=383");
         await new Promise(resolve => window.addEventListener("pagehide", resolve, { once: true }));
       }
     );
