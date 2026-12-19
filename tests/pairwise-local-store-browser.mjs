@@ -179,6 +179,34 @@ try {
     const cancelDeleted = await store.deletePairwisePendingCallCancel(surrogate, "pairwise-sid-1");
     const outboxDeleted = await store.deletePairwiseOutboxMessage(queued.id);
 
+    const pairwiseClient = await import("/js/pairwise-inbox-client-v2.mjs?pairwise-outbox-v2-test=1");
+    const sendContact = {
+      contact_surrogate: surrogate, conversation_context: contextId,
+      local_is_canonical_a: true, shared_secret: "F".repeat(43)
+    };
+    const rpcCalls = [];
+    let failFirstSend = true;
+    const mockSupabase = {
+      async rpc(name, args) {
+        rpcCalls.push({ name, args });
+        if (failFirstSend) {
+          failFirstSend = false;
+          return { data: null, error: new Error("temporary network failure") };
+        }
+        return { data: [{ message_id: "pairwise-server-1", recipient_seq: "101",
+          created_at: new Date().toISOString() }], error: null };
+      }
+    };
+    let firstSendFailed = false;
+    try {
+      await pairwiseClient.queueAndSubmitPairwiseMessageV2(
+        mockSupabase, sendContact, "text", { text: "retry safely" }, "pairwise-retry-1"
+      );
+    } catch { firstSendFailed = true; }
+    const pendingAfterNetworkFailure = await store.listPairwiseOutboxMessages(surrogate);
+    const retryResults = await pairwiseClient.retryPairwiseOutboxMessagesV2(mockSupabase, sendContact);
+    const outboxAfterRetry = await store.listPairwiseOutboxMessages(surrogate);
+
     let rawIdRejected = false;
     try {
       await store.savePairwiseContact({
@@ -239,6 +267,11 @@ try {
       pairwiseEventPersisted: pairwiseEvents.length === 1 && pairwiseEvents[0].delivery_status === "delivered" && deliveryUpdated,
       pairwiseCallHistoryPersisted: pairwiseHistory.some(item => item.id === "pairwise-call-1"),
       pairwiseOutboxPersisted: encryptedOutbox.status === "pending" && encryptedOutbox.payload.v === 2 && outboxRows.length === 1 && outboxRows[0].status === "pending" && outboxDeleted,
+      pairwiseOutboxRetryStable: firstSendFailed && pendingAfterNetworkFailure.length === 1 &&
+        pendingAfterNetworkFailure[0].status === "pending" && pendingAfterNetworkFailure[0].payload.v === 2 &&
+        !Object.hasOwn(pendingAfterNetworkFailure[0], "body") && retryResults[0]?.status === "sent" &&
+        rpcCalls.length === 2 && JSON.stringify(rpcCalls[0].args.p_payload) === JSON.stringify(rpcCalls[1].args.p_payload) &&
+        outboxAfterRetry.length === 0,
       pairwiseSequenceCorrect: nextOutgoing === "2" && gapHandled === false && contiguousHandled === true && sequenceState.outgoing === "2" && sequenceState.incoming === "2",
       pairwiseCursorCorrect: inboxCursor === "88" && cursorBackwardsRejected,
       pairwiseQuarantinePersisted: quarantineId === surrogate + ":9" && quarantineRows.length === 1 && quarantineDeleted,
@@ -276,6 +309,7 @@ try {
     pairwiseEventPersisted: true,
     pairwiseCallHistoryPersisted: true,
     pairwiseOutboxPersisted: true,
+    pairwiseOutboxRetryStable: true,
     pairwiseSequenceCorrect: true,
     pairwiseCursorCorrect: true,
     pairwiseQuarantinePersisted: true,
