@@ -98,8 +98,8 @@ function vlIsPairwiseSurrogate(value){
 
 function vlOpenPushDb(){
  return new Promise((resolve,reject)=>{
-  const request=indexedDB.open(VL_PUSH_DB,1);
-  request.onupgradeneeded=()=>request.result.createObjectStore("events",{autoIncrement:true});
+  const request=indexedDB.open(VL_PUSH_DB,2);
+  request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains("events"))request.result.createObjectStore("events",{autoIncrement:true});};
   request.onsuccess=()=>resolve(request.result);
   request.onerror=()=>reject(request.error||new Error("IndexedDB open failed"));
  });
@@ -384,7 +384,7 @@ self.addEventListener("message",event=>{
   return;
  }
  if(event.data?.type==="VL_GET_SW_STATUS"){
-  event.source?.postMessage({type:"VL_SW_STATUS",requestRole:event.data.role||"unknown",workerBuild:"2026-12-19-push-receipt-journal-1",scriptURL:self.location.href,scope:self.registration.scope});
+  event.source?.postMessage({type:"VL_SW_STATUS",requestRole:event.data.role||"unknown",workerBuild:"2026-12-19-push-receipt-journal-2",scriptURL:self.location.href,scope:self.registration.scope});
   return;
  }
  if(event.data?.type==="VL_GET_SW_LOG"){event.waitUntil(vlReadLog().then(logs=>event.source?.postMessage({type:"VL_SW_LOG",logs})).catch(()=>event.source?.postMessage({type:"VL_SW_LOG",logs:[]})));return;}
@@ -403,7 +403,7 @@ self.addEventListener("message",event=>{
 // an installed worker can remain waiting and the previous push handler keeps running.
 self.addEventListener("install",event=>{
  event.waitUntil((async()=>{
-  await vlWriteLog("install_skip_waiting_requested",{build:"2026-12-19-push-receipt-journal-1"});
+  await vlWriteLog("install_skip_waiting_requested",{build:"2026-12-19-push-receipt-journal-2"});
   await self.skipWaiting();
  })());
 });
@@ -411,7 +411,7 @@ self.addEventListener("install",event=>{
 self.addEventListener("activate",event=>{
  event.waitUntil((async()=>{
   await self.clients.claim();
-  await vlWriteLog("worker_activated",{build:"2026-12-19-push-receipt-journal-1"});
+  await vlWriteLog("worker_activated",{build:"2026-12-19-push-receipt-journal-2"});
  })());
 });
 
