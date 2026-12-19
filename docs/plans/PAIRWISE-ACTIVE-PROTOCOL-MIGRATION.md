@@ -212,3 +212,13 @@ References checked: [Supabase Broadcast](https://supabase.com/docs/guides/realti
 - Migrated v1 outbox records remain blocked with `legacy_requires_reencrypt`; the retry adapter will not submit them under v2 until an explicit re-encryption path is performed.
 - Browser IndexedDB v8 workflow [50471238624](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50471238624) passed the full migration and local CRUD suite, including stable-ciphertext retry after a simulated network failure and blocking legacy envelopes. Syntax/unit workflow [50471238588](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50471238588) and Chromium startup/SharedWorker failover workflow [50471203103](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50471203103) passed.
 - This is still a branch implementation; the active SharedWorker and main UI have not been switched to pairwise v2.
+
+
+## 16. Pairwise v2 SharedWorker Inbox wiring (branch-only, first stage)
+
+- Added `js/pairwise-sharedworker-inbox-v2.mjs`, a SharedWorker-owned Inbox drain that uses the durable pairwise fetch RPC as source of truth and treats Realtime only as a wake-up signal.
+- Wired the existing SharedWorker Realtime channel to distinguish sanitized pairwise records by `sender_surrogate`; these events invoke the pairwise durable fetch path, while UUID-shaped legacy records continue through the unchanged v1 processor.
+- On `SUBSCRIBED`, the worker now runs both the legacy recovery path and pairwise recovery. Pairwise processing uses local pairwise contacts and the v2 AES-GCM decrypt adapter; incoming text is persisted in `pairwise_conversation`, delivery receipts update the corresponding outgoing event, and the pairwise recipient cursor advances only after local persistence.
+- Pairwise recipient cursor and sender sequence are durable in IndexedDB. A sender-sequence gap or unsupported/malformed event is stored in pairwise quarantine and the recipient cursor advances so one quarantined row cannot block unrelated conversations. The sender sequence is not advanced for quarantined rows.
+- Added unit tests for incoming text, delivery receipt, sender-sequence gap, and unsupported signaling types. These tests run in the existing browser-module CI workflow.
+- This is deliberately a first-stage Inbox integration: pairwise call signaling, key rotation, delivery-receipt sending, quarantine replay, pairwise contact UI, and full two-device E2E are not yet wired. No main-app cutover or live SQL migration was performed.
