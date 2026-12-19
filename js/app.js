@@ -1,84 +1,2692 @@
-async function importContactFromInput(){
- importingContact=true;
- updateImportContactButton();
- try{
-  const verified=await verifyContactPackage(els.contactPackage.value);
-  if(verified.user_id===state.me)throw Error("Это ваше собственное приглашение. Его нельзя добавить в контакты.");
-  const name=els.contactName.value.trim();
-  const profileName=getProfileDisplayName();
-  const senderDisplayName=profileName||String(els.responseDisplayName.value||"").trim().slice(0,40);
-  const saveSenderName=!profileName&&!!senderDisplayName&&els.saveResponseDisplayName.checked;
-  if(!name)throw Error("Укажите имя, под которым контакт будет сохранён только на этом устройстве.");
-  const existing=await getContact(verified.user_id);
-  if(existing&&!window.confirm("Этот контакт уже сохранён как «"+existing.name+"». Обновить данные приглашения? Локальное имя и история останутся без изменений."))return;
-  const localInvitation=await getIssuedInvitation(verified.invitation_id);
-  if(localInvitation&&(localInvitation.revoked||(localInvitation.secret||localInvitation.id)!==verified.invitation_id))throw Error("Этот ID приглашения уже зарегистрирован с другим ключом или был отозван.");
-  if(!localInvitation)await createIssuedInvitation({id:verified.invitation_id,secret:verified.invitation_id,created_at:Date.now(),max_activations:1});
-  const localGrant=await consumeIssuedInvitation({invitationId:verified.invitation_id,userId:verified.user_id,requestId:crypto.randomUUID()});
-  if(!localGrant.accepted)throw Error("Не удалось зарегистрировать локальное разрешение для контакта.");
-  const addedAt=new Date().toISOString();
-  await saveContact(existing
-   ?{...existing,...verified,grant_id:verified.invitation_id,shared_secret_created_at:Date.now(),name:existing.name,last_interaction_at:addedAt}
-   :{...verified,grant_id:verified.invitation_id,shared_secret_created_at:Date.now(),name,last_interaction_at:addedAt});
-  if(saveSenderName){
-   els.profileDisplayName.value=senderDisplayName;
-   persistProfileDisplayName();
-   debug("Имя отправителя сохранено в профиле по выбору пользователя.");
-  }
-  const savedContact=await getContact(verified.user_id);
-  if(savedContact?.invitation_id&&!savedContact.supabase_invitation_attempted_at&&!savedContact.supabase_invitation_redeemed_at){
-   await redeemSupabaseInvitationOnce(savedContact,"сразу после импорта");
-  }
-  await refreshContactOptions(verified.user_id);
-  if(state.secure&&!state.secure.active&&!state.connecting)setSecurePeer(verified.user_id);
+import { WebRtcAudio } from "./webrtc.js?v=47";
+import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
+import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=32";
+import { getCurrentSignalingIdentity } from "./local-identity.js?v=3";
+import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, touchContactActivity, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, getSupabaseInboxCursor, setSupabaseInboxCursor, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity, getPairwiseContact, listPairwiseContacts, savePairwiseContact, deletePairwiseContact, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState, migrateLegacyDataToPairwise } from "./local-store.js?v=40";
+import { INVITATION_FORMAT_VERSION, verifyContactPackage } from "./contact-exchange.js?v=18";
+import { createPairwiseInvitation, hashPairwiseInvitationId } from "./pairwise-identity-client.mjs";
+import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveCreatedPairwiseContact, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs";
+import { isSupabaseContactActive } from "./supabase-contact-migration.mjs?v=1";
+import { loginOneSignalUser, enableOneSignalPush, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics } from "./onesignal.js?v=9";
+import { sendPushEventToContact } from "./push-api.js?v=7";
+import { getSupabaseIdentity, getSupabaseClient, registerOneSignalDevice, createSupabaseInvitation, submitSupabaseInvitationAcceptance, submitSupabaseDiagnosticSnapshot, subscribeSupabaseInbox, fetchSupabaseInbox, decryptSupabaseInboxRecord, flushSupabaseOutbox } from "./supabase-client.js?v=18";
+import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
+import { createSerialTaskQueue } from "./supabase-inbox-queue.mjs?v=1";
+import { decryptSupabaseInboxWithLocalKeys } from "./supabase-inbox-worker-domain.mjs?v=3";
+import { validateSupabaseInboxRecord, inspectSupabaseInboxSequence } from "./supabase-inbox-domain.mjs?v=1";
+import { createConversationRepositoryClient } from "./conversation-repository-client.mjs?v=1";
+import { acceptSupabaseInboxContact } from "./supabase-inbox-contact-domain.mjs?v=2";
+import { shouldPageAdvanceSupabaseSenderSequence } from "./supabase-inbox-sequence-domain.mjs?v=1";
+import { mapLegacyPairwiseContacts } from "./pairwise-identity-client.mjs";
+import { createPairwiseCallSignalingTransport } from "./pairwise-call-signaling-v2.mjs";
+import { acquirePairwiseCallTabLock } from "./pairwise-call-lock-v2.mjs";
+import { createPairwiseOutgoingCallState } from "./pairwise-call-domain-v2.mjs";
 
-  els.contactPackage.value="";
-  updatePasteContactButton();
-  els.contactName.value="";
-  closeAddContactScreen();
-  clearError();
-  debug("Импортирован и криптографически проверен контакт: "+name+".");
-  const contactItem=Array.from(els.contactList.querySelectorAll(".contact-list-item[data-peer]"))
-   .find(item=>item.dataset.peer===verified.user_id);
-  if(contactItem)openContactScreen(contactItem,false,{returnTo:"main"});
-  else debug("Контакт сохранён, но его карточку не удалось открыть автоматически.");
-  const latestContact=await getContact(verified.user_id);
-  const supabaseLinked=!!latestContact?.supabase_invitation_redeemed_at;
-  if(!supabaseLinked)throw Error("Не удалось установить Supabase-связь. Старый транспорт отключён; попросите собеседника создать новую ссылку-приглашение и повторите импорт.");
-  debug("Контакт принят через единый Supabase v1 протокол.");
-
- }catch(error){
-  setInlineStatus(els.qrStatus,error.message||"Не удалось импортировать контакт.",true);
- }finally{importingContact=false;updateImportContactButton()}
+const conversationRepository=createConversationRepositoryClient();
+const $=id=>document.getElementById(id);
+const els={
+ contactList:$("contacts-list"),appNotice:$("app-notice"),supabaseStatus:$("supabase-status"),renderStatus:$("render-status"),serviceWorkerStatus:$("service-worker-status"),webPushStatus:$("web-push-status"),profileDockButton:$("profile-dock-button"),profileDockLabel:$("profile-dock-label"),profileScreen:$("profile-screen"),profileScreenBack:$("profile-screen-back"),invitationScreen:$("invitation-screen"),invitationScreenBack:$("invitation-screen-back"),invitationScreenStatus:$("invitation-screen-status"),diagnosticDockButton:$("diagnostic-dock-button"),contactDiagnosticButton:$("contact-diagnostic-button"),contactDiagnosticsFooter:$("contact-diagnostics-footer"),debugMode:$("debug-mode"),diagnosticScreen:$("diagnostic-screen"),diagnosticScreenBack:$("diagnostic-screen-back"),diagnosticUploadStatus:$("diagnostic-upload-status"),supabaseLocalPeer:$("supabase-local-peer"),inspectSupabaseLocalStorage:$("inspect-supabase-local-storage"),supabaseLocalStorageStatus:$("supabase-local-storage-status"),supabaseLocalStorageOutput:$("supabase-local-storage-output"),addContactFab:$("add-contact-fab"),addContactScreen:$("add-contact-screen"),addContactScreenBack:$("add-contact-screen-back"),firstContactWelcome:$("first-contact-welcome"),contactListItems:$("contacts-list-items"),contactSearch:$("contact-search"),contactSearchClear:$("contact-search-clear"),contactListEmpty:$("contacts-list-empty"),contactsCount:$("contacts-count"),contactScreen:$("contact-screen"),contactScreenBack:$("contact-screen-back"),contactScreenHeader:$("contact-screen-header"),contactScreenHeaderPlaceholder:$("contact-screen-header-placeholder"),callScreen:$("call-screen"),callScreenAvatar:$("call-screen-avatar"),callScreenName:$("call-screen-name"),callScreenStatus:$("call-screen-status"),contactDiagnosticsPlaceholder:$("contact-diagnostics-placeholder"),contactScreenAvatar:$("contact-screen-avatar"),contactScreenName:$("contact-screen-name"),contactScreenCall:$("contact-screen-call"),callError:$("call-error-message"),answerIncoming:$("answer-incoming"),contactScreenMenu:$("contact-screen-menu"),openContactEdit:$("open-contact-edit"),openContactDelete:$("open-contact-delete"),contactEditScreen:$("contact-edit-screen"),contactEditScreenBack:$("contact-edit-screen-back"),contactDeleteScreen:$("contact-delete-screen"),contactDeleteScreenBack:$("contact-delete-screen-back"),contactDeleteName:$("contact-delete-name"),confirmDeleteContact:$("confirm-delete-contact"),cancelDeleteContact:$("cancel-delete-contact"),brandAbout:$("brand-about"),headerMenu:$("header-menu"),openAboutScreen:$("open-about-screen"),openSettingsScreen:$("open-settings-screen"),aboutScreen:$("about-screen"),aboutScreenBack:$("about-screen-back"),settingsScreen:$("settings-screen"),settingsScreenBack:$("settings-screen-back"),peer:$("peer-contact"),connect:$("connect"),dismissIncoming:$("dismiss-incoming"),rejectIncoming:$("reject-incoming"),contactEditTools:$("contact-edit-tools"),editContactName:$("edit-contact-name"),saveContactName:$("save-contact-name"),indicator:$("connection-indicator"),
+ statusIcon:$("status-icon"),statusTitle:$("status-title"),statusText:$("status-text"),
+ transport:$("transport-label"),tcp:$("tcp-fallback"),hangup:$("hangup"),micToggle:$("mic-toggle"),speakerToggle:$("speaker-toggle"),cameraToggle:$("camera-toggle"),cameraSwitch:$("camera-switch"),
+ audio:$("remote-audio"),remoteVideo:$("remote-video"),localVideo:$("local-video"),callVideoStage:$("call-video-stage"),remoteVideoPlaceholder:$("remote-video-placeholder"),pilot:$("diagnostic-pilot"),cameraPilot:$("diagnostic-camera-pilot"),error:$("error-message"),debugLog:$("debug-log"),swDebugLog:$("sw-debug-log"),
+ copyDebugLog:$("copy-debug-log"),copySwDebugLog:$("copy-sw-debug-log"),debugUrl:$("debug-url"),debugState:$("debug-state"),oneSignalStatus:$("onesignal-status"),cameraDevicesStatus:$("camera-devices-status"),cameraDevicesList:$("camera-devices-list"),microphoneDevicesStatus:$("microphone-devices-status"),microphoneDevicesList:$("microphone-devices-list"),refreshCameraDevices:$("refresh-camera-devices"),
+  contactTools:$("contact-tools"),contactInvitationEntry:$("contact-invitation-entry"),contactInvitationDetails:$("contact-invitation-details"),contactPackage:$("contact-package"),pasteContact:$("paste-contact"),contactName:$("contact-name"),responseDisplayName:$("response-display-name"),saveResponseDisplayName:$("save-response-display-name"),saveResponseDisplayNameLabel:$("save-response-display-name-label"),responseDisplayNameSection:$("response-display-name-section"),importContact:$("import-contact"),scanQr:$("scan-qr"),qrVideo:$("qr-video"),qrStatus:$("qr-status"),profileDisplayName:$("profile-display-name"),inviteContactName:$("invite-contact-name"),inviteStatus:$("invite-status"),invitePushHint:$("invite-push-hint"),createInvite:$("create-invite"),inviteUrl:$("invite-url"),copyInviteInline:$("copy-invite-inline"),inviteQr:$("invite-qr"),replyInvite:$("reply-contact-invite"),replyInviteStatus:$("reply-contact-invite-status"),contactRequestText:$("contact-request-detail-text"),contactRequestReceivedAge:$("contact-request-received-age"),contactRequestAge:$("contact-request-age"),contactRequestActions:$("contact-request-actions"),acceptContactRequest:$("accept-contact-request"),declineContactRequest:$("decline-contact-request"),chatEvents:$("chat-events"),chatComposer:$("chat-composer"),chatMessage:$("chat-message"),sendChatMessage:$("send-chat-message")
+};
+const contactOverlayScreens=[
+ els.profileScreen,els.invitationScreen,els.diagnosticScreen,els.addContactScreen,
+ els.contactScreen,els.contactEditScreen,els.contactDeleteScreen,
+ els.aboutScreen,els.settingsScreen
+];
+function syncContactScreenOpenClass(){
+ const hasOpenScreen=contactOverlayScreens.some(screen=>screen&&!screen.classList.contains("hidden"));
+ document.body.classList.toggle("contact-screen-open",hasOpenScreen);
 }
-async function importContactFromInput(){
- importingContact=true;
- updateImportContactButton();
+// Keep the body state aligned even when an overlay is hidden by a path that
+// does not call its dedicated close handler.
+if(typeof MutationObserver!=="undefined"){
+ const contactOverlayObserver=new MutationObserver(syncContactScreenOpenClass);
+ for(const screen of contactOverlayScreens){
+  if(screen)contactOverlayObserver.observe(screen,{attributes:true,attributeFilter:["class"]});
+ }
+}
+syncContactScreenOpenClass();
+window.voicelinkIsReadingChat=senderId=>
+ document.visibilityState==="visible"&&
+ !els.contactScreen.classList.contains("hidden")&&
+ els.callScreen.classList.contains("hidden")&&
+ els.profileScreen.classList.contains("hidden")&&
+ els.invitationScreen.classList.contains("hidden")&&
+ els.diagnosticScreen.classList.contains("hidden")&&
+ els.addContactScreen.classList.contains("hidden")&&
+ els.aboutScreen.classList.contains("hidden")&&
+ els.settingsScreen.classList.contains("hidden")&&
+ els.contactEditScreen.classList.contains("hidden")&&
+ els.contactDeleteScreen.classList.contains("hidden")&&
+ els.peer.value===senderId;
+const PROFILE_DISPLAY_NAME_KEY="vl.profileDisplayName.v1";
+function getProfileDisplayName(){return String(els.profileDisplayName.value||"").trim().slice(0,40)}
+let profileInviteRevision=0;
+function getInviteContactName(){return String(els.inviteContactName.value||"").trim().slice(0,40)}
+function updateInviteUrlLabel(){
+ const name=getInviteContactName();
+ const label=document.getElementById("invite-url-label");
+ if(label)label.textContent=name?`Ссылка-приглашение для ${name}`:"Ваша ссылка-приглашение";
+}
+function persistProfileDisplayName(){
+ const value=getProfileDisplayName();
+ try{if(value)localStorage.setItem(PROFILE_DISPLAY_NAME_KEY,value);else localStorage.removeItem(PROFILE_DISPLAY_NAME_KEY)}
+ catch(error){debug("Не удалось сохранить имя профиля: "+(error.message||String(error)))}
+ return value;
+}
+try{els.profileDisplayName.value=localStorage.getItem(PROFILE_DISPLAY_NAME_KEY)||""}catch{els.profileDisplayName.value=""}
+let qrStream=null,qrScanActive=false;
+let originalEditContactName="";
+const CONTACT_REQUESTS_KEY="vl.contactRequestsSent.v1";
+const CONTACT_RESPONSE_INVITATIONS_KEY="vl.contactResponseInvitations.v1";
+function loadContactResponseInvitations(){
+ try{
+  const value=JSON.parse(localStorage.getItem(CONTACT_RESPONSE_INVITATIONS_KEY)||"{}");
+  return value&&typeof value==="object"&&!Array.isArray(value)?value:{};
+ }catch{return {}}
+}
+const contactResponseInvitations=loadContactResponseInvitations();
+function persistContactResponseInvitations(){
+ try{localStorage.setItem(CONTACT_RESPONSE_INVITATIONS_KEY,JSON.stringify(contactResponseInvitations))}
+ catch(error){debug("Не удалось сохранить идентификатор ответного приглашения: "+(error.message||String(error)))}
+}
+function rememberContactResponseInvitation(userId,invitationId,createdAt){
+ contactResponseInvitations[userId]={invitation_id:invitationId,created_at:Number(createdAt)||Date.now()};
+ persistContactResponseInvitations();
+}
+async function findReusableContactResponseInvitation(userId){
+ const remembered=contactResponseInvitations[userId];
+ if(remembered?.invitation_id){
+  const record=await getIssuedInvitation(remembered.invitation_id);
+  if(record&&!record.revoked)return record;
+  delete contactResponseInvitations[userId];
+  persistContactResponseInvitations();
+ }
+ // Older versions stored only the successful-send timestamp. Match it to
+ // the invitation record created immediately before that POST.
+ const sentAt=Number(sentContactRequests[userId]);
+ if(Number.isFinite(sentAt)&&sentAt>0){
+  const records=await listIssuedInvitations();
+  const candidates=records
+   .filter(record=>!record.revoked&&Math.abs(Number(record.created_at)-sentAt)<=120000)
+   .sort((a,b)=>Math.abs(Number(a.created_at)-sentAt)-Math.abs(Number(b.created_at)-sentAt));
+  if(candidates.length&&
+     (candidates.length===1||
+      Math.abs(Number(candidates[0].created_at)-sentAt)<Math.abs(Number(candidates[1].created_at)-sentAt))){
+   rememberContactResponseInvitation(userId,candidates[0].id,candidates[0].created_at);
+   return candidates[0];
+  }
+ }
+ throw Error("Не удалось однозначно найти ранее отправленное ответное приглашение на этом устройстве. Старое приглашение не заменено.");
+}
+const CONTACT_REQUESTS_CONFIRMED_KEY="vl.contactRequestsConfirmed.v1";
+function loadConfirmedContactRequests(){
+ try{const value=JSON.parse(localStorage.getItem(CONTACT_REQUESTS_CONFIRMED_KEY)||"[]");return Array.isArray(value)?value.filter(id=>SupabaseSecureSignaling.validUserId(id)):[]}
+ catch{return []}
+}
+const completedContactRequests=new Set(loadConfirmedContactRequests());
+function persistConfirmedContactRequests(){
+ try{localStorage.setItem(CONTACT_REQUESTS_CONFIRMED_KEY,JSON.stringify([...completedContactRequests]))}
+ catch(error){debug("Не удалось сохранить подтверждение обмена приглашениями: "+(error.message||String(error)))}
+}
+function markContactRequestReceived(userId){
+ if(!SupabaseSecureSignaling.validUserId(userId))return;
+ let changed=false;
+ if(!completedContactRequests.has(userId)){
+  completedContactRequests.add(userId);
+  persistConfirmedContactRequests();
+  changed=true;
+ }
+ if(Object.prototype.hasOwnProperty.call(sentContactRequests,userId)){
+  delete sentContactRequests[userId];
+  persistSentContactRequests();
+  changed=true;
+ }
+ if(els.peer.value===userId){
+  updateReplyInviteStatus();
+  updateCallButtons();
+ }
+ if(changed)debug("Получено корректно аутентифицированное сообщение от контакта; обмен приглашениями подтверждён.");
+}
+function loadSentContactRequests(){
+ try{const value=JSON.parse(localStorage.getItem(CONTACT_REQUESTS_KEY)||"{}");return value&&typeof value==="object"&&!Array.isArray(value)?value:{}}
+ catch{return {}}
+}
+const sentContactRequests=loadSentContactRequests();
+function persistSentContactRequests(){
+ try{localStorage.setItem(CONTACT_REQUESTS_KEY,JSON.stringify(sentContactRequests))}
+ catch(error){debug("Не удалось сохранить историю отправки приглашения: "+(error.message||String(error)))}
+}
+function markContactRequestSent(userId,invitationId,createdAt){
+ sentContactRequests[userId]=Date.now();
+ if(invitationId)rememberContactResponseInvitation(userId,invitationId,createdAt);
+ persistSentContactRequests();
+}
+function clearSentContactRequest(userId){
+ let changed=false;
+ if(Object.prototype.hasOwnProperty.call(contactResponseInvitations,userId)){
+  delete contactResponseInvitations[userId];
+  persistContactResponseInvitations();
+ }
+ if(Object.prototype.hasOwnProperty.call(sentContactRequests,userId)){delete sentContactRequests[userId];changed=true}
+ if(completedContactRequests.delete(userId)){persistConfirmedContactRequests();changed=true}
+ if(changed)persistSentContactRequests();
+}
+function updateReplyInviteStatus(){
+ const peer=els.peer.value;
+ const wasSent=!!sentContactRequests[peer]&&!completedContactRequests.has(peer);
+ setInlineStatus(els.replyInviteStatus,wasSent?"Ответное приглашение этому контакту уже отправлялось. При необходимости его можно послать ещё раз.":"");
+}
+const state={secure:null,webrtc:null,supabaseUserId:null,role:null,peerPresent:false,connecting:false,hangingUp:false,disconnectTimer:null,callStarted:false,answeringCall:false,editingName:false,incomingCall:false,incomingTimer:null,callAttemptTimer:null,callAttemptSid:null,callTimer:null,outgoingCall:false,outgoingCallExpiresAt:null,ringingKind:null,ringContext:null,ringPulseTimer:null,ringOscillators:[],ringMasterGain:null,ringAnalyser:null,ringDiagnosticTimers:[],ringDiagnosticDone:false,ringResumePromise:null,callPeer:"",callPeerLabel:"",callReturnFocus:null,pairwiseCall:null,micMuted:false,speakerOutputId:null,audioOutputCount:null,audioOutputCheckPending:false};
+
+const APP_VERSION_CHECK_INTERVAL_MS=24*60*60*1000;
+const APP_VERSION_LAST_CHECK_KEY="vl.appVersionLastCheck.v1";
+let appVersionCheckRunning=false;
+let appVersionReloadPending=false;
+function isVoiceLinkCallActive(){
+ return !!(state.connecting||state.hangingUp||state.peerPresent||state.callStarted||
+  state.answeringCall||state.outgoingCall||state.incomingCall||
+  state.pairwiseCall||state.secure?.active);
+}
+function shouldCheckPublishedAppVersion(){
+ try{
+  const last=Number(localStorage.getItem(APP_VERSION_LAST_CHECK_KEY)||0);
+  return !Number.isFinite(last)||Date.now()-last>=APP_VERSION_CHECK_INTERVAL_MS;
+ }catch{return true}
+}
+async function checkPublishedAppVersion(){
+ if(appVersionCheckRunning||!shouldCheckPublishedAppVersion())return;
+ appVersionCheckRunning=true;
+ try{
+  const endpoint=new URL("../version.json",import.meta.url);
+  endpoint.searchParams.set("check",String(Date.now()));
+  const response=await fetch(endpoint,{cache:"no-store",headers:{"Cache-Control":"no-cache"}});
+  if(!response.ok)throw new Error("HTTP "+response.status);
+  const published=await response.json();
+  if(typeof published.version!=="string"||!published.version.trim())throw new Error("Некорректный version.json");
+  try{localStorage.setItem(APP_VERSION_LAST_CHECK_KEY,String(Date.now()))}catch{}
+  const current=(document.getElementById("app-version")?.textContent||"").replace("Версия ","").trim();
+  if(!current||published.version===current)return;
+  appVersionReloadPending=true;
+  debug("Опубликована новая версия VoiceLink "+published.version+" (текущая "+current+").");
+  if(!isVoiceLinkCallActive())window.location.reload();
+ }catch(error){
+  debug("Проверка новой версии пока не удалась: "+(error.message||String(error)));
+ }finally{appVersionCheckRunning=false}
+}
+function handleAppVersionTabActivation(){
+ if(document.visibilityState!=="visible")return;
+ if(appVersionReloadPending){
+  if(!isVoiceLinkCallActive())window.location.reload();
+  return;
+ }
+ void checkPublishedAppVersion();
+}
+function startAppVersionWatcher(){
+ document.addEventListener("visibilitychange",handleAppVersionTabActivation);
+ // Opening the page in an already-visible tab is its first activation.
+ if(document.visibilityState==="visible")handleAppVersionTabActivation();
+}
+
+let diagnosticReportStartedPerf=null;
+const diagnosticLogAutoFollow={main:true,serviceWorker:true};
+const MAX_DIAGNOSTIC_LOG_LINES=200;
+function appendBoundedDiagnosticLine(element,line,placeholders=[]){
+ if(!element)return;
+ const current=element.textContent||"";
+ const lines=current&&!placeholders.includes(current)?current.split("\n"):[];
+ lines.push(String(line));
+ element.textContent=lines.slice(-MAX_DIAGNOSTIC_LOG_LINES).join("\n");
+}
+function scrollDiagnosticLogToBottom(element){
+ if(element)element.scrollTop=element.scrollHeight;
+}
+function disableDiagnosticLogAutoFollow(){
+ diagnosticLogAutoFollow.main=false;
+ diagnosticLogAutoFollow.serviceWorker=false;
+}
+for(const logElement of [els.debugLog,els.swDebugLog]){
+ if(!logElement)continue;
+ for(const eventName of ["wheel","touchstart","pointerdown","keydown"]){
+  logElement.addEventListener(eventName,disableDiagnosticLogAutoFollow,{passive:eventName!=="keydown"});
+ }
+}
+function resetDiagnosticLogAutoFollow(){
+ diagnosticLogAutoFollow.main=true;
+ diagnosticLogAutoFollow.serviceWorker=true;
+ requestAnimationFrame(()=>{
+  scrollDiagnosticLogToBottom(els.debugLog);
+  scrollDiagnosticLogToBottom(els.swDebugLog);
+ });
+}
+function formatDiagnosticLogTimestamp(date,elapsedMs){
+ const time=date.toLocaleTimeString("ru-RU",{hour12:false});
+ return "["+time+"."+String(date.getMilliseconds()).padStart(3,"0")+" (+"+(Math.max(0,elapsedMs)/1000).toFixed(3)+"s)]";
+}
+async function copyDiagnosticLog(element,button){
+ const value=element?.textContent?.trim();
+ if(!value)return;
+ const copiedAt=new Date().toLocaleString("ru-RU",{year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false});
+ const elapsedMs=Math.max(0,Math.round(performance.now()));
+ const elapsedSeconds=Math.floor(elapsedMs/1000);
+ const elapsedSinceStart="+"+String(Math.floor(elapsedSeconds/3600)).padStart(2,"0")+":"+String(Math.floor((elapsedSeconds%3600)/60)).padStart(2,"0")+":"+String(elapsedSeconds%60).padStart(2,"0")+"."+String(elapsedMs%1000).padStart(3,"0");
+ const textToCopy="\n"+value+"\n(Скопировано: "+copiedAt+"; с запуска: "+elapsedSinceStart+")\n\n";
+ try{
+  if(navigator.clipboard?.writeText){
+   await navigator.clipboard.writeText(textToCopy);
+  }else{
+   const temporary=document.createElement("textarea");
+   temporary.value=textToCopy;
+   temporary.setAttribute("readonly","");
+   temporary.style.position="fixed";temporary.style.opacity="0";
+   document.body.appendChild(temporary);temporary.select();
+   const copied=document.execCommand("copy");temporary.remove();
+   if(!copied)throw Error("Копирование не поддерживается браузером.");
+  }
+  const original=button.textContent;
+  button.textContent="Скопировано";
+  button.disabled=true;
+  window.setTimeout(()=>{button.textContent=original;button.disabled=false},1200);
+ }catch(error){
+  debug("Не удалось скопировать журнал: "+(error.message||String(error)));
+ }
+}
+function notifyServiceWorkerDiagnosticMode(enabled){
+ if(!("serviceWorker" in navigator))return;
+ const send=worker=>{try{worker?.postMessage({type:"VL_SET_DIAGNOSTIC_MODE",enabled:!!enabled})}catch{}};
+ send(navigator.serviceWorker.controller);
+ navigator.serviceWorker.getRegistration().then(reg=>{send(reg?.active);send(reg?.waiting);send(reg?.installing)}).catch(()=>{});
+}
+function getBrowserDiagnosticName(){
+ const ua=navigator.userAgent||"";
+ if(/EdgA?\//.test(ua))return "Microsoft Edge";
+ if(/OPR\//.test(ua)||/Opera/.test(ua))return "Opera";
+ if(/SamsungBrowser\//.test(ua))return "Samsung Internet";
+ if(/Firefox\//.test(ua)||/FxiOS\//.test(ua))return "Firefox";
+ if(/CriOS\//.test(ua))return "Google Chrome (iOS)";
+ if(/Chrome\//.test(ua))return "Google Chrome";
+ if(/Safari\//.test(ua))return "Safari";
+ return "Не определён (UA: "+ua.slice(0,100)+")";
+}
+function debug(message){
+ if(!els.debugMode?.checked)return;
+ const now=new Date();
+ const perfNow=performance.now();
+ if(diagnosticReportStartedPerf===null){
+  diagnosticReportStartedPerf=perfNow;
+  if(els.debugLog.textContent==="Ожидаем подключения. Здесь появятся события защищённого канала.")els.debugLog.textContent="";
+ }
+ const timestamp=formatDiagnosticLogTimestamp(now,perfNow-diagnosticReportStartedPerf);
+ appendBoundedDiagnosticLine(els.debugLog,timestamp+" "+message,["Ожидаем подключения. Здесь появятся события защищённого канала.","Диагностика выключена. Новые записи не сохраняются."]);
+ if(diagnosticLogAutoFollow.main)scrollDiagnosticLogToBottom(els.debugLog);
+}
+window.addEventListener("voicelink:onesignal-status",event=>{
+ if(els.oneSignalStatus&&event.detail?.text)els.oneSignalStatus.textContent=event.detail.text;
+ updateWebPushStatus();
+});
+function setStatus(title,text,kind="idle"){
+ els.statusTitle.textContent=title;els.statusText.textContent=text;
+ els.indicator.className="status-pill status-"+kind;
+ els.indicator.textContent=({idle:"Не подключено",wait:"Ожидание",live:"На связи",error:"Проблема"})[kind]||kind;
+ els.statusIcon.textContent=kind==="live"?"♫":kind==="error"?"!":"⌁";
+}
+function showError(message){
+ const target=els.callScreen&&!els.callScreen.classList.contains("hidden")?els.callError:els.error;
+ target.textContent=message;target.classList.remove("hidden");debug("ОШИБКА: "+message);
+}
+function clearError(){
+ for(const target of [els.error,els.callError])if(target){target.textContent="";target.classList.add("hidden")}
+}
+function clearInlineStatus(element){element.textContent="";element.classList.remove("hint-error")}
+function setInlineStatus(element,message,isError=false){
+ const screen=element.closest('[role="dialog"]');
+ if(screen?.classList.contains("hidden"))return false;
+ element.textContent=message;element.classList.toggle("hint-error",isError);return true;
+}
+let appNoticeTimer=null;
+function showAppNotice(message,isError=false){
+ if(!els.appNotice)return;
+ if(appNoticeTimer!==null)clearTimeout(appNoticeTimer);
+ els.appNotice.textContent=message;
+ els.appNotice.classList.toggle("hint-error",isError);
+ els.appNotice.classList.remove("hidden");
+ appNoticeTimer=window.setTimeout(()=>{els.appNotice.classList.add("hidden");els.appNotice.textContent="";appNoticeTimer=null},10000);
+}
+function setServiceStatus(element,message){if(element)element.textContent=message}
+function updateInvitePushHint(){
+ if(!els.invitePushHint)return;
+ if(!( "Notification" in window)){
+  els.invitePushHint.textContent="Этот браузер не поддерживает push-уведомления.";
+  els.invitePushHint.classList.remove("hidden");
+  return;
+ }
+ const permission=Notification.permission;
+ if(permission==="granted"){
+  els.invitePushHint.classList.add("hidden");
+ }else if(permission==="denied"){
+  els.invitePushHint.textContent="Уведомления для VoiceLink запрещены. Чтобы получать оповещения о входящих звонках, разрешите их для этого сайта в настройках браузера.";
+  els.invitePushHint.classList.remove("hidden");
+ }else{
+  els.invitePushHint.textContent="Для оповещений о входящих звонках VoiceLink использует push-уведомления. Если разрешение ещё не предоставлено, браузер предложит разрешить их при создании приглашения.";
+  els.invitePushHint.classList.remove("hidden");
+ }
+}
+function updateWebPushStatus(){
+ const permission="Notification" in window?Notification.permission:"unsupported";
+ const label=permission==="granted"?"Разрешены":permission==="denied"?"Запрещены":permission==="default"?"Ожидают разрешения":"Не поддерживается";
+ setServiceStatus(els.webPushStatus,label);
+}
+async function checkPushBackendAvailability(){
+ const baseUrl="https://signal-backend-9tai.onrender.com/api/health";
+ const started=performance.now();
+ const onlineBefore=navigator.onLine,visibilityBefore=document.visibilityState;
+ const requestId=crypto.randomUUID();
+ // Simple GET without custom headers; no CORS preflight is required.
+ const url=baseUrl+"?vl_diag="+encodeURIComponent(requestId);
+ setServiceStatus(els.renderStatus,"Проверяем доступность…");
+ debug(`[backend-health] START; requestId=${requestId}; method=GET; customHeaders=none; online=${onlineBefore}; visibility=${visibilityBefore}; host=signal-backend-9tai.onrender.com.`);
+ const controller=new AbortController(),timeout=window.setTimeout(()=>controller.abort(),25000);
+ try{
+  const response=await fetch(url,{method:"GET",mode:"cors",credentials:"omit",cache:"no-store",signal:controller.signal});
+  const bodyText=await response.text(),elapsed=Math.round(performance.now()-started);
+  let body=null;try{body=JSON.parse(bodyText)}catch{}
+  const meta={instanceId:body?.instanceId||response.headers.get("x-vl-instance-id"),uptimeMs:body?.uptimeMs??response.headers.get("x-vl-uptime-ms"),bootTime:body?.bootTime||response.headers.get("x-vl-boot-time"),serverTime:body?.serverTime||null,serverRequestId:response.headers.get("x-vl-request-id")};
+  debug(`[backend-health] FETCH_OK; status=${response.status}; ok=${response.ok}; elapsed=${elapsed}ms; requestId=${requestId}; serverMeta=${JSON.stringify(meta)}; contentType=${response.headers.get("content-type")||"n/a"}; body=${bodyText.slice(0,300)||"(empty)"}.`);
+  if(!response.ok){
+   setServiceStatus(els.renderStatus,"HTTP "+response.status);
+   debug(`[backend-health] classification=HTTP_ERROR; status=${response.status}; requestId=${requestId}.`);
+   return;
+  }
+  const uptime=meta.uptimeMs==null?NaN:Number(meta.uptimeMs);
+  debug(`[backend-health] classification=REACHABLE; coldStartLikely=${Number.isFinite(uptime)?uptime<120000:"unknown"}; uptimeMs=${Number.isFinite(uptime)?uptime:"unknown"}; requestId=${requestId}.`);
+  setServiceStatus(els.renderStatus,Number.isFinite(uptime)&&uptime<120000?"Доступен (недавно запущен)":"Доступен");
+ }catch(error){
+  const elapsed=Math.round(performance.now()-started),name=error?.name||"unknown",message=error?.message||String(error);
+  const classification=!navigator.onLine?"DEVICE_OFFLINE":name==="AbortError"?"CLIENT_TIMEOUT":"FETCH_FAILED_UNRESOLVED";
+  debug(`[backend-health] FETCH_FAILED; classification=${classification}; elapsed=${elapsed}ms; errorName=${name}; errorMessage=${message}; online(before/after)=${onlineBefore}/${navigator.onLine}; visibility(before/after)=${visibilityBefore}/${document.visibilityState}; requestId=${requestId}. A fetch failure does not identify its cause.`);
+  setServiceStatus(els.renderStatus,classification==="DEVICE_OFFLINE"?"Нет сети":classification==="CLIENT_TIMEOUT"?"Тайм-аут, возможно, запуск":"Не удалось проверить");
+ }finally{clearTimeout(timeout)}
+}
+async function checkServiceWorkerAvailability(){
+ if(!("serviceWorker" in navigator)){setServiceStatus(els.serviceWorkerStatus,"Не поддерживается");return}
+ try{
+  const registration=await navigator.serviceWorker.getRegistration("/");
+  setServiceStatus(els.serviceWorkerStatus,registration?.active?"Активен":registration?"Зарегистрирован, запускается":"Не зарегистрирован");
+ }catch(error){setServiceStatus(els.serviceWorkerStatus,"Ошибка проверки")}
+}
+function updateCallVideoStage(){
+ const localActive=!!state.webrtc?.videoEnabled;
+ const remoteTrack=els.remoteVideo.srcObject?.getVideoTracks?.().find(track=>track.readyState==="live");
+ // A negotiated recvonly/sendrecv video m-line creates a remote MediaStreamTrack
+ // even when the peer has not enabled its camera. A muted track is only a
+ // reserved receiver, not an attempt to connect video.
+ const remoteActive=!!remoteTrack&&!remoteTrack.muted;
+ els.callVideoStage.classList.toggle("hidden",!localActive&&!remoteActive);
+ els.remoteVideo.classList.toggle("hidden",!remoteActive);
+ els.remoteVideoPlaceholder.classList.toggle("hidden",remoteActive);
+ els.localVideo.classList.toggle("hidden",!localActive);
+ els.remoteVideoPlaceholder.textContent=localActive
+  ?"Ожидаем видео собеседника"
+  :"Видео собеседника выключено";
+}
+async function refreshAudioOutputCount(){
+ if(state.audioOutputCheckPending||state.audioOutputCount!==null)return;
+ state.audioOutputCheckPending=true;
+ try{
+  const devices=await navigator.mediaDevices?.enumerateDevices?.()||[];
+  state.audioOutputCount=devices.filter(device=>device.kind==="audiooutput"&&device.deviceId&&device.deviceId!=="default"&&device.deviceId!=="communications").length;
+ }catch(error){
+  state.audioOutputCount=0;
+  debug("Не удалось определить аудиовыходы: "+(error.message||String(error)));
+ }finally{
+  state.audioOutputCheckPending=false;
+  updateCallButtons();
+ }
+}
+function updateCallButtons(){
+ const expiredOutgoingAwaitingAnswer=state.secure?.helloDirection==="outgoing"&&
+  Date.now()>=Number(state.secure.hello?.expiresAt)&&!state.outgoingCall&&!state.peerPresent;
+ const active=!!(state.connecting||state.peerPresent||state.outgoingCall||
+  (state.secure?.active&&!expiredOutgoingAwaitingAnswer)||state.callStarted||state.answeringCall);
+
+ els.connect.classList.toggle("hidden",active); els.connect.disabled=active||state.connecting;
+ els.connect.textContent=state.connecting?"Подключаемся…":state.incomingCall?"Ответить":"Подключиться";
+ els.hangup.classList.toggle("hidden",!active);
+ els.hangup.disabled=!active||state.hangingUp;
+ const dialing=!!(state.outgoingCall||(state.connecting&&!state.answeringCall&&!state.peerPresent));
+ els.hangup.setAttribute("aria-label",dialing?"Отменить вызов":"Завершить звонок");
+ els.hangup.title=dialing?"Отменить вызов":"Завершить звонок";
+ els.hangup.dataset.caption=dialing?"Отменить\nвызов":"Завершить\nзвонок";
+ els.micToggle.classList.toggle("hidden",!active);
+ els.micToggle.disabled=!active||state.hangingUp||!state.webrtc?.localStream;
+ const micEnabled=!!state.webrtc?.micEnabled;
+ state.micMuted=!micEnabled;
+ els.micToggle.setAttribute("aria-pressed",String(!micEnabled));
+ els.micToggle.setAttribute("aria-label",micEnabled?"Микрофон включен":"Микрофон выключен");
+ els.micToggle.title=micEnabled?"Микрофон включен":"Микрофон выключен";
+ els.micToggle.dataset.caption=micEnabled?"Микрофон\nвключен":"Микрофон\nвыключен";
+ els.micToggle.dataset.muted=String(!micEnabled);
+ if(active&&state.audioOutputCount===null)refreshAudioOutputCount();
+ const canSelectOutput=typeof els.audio.setSinkId==="function"&&typeof navigator.mediaDevices?.selectAudioOutput==="function";
+ els.speakerToggle.classList.toggle("hidden",!active||!canSelectOutput||state.audioOutputCount===null||state.audioOutputCount<=1);
+ const androidUa=navigator.userAgent.toLowerCase();
+ const androidChromeOrFirefox=androidUa.includes("android")&&(androidUa.includes("chrome/")||androidUa.includes("firefox/"));
+ if(androidChromeOrFirefox){
+  els.speakerToggle.disabled=true;
+  els.speakerToggle.setAttribute("aria-pressed","true");
+  els.speakerToggle.setAttribute("aria-label","Динамик включен");
+  els.speakerToggle.title="Динамик включен";
+  els.speakerToggle.dataset.enabled="true";
+  els.speakerToggle.dataset.caption="Динамик\nвключен";
+ }else{
+  els.speakerToggle.disabled=!active||state.hangingUp||!canSelectOutput;
+  const speakerEnabled=!!state.speakerOutputId;
+  els.speakerToggle.setAttribute("aria-pressed",String(speakerEnabled));
+  els.speakerToggle.setAttribute("aria-label",speakerEnabled?"Динамик включен":"Динамик выключен");
+  els.speakerToggle.title=canSelectOutput?(speakerEnabled?"Динамик включен":"Динамик выключен"):"Переключение аудиовыхода не поддерживается этим браузером";
+  els.speakerToggle.dataset.enabled=String(speakerEnabled);
+  els.speakerToggle.dataset.caption=speakerEnabled?"Динамик\nвключен":"Динамик\nвыключен";
+ }
+ const canUseCamera=!!(active&&state.peerPresent&&!state.outgoingCall&&!state.hangingUp&&state.webrtc?.videoSender);
+ els.cameraToggle.classList.toggle("hidden",!active);
+ els.cameraToggle.disabled=!canUseCamera;
+ const cameraEnabled=!!state.webrtc?.videoEnabled;
+ els.cameraToggle.setAttribute("aria-pressed",String(cameraEnabled));
+ els.cameraToggle.setAttribute("aria-label",cameraEnabled?"Камера включена":"Камера выключена");
+ els.cameraToggle.title=cameraEnabled?"Камера включена":"Камера выключена";
+ els.cameraToggle.dataset.enabled=String(cameraEnabled);
+ els.cameraToggle.dataset.caption=cameraEnabled?"Камера\nвключена":"Камера\nвыключена";
+ els.cameraSwitch.dataset.caption="";
+ els.cameraSwitch.setAttribute("aria-label","Переключить камеру");
+ els.cameraSwitch.title="Переключить камеру";
+ els.cameraSwitch.classList.toggle("hidden",!cameraEnabled||!!state.webrtc?.diagnosticCamera);
+ els.cameraSwitch.disabled=!canUseCamera;
+ updateCallVideoStage();
+ els.answerIncoming.disabled=state.connecting;
+ els.dismissIncoming.disabled=state.connecting;
+ const selectedPeer=isPairwiseUiPeer(els.peer.value)||(SupabaseSecureSignaling.validUserId(els.peer.value)&&els.peer.value!==state.me);
+ const callBlocked=!state.incomingCall&&!selectedPeer;
+ els.contactScreenCall.disabled=active||state.connecting||callBlocked;
+ els.contactScreenCall.setAttribute("aria-label",state.incomingCall?"Ответить на звонок":callBlocked?"Выберите контакт":"Позвонить");
+ els.contactScreenCall.title=state.incomingCall?"Ответить на звонок":active||state.connecting?"Звонок уже устанавливается или идёт":"Позвонить";
+ if(els.chatMessage)updateChatComposerState();
+ const selectedContact=allContacts.find(contact=>contact.user_id===els.peer.value);
+ const pendingRequest=selectedContact?.request_pending===true;
+ els.contactScreenCall.classList.toggle("hidden",pendingRequest);
+ els.contactRequestActions.classList.toggle("hidden",!pendingRequest);
+ els.contactRequestText.textContent=pendingRequest
+  ?"Этот человек воспользовался вашим приглашением. Добавьте его в контакты, когда будете готовы. После добавления вы сможете звонить ему. Если отклонить запрос, контакт не будет добавлен, и звонки между вами будут невозможны."
+  :"";
+ const requestReceivedAt=Date.parse(selectedContact?.request_received_at||"");
+ const hasRequestReceivedAt=pendingRequest&&Number.isFinite(requestReceivedAt)&&requestReceivedAt>0;
+ els.contactRequestReceivedAge.textContent=hasRequestReceivedAt
+  ?"Запрос на добавление получен "+formatInvitationAge(requestReceivedAt)+"."
+  :"";
+ els.contactRequestReceivedAge.classList.toggle("hidden",!hasRequestReceivedAt);
+ const invitationCreatedAt=Number(selectedContact?.invitation_created_at);
+ const hasInvitationDate=pendingRequest&&Number.isFinite(invitationCreatedAt)&&invitationCreatedAt>0;
+ els.contactRequestAge.textContent=hasInvitationDate
+  ?"Ваше приглашение, которым он воспользовался, создано "+formatInvitationAge(invitationCreatedAt)+"."
+  :"";
+ els.contactRequestAge.classList.toggle("hidden",!hasInvitationDate);
+ els.contactEditTools.classList.toggle("hidden",!selectedPeer);
+ els.openContactEdit.classList.toggle("hidden",!selectedPeer);
+ els.openContactDelete.classList.toggle("hidden",!selectedPeer||pendingRequest);
+ els.confirmDeleteContact.disabled=!selectedPeer||state.connecting||state.callStarted||state.peerPresent||state.outgoingCall||state.incomingCall;
+ els.saveContactName.disabled=!selectedPeer||state.connecting||state.callStarted||state.peerPresent||state.outgoingCall||state.incomingCall||!els.editContactName.value.trim()||els.editContactName.value.trim()===originalEditContactName;
+ els.replyInvite.classList.add("hidden");
+ els.replyInvite.disabled=true;
+}
+function setBusy(value){state.connecting=value;updateCallButtons();els.peer.disabled=value}
+function stopRinging({suspend=true}={}){
+ const stoppedKind=state.ringingKind;
+ state.ringingKind=null;
+ if(state.ringPulseTimer){clearTimeout(state.ringPulseTimer);state.ringPulseTimer=null}
+ for(const timer of state.ringDiagnosticTimers)clearTimeout(timer);
+ state.ringDiagnosticTimers.length=0;
+ const activeNodes=state.ringOscillators.splice(0);
+ for(const node of activeNodes){
+  try{node.oscillator.stop()}catch{}
+  try{node.oscillator.disconnect()}catch{}
+  try{node.gain.disconnect()}catch{}
+ }
+ if(state.ringMasterGain){try{state.ringMasterGain.disconnect()}catch{};state.ringMasterGain=null}
+ if(state.ringAnalyser){try{state.ringAnalyser.disconnect()}catch{};state.ringAnalyser=null}
+ if(suspend&&state.ringContext&&state.ringContext.state==="running"){
+  state.ringContext.suspend().catch(error=>debug("[ring] не удалось приостановить AudioContext: "+(error.message||String(error))));
+ }
+}
+function prepareRingOutput(context){
+ const master=context.createGain(),analyser=context.createAnalyser();
+ master.gain.setValueAtTime(1,context.currentTime);
+ analyser.fftSize=2048;analyser.smoothingTimeConstant=0;
+ // Анализатор используется только как боковая ветвь измерения.
+ // Основной сигнал идёт напрямую в destination, минуя AnalyserNode.
+ master.connect(analyser);master.connect(context.destination);
+ state.ringMasterGain=master;state.ringAnalyser=analyser;
+}
+function logRingOutputRms(label){
+ const analyser=state.ringAnalyser;if(!analyser)return;
+ const samples=new Float32Array(analyser.fftSize);analyser.getFloatTimeDomainData(samples);
+ let sum=0,peak=0;
+ for(const sample of samples){const value=Math.abs(sample);sum+=sample*sample;if(value>peak)peak=value}
+ const rms=Math.sqrt(sum/samples.length);
+ debug(`[ring-audio] ${label}: RMS=${rms.toFixed(6)} peak=${peak.toFixed(6)} context=${state.ringContext?.state||"none"}.`);
+}
+function scheduleRingDiagnostic(label,delay){
+ const timer=setTimeout(()=>{
+  const index=state.ringDiagnosticTimers.indexOf(timer);if(index!==-1)state.ringDiagnosticTimers.splice(index,1);
+  logRingOutputRms(label);
+ },delay);
+ state.ringDiagnosticTimers.push(timer);
+}
+function scheduleRingTone(frequency,start,duration,{type="sine",volume=0.035,ramp=0.06}={}){
+ const context=state.ringContext;
+ const oscillator=context.createOscillator(),gain=context.createGain();
+ oscillator.type=type;
+ oscillator.frequency.setValueAtTime(frequency,start);
+ // В паузе между гудками усиление должно быть ровно нулевым, а не остаточным 0.0001.
+ gain.gain.setValueAtTime(0,start);
+ gain.gain.linearRampToValueAtTime(volume,start+ramp);
+ gain.gain.setValueAtTime(volume,start+duration-0.08);
+ gain.gain.linearRampToValueAtTime(0,start+duration);
+ oscillator.connect(gain);gain.connect(state.ringMasterGain||context.destination);
+ const node={oscillator,gain};
+ state.ringOscillators.push(node);
+ oscillator.addEventListener("ended",()=>{
+  try{oscillator.disconnect()}catch{}
+  try{gain.disconnect()}catch{}
+  const index=state.ringOscillators.indexOf(node);
+  if(index!==-1)state.ringOscillators.splice(index,1);
+ },{once:true});
+ oscillator.start(start);oscillator.stop(start+duration);
+}
+function unlockRingingAudio(event){
+ try{
+  const target=event?.target;
+  if(target instanceof Element&&target.closest("#connect, #contact-screen-call, #answer-incoming"))return;
+  const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+  if(!AudioContextClass)return;
+  if(!state.ringContext)state.ringContext=new AudioContextClass();
+  const context=state.ringContext;
+  if(context.state==="suspended"){
+   context.resume().catch(error=>debug("[ring] не удалось разблокировать AudioContext: "+(error.message||String(error))));
+  }
+ }catch(error){debug("[ring] ошибка подготовки аудио: "+(error.message||String(error)))}
+}
+async function startRinging(kind){
+ stopRinging({suspend:false});state.ringingKind=kind;state.ringDiagnosticDone=false;
+ if(kind==="outgoing"){
+  try{
+   const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+   if(!AudioContextClass)throw Error("Web Audio API недоступен");
+   if(!state.ringContext)state.ringContext=new AudioContextClass({latencyHint:"interactive"});
+   const ringContext=state.ringContext;
+   if(!ringContext.__vlStateLogger){
+    ringContext.__vlStateLogger=true;
+    ringContext.addEventListener("statechange",()=>{
+     debug("[ring] AudioContext statechange: "+ringContext.state+".");
+     if(ringContext.state!=="suspended"||state.ringContext!==ringContext||!["incoming","outgoing"].includes(state.ringingKind)||state.ringResumePromise)return;
+     const ringingKind=state.ringingKind;
+     debug("[ring] AudioContext сам перешёл в suspended во время звонка; автоматически восстанавливаем аудиопоток.");
+     const resumePromise=ringContext.resume()
+      .then(()=>{
+       if(state.ringContext===ringContext&&state.ringingKind===ringingKind)debug("[ring] AudioContext автоматически восстановлен: "+ringContext.state+".");
+      })
+      .catch(error=>debug("[ring] автоматическое восстановление AudioContext не удалось: "+(error.message||String(error))))
+      .finally(()=>{if(state.ringResumePromise===resumePromise)state.ringResumePromise=null});
+     state.ringResumePromise=resumePromise;
+    });
+   }
+   debug("[ring] start outgoing oscillator; AudioContext="+ringContext.state+"; visibility="+document.visibilityState+".");
+   // Вызываем resume до первого await: при исходящем вызове это ещё
+   // находится внутри пользовательского click-жеста.
+   const resumePromise=ringContext.state==="suspended"?ringContext.resume():Promise.resolve();
+   await resumePromise;
+   if(state.ringingKind!=="outgoing"){debug("[ring] запуск исходящего осциллятора отменён.");return}
+   if(ringContext.state!=="running")throw Error("AudioContext не перешёл в running: "+ringContext.state);
+   prepareRingOutput(ringContext);
+   const pulse=()=>{
+    if(state.ringingKind!=="outgoing")return;
+    const now=ringContext.currentTime;
+    // Стандартный двухчастотный ringback: 440 + 480 Hz, 2 секунды звук / 4 секунды пауза.
+    scheduleRingTone(440,now,2,{type:"sine",volume:0.020,ramp:0.04});
+    scheduleRingTone(480,now,2,{type:"sine",volume:0.020,ramp:0.04});
+    state.ringPulseTimer=setTimeout(pulse,6000);
+    debug("[ring] исходящий ringback: два sine-осциллятора 440/480 Hz; 2s on / 4s off.");
+   };
+   pulse();
+   scheduleRingDiagnostic("outgoing-start",120);
+   scheduleRingDiagnostic("outgoing-after-tone",2200);
+  }catch(error){
+   debug("[ring] не удалось включить исходящий осциллятор: "+(error.message||String(error))+"; AudioContext="+(state.ringContext?.state||"нет")+".");
+  }
+  return;
+ }
+ try{
+  const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+  if(!AudioContextClass)throw Error("Web Audio API недоступен");
+  if(!state.ringContext)state.ringContext=new AudioContextClass();
+  const ringContext=state.ringContext;
+  if(!ringContext.__vlStateLogger){
+   ringContext.__vlStateLogger=true;
+   ringContext.addEventListener("statechange",()=>{
+    debug("[ring] AudioContext statechange: "+ringContext.state+".");
+    if(ringContext.state!=="suspended"||state.ringContext!==ringContext||!["incoming","outgoing"].includes(state.ringingKind)||state.ringResumePromise)return;
+    const ringingKind=state.ringingKind;
+    debug("[ring] AudioContext сам перешёл в suspended во время звонка; автоматически восстанавливаем аудиопоток.");
+    const resumePromise=ringContext.resume()
+     .then(()=>{
+      if(state.ringContext===ringContext&&state.ringingKind===ringingKind)debug("[ring] AudioContext автоматически восстановлен: "+ringContext.state+".");
+     })
+     .catch(error=>debug("[ring] автоматическое восстановление AudioContext не удалось: "+(error.message||String(error))))
+     .finally(()=>{if(state.ringResumePromise===resumePromise)state.ringResumePromise=null});
+    state.ringResumePromise=resumePromise;
+   });
+  }
+  debug("[ring] start kind="+kind+"; AudioContext="+state.ringContext.state+"; visibility="+document.visibilityState+"; notificationPermission="+(window.Notification?.permission||"unsupported")+".");
+  if(state.ringContext.state==="suspended"){
+   debug("[ring] AudioContext suspended: запрашиваем resume; incoming UI уже показан.");
+   await state.ringContext.resume();
+  }
+  if(state.ringingKind!==kind){debug("[ring] запуск отменён: тип звонка уже изменился.");return}
+  if(state.ringContext.state!=="running"){debug("[ring] мелодия не запущена: AudioContext="+state.ringContext.state+"; браузер заблокировал воспроизведение.");return}
+  debug("[ring] AudioContext running; запускаем мелодию.");
+  prepareRingOutput(state.ringContext);
+  const pulse=()=>{
+   if(state.ringingKind!==kind)return;
+   const now=state.ringContext.currentTime;
+   // Входящая мелодия остаётся на Web Audio; исходящий гудок воспроизводится отдельным WAV.
+   const notes=[880,1175,988,784],step=0.28,noteDuration=0.22;
+   notes.forEach((frequency,index)=>{
+    scheduleRingTone(frequency,now+index*step,noteDuration,{type:"triangle",volume:0.045});
+   });
+   state.ringPulseTimer=setTimeout(pulse,3.2*1000);
+   debug("[ring] входная мелодия запущена; следующий повтор через 3.2s.");
+  };
+  pulse();
+ }catch(error){debug("[ring] не удалось включить звук звонка: "+(error.message||String(error))+"; AudioContext="+(state.ringContext?.state||"нет")+".");}
+}
+function clearIncomingUi(){
+ if(state.incomingTimer){clearTimeout(state.incomingTimer);state.incomingTimer=null}
+ state.incomingCall=false;els.answerIncoming.classList.add("hidden");els.dismissIncoming.classList.add("hidden");els.rejectIncoming.classList.add("hidden");updateCallButtons();
+}
+function clearIncomingAttemptTimer(sid=null){
+ if(sid&&state.callAttemptSid!==sid)return;
+ if(state.callAttemptTimer){clearTimeout(state.callAttemptTimer);state.callAttemptTimer=null}
+ state.callAttemptSid=null;
+}
+function startIncomingAttemptTimer(sid,receivedAt=performance.now()){
+ clearIncomingAttemptTimer();
+ state.callAttemptSid=sid;
+ const remaining=Math.max(0,45000-(performance.now()-receivedAt));
+ state.callAttemptTimer=window.setTimeout(()=>{
+  state.callAttemptTimer=null;
+  if(state.callAttemptSid!==sid)return;
+  if(state.secure?.hello?.sid!==sid&&state.secure?.incomingHello?.sid!==sid){clearIncomingAttemptTimer(sid);return}
+  debug("Истёк локальный 45-секундный срок входящего вызова; sid="+sid+".");
+  if(state.incomingCall)dismissIncoming(true);
+  else if(state.answeringCall)hangup({notifyPeer:false,failure:true,reason:"incoming-timeout"});
+  else clearIncomingAttemptTimer(sid);
+ },remaining);
+}
+function setCallPeer(peerId,fallbackLabel=""){
+ state.callPeer=isPairwiseUiPeer(peerId)||(SupabaseSecureSignaling.validUserId(peerId)&&peerId!==state.me)?peerId:"";
+ const item=state.callPeer?Array.from(els.contactList.querySelectorAll(".contact-list-item[data-peer]")).find(node=>node.dataset.peer===state.callPeer):null;
+ const label=item?.querySelector(".contact-list-name")?.textContent?.trim()||String(fallbackLabel||"").trim()||"Контакт";
+ state.callPeerLabel=label;
+ els.callScreenName.textContent=label;
+ els.callScreenAvatar.textContent=contactInitials(label);
+ els.callScreenAvatar.style.backgroundColor=contactAvatarColor(state.callPeer);
+}
+function showIncomingCall({peer,peerId,sid,receivedAt}){
+ if(state.connecting||state.callStarted||state.incomingCall||!sid)return;
+ const incomingPeer=peerId||state.secure?.peer||"";
+ if(!SupabaseSecureSignaling.validUserId(incomingPeer)||incomingPeer===state.me)return;
+ if(state.outgoingCall){
+  if(state.secure?.role!=="A"||state.secure?.hello)return;
+  stopOutgoingCall();
+  debug("Одновременный вызов: роль A принимает входящий запрос; исходящий запрос отменён локально.");
+ }
+ setCallPeer(incomingPeer,peer);
+ startIncomingAttemptTimer(sid,receivedAt);
+ state.incomingCall=true;
+ els.answerIncoming.classList.remove("hidden");els.dismissIncoming.classList.remove("hidden");els.rejectIncoming.classList.remove("hidden");
+ openCallScreen();
+ updateCallButtons();
+ els.callScreenStatus.textContent="Входящий вызов";
+ setStatus("Входящий вызов","Вам звонит "+state.callPeerLabel+". Нажмите «Ответить», «Отклонить» или «Скрыть вызов».","wait");
+ debug("Входящий вызов от "+state.callPeerLabel+".");
+ startRinging("incoming");
+}
+function stopOutgoingCall(){
+ if(state.callTimer){clearTimeout(state.callTimer);state.callTimer=null}
+ state.outgoingCall=false;state.outgoingCallExpiresAt=null;stopRinging();
+}
+function scheduleOutgoingCallExpiry(){
+ if(state.callTimer){clearTimeout(state.callTimer);state.callTimer=null}
+ if(!state.outgoingCall||!Number.isFinite(state.outgoingCallExpiresAt))return;
+ const remaining=state.outgoingCallExpiresAt-Date.now();
+ if(remaining<=0){finishNoAnswer();return}
+ state.callTimer=window.setTimeout(()=>{
+  state.callTimer=null;
+  scheduleOutgoingCallExpiry();
+ },remaining);
+}
+function reconcileOutgoingCallExpiry(){
+ if(!state.outgoingCall||!Number.isFinite(state.outgoingCallExpiresAt))return;
+ if(Date.now()>=state.outgoingCallExpiresAt){
+  debug("После возвращения приложения обнаружено, что срок исходящего вызова истёк.");
+  finishNoAnswer();
+ }else if(!state.callTimer){
+  scheduleOutgoingCallExpiry();
+ }
+}
+function startOutgoingCall({peer,expiresAt}){
+ if(state.outgoingCall||state.incomingCall||state.secure?.ready||state.peerPresent)return;
+ const remaining=Math.max(0,expiresAt-Date.now());
+ if(!remaining)return;
+ state.outgoingCall=true;state.outgoingCallExpiresAt=expiresAt;updateCallButtons();const peerLabel=state.callPeerLabel||"Контакт";els.callScreenStatus.textContent="Вызываем…";setStatus("Вызываем "+peerLabel,"Ожидаем ответа. Вызов завершится автоматически через 45 секунд.","wait");
+ if(state.ringingKind!=="outgoing")startRinging("outgoing");
+ scheduleOutgoingCallExpiry();
+}
+async function rejectIncoming(){
+ if(!state.incomingCall)return;
+ if(state.pairwiseCall?.role==="incoming"){
+  const call=state.pairwiseCall;
+  try{await call.transport?.sendControl("call_reject","user_rejected");}
+  catch(error){showError("Не удалось отправить отказ: "+(error.message||String(error)));return;}
+  clearIncomingAttemptTimer();clearIncomingUi();stopRinging();await releasePairwiseCallOwnership();
+  setStatus("Вызов отклонён","Отказ отправлен через защищённый pairwise Inbox.","idle");closeCallScreen();return;
+ }
+ try{
+  await state.secure?.rejectIncoming();
+  clearIncomingAttemptTimer();
+  clearIncomingUi();stopRinging();
+  setStatus("Вызов отклонён","Вызывающий получил подтверждённое уведомление об отказе.","idle");
+  debug("Входящий вызов явно отклонён; подтверждённое сообщение отправлено через Supabase.");
+  closeCallScreen();
+ }catch(error){showError("Не удалось отправить отказ: "+(error.message||String(error)));}
+}
+async function dismissIncoming(timedOut=false){
+ if(!state.incomingCall)return;
+ if(state.pairwiseCall?.role==="incoming"){
+  clearIncomingAttemptTimer();clearIncomingUi();stopRinging();await releasePairwiseCallOwnership();
+  setStatus(timedOut?"Вызов пропущен":"Вызов скрыт",timedOut?"Время ожидания истекло.":"Вызов скрыт без уведомления вызывающего.","idle");closeCallScreen();return;
+ }
+ clearIncomingAttemptTimer();
+ clearIncomingUi();stopRinging();state.secure?.dismissIncoming();
+ if(timedOut){
+  setStatus("Вызов скрыт","Время ожидания истекло. Вызывающий не получил уведомление об отклонении.","idle");
+  debug("Входящий вызов локально завершён по тайм-ауту; POST не отправлялся.");
+ }else{
+  setStatus("Вызов скрыт","Вызывающий не уведомлён и продолжит ожидать до своего тайм-аута.","idle");
+  debug("Пользователь скрыл входящий вызов локально; POST не отправлялся.");
+ }
+ closeCallScreen();
+}
+async function finishRejectedCall(info){
+ if(!state.outgoingCall)return;
+ stopRemoteAudioDiagnostics();stopOutgoingCall();clearIncomingUi();state.secure?.resetSession();
+ if(state.webrtc){await state.webrtc.close({stopTracks:true});state.webrtc=null}
+ els.audio.srcObject=null;els.remoteVideo.srcObject=null;els.localVideo.srcObject=null;updateCallVideoStage();els.hangup.disabled=true;els.pilot.disabled=false;els.transport.textContent="Не выбран";
+ state.callStarted=false;state.peerPresent=false;updateCallButtons();
+ setStatus("Вызов отклонён",(info.peer||"Контакт")+" отклонил входящий вызов.","idle");
+ debug("Получен подписанный отказ от вызова "+info.sid+".");
+ closeCallScreen();
+}
+async function finishNoAnswer(){
+ if(!state.outgoingCall)return;
+ if(state.pairwiseCall){await hangup({notifyPeer:false,reason:"pairwise-no-answer"});setStatus("Нет ответа","Время ожидания pairwise-вызова истекло.","idle");return;}
+ stopRemoteAudioDiagnostics();stopOutgoingCall();clearIncomingUi();
+ if(state.webrtc){await state.webrtc.close({stopTracks:true});state.webrtc=null}
+ els.audio.srcObject=null;els.remoteVideo.srcObject=null;els.localVideo.srcObject=null;updateCallVideoStage();els.hangup.disabled=true;els.pilot.disabled=false;els.transport.textContent="Не выбран";
+ state.callStarted=false;state.peerPresent=false;updateCallButtons();
+ setStatus("Нет ответа","Время ожидания истекло. Вызов завершён только на этом устройстве; уведомление об отмене не отправлялось.","idle");
+ debug("Локальное ожидание исходящего вызова истекло; signaling-сессия сохранена для принятия answer, созданного до expiresAt. Новые сообщения не отправлялись.");
+ closeCallScreen();
+}
+let remoteAudioDiagnosticTimer=null;
+function stopRemoteAudioDiagnostics(){
+ if(remoteAudioDiagnosticTimer!==null){clearInterval(remoteAudioDiagnosticTimer);remoteAudioDiagnosticTimer=null}
+}
+function logRemoteAudioPlayback(){
+ const audio=els.audio;
+ if(!audio.srcObject){stopRemoteAudioDiagnostics();return}
+ const track=audio.srcObject.getAudioTracks?.()[0];
+ debug("Audio playback: readyState="+audio.readyState+
+  "; paused="+audio.paused+
+  "; currentTime="+audio.currentTime.toFixed(2)+"s"+
+  "; playbackRate="+audio.playbackRate+
+  "; visibility="+document.visibilityState+
+  "; track="+(track?("readyState="+track.readyState+",enabled="+track.enabled+",muted="+track.muted):"none")+
+  "; error="+(audio.error?.code||"none"));}
+function createWebRtcInstance(diagnosticPilot=els.pilot.checked,diagnosticCamera=els.cameraPilot.checked){
+ const me=state.me,peer=state.callPeer||state.secure?.peer||els.peer.value;
+ const audioDiagnostics=els.debugMode.checked||diagnosticPilot||diagnosticCamera;
+ return new WebRtcAudio({
+  diagnosticPilot,
+  diagnosticCamera,
+  audioDiagnostics,
+  initiator:state.pairwiseCall?state.pairwiseCall.role==="outgoing":(SupabaseSecureSignaling.validUserId(me)&&SupabaseSecureSignaling.validUserId(peer)&&me<peer),
+  onRemoteHangup:()=>handleRemoteHangup(),
+  sendSignal:payload=>state.pairwiseCall?.transport?state.pairwiseCall.transport.sendSignal(payload):state.secure.sendSignal(payload),
+  onLocalVideoStream:stream=>{
+   els.localVideo.srcObject=stream;
+   els.localVideo.classList.toggle("is-front-camera",state.webrtc?.cameraFacingMode==="user");
+   if(stream){const playResult=els.localVideo.play();if(playResult?.catch)playResult.catch(error=>debug("Не удалось показать локальное видео: "+error.message));}
+   updateCallButtons();
+   updateCallVideoStage();
+  },
+  onRemoteStream:stream=>{
+   stopRemoteAudioDiagnostics();
+   els.audio.srcObject=stream;
+   els.remoteVideo.srcObject=stream;
+   for(const videoTrack of stream.getVideoTracks?.()||[]){
+    videoTrack.addEventListener("mute",updateCallVideoStage);
+    videoTrack.addEventListener("unmute",updateCallVideoStage);
+    videoTrack.addEventListener("ended",updateCallVideoStage);
+   }
+   els.remoteVideo.onplaying=()=>debug("WebRTC: REMOTE_VIDEO_PLAYING; readyState="+els.remoteVideo.readyState+"; videoWidth="+els.remoteVideo.videoWidth+"; videoHeight="+els.remoteVideo.videoHeight);
+   const videoPlay=els.remoteVideo.play();if(videoPlay?.catch)videoPlay.catch(error=>{
+    debug("Не удалось включить удалённое видео: "+error.name+": "+error.message);
+   });
+   updateCallVideoStage();
+   const track=stream.getAudioTracks?.()[0];
+   if(track){
+    track.addEventListener("mute",()=>debug("Remote audio track event: mute"));
+    track.addEventListener("unmute",()=>debug("Remote audio track event: unmute"));
+    track.addEventListener("ended",()=>debug("Remote audio track event: ended"));
+   }
+   const playResult=els.audio.play();
+   if(playResult&&typeof playResult.then==="function"){
+    playResult.then(()=>{
+     debug("Audio playback started: readyState="+els.audio.readyState+
+      "; paused="+els.audio.paused+
+      "; sampleTime="+els.audio.currentTime.toFixed(2)+"s"+
+      "; visibility="+document.visibilityState);
+     if(audioDiagnostics){
+      logRemoteAudioPlayback();
+      remoteAudioDiagnosticTimer=window.setInterval(logRemoteAudioPlayback,10000);
+     }
+    }).catch(e=>debug("Не удалось включить удалённый звук: "+e.message));
+   }else if(audioDiagnostics){
+    logRemoteAudioPlayback();
+    remoteAudioDiagnosticTimer=window.setInterval(logRemoteAudioPlayback,10000);
+   }
+  },
+  onError:error=>showError(error.message||String(error)),
+  onState:value=>{
+   debug("WebRTC: "+value);
+   // Normalize diagnostic prefixes such as PC[id] connection-connected.
+   const event=String(value).match(/(?:^|\s)(connection-[a-z]+|ice-[a-z]+)\.?$/)?.[1]||value;
+   if(event==="local-audio-ready"||event==="Симуляция камеры включена: передаётся тестовое изображение."||event==="Камера выключена."||event==="Камера остановлена устройством.")updateCallButtons();
+   else if(event==="connection-connected"){
+    clearIncomingAttemptTimer();
+    if(state.disconnectTimer){clearTimeout(state.disconnectTimer);state.disconnectTimer=null}
+    updateCallButtons();if(els.callScreenStatus)els.callScreenStatus.textContent="На связи";els.transport.textContent="Прямой WebRTC / P2P";setStatus("WebRTC соединение установлено","Проверяем передачу аудио между устройствами.","live")
+   }
+   else if(event==="connection-failed"||event==="ice-failed"){
+    if(state.disconnectTimer){clearTimeout(state.disconnectTimer);state.disconnectTimer=null}
+    els.transport.textContent="WebRTC: соединение не установлено";setStatus("P2P не получилось","Сигнализация работает, но прямой аудиоканал не установился. TURN-сервер пока не настроен.","error");
+    if(state.peerPresent&&!state.hangingUp)hangup({notifyPeer:false,failure:true,reason:"ice-failed"})
+   }
+   else if(event==="connection-connecting"||event==="ice-checking"||event==="ice-connected"||event==="ice-completed"){
+    if((event==="ice-connected"||event==="ice-completed")&&state.disconnectTimer){clearTimeout(state.disconnectTimer);state.disconnectTimer=null}
+    setStatus("Устанавливаем аудиосоединение","Проверяем сетевые маршруты между устройствами.","wait")
+   }
+   else if(event==="connection-disconnected"||event==="ice-disconnected"){
+    setStatus("Связь прервалась","Даём WebRTC время восстановить соединение (15 секунд).","wait");
+    if(!state.disconnectTimer)state.disconnectTimer=setTimeout(()=>{
+     state.disconnectTimer=null;
+     if(state.webrtc?.pc?.connectionState==="disconnected"&&!state.hangingUp)hangup({notifyPeer:false,failure:true,reason:"connection-disconnected-timeout"});
+    },15000)
+   }
+   else if(event==="control-open"){debug("P2P управляющий канал готов (RTCDataChannel).")}
+   else if(event==="control-closed"){debug("P2P управляющий канал закрыт.")}
+  }
+ });
+}
+async function ensureWebRtc(){
+ if(!state.webrtc)state.webrtc=createWebRtcInstance();
+}
+function setSecurePeer(peer=""){
+ if(state.secure?.helloDirection==="outgoing"&&Date.now()>=Number(state.secure.hello?.expiresAt)){
+  debug("[signaling] очищаем просроченную исходящую попытку перед сменой контакта.");
+  state.secure.resetSession();
+ }
+ if(!state.secure||state.secure.active||state.connecting)return;
+ const nextPeer=SupabaseSecureSignaling.validUserId(peer)&&peer!==state.secure.me?peer:"";
+ if(state.secure.peer===nextPeer)return;
+ state.secure.setPeer(nextPeer);
+}
+function createSecureSignaling(me,peer=""){
+ return new SupabaseSecureSignaling({
+  me,peer,
+  verifySenderGrant:verifySupabaseInboxGrantInWorker,
+  processIncomingKeyRotationInWorker:(type,payload)=>processSupabaseInboxRotationInWorker("verify",type,payload),
+  publishMessageInWorker:(peerId,message)=>publishSupabaseMessageInWorker(peerId,message),
+   isWorkerTransportActive:()=>!!sharedInboxTransportActive&&!!sharedInboxPort,
+  initiateKeyRotationInWorker:peerId=>initiateSupabaseInboxKeyRotationInWorker(peerId),
+  promotePendingKeyAfterAuthenticatedInWorker:(type,payload)=>processSupabaseInboxRotationInWorker("promote",type,payload),
+  onSignal:handleSignal,
+  onStatus:m=>{
+   els.statusText.textContent=m;debug(m);
+   setServiceStatus(els.supabaseStatus,"Подключён");
+  },
+  onIncoming:showIncomingCall,
+  onPeerMessage:markContactRequestReceived,
+  onConversationEvent:async event=>{
+   await conversationRepository.persistEvent(event);
+   if(event.type==="text")debug("[chat-store] сообщение подтверждено повторным чтением IndexedDB; contact="+event.contact_user_id.slice(0,10)+"; direction="+event.direction+"; textLength="+event.text.length+".");
+  },
+  onConversationEventStored:async event=>{
+   if(els.peer.value===event.contact_user_id){
+    await renderConversation(event.contact_user_id);
+    const rendered=els.chatEvents?.querySelectorAll(".chat-message-bubble").length||0;
+    debug("[chat-ui] история перерисована; contact="+event.contact_user_id.slice(0,10)+"; textBubbles="+rendered+".");
+   }
+  },
+  onConversationDelivery:async event=>{
+   await conversationRepository.markDelivered(event);
+  },
+  onConversationDeliveryUpdated:async event=>{
+   if(els.peer.value===event.contact_user_id)await renderConversation(event.contact_user_id);
+  },
+  onConversationSent:async event=>{
+   await conversationRepository.markSent(event);
+  },
+  onConversationSentUpdated:async event=>{
+   if(els.peer.value===event.contact_user_id)await renderConversation(event.contact_user_id);
+  },
+  onHangup:info=>{
+   debug("Получен аутентифицированный HANGUP через Supabase; sid="+String(info.sid||"").slice(0,8)+".");
+   hangup({notifyPeer:false,remote:true,reason:"remote-supabase-hangup"}).catch(error=>showError(error.message||String(error)));
+  },
+  onCancelIncoming:info=>{
+   if(state.incomingCall){
+    clearIncomingAttemptTimer(info.sid);
+    clearIncomingUi();
+    stopRinging();
+    state.secure?.dismissIncoming();
+    setStatus("Вызов отменён",info.peer+" отменил вызов до ответа.","idle");
+    debug("Входящий вызов "+info.sid+" отменён вызывающим через Supabase.");
+    closeCallScreen();
+   }
+  },
+  onRejectOutgoing:info=>{finishRejectedCall(info).catch(error=>showError(error.message||String(error)))},
+  onDialing:info=>{if(!state.answeringCall){startOutgoingCall(info);sendPushEventToContact(state.callPeer||state.secure?.peer||info.peer,"incoming_call",info.callId,info.expiresAt,debug).then(()=>debug("OneSignal принял push входящего вызова.")).catch(error=>debug("Push не отправлен (сигнализация звонка работает через Supabase): "+error.message))}},
+  onReady:()=>{
+   const secure=state.secure;
+   const lateOutgoingAnswer=!state.outgoingCall&&secure?.helloDirection==="outgoing";
+   if(lateOutgoingAnswer){
+    debug("[signaling] получен своевременно созданный answer после локального тайм-аута; возобновляем интерфейс вызова.");
+    openCallScreen();
+    els.callScreenStatus.textContent="Собеседник ответил";
+   }
+   stopOutgoingCall();clearIncomingUi();stopRinging();
+   return onSecureReady().catch(showError);
+  },
+  onError:e=>showError(e.message||String(e)),
+  onDebug:debug
+ });
+}
+async function subscribeForUser(me){
+ if(!SupabaseSecureSignaling.validUserId(me))return false;
+ if(!state.supabaseUserId)throw Error("Supabase Auth недоступен. Для защищённого обмена требуется подключение к Supabase.");
+ if(state.secure&&state.secure.me===me&&!state.secure.closed){await state.secure.subscribe();return true}
+ if(state.secure){state.secure.close();state.secure=null}
+ const peer=els.peer.value;
+ const subscription=createSecureSignaling(me,SupabaseSecureSignaling.validUserId(peer)&&peer!==me?peer:"");
+ state.secure=subscription;
+ els.debugUrl.textContent="Supabase · "+state.supabaseUserId.slice(0,12)+"…";
+ setStatus("Локальная идентичность готова","Входящие сообщения принимаются через Supabase inbox.","live");
+ await subscription.subscribe();
+ return true;
+}
+if("serviceWorker" in navigator){
+ function requestServiceWorkerLog(target=navigator.serviceWorker.controller){
+  if(!els.debugMode.checked)return;
+  target?.postMessage({type:"VL_GET_SW_LOG"});
+ }
+ let swLogStartedAt=null;
+ function appendServiceWorkerLog(stage,details={}){
+  if(!els.debugMode.checked||!els.swDebugLog)return;
+  const now=new Date();
+  if(swLogStartedAt===null)swLogStartedAt=now.getTime();
+  const line=formatDiagnosticLogTimestamp(now,now.getTime()-swLogStartedAt)+" "+stage+" "+JSON.stringify(details);
+  appendBoundedDiagnosticLine(els.swDebugLog,line,["Ожидаем событий Service Worker.","Записей пока нет.","Диагностика выключена. Новые записи не сохраняются."]);
+  if(diagnosticLogAutoFollow.serviceWorker)scrollDiagnosticLogToBottom(els.swDebugLog);
+ }
+ function renderServiceWorkerLog(logs){
+  if(!els.debugMode.checked||!els.swDebugLog)return;
+  const entries=Array.isArray(logs)?logs.slice(-MAX_DIAGNOSTIC_LOG_LINES):[];
+  const firstTime=entries.length?Number(entries[0].time):NaN;
+  swLogStartedAt=Number.isFinite(firstTime)?firstTime:null;
+  els.swDebugLog.textContent=entries.map(item=>{
+   const timestamp=Number(item.time)||Date.now();
+   const time=new Date(timestamp);
+   const elapsed=swLogStartedAt===null?0:timestamp-swLogStartedAt;
+   return formatDiagnosticLogTimestamp(time,elapsed)+" "+item.stage+" "+JSON.stringify(item.details||{});
+  }).join("\n")||"Записей пока нет.";
+  if(diagnosticLogAutoFollow.serviceWorker)scrollDiagnosticLogToBottom(els.swDebugLog);
+ }
+ function requestServiceWorkerStatus(reg){
+  if(!els.debugMode.checked||!reg)return;
+  const send=(worker,role)=>{
+   if(!worker)return;
+   appendServiceWorkerLog("registration_worker",{role,state:worker.state||"unknown",scriptURL:worker.scriptURL||null});
+   worker.postMessage({type:"VL_GET_SW_STATUS",role});
+  };
+  send(reg.active,"active");
+  send(reg.waiting,"waiting");
+  send(reg.installing,"installing");
+ }
+ navigator.serviceWorker.addEventListener("controllerchange",()=>{
+  notifyServiceWorkerDiagnosticMode(els.debugMode.checked);
+  if(els.debugMode.checked){requestServiceWorkerLog();navigator.serviceWorker.getRegistration().then(requestServiceWorkerStatus)}
+ });
+ navigator.serviceWorker.ready.then(reg=>{
+  notifyServiceWorkerDiagnosticMode(els.debugMode.checked);
+  if(els.debugMode.checked){requestServiceWorkerLog(reg.active);requestServiceWorkerStatus(reg)}
+ });
+ navigator.serviceWorker.getRegistration().then(reg=>{if(els.debugMode.checked)requestServiceWorkerStatus(reg)});
+ navigator.serviceWorker.addEventListener("message",event=>{
+  if(event.data?.type==="VL_NOTIFICATION_CLICKED"){
+   debug("Получено сообщение VL_NOTIFICATION_CLICKED: "+JSON.stringify({event:event.data.data?.event||null,senderId:event.data.data?.sender_id||null,sourceClientId:event.source?.id||null,visibilityState:document.visibilityState,hasFocus:document.hasFocus(),url:location.href}));
+   const notificationEvent=event.data.data?.event;
+   if(["incoming_call","call_answered","call_cancelled","call_ignored","call_ended"].includes(notificationEvent)){
+    debug("[push] пользователь открыл уведомление о событии звонка ("+notificationEvent+"); восстанавливаем durable inbox.");
+    // Notification clicks must explicitly reach the SharedWorker even when
+    // Firefox leaves this tab hidden and therefore emits no visibilitychange.
+    requestSupabaseInboxRecovery("notificationclick: "+notificationEvent);
+   }
+   if(event.data.data?.event==="new_message"){
+    openChatFromNotification(event.data.data.sender_id).catch(error=>debug("Не удалось открыть переписку из уведомления: "+(error.message||String(error))));
+   }
+   return;
+  }
+  if(event.data?.type==="VL_SW_STATUS"){
+   appendServiceWorkerLog("worker_status",{role:event.data.requestRole,build:event.data.workerBuild,scriptURL:event.data.scriptURL,scope:event.data.scope});
+   return;
+  }
+  if(event.data?.type==="VL_SW_LOG"||event.data?.type==="VL_SW_LOG_UPDATED"){
+   if(event.data.type==="VL_SW_LOG")renderServiceWorkerLog(event.data.logs);
+   else requestServiceWorkerLog();
+   return;
+  }
+  if(event.data?.type==="VL_SW_LOG_WRITE_ERROR"){
+   appendServiceWorkerLog("journal_write_error",{stage:event.data.stage||null,error:event.data.error||"Unknown error"});
+   return;
+  }
+  if(event.data?.type==="VL_PUSH_PREPARE_NOTIFICATION"){
+   const senderId=event.data.data?.sender_id||"";
+   event.ports?.[0]?.postMessage({suppress:!!window.voicelinkIsReadingChat?.(senderId)});
+   return;
+  }
+  if(event.data?.type==="VL_PUSH_EVENTS"){
+   const pending=Array.isArray(event.data.events)?event.data.events:[];
+   debug("VoiceLink получил из Service Worker "+pending.length+" сохранённых push-событий; запускаем восстановление Supabase inbox.");
+   scheduleSupabaseInboxRecovery();
+   event.source?.postMessage({type:"VL_CLEAR_PUSH_EVENTS"});
+   return;
+  }
+  if(event.data?.type!=="VL_PUSH_RECEIVED")return;
+  appendServiceWorkerLog("push_event_received",{source:"service_worker_message"});
+  debug("Service Worker получил фоновый push. Запускаем восстановление Supabase inbox.");
+  scheduleSupabaseInboxRecovery();
+ });
+}
+async function onSecureReady(){
+ const secure=state.secure,session=secure?.session;
+ if(state.hangingUp||!secure?.ready||!session)return;
+ state.answeringCall=false;
+ state.peerPresent=true;state.role=state.secure.role==="A"?"initiator":"receiver";
+ if(els.callScreenStatus)els.callScreenStatus.textContent="Соединяемся…";
+ updateCallButtons();
+ setStatus("Защищённый канал установлен","Запускаем голосовой канал.","wait");
+ debug("Защищённый канал установлен; secure-role="+state.role+"; peer="+(state.secure?.peer||els.peer.value)+".");
+ const peerId=state.secure?.peer||els.peer.value;
+ if(SupabaseSecureSignaling.validUserId(peerId)){
+  try{
+   await touchContactActivity(peerId);
+   await refreshContactOptions(peerId);
+  }catch(error){debug("Не удалось обновить время последнего взаимодействия: "+(error.message||String(error)))}
+ }
+ if(state.hangingUp||state.secure!==secure||!secure.ready||secure.session!==session)return;
+ if(state.role==="initiator")await startWebRtcOffer();
+}
+async function handleSignal(payload){
+ const secure=state.secure,session=secure?.session;
+ if(state.hangingUp||!secure?.ready||!session)return;
+ const type=payload?.description?.type||(payload?.candidates?"candidate-batch":payload?.candidate?"candidate":"unknown");
+ debug("SIGNAL receive: type="+type+"; peer="+(secure.peer||els.peer.value)+".");
+ await ensureWebRtc();
+ if(state.hangingUp||state.secure!==secure||!secure.ready||secure.session!==session)return;
+ const webrtc=state.webrtc;
+ if(!webrtc)return;
+ debug("SIGNAL dispatch to WebRTC: type="+type+".");
+ try{
+  await webrtc.handleSignal(payload);
+ }catch(error){
+  if(state.hangingUp||state.secure!==secure||secure.session!==session||state.webrtc!==webrtc)return;
+  throw error;
+ }
+ if(state.hangingUp||state.secure!==secure||secure.session!==session||state.webrtc!==webrtc)return;
+ debug("SIGNAL handled: type="+type+".");
+}
+async function startWebRtcOffer(){
+ const secure=state.secure,session=secure?.session;
+ if(state.hangingUp||!secure?.ready||!session||state.callStarted)return;
+ state.callStarted=true;
+ let webrtc=null;
+ try{
+  await ensureWebRtc();
+  if(state.hangingUp||state.secure!==secure||!secure.ready||secure.session!==session)return;
+  webrtc=state.webrtc;
+  if(!webrtc)return;
+  await webrtc.createOffer();
+  if(state.hangingUp||state.secure!==secure||secure.session!==session||state.webrtc!==webrtc)return;
+  debug("WebRTC offer отправлен пакетами ICE по временным отсечкам 200/500/2000 мс.");
+ }catch(e){
+  if(state.hangingUp||state.secure!==secure||secure.session!==session||(webrtc&&state.webrtc!==webrtc))return;
+  state.callStarted=false;showError("Не удалось запустить WebRTC: "+e.message);setStatus("Не удалось начать звонок","Проверьте разрешение микрофона и повторите попытку.","error");
+ }
+}
+
+async function connect(){
+ if(state.pairwiseCall){
+  const call=state.pairwiseCall;setBusy(true);
+  try{await startPairwiseCall(call.contact,call.peerId,state.incomingCall);els.hangup.disabled=false;}
+  catch(error){await releasePairwiseCallOwnership();state.incomingCall=false;clearIncomingUi();stopRinging();showAppNotice(error.message||String(error),true);closeCallScreen();}
+  finally{setBusy(false);els.pilot.disabled=!!state.webrtc;}
+  return;
+ }
+ if(!state.incomingCall){
+  try{
+   const pairwiseContact=await resolvePairwiseUiContact(els.peer.value);
+   if(pairwiseContact){
+    await startPairwiseCall(pairwiseContact,els.peer.value,false);
+    return;
+   }
+  }catch(error){
+   showAppNotice("Не удалось безопасно определить протокол контакта: "+(error.message||String(error)),true);
+   return;
+  }
+ }
+ const answering=state.incomingCall;
+ if(!answering)setCallPeer(els.peer.value,els.contactScreenName.textContent);
+ const peer=state.callPeer;
+ openCallScreen();
+ state.answeringCall=answering;
+ if(answering){state.secure?.acceptIncoming();clearIncomingUi();stopRinging();els.callScreenStatus.textContent="Соединяемся…"}
+ else{
+  els.callScreenStatus.textContent="Вызов…";
+  startRinging("outgoing"); // Start audio synchronously in the user's click gesture, before async signaling/WebRTC work.
+ }
+ clearError();setBusy(true);
+ try{
+  const me=state.me;
+  // Keep a matching prepared PC even while its ICE gathering is still running.
+  if(state.webrtc){await state.webrtc.close({stopTracks:true});state.webrtc=null}
+  if(state.hangingUp)return;
+  state.callStarted=false;state.peerPresent=false;
+  if(!SupabaseSecureSignaling.validUserId(me)||!SupabaseSecureSignaling.validUserId(peer)||me===peer)throw Error("Выберите сохранённый контакт. Собеседник должен отличаться от вашей идентичности.");
+  
+  if(state.secure&&state.secure.me!==me){state.secure.close();state.secure=null}
+  if(!state.secure)state.secure=createSecureSignaling(me,peer);
+  else setSecurePeer(peer);
+  const secure=state.secure;
+  els.debugUrl.textContent="Supabase · "+(state.supabaseUserId||"недоступен");
+
+  // The caller does not request microphone access while ringing.
+  // The answerer requests it only after the user explicitly presses Answer.
+  await ensureWebRtc();
+  if(state.hangingUp||state.secure!==secure)return;
+  const webrtc=state.webrtc;
+  if(!webrtc)return;
+  webrtc.setMicEnabled(answering);
+  if(answering){
+   try {
+    await webrtc.ensureMedia();
+   } catch(e) {
+    if(state.hangingUp||state.secure!==secure||state.webrtc!==webrtc)return;
+    throw new Error("Не удалось получить доступ к микрофону: "+e.message);
+   }
+   if(state.hangingUp||state.secure!==secure||state.webrtc!==webrtc)return;
+  }
+  webrtc.setCallAccepted(answering);
+
+  if(secure.helloDirection==="outgoing"&&Date.now()>=Number(secure.hello?.expiresAt)){
+   debug("[signaling] перед новым вызовом очищаем предыдущую просроченную попытку.");
+   secure.resetSession();
+  }
+  const started=await secure.start();
+  if(state.hangingUp||state.secure!==secure||!started)return;
+  els.hangup.disabled=false;
+ }catch(e){
+  stopOutgoingCall();
+  const failureMessage=e.message||String(e);
+  setStatus("Не удалось подключиться","Проверьте разрешения и попробуйте снова.","error");
+  if(state.secure){if(answering)state.secure.dismissIncoming();state.secure.resetSession()}
+  if(state.webrtc){await state.webrtc.close({stopTracks:true});state.webrtc=null}
+  state.peerPresent=false;state.answeringCall=false;updateCallButtons();
+  if(answering){clearIncomingUi();stopRinging()}
+  closeCallScreen();
+  showAppNotice(failureMessage,true);
+ }
+ finally{setBusy(false);els.pilot.disabled=!!state.webrtc}
+}
+async function hangup({notifyPeer=true,remote=false,failure=false,reason="unknown"}={}){
+ const pairwiseCall=state.pairwiseCall;
+ const pairwiseHadPeer=state.peerPresent,pairwiseWasOutgoing=state.outgoingCall,pairwiseWasIncoming=state.incomingCall;
+ if(pairwiseCall&&(notifyPeer||failure)&&!remote){
+  const type=pairwiseCall.role==="outgoing"&&!state.peerPresent?"call_cancel":pairwiseCall.role==="incoming"&&!state.peerPresent?"call_reject":"call_hangup";
+  try{await pairwiseCall.transport?.sendControl(type,reason==="unknown"?"user_ended":reason);}
+  catch(error){debug("[pairwise call] Не удалось отправить "+type+": "+(error.message||String(error)));}
+ }
+ debug("[call-end] source="+reason+"; notifyPeer="+notifyPeer+"; remote="+remote+"; failure="+failure+"; peerPresent="+state.peerPresent+"; pcState="+(state.webrtc?.pc?.connectionState||"none")+"; accepted="+(!state.hangingUp)); if(state.hangingUp)return;
+ clearIncomingAttemptTimer();
+ state.hangingUp=true;updateCallButtons();
+ if(notifyPeer&&state.outgoingCall&&state.secure){
+  if(!pairwiseCall){
+   setStatus("Отменяем вызов","Уведомляем собеседника через Supabase.","wait");
+   try{const sent=await state.secure.cancelCall();debug(sent?"Отмена исходящего вызова отправлена через Supabase.":"У исходящего вызова не найден активный запрос для отмены.");}
+   catch(error){debug("Не удалось отправить отмену через Supabase: "+(error.message||String(error)));}
+  }
+ }
+ if(notifyPeer&&state.peerPresent){
+  let acknowledged=false;
+  if(state.webrtc?.isControlOpen()){
+   setStatus("Завершаем звонок","Отправляем собеседнику P2P-уведомление и ждём подтверждение.","wait");
+   acknowledged=await state.webrtc.sendHangup(1200);
+   debug(acknowledged?"P2P HANGUP подтверждён собеседником.":"P2P HANGUP не подтверждён; используем защищённую сигнализацию.");
+  }else debug("P2P DataChannel ещё не открыт; отправляем HANGUP через защищённую сигнализацию.");
+  if(!acknowledged){
+   try{
+    const sent=pairwiseCall?false:await state.secure?.sendSecureHangup();
+    debug(sent?"Аутентифицированный HANGUP отправлен через Supabase.":"Защищённая сессия недоступна для отправки HANGUP.");
+   }catch(error){debug("Не удалось отправить HANGUP через Supabase: "+(error.message||String(error)));}
+  }
+ }
+ stopOutgoingCall();stopRemoteAudioDiagnostics();if(state.incomingCall&&!pairwiseCall)state.secure?.dismissIncoming();clearIncomingUi();stopRinging();
+ if(state.disconnectTimer){clearTimeout(state.disconnectTimer);state.disconnectTimer=null}
+ if(!pairwiseCall)state.secure?.resetSession();
+ if(state.webrtc){await state.webrtc.close({stopTracks:true});state.webrtc=null}
+ els.audio.srcObject=null;els.remoteVideo.srcObject=null;els.localVideo.srcObject=null;updateCallVideoStage();try{if(typeof els.audio.setSinkId==="function")await els.audio.setSinkId("");}catch(error){debug("Не удалось вернуть аудиовыход по умолчанию: "+error.message)}state.speakerOutputId=null;els.pilot.disabled=false;els.transport.textContent="Не выбран";
+ state.callStarted=false;state.peerPresent=false;state.answeringCall=false;state.hangingUp=false;
+ if(pairwiseCall){
+  const outcome=failure?"Неудачный звонок":(!pairwiseHadPeer&&pairwiseWasOutgoing?"Нет ответа":(!pairwiseHadPeer&&pairwiseWasIncoming?"Отклонённый вызов":"Звонок завершён"));
+  try{await addPairwiseCallHistoryEntry({contact_surrogate:pairwiseCall.contact.contact_surrogate,contact_name:pairwiseCall.contact.display_name||state.callPeerLabel,outcome,created_at:new Date().toISOString()});}
+  catch(error){debug("[pairwise call] Не удалось сохранить историю: "+(error.message||String(error)));}
+  await releasePairwiseCallOwnership();
+  renderConversation(pairwiseCall.peerId).catch(error=>debug("[pairwise call] Не удалось обновить историю: "+(error.message||String(error))));
+ }
+ updateCallButtons();
+ if(remote)setStatus("Собеседник завершил звонок","Удалённая сторона отправила P2P-сообщение HANGUP; звонок завершён.","idle");
+ else if(failure)setStatus("Соединение потеряно","WebRTC не восстановил связь за отведённое время. Звонок завершён.","error");
+ else setStatus("Звонок завершён","Подписка на ваше имя остаётся активной. Чтобы позвонить снова, нажмите кнопку звонка в карточке контакта.","idle");
+ closeCallScreen();
+ if(appVersionReloadPending&&document.visibilityState==="visible")window.location.reload();
+
+}
+function handleRemoteHangup(){
+ if(state.hangingUp)return;
+ debug("Собеседник завершил звонок: получено HANGUP по RTCDataChannel.");
+ hangup({notifyPeer:false,remote:true,reason:"remote-p2p-hangup"});
+}
+
+function contactInitials(name){
+ const words=String(name||"").trim().split(/\s+/u).filter(Boolean);
+ return words.slice(0,2).map(word=>Array.from(word)[0]?.toLocaleUpperCase("ru-RU")||"").join("")||"?";
+}
+function contactAvatarColor(userId){
+ let hash=2166136261;
+ for(const char of String(userId||"")){hash^=char.charCodeAt(0);hash=Math.imul(hash,16777619)}
+ return "hsl("+((hash>>>0)%360)+" 58% 48%)";
+}
+function formatLastInteraction(value){
+ if(!value)return "Нет звонков";
+ const timestamp=Date.parse(value);
+ if(!Number.isFinite(timestamp))return "Нет звонков";
+ const elapsed=Math.max(0,Date.now()-timestamp);
+ if(elapsed<60000)return "сейчас";
+ if(elapsed<3600000)return Math.floor(elapsed/60000)+" мин";
+ if(elapsed<86400000)return Math.floor(elapsed/3600000)+" ч";
+ const days=Math.floor(elapsed/86400000);
+ if(days===1)return "вчера";
+ if(days<7)return days+" дн.";
+ return new Date(timestamp).toLocaleDateString("ru-RU",{day:"numeric",month:"short"});
+}
+let contactsLoaded=false;
+let allContacts=[];
+
+// Coordinated pull gesture: keep one continuous drag across the search strip and contact list.
+(()=>{
+ const list=els.contactList;
+ const search=document.querySelector(".contacts-search-strip");
+ if(!list||!search)return;
+ let reveal=0,lastY=null,activeTouchId=null,mouseDragging=false,lastMoveAt=0,velocity=0,momentumFrame=0;
+ const searchHeight=()=>search.getBoundingClientRect().height||54;
+ const setReveal=value=>{
+  reveal=Math.max(0,Math.min(searchHeight(),value));
+  document.documentElement.style.setProperty("--vl-search-reveal",reveal+"px");
+ };
+ const moveBy=delta=>{
+  if(!delta)return;
+  const max=Math.max(0,list.scrollHeight-list.clientHeight);
+  if(delta>0){
+   const fromList=Math.min(max,list.scrollTop+delta);
+   list.scrollTop=fromList;
+   setReveal(reveal-delta);
+  }else{
+   list.scrollTop=Math.max(0,list.scrollTop+delta);
+   setReveal(reveal-delta);
+  }
+ };
+ const stopMomentum=()=>{if(momentumFrame){cancelAnimationFrame(momentumFrame);momentumFrame=0;}};
+ const begin=y=>{stopMomentum();lastY=y;lastMoveAt=performance.now();velocity=0;};
+ const move=y=>{
+  if(lastY===null)return;
+  const delta=lastY-y,now=performance.now(),elapsed=Math.max(1,now-lastMoveAt);
+  if(Math.abs(delta)>0.05){
+   moveBy(delta);
+   const instant=delta/elapsed;
+   velocity=velocity*0.65+instant*0.35;
+  }
+  lastY=y;lastMoveAt=now;
+ };
+ const finish=(withMomentum=false)=>{
+  lastY=null;activeTouchId=null;mouseDragging=false;
+  if(!withMomentum||Math.abs(velocity)<0.12){velocity=0;return;}
+  let speed=velocity,previous=performance.now();
+  const tick=now=>{
+   const elapsed=Math.min(32,now-previous);previous=now;
+   moveBy(speed*elapsed);
+   speed*=Math.pow(0.92,elapsed/16.67);
+   if(Math.abs(speed)>0.015)momentumFrame=requestAnimationFrame(tick);
+   else{momentumFrame=0;velocity=0;}
+  };
+  momentumFrame=requestAnimationFrame(tick);
+ };
+ // Touch Events are tracked on window so moving across child elements or layer boundaries
+ // cannot lose the drag. preventDefault keeps the browser from cancelling it for page scroll.
+ list.addEventListener("touchstart",event=>{
+  if(event.touches.length!==1)return;
+  const touch=event.changedTouches[0];
+  activeTouchId=touch.identifier;
+  begin(touch.clientY);
+ },{passive:true});
+ window.addEventListener("touchmove",event=>{
+  if(activeTouchId===null)return;
+  const touch=Array.from(event.touches).find(item=>item.identifier===activeTouchId);
+  if(!touch)return;
+  if(event.cancelable)event.preventDefault();
+  move(touch.clientY);
+ },{passive:false,capture:true});
+ window.addEventListener("touchend",event=>{
+  if(activeTouchId===null)return;
+  if(Array.from(event.changedTouches).some(item=>item.identifier===activeTouchId))finish(true);
+ },{capture:true});
+ window.addEventListener("touchcancel",()=>finish(false),{capture:true});
+ // Mouse/pen support without setPointerCapture or lostpointercapture.
+ list.addEventListener("pointerdown",event=>{
+  if(event.pointerType==="touch"||event.button!==0)return;
+  mouseDragging=true;begin(event.clientY);
+ });
+ window.addEventListener("pointermove",event=>{
+  if(!mouseDragging||event.pointerType==="touch")return;
+  if(event.cancelable)event.preventDefault();
+  move(event.clientY);
+ },{passive:false});
+ window.addEventListener("pointerup",event=>{
+  if(mouseDragging&&event.pointerType!=="touch")finish(false);
+ });
+ window.addEventListener("pointercancel",event=>{
+  if(mouseDragging&&event.pointerType!=="touch")finish(false);
+ });
+ list.addEventListener("wheel",event=>{
+  if(Math.abs(event.deltaY)<0.1)return;
+  event.preventDefault();
+  moveBy(event.deltaY);
+ },{passive:false});
+ window.addEventListener("resize",()=>setReveal(reveal));
+ setReveal(0);
+ list.scrollTop=0;
+})();
+function renderContactList(contacts){
+ allContacts=contacts;
+ const query=els.contactSearch.value.trim().toLowerCase();
+ els.contactSearchClear.classList.toggle("hidden",!els.contactSearch.value);
+ const visibleContacts=allContacts.filter(contact=>String(contact.name||"").toLowerCase().includes(query));
+ els.contactListItems.replaceChildren();
+ els.contactsCount.textContent=String(visibleContacts.length);
+ els.contactListEmpty.textContent=query?"По вашему запросу ничего не найдено.":"Пока нет контактов. Нажмите «+», чтобы добавить собеседника, или отправьте ему приглашение из своего профиля, чтобы он мог добавить вас в контакты.";
+ els.contactListEmpty.classList.toggle("hidden",!contactsLoaded||visibleContacts.length>0);
+ for(const contact of visibleContacts){
+  const item=document.createElement("button");
+  const isPendingRequest=contact.request_pending===true;
+  item.type="button";item.className="contact-list-item"+(isPendingRequest?" contact-list-item-pending":"");item.dataset.peer=contact.user_id;item.setAttribute("role","listitem");
+  item.setAttribute("aria-pressed",String(els.peer.value===contact.user_id));
+  const avatar=document.createElement("span");
+  avatar.className="contact-avatar";avatar.textContent=contactInitials(contact.name);
+  avatar.style.backgroundColor=isPendingRequest?"#80602f":contactAvatarColor(contact.pairwise?contact.contact_surrogate:contact.user_id);
+  const details=document.createElement("span");details.className="contact-list-details";
+  const name=document.createElement("span");name.className="contact-list-name";name.textContent=contact.name;
+  const status=document.createElement("span");status.className="contact-list-status";
+  status.textContent=isPendingRequest?"Новый запрос · "+formatLastInteraction(contact.request_received_at):contact.pairwise?"Защищённый контакт · v2":"Контакт добавлен";
+  status.dataset.statusType=isPendingRequest?"pending":"normal";
+  details.append(name,status);
+  const last=document.createElement("span");last.className="contact-list-last";last.textContent=formatLastInteraction(contact.last_interaction_at);
+  item.append(avatar,details,last);
+  els.contactListItems.append(item);
+ }
+}
+async function refreshContactOptions(selectUserId=""){
+ let contacts=(await listContacts()).filter(isSupabaseContactActive);
+ const pairwiseContacts=await listPairwiseContacts();
+ const pairwiseUiContacts=pairwiseContacts.filter(contact=>typeof contact.shared_secret==="string"&&typeof contact.local_is_canonical_a==="boolean").map(contact=>({user_id:pairwiseUiPeerId(contact.contact_surrogate),name:contact.display_name||"Контакт",pairwise:true,contact_surrogate:contact.contact_surrogate,last_interaction_at:contact.last_interaction_at||contact.updated_at||contact.created_at||null}));
+ contacts=[...contacts,...pairwiseUiContacts];
+ // A contact request can only arrive as a response to an invitation we issued.
+ // That invitation already represents our consent, so migrate legacy pending
+ // entries and accept every newly verified response automatically.
+ for(let i=0;i<contacts.length;i++){
+  if(contacts[i].request_pending===true){
+   const updated=await updateContact(contacts[i].user_id,{
+    request_pending:false,
+    last_interaction_at:contacts[i].last_interaction_at||contacts[i].request_received_at||new Date().toISOString()
+   });
+   if(updated)contacts[i]=updated;
+  }
+ }
+ const callOverlayOpen=!els.callScreen.classList.contains("hidden");
+ const previousPeer=els.peer.value;
+ const previousEditName=els.editContactName.value;
+ const previousOriginalEditName=originalEditContactName;
+ contacts=sortContactsByActivity(contacts);
+ els.peer.replaceChildren(new Option("Выберите контакт",""));
+ for(const contact of contacts)els.peer.add(new Option(contact.name,contact.user_id));
+ els.peer.disabled=contacts.length===0;
+ if(callOverlayOpen){
+  if(previousPeer&&contacts.some(contact=>contact.user_id===previousPeer))els.peer.value=previousPeer;
+ }else if(selectUserId&&contacts.some(contact=>contact.user_id===selectUserId)){
+  els.peer.value=selectUserId;
+ }
+ contactsLoaded=true;
+ renderContactList(contacts);
+ if(callOverlayOpen){
+  els.editContactName.value=previousEditName;
+  originalEditContactName=previousOriginalEditName;
+ }else{
+  els.editContactName.value=els.peer.selectedOptions[0]?.textContent||"";
+  originalEditContactName=els.editContactName.value.trim();
+ }
+ updateReplyInviteStatus();
+ updateCallButtons();
+}
+
+els.contactSearch.addEventListener("input",()=>renderContactList(allContacts));
+els.contactSearchClear.addEventListener("click",()=>{
+ els.contactSearch.value="";
+ renderContactList(allContacts);
+ els.contactSearch.focus();
+});
+
+function toBase64UrlBytes(bytes){
+ let binary="";
+ for(const byte of bytes)binary+=String.fromCharCode(byte);
+ return btoa(binary).replaceAll("+","-").replaceAll("/","_").replace(/=+$/g,"");
+}
+async function ensureQrCodeLibrary(){
+ if(window.QRCode)return;
+ await new Promise((resolve,reject)=>{
+  const script=document.createElement("script");
+  script.src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js";
+  script.onload=resolve;
+  script.onerror=()=>reject(new Error("Не удалось загрузить библиотеку QR-кодов."));
+  document.head.append(script);
+ });
+ if(!window.QRCode)throw new Error("Библиотека QR-кодов не инициализировалась.");
+}
+let profileInvitationCreationQueue=Promise.resolve();
+function createContactInvitation(options={}){
+ const requestedRevision=Number.isInteger(options.expectedRevision)?options.expectedRevision:profileInviteRevision;
+ const promise=profileInvitationCreationQueue.then(()=>{
+  if(requestedRevision!==profileInviteRevision)return false;
+  return createContactInvitationNow({...options,expectedRevision:requestedRevision});
+ });
+ // Serialize every generation so overlapping edits cannot race.
+ profileInvitationCreationQueue=promise.catch(()=>false);
+ return promise;
+}
+async function createContactInvitationNow({expectedRevision=null}={}){
+ const profileRevision=profileInviteRevision,displayName=getProfileDisplayName(),inviteContactName=getInviteContactName();
+ els.createInvite.disabled=true;els.createInvite.setAttribute("aria-busy","true");
+ els.profileDisplayName.disabled=true;els.inviteContactName.disabled=true;
+ setInlineStatus(els.inviteStatus,"Создаём одноразовое pairwise-приглашение…");clearError();
  try{
   await getCurrentSignalingIdentity();
-  const invitation=decodePairwiseInvitationInput(els.contactPackage.value);
-  const name=els.contactName.value.trim();
+  const invitationPackage=await createPairwiseInvitation(getSupabaseClient(),{display_name:displayName||undefined});
+  const contact=await resolveCreatedPairwiseContact(getSupabaseClient(),invitationPackage,inviteContactName||"Контакт");
+  await savePairwiseContact(contact);
+  const peerId=pairwiseUiPeerId(contact.contact_surrogate);
+  const url=encodePairwiseInvitationUrl(window.location.origin+window.location.pathname,invitationPackage);
+  const isCurrentRevision=()=>profileRevision===profileInviteRevision&&displayName===getProfileDisplayName()&&inviteContactName===getInviteContactName()&&(expectedRevision===null||expectedRevision===profileInviteRevision);
+  if(!isCurrentRevision())return false;
+  await saveMyInvitation(url);await refreshContactOptions(peerId);
+  els.inviteUrl.textContent=url;updateInviteCopyButton();els.inviteQr.replaceChildren();
+  try{
+   await ensureQrCodeLibrary();if(!isCurrentRevision())return false;
+   new window.QRCode(els.inviteQr,{text:url,width:220,height:220,colorDark:"#101827",colorLight:"#ffffff",correctLevel:window.QRCode.CorrectLevel.M});
+   setInlineStatus(els.inviteStatus,"");
+  }catch(qrError){setInlineStatus(els.invitationScreenStatus,"Ссылка создана. QR-код пока недоступен: "+(qrError.message||String(qrError)),true)}
+  debug("Создано одноразовое pairwise v2 приглашение; contact_surrogate="+contact.contact_surrogate.slice(0,12)+"…");return true;
+ }catch(error){setInlineStatus(els.inviteStatus,"Приглашение не создано. "+(error.message||String(error)),true);return false}
+ finally{els.createInvite.disabled=false;els.createInvite.removeAttribute("aria-busy");els.profileDisplayName.disabled=false;els.inviteContactName.disabled=false}
+}
+function updateInviteCopyButton(){
+ els.copyInviteInline.disabled=!els.inviteUrl.textContent.trim();
+}
+function copyInviteFallback(value){
+ const field=document.createElement("textarea");
+ field.value=value;
+ field.setAttribute("readonly","");
+ field.style.position="fixed";
+ field.style.opacity="0";
+ field.style.pointerEvents="none";
+ document.body.append(field);
+ field.select();
+ field.setSelectionRange(0,field.value.length);
+ let copied=false;
+ try{copied=document.execCommand("copy")}catch{}
+ field.remove();
+ return copied;
+}
+function copyContactInvitation(event){
+ event?.preventDefault();
+ event?.stopPropagation();
+ const value=els.inviteUrl.textContent.trim();
+ if(!value)return;
+ const copied=()=>setInlineStatus(els.invitationScreenStatus,"Ссылка скопирована.");
+ const failed=()=>{
+  if(copyInviteFallback(value)){copied();return;}
+  setInlineStatus(els.invitationScreenStatus,"Не удалось скопировать автоматически. Попробуйте ещё раз или выделите ссылку вручную.",true);
+ };
+ try{
+  if(navigator.clipboard?.writeText)navigator.clipboard.writeText(value).then(copied,failed);
+  else failed();
+ }catch{failed()}
+}
+
+async function pasteContactInvitation(event){
+ event?.preventDefault();event?.stopPropagation();
+ if(els.contactPackage.value.length){
+  contactInvitationLookupRevision++;
+  els.contactPackage.value="";
+  els.contactName.value="";
+  els.responseDisplayName.value="";
+  els.saveResponseDisplayName.checked=false;
+  els.contactInvitationEntry.classList.remove("hidden");
+  els.contactInvitationDetails.classList.add("hidden");
+  els.firstContactWelcome.classList.add("hidden");
+  clearInlineStatus(els.qrStatus);
+  els.contactPackage.dispatchEvent(new Event("input",{bubbles:true}));
+  updateResponseDisplayNameSection();
+  els.contactPackage.focus();
+  return;
+ }
+ try{
+  if(!navigator.clipboard?.readText)throw Error("Чтение буфера обмена не поддерживается этим браузером.");
+  const value=await navigator.clipboard.readText();
+  if(!value.trim()){setInlineStatus(els.qrStatus,"Буфер обмена пуст.",true);return}
+  els.contactPackage.value=value.trim();
+  els.contactPackage.dispatchEvent(new Event("input",{bubbles:true}));
+  await validateContactInvitation(els.contactPackage.value,"Вставленная ссылка");
+ }catch(error){
+  setInlineStatus(els.qrStatus,"Не удалось прочитать буфер обмена. Разрешите доступ браузеру или вставьте ссылку в поле вручную.",true);
+  debug("Не удалось вставить приглашение из буфера обмена: "+(error.message||String(error)));
+ }}
+
+/**
+ * One-shot migration of imported contacts to their Supabase route.
+ * The attempt is recorded before sending so it is never duplicated.
+ */
+async function redeemSupabaseInvitationOnce(contact,source="импорт"){
+ if(!contact?.user_id||!contact.invitation_id||contact.supabase_invitation_attempted_at||
+    contact.supabase_invitation_redeemed_at||contact.request_pending)return false;
+ await updateContact(contact.user_id,{supabase_invitation_attempted_at:new Date().toISOString()});
+ try{
+  const identity=await getCurrentSignalingIdentity();
+  const pushSubscriptionId=await getOptionalOneSignalSubscriptionId();
+  const result=await submitSupabaseInvitationAcceptance({
+   contact,
+   sender:{
+    user_id:identity.user_id,
+    display_name:getProfileDisplayName(),
+    ...(pushSubscriptionId?{push_subscription_id:pushSubscriptionId}:{})
+   }
+  });
+  await ensureSupabaseOutgoingSequence(contact.user_id,"1");
+  await updateContact(contact.user_id,{supabase_invitation_redeemed_at:new Date().toISOString()});
+  debug("Supabase-приглашение погашено ("+source+"); связь создана, первое зашифрованное сообщение записано (created_at="+result.created_at+").");
+  return true;
+ }catch(error){
+  debug("Не удалось погасить Supabase-приглашение ("+source+"): "+(error.message||String(error)));
+  return false;
+ }
+}
+let supabaseInboxChannel=null;
+let sharedInboxTransportActive=false;
+ // Temporary fault-injection hook for the two-tab processor failover test.
+ // It is inert unless an explicit bounded delay is supplied in the URL.
+ const sharedInboxAckTestDelayMs=(()=>{
+  const value=Number(new URLSearchParams(location.search).get("vl-inbox-test-ack-delay"));
+  return Number.isFinite(value)&&value>=1000?Math.min(90000,Math.floor(value)):0;
+ })();
+let sharedInboxWorker=null;
+let sharedInboxPort=null;
+let sharedInboxAuthSubscription=null;
+let sharedInboxDecryptRequestCounter=0;
+const sharedInboxDecryptRequests=new Map();
+const sharedInboxGrantRequests=new Map();
+const sharedInboxRotationRequests=new Map();
+const sharedInboxSignalRequests=new Map();
+const sharedInboxSequenceRequests=new Map();
+const sharedInboxQuarantineRequests=new Map();
+const sharedInboxContactAcceptRequests=new Map();
+const sharedInboxHistoryRecoveryRequests=new Map();
+const sharedInboxChatRequests=new Map();
+const sharedInboxPublishRequests=new Map();
+const pairwiseUiContactsByLegacyId=new Map();
+const pairwiseUiContactPromises=new Map();
+const enqueueSupabaseInboxTask=createSerialTaskQueue();
+let supabaseRecoveryScheduled=false;
+let supabaseRecoveryRunning=false;
+let supabaseRecoveryRequested=false;
+
+function requestSupabaseInboxRecovery(reason){
+ if(sharedInboxTransportActive&&sharedInboxPort){
+  debug("[SharedWorker Inbox] запрос durable recovery: "+String(reason||"возврат приложения")+".");
+  try{sharedInboxPort.postMessage({type:"RECOVER"})}
+  catch(error){debug("[SharedWorker Inbox] не удалось запросить recovery: "+(error.message||String(error)));}
+  return;
+ }
+ scheduleSupabaseInboxRecovery();
+}
+
+function scheduleSupabaseInboxRecovery(){
+ if(sharedInboxTransportActive)return;
+ if(!state.supabaseUserId)return;
+ supabaseRecoveryRequested=true;
+ if(supabaseRecoveryScheduled||supabaseRecoveryRunning)return;
+ supabaseRecoveryScheduled=true;
+ Promise.resolve().then(async()=>{
+  supabaseRecoveryScheduled=false;
+  while(supabaseRecoveryRequested){
+   supabaseRecoveryRequested=false;
+   try{await recoverSupabaseInbox()}
+   catch(error){
+    debug("Не удалось восстановить Supabase inbox: "+(error.message||String(error))+"; повтор через 5 секунд.");
+    setTimeout(scheduleSupabaseInboxRecovery,5000);
+    break;
+   }
+  }
+ });
+}
+
+
+async function getInboxKeyFingerprintSnapshot(contact,record){
+ const secrets=contact
+  ?[contact.pending_secret,contact.invitation_id,contact.previous_secret,
+    ...(Array.isArray(contact.historical_secrets)?contact.historical_secrets.map(item=>item?.secret):[])]
+    .filter((value,index,all)=>typeof value==="string"&&!!value&&all.indexOf(value)===index)
+  :(await listIssuedInvitations()).filter(item=>item&&!item.revoked).map(item=>typeof item.secret==="string"&&/^[A-Za-z0-9_-]{43}$/.test(item.secret)?item.secret:typeof item.id==="string"&&/^[A-Za-z0-9_-]{43}$/.test(item.id)?item.id:null).filter(Boolean);
+ const fingerprints=[];
+ for(const secret of secrets){
+  try{fingerprints.push(await fingerprintSupabaseSharedSecret({sharedSecret:secret,senderId:record.sender_id,recipientId:record.recipient_id}))}
+  catch(error){debug("[Supabase inbox] Не удалось вычислить fingerprint ключа для карантина: "+(error.message||String(error)))}
+ }
+ return [...new Set(fingerprints)].sort();
+}
+
+async function quarantineSupabaseInboxRecord(record,reason,contact){
+ let saved;
+ if(sharedInboxTransportActive&&sharedInboxPort){
+  const requestId="quarantine-"+(++sharedInboxDecryptRequestCounter);
+  saved=await new Promise((resolve,reject)=>{
+   const timeout=setTimeout(()=>{
+    sharedInboxQuarantineRequests.delete(requestId);
+    reject(new Error("SharedWorker не ответил на сохранение карантинной записи."));
+   },15000);
+   sharedInboxQuarantineRequests.set(requestId,{resolve,reject,timeout});
+   try{sharedInboxPort.postMessage({type:"SAVE_INBOX_QUARANTINE",requestId,record,reason})}
+   catch(error){clearTimeout(timeout);sharedInboxQuarantineRequests.delete(requestId);reject(error)}
+  });
+ }else{
+  const fingerprints=await getInboxKeyFingerprintSnapshot(contact,record);
+  await saveSupabaseInboxQuarantine({userId:state.supabaseUserId,record,reason,keyFingerprints:fingerprints});
+  if(!sharedInboxTransportActive||!sharedInboxPort)await setSupabaseInboxCursor(state.supabaseUserId,String(record.recipient_seq));
+  saved={keyFingerprints:fingerprints};
+ }
+ const fingerprints=saved?.keyFingerprints||[];
+ debug("[Supabase inbox] QUARANTINE: recipient_seq="+String(record.recipient_seq)+"; sender="+String(record.sender_id).slice(0,8)+
+  "; reason="+reason+"; key_fingerprints="+JSON.stringify(fingerprints)+
+  ". Зашифрованная запись сохранена локально; durable cursor продолжен.");
+ return "QUARANTINED";
+}
+const supabaseQuarantineDiagnosticSignatures=new Map();
+const supabaseQuarantineValidationRetryAttempted=new Set();
+
+let supabaseQuarantineStorageSnapshotSignature=null;
+
+async function retrySupabaseInboxQuarantine(){
+ if(sharedInboxTransportActive)return;
+ if(!state.supabaseUserId)return;
+ let initial;
+ try{
+  initial=await listSupabaseInboxQuarantine(state.supabaseUserId);
+ }catch(error){
+  debug("[Supabase inbox] QUARANTINE STORAGE SNAPSHOT: "+JSON.stringify({
+   status:"read_failed",
+   user:state.supabaseUserId.slice(0,8),
+   errorName:String(error?.name||"Error"),
+   errorMessage:String(error?.message||error)
+  })+".");
+  throw error;
+ }
+ const storageSnapshot={
+  status:initial.length?"records_present":"empty",
+  user:state.supabaseUserId.slice(0,8),
+  count:initial.length,
+  recipient_seq:initial.map(item=>String(item.recipient_seq)),
+  records:initial.map(item=>({
+   recipient_seq:String(item.recipient_seq),
+   sender:String(item.sender_id||"").slice(0,8),
+   reason:String(item.reason||"unknown"),
+   attempts:Number(item.attempts||0),
+   first_seen_at:item.first_seen_at||null,
+   updated_at:item.updated_at||null
+  }))
+ };
+ const storageSnapshotSignature=JSON.stringify(storageSnapshot);
+ if(storageSnapshotSignature!==supabaseQuarantineStorageSnapshotSignature){
+  supabaseQuarantineStorageSnapshotSignature=storageSnapshotSignature;
+  debug("[Supabase inbox] QUARANTINE STORAGE SNAPSHOT: "+storageSnapshotSignature+".");
+ }
+ if(!initial.length)return;
+ const senderIds=[...new Set(initial.map(item=>item.sender_id))];
+ for(const senderId of senderIds){
+  let progressedInPreviousPass=true;
+  let pass=0;
+  while(progressedInPreviousPass&&pass<=initial.length){
+   pass++;
+   progressedInPreviousPass=false;
+   const items=(await listSupabaseInboxQuarantine(state.supabaseUserId))
+    .filter(item=>item.sender_id===senderId)
+    .sort((a,b)=>BigInt(a.recipient_seq)<BigInt(b.recipient_seq)?-1:BigInt(a.recipient_seq)>BigInt(b.recipient_seq)?1:0);
+   if(!items.length)break;
+   const contact=await getContact(senderId);
+   let retried=0;
+   let skippedUnchanged=0;
+   const inventory=[];
+   for(const item of items){
+    const currentSnapshot=await getInboxKeyFingerprintSnapshot(contact,item.record);
+    const storedFingerprints=Array.isArray(item.key_fingerprints)?item.key_fingerprints:[];
+    const keySetChanged=JSON.stringify(storedFingerprints)!==JSON.stringify(currentSnapshot);
+    const sequenceGap=item.reason==="sender_sequence_gap";
+    const validationFailure=item.reason==="invalid_key_recovery";
+    const aesDecryptFailure=item.reason==="aes_gcm_decrypt_failed";
+    const validationRetryKey=senderId+":"+String(item.recipient_seq);
+    const validationRetryPending=validationFailure&&!supabaseQuarantineValidationRetryAttempted.has(validationRetryKey);
+    // A failed AES-GCM quarantine entry gets exactly one diagnostic replay.
+    // quarantineSupabaseInboxRecord increments attempts on failure, making this
+    // retry durable across reloads instead of repeating it on every startup.
+    const aesDiagnosticRetryPending=aesDecryptFailure&&Number(item.attempts||0)<=1;
+    const eligible=sequenceGap||validationRetryPending||aesDiagnosticRetryPending||keySetChanged;
+    if(!eligible)skippedUnchanged++;
+    inventory.push({
+     recipient_seq:String(item.recipient_seq),
+     reason:String(item.reason||"unknown"),
+     attempts:Number(item.attempts||0),
+     stored_fingerprints:storedFingerprints,
+     current_fingerprints:currentSnapshot,
+     action:sequenceGap?"retry_sequence_gap":
+      validationRetryPending?"retry_validation_once":
+      aesDiagnosticRetryPending?"retry_aes_decrypt_once":
+      keySetChanged?"retry_key_change":
+      aesDecryptFailure?"skip_aes_diagnostic_retry_already_attempted":
+      validationFailure?"skip_validation_already_attempted":"skip_unchanged_fingerprints"
+    });
+    if(!eligible)continue;
+    if(validationRetryPending)supabaseQuarantineValidationRetryAttempted.add(validationRetryKey);
+    retried++;
+    const result=await enqueueSupabaseInboxRecord(item.record,"повтор карантина",{replay:true});
+    if(result===true){
+     await deleteSupabaseInboxQuarantine(state.supabaseUserId,item.recipient_seq);
+     progressedInPreviousPass=true;
+     debug("[Supabase inbox] Карантинная запись восстановлена: recipient_seq="+item.recipient_seq+
+      "; sender="+senderId.slice(0,8)+"; reason="+item.reason+".");
+    }
+   }
+   const inventorySignature=JSON.stringify(inventory);
+   if(supabaseQuarantineDiagnosticSignatures.get(senderId)!==inventorySignature){
+    supabaseQuarantineDiagnosticSignatures.set(senderId,inventorySignature);
+    debug("[Supabase inbox] QUARANTINE INVENTORY: "+JSON.stringify({
+     sender:senderId.slice(0,8),
+     total:items.length,
+     recipient_seq:items.map(item=>String(item.recipient_seq)),
+     eligible:retried,
+     skipped_unchanged_fingerprints:skippedUnchanged,
+     records:inventory
+    })+".");
+   }
+   if(retried){
+    debug("[Supabase inbox] Повтор карантина: sender="+senderId.slice(0,8)+"; pass="+pass+
+     "; checked="+retried+"; skipped_unchanged="+skippedUnchanged+
+     "; progress="+(progressedInPreviousPass?"yes":"no")+".");
+   }
+  }
+ }
+}
+
+async function processSupabaseChatInboxEventInWorker(record,message,keySlot){
+ if(!sharedInboxTransportActive||!sharedInboxPort)return null;
+ const requestId="chat-inbox-"+(++sharedInboxDecryptRequestCounter);
+ return new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>{
+   sharedInboxChatRequests.delete(requestId);
+   reject(new Error("SharedWorker не ответил на обработку сообщения чата."));
+  },30000);
+  sharedInboxChatRequests.set(requestId,{resolve,reject,timeout});
+  try{sharedInboxPort.postMessage({type:"PROCESS_CHAT_INBOX_EVENT",requestId,record,message,keySlot})}
+  catch(error){clearTimeout(timeout);sharedInboxChatRequests.delete(requestId);reject(error)}
+ });
+}
+
+async function processSupabaseHistoricalKeyRecoveryInWorker(peerId,payload){
+ if(!sharedInboxTransportActive||!sharedInboxPort)return null;
+ const requestId="history-recovery-"+(++sharedInboxDecryptRequestCounter);
+ return new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>{
+   sharedInboxHistoryRecoveryRequests.delete(requestId);
+   reject(new Error("SharedWorker не ответил на восстановление исторического ключа."));
+  },20000);
+  sharedInboxHistoryRecoveryRequests.set(requestId,{resolve,reject,timeout});
+  try{sharedInboxPort.postMessage({type:"PROCESS_HISTORICAL_KEY_RECOVERY",requestId,peerId,payload,localUserId:state.supabaseUserId})}
+  catch(error){clearTimeout(timeout);sharedInboxHistoryRecoveryRequests.delete(requestId);reject(error)}
+ });
+}
+
+async function acceptSupabaseInboxContactInWorker(record,message,expectedInvitationId){
+ if(!sharedInboxTransportActive||!sharedInboxPort)return null;
+ const requestId="contact-accept-"+(++sharedInboxDecryptRequestCounter);
+ return new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>{
+   sharedInboxContactAcceptRequests.delete(requestId);
+   reject(new Error("SharedWorker не ответил на активацию приглашения."));
+  },20000);
+  sharedInboxContactAcceptRequests.set(requestId,{resolve,reject,timeout});
+  try{sharedInboxPort.postMessage({type:"PROCESS_CONTACT_ACCEPT",requestId,record,message,expectedInvitationId,localUserId:state.supabaseUserId})}
+  catch(error){clearTimeout(timeout);sharedInboxContactAcceptRequests.delete(requestId);reject(error)}
+ });
+}
+
+async function verifySupabaseInboxGrantInWorker(payload){
+ if(!sharedInboxTransportActive||!sharedInboxPort)return null;
+ const requestId="grant-"+(++sharedInboxDecryptRequestCounter);
+ return new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>{
+   sharedInboxGrantRequests.delete(requestId);
+   reject(new Error("SharedWorker не ответил на проверку grant."));
+  },15000);
+  sharedInboxGrantRequests.set(requestId,{resolve,reject,timeout});
+  try{sharedInboxPort.postMessage({type:"VALIDATE_INBOX_GRANT",requestId,payload,localUserId:state.supabaseUserId})}
+  catch(error){clearTimeout(timeout);sharedInboxGrantRequests.delete(requestId);reject(error)}
+ });
+}
+
+async function processSupabaseSignalingInboxEventInWorker(record,message,keySlot){
+ if(!sharedInboxTransportActive||!sharedInboxPort)return null;
+ const requestId="signal-inbox-"+(++sharedInboxDecryptRequestCounter);
+ return new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>{sharedInboxSignalRequests.delete(requestId);reject(new Error("SharedWorker не ответил на проверку сигнального сообщения."));},20000);
+  sharedInboxSignalRequests.set(requestId,{resolve,reject,timeout});
+  try{sharedInboxPort.postMessage({type:"PROCESS_SIGNALING_INBOX_EVENT",requestId,record,message,keySlot,localUserId:state.supabaseUserId});}
+  catch(error){clearTimeout(timeout);sharedInboxSignalRequests.delete(requestId);reject(error);}
+ });
+}
+
+async function processSupabaseInboxRotationInWorker(operation,type,payload){
+ if(!sharedInboxTransportActive||!sharedInboxPort)return null;
+ const requestId="rotation-"+(++sharedInboxDecryptRequestCounter);
+ return new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>{
+   sharedInboxRotationRequests.delete(requestId);
+   reject(new Error("SharedWorker не ответил на обработку ротации ключа."));
+  },20000);
+  sharedInboxRotationRequests.set(requestId,{resolve,reject,timeout});
+  try{
+   sharedInboxPort.postMessage({
+    type:operation==="promote"?"PROMOTE_INBOX_PENDING_KEY":"PROCESS_INBOX_KEY_ROTATION",
+    requestId,localUserId:state.supabaseUserId,messageType:type,payload
+   });
+  }catch(error){
+   clearTimeout(timeout);sharedInboxRotationRequests.delete(requestId);reject(error);
+  }
+ });
+}
+
+async function initiateSupabaseInboxKeyRotationInWorker(peerId){
+ if(!sharedInboxTransportActive||!sharedInboxPort)return null;
+ const requestId="rotation-init-"+(++sharedInboxDecryptRequestCounter);
+ return new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>{
+   sharedInboxRotationRequests.delete(requestId);
+   reject(new Error("SharedWorker не ответил на инициацию ротации ключа."));
+  },20000);
+  sharedInboxRotationRequests.set(requestId,{resolve,reject,timeout});
+  try{
+   sharedInboxPort.postMessage({
+    type:"INITIATE_INBOX_KEY_ROTATION",requestId,
+    peerId,localUserId:state.supabaseUserId
+   });
+  }catch(error){
+   clearTimeout(timeout);sharedInboxRotationRequests.delete(requestId);reject(error);
+  }
+ });
+}
+
+async function publishSupabaseMessageInWorker(peerId,message){
+ if(!sharedInboxTransportActive||!sharedInboxPort)return null;
+ if(!message||typeof message.type!=="string")throw new Error("Некорректное исходящее сообщение Supabase.");
+ const body={...message};delete body.type;delete body.from;delete body.to;
+ const requestId="publish-"+(++sharedInboxDecryptRequestCounter);
+ return new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>{
+   sharedInboxPublishRequests.delete(requestId);
+   reject(new Error("SharedWorker не ответил на отправку исходящего сообщения."));
+  },30000);
+  sharedInboxPublishRequests.set(requestId,{resolve,reject,timeout});
+  try{
+   sharedInboxPort.postMessage({type:"PUBLISH_OUTBOUND_MESSAGE",requestId,peerId,
+    localUserId:state.supabaseUserId,messageType:message.type,body});
+  }catch(error){clearTimeout(timeout);sharedInboxPublishRequests.delete(requestId);reject(error)}
+ });
+}
+
+async function processSupabaseInboxSequenceInWorker(operation,peerId,sequence){
+ if(!sharedInboxTransportActive||!sharedInboxPort){
+  if(operation==="state")return await getSupabaseSequenceState(peerId);
+  if(operation==="inspect"){
+   const current=await getSupabaseSequenceState(peerId);
+   const incoming=BigInt(current.incoming),target=BigInt(String(sequence||""));
+   return {...current,status:target<=incoming?"duplicate":target===incoming+1n?"next":"gap",expected:(incoming+1n).toString()};
+  }
+  if(operation==="advance")return await advanceSupabaseIncomingSequence(peerId,sequence);
+  if(operation==="mark_out_of_order")return await markSupabaseIncomingSequenceHandledOutOfOrder(peerId,sequence);
+  throw new Error("Unknown sender sequence operation.");
+ }
+ const requestId="sequence-"+(++sharedInboxDecryptRequestCounter);
+ return new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>{
+   sharedInboxSequenceRequests.delete(requestId);
+   reject(new Error("SharedWorker не ответил на операцию sender sequence."));
+  },15000);
+  sharedInboxSequenceRequests.set(requestId,{resolve,reject,timeout});
+  try{sharedInboxPort.postMessage({type:"PROCESS_SENDER_SEQUENCE",requestId,operation,peerId,sequence})}
+  catch(error){clearTimeout(timeout);sharedInboxSequenceRequests.delete(requestId);reject(error)}
+ });
+}
+
+async function decryptSupabaseInboxRecordInWorker(record){
+ if(!sharedInboxPort||!sharedInboxTransportActive)return decryptSupabaseInboxWithLocalKeys(record,{getContact,listIssuedInvitations,decrypt:decryptSupabaseInboxRecord,fingerprint:(secret,row)=>fingerprintSupabaseSharedSecret({sharedSecret:secret,senderId:row.sender_id,recipientId:row.recipient_id})});
+ const requestId="decrypt-"+(++sharedInboxDecryptRequestCounter);
+ return new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>{
+   sharedInboxDecryptRequests.delete(requestId);
+   reject(new Error("SharedWorker не ответил на запрос AES-GCM расшифровки."));
+  },30000);
+  sharedInboxDecryptRequests.set(requestId,{resolve,reject,timeout});  try{sharedInboxPort.postMessage({type:"DECRYPT_INBOX_RECORD",requestId,record})}
+  catch(error){clearTimeout(timeout);sharedInboxDecryptRequests.delete(requestId);reject(error)}
+ });
+}
+
+async function processSupabaseInboxRecord(record,source,options={}){
+
+ debug("[Supabase inbox] НАЧАЛО обработки: source="+source+"; recipient_seq="+String(record?.recipient_seq??"нет")+"; sender="+String(record?.sender_id||"нет").slice(0,8)+"; created_at="+String(record?.created_at||"нет")+".");
+ if(sharedInboxTransportActive&&sharedInboxPort&&options.workerSignalingVerified===true){
+  const resolution=options.workerResolution;
+  const message=resolution?.message;
+  if(!resolution?.contactFound||!message||!["hello","answer","reject","cancel","data","rotation_response","hangup"].includes(message.type)){
+   throw new Error("SharedWorker подтвердил signaling без ожидаемого расшифрованного события.");
+  }
+  const contact=await getContact(record.sender_id);
+  if(!contact)throw new Error("SharedWorker подтвердил signaling, но контакт отсутствует в IndexedDB.");
+  if(!state.secure||state.secure.closed||state.secure.me!==state.me){
+   state.secure=createSecureSignaling(state.me,contact.user_id);
+  }
+  await state.secure.handleSupabaseEnvelope(record,message,contact,resolution.matchedKeySlot||null,{preverified:true,callDecisionPersisted:options.workerCallDecisionPersisted===true});
+  debug("SharedWorker проверил и передал signaling в WebRTC/UI: type="+message.type+"; contact=«"+contact.name+"»; seq="+message.seq+" ("+source+").");
+  return true;
+ }
+ const validatedRecord=validateSupabaseInboxRecord(record,state.supabaseUserId);
+ if(!validatedRecord)return false;
+ const recipientSeq=validatedRecord.recipientSeq;
+ const cursor=await getSupabaseInboxCursor(state.supabaseUserId);
+ const ordering=inspectSupabaseInboxSequence(recipientSeq,cursor,!!options.replay);
+ if(ordering.status==="invalid")return false;
+ if(ordering.status==="already_processed")return true;
+ if(ordering.status==="gap"){
+  debug("Supabase inbox: пропуск recipient_seq (ожидается "+ordering.expected+", получено "+recipientSeq+"); требуется восстановление.");
+  return false;
+ }
+ let contact=await getContact(record.sender_id);
+ let message=null,matchedKeySlot=null;
+ const resolution=options.workerResolution||await decryptSupabaseInboxRecordInWorker(record);message=resolution.message;matchedKeySlot=resolution.matchedKeySlot||null;
+ if(resolution.contactFound){
+  if(!contact)contact=await getContact(record.sender_id);
+  if(!contact)throw new Error("SharedWorker обнаружил контакт, но запись не найдена в странице.");
+  const keyDiagnostics={pending_secret:typeof contact.pending_secret==="string"&&!!contact.pending_secret,invitation_id:typeof contact.invitation_id==="string"&&!!contact.invitation_id,previous_secret:typeof contact.previous_secret==="string"&&!!contact.previous_secret,historical_secret_count:Array.isArray(contact.historical_secrets)?contact.historical_secrets.length:0,rotation_id_present:typeof contact.rotation_id==="string"&&!!contact.rotation_id,pending_rotation_id_present:typeof contact.pending_rotation_id==="string"&&!!contact.pending_rotation_id,rotation_response_id_present:typeof contact.rotation_response_id==="string"&&!!contact.rotation_response_id,shared_secret_created_at:Number(contact.shared_secret_created_at)||null,previous_secret_at:Number(contact.previous_secret_at)||null};
+  debug("[Supabase inbox] Worker выбрал ключ: contact=«"+contact.name+"»; recipient_seq="+recipientSeq+"; candidate_count="+String(resolution.candidateCount||0)+"; key_slots="+JSON.stringify(keyDiagnostics)+"; fingerprints="+JSON.stringify(resolution.keyFingerprints||[])+"; matched_slot="+String(matchedKeySlot||"нет")+".");
+  if(!message){const failure=resolution.failure||"aes_gcm_decrypt_failed",detail=resolution.lastError;debug("[Supabase inbox] Не удалось расшифровать запись контакта: sender="+record.sender_id.slice(0,8)+"; recipient_seq="+recipientSeq+"; failure="+failure+(detail?"; error_name="+detail.name+"; error_message="+detail.message:"")+".");return await quarantineSupabaseInboxRecord(record,failure,contact)}
+ }else if(message){
+  if(message.type!=="contact_accept"||message.seq!=="1"||!message.body||typeof message.body!=="object"||Array.isArray(message.body))return await quarantineSupabaseInboxRecord(record,"unknown_contact_or_invitation",null);
+  let acceptance;
+  if(sharedInboxTransportActive&&sharedInboxPort){
+   acceptance=await acceptSupabaseInboxContactInWorker(record,message,resolution.invitationId);
+  }else{
+   acceptance=await acceptSupabaseInboxContact({
+    record,message,expectedInvitationId:resolution.invitationId,localUserId:state.supabaseUserId,getIssuedInvitation,
+    consumeIssuedInvitation,getContact,listContacts,saveContact
+   });
+  }
+  if(!acceptance?.accepted)return await quarantineSupabaseInboxRecord(record,"unknown_contact_or_invitation",null);
+  contact=await getContact(record.sender_id);
+  if(!contact)throw new Error("SharedWorker подтвердил активацию, но контакт не найден в IndexedDB.");
+  await refreshContactOptions();
+  debug("Supabase v1: SharedWorker принял первое зашифрованное сообщение и создал контакт «"+contact.name+"».");
+ }else{debug("[Supabase inbox] Нет подходящего контакта/приглашения: sender="+record.sender_id.slice(0,8)+"; recipient_seq="+recipientSeq+"; invitation_attempts="+String(resolution.invitationAttempts||0)+"; auth_failures="+String(resolution.invitationAuthFailures||0)+"; запись отправлена в карантин.");return await quarantineSupabaseInboxRecord(record,"unknown_contact_or_invitation",null)}
+ const current=options.workerSequenceInspection||await processSupabaseInboxSequenceInWorker("inspect",record.sender_id,message.seq);
+ const last=BigInt(current.incoming);
+ if(message.type==="key_recovery"){
+  const payload={...message.body,from:record.sender_id,to:record.recipient_id};
+  let recoveryResult;
+  if(sharedInboxTransportActive&&sharedInboxPort){
+   recoveryResult=await processSupabaseHistoricalKeyRecoveryInWorker(record.sender_id,payload);
+  }else{
+   const verifier=state.secure?.me===state.supabaseUserId
+    ?state.secure:createSecureSignaling(state.supabaseUserId,record.sender_id);
+   recoveryResult={accepted:await verifier.acceptHistoricalKeyRecovery(record.sender_id,payload)};
+  }
+  if(!recoveryResult?.accepted)return await quarantineSupabaseInboxRecord(record,"invalid_key_recovery",contact);
+  if(!sharedInboxTransportActive||!sharedInboxPort){
+   let sequenceResult="duplicate";
+   const sequence=BigInt(message.seq);
+  if(sequence>last){
+    if(sequence===last+1n)sequenceResult=await processSupabaseInboxSequenceInWorker("advance",record.sender_id,message.seq);
+    else{
+     sequenceResult=await processSupabaseInboxSequenceInWorker("mark_out_of_order",record.sender_id,message.seq);
+     if(sequenceResult==="next")sequenceResult=await processSupabaseInboxSequenceInWorker("advance",record.sender_id,message.seq);
+    }
+   }
+   if(!["advanced","deferred","duplicate"].includes(sequenceResult)){
+    debug("[Supabase inbox] HISTORICAL KEY RECOVERY sequence rejected: reason="+sequenceResult+"; sender_seq="+message.seq+".");
+    return await quarantineSupabaseInboxRecord(record,"key_recovery_sequence_rejected",contact);
+   }
+   await setSupabaseInboxCursor(state.supabaseUserId,recipientSeq);
+   debug("[Supabase inbox] HISTORICAL KEY RECOVERY обработан вне очереди: recipient_seq="+recipientSeq+"; sender_seq="+message.seq+"; sequence_state="+sequenceResult+"; active_key_unchanged=true.");
+  }else{
+   debug("[Supabase inbox] HISTORICAL KEY RECOVERY проверен SharedWorker; sender sequence и recipient cursor ожидают ACK страницы.");
+  }
+  scheduleSupabaseInboxRecovery();
+  return true;
+ }
+ if(current.status==="duplicate"){
+  if(!sharedInboxTransportActive||!sharedInboxPort)await setSupabaseInboxCursor(state.supabaseUserId,recipientSeq);
+  return true;
+ }
+
+ if(current.status==="gap"){
+  debug("Supabase inbox: пропуск seq отправителя «"+contact.name+
+   "» (ожидается "+(last+1n)+", получено "+message.seq+"); запись помещена в карантин до восстановления предыдущего сообщения.");
+  return await quarantineSupabaseInboxRecord(record,"sender_sequence_gap",contact);
+ }
+
+ if(message.type==="contact_accept"){
+  if(message.seq!=="1")throw new Error("Первое подтверждение контакта имеет неожиданный номер последовательности.");
+  if(!contact.supabase_contact_accepted_at){
+   await updateContact(contact.user_id,{
+    supabase_contact_accepted_at:new Date().toISOString(),
+    supabase_last_incoming_message_at:record.created_at
+   });
+   debug("Supabase inbox: получено и расшифровано подтверждение контакта «"+contact.name+
+    "» ("+source+"); created_at="+record.created_at+".");
+  }
+ }else if(["hello","answer","cancel","reject","rotation_response","data","text","delivered"].includes(message.type)){
+  if(!message.body||typeof message.body!=="object"||Array.isArray(message.body)||
+     Object.hasOwn(message.body,"from")||Object.hasOwn(message.body,"to")){
+   debug("Supabase inbox: некорректное plaintext body v1 типа «"+message.type+"»; запись помещена в карантин.");
+   return await quarantineSupabaseInboxRecord(record,"invalid_message_body",contact);
+  }
+  if(message.type==="text"||message.type==="delivered"){
+   if(sharedInboxTransportActive&&sharedInboxPort){
+    const chatResult=await processSupabaseChatInboxEventInWorker(record,message,matchedKeySlot);
+    if(!chatResult)throw new Error("SharedWorker не подтвердил обработку chat Inbox.");
+   }else{
+    if(!state.secure||state.secure.closed||state.secure.me!==state.me){
+     state.secure=createSecureSignaling(state.me,contact.user_id);
+    }
+    await state.secure.handleSupabaseEnvelope(record,message,contact,matchedKeySlot);
+   }
+   debug("SharedWorker обработал chat Inbox «"+message.type+"» от «"+contact.name+"»; seq="+message.seq+" ("+source+").");
+  }else{
+   let workerVerified=options.workerSignalingVerified===true;
+   if(!workerVerified&&sharedInboxTransportActive&&sharedInboxPort&&["hello","answer","reject","cancel","data","rotation_response"].includes(message.type)){
+    const signalResult=await processSupabaseSignalingInboxEventInWorker(record,message,matchedKeySlot);
+    if(!signalResult?.accepted){
+     return await quarantineSupabaseInboxRecord(record,"invalid_signaling_"+String(signalResult?.code||"payload"),contact);
+    }
+    workerVerified=true;
+   }
+   if(!state.secure||state.secure.closed||state.secure.me!==state.me){
+    state.secure=createSecureSignaling(state.me,contact.user_id);
+   }
+   await state.secure.handleSupabaseEnvelope(record,message,contact,matchedKeySlot,{preverified:workerVerified});
+   debug((workerVerified?"SharedWorker проверил":"Supabase inbox обработал")+" входящий signaling «"+message.type+"» от «"+contact.name+"»; seq="+message.seq+" ("+source+").");
+  }
+ }else{
+  debug("Supabase inbox: неизвестный тип «"+message.type+"» от «"+contact.name+
+   "»; seq="+message.seq+" помещён в карантин.");
+  return await quarantineSupabaseInboxRecord(record,"unknown_message_type",contact);
+ }
+
+ const pageOwnsSenderSequence=shouldPageAdvanceSupabaseSenderSequence({
+  sharedWorkerActive:sharedInboxTransportActive&&!!sharedInboxPort,
+  workerResolution:options.workerResolution
+ });
+ if(pageOwnsSenderSequence){
+  const advanced=await processSupabaseInboxSequenceInWorker("advance",record.sender_id,message.seq);
+  if(advanced==="gap")return false;
+ }
+ if(!sharedInboxTransportActive||!sharedInboxPort)await setSupabaseInboxCursor(state.supabaseUserId,recipientSeq);
+ if(!options.replay)scheduleSupabaseInboxRecovery();
+ return true;
+}
+function enqueueSupabaseInboxRecord(record,source="Realtime",options={}){
+ const meta="source="+source+"; recipient_seq="+String(record?.recipient_seq??"нет")+"; sender="+String(record?.sender_id||"нет").slice(0,8);
+ debug("[Supabase inbox] запись добавлена в очередь: "+meta+".");
+ const task=enqueueSupabaseInboxTask(()=>processSupabaseInboxRecord(record,source,options));
+ task.catch(error=>{
+  debug("[Supabase inbox] ВРЕМЕННАЯ ОШИБКА обработки: "+meta+"; "+(error.message||String(error))+"; повтор через 5 секунд.");
+  setTimeout(scheduleSupabaseInboxRecovery,5000);
+ });
+ return task;
+}
+
+async function recoverSupabaseInbox(){
+ if(!state.supabaseUserId||supabaseRecoveryRunning)return;
+ supabaseRecoveryRunning=true;
+ let total=0;
+ try{
+  await retrySupabaseInboxQuarantine();
+  let cursor=await getSupabaseInboxCursor(state.supabaseUserId);
+  while(true){
+   const rows=await fetchSupabaseInbox(state.supabaseUserId,cursor,500);
+   if(!rows.length)break;
+   let blocked=false;
+   for(const row of rows){
+    const processed=await enqueueSupabaseInboxRecord(row,"восстановление durable inbox");
+    if(processed!==true&&processed!=="QUARANTINED"){
+     debug("Supabase inbox: recipient cursor остановлен на recipient_seq="+row.recipient_seq+"; причина временная или требует восстановления.");
+     blocked=true;
+     break;
+    }
+    cursor=String(row.recipient_seq);
+    total++;
+   }
+   if(blocked||rows.length<500)break;
+  }
+  debug("Supabase inbox: проверено новых сохранённых записей: "+total+"; recipient_seq cursor="+cursor+".");
+ }finally{supabaseRecoveryRunning=false}
+}
+
+async function startSupabaseInbox(){
+ if(!state.supabaseUserId){setServiceStatus(els.supabaseStatus,"Нет идентичности");return}
+ if(supabaseInboxChannel||sharedInboxPort)return;
+ setServiceStatus(els.supabaseStatus,"Подключаемся…");
+ if(typeof SharedWorker==="function"){
+  try{
+   // Auth remains page-owned. The worker receives only the current access token;
+   // refresh tokens stay in the existing Supabase localStorage session.
+   // Keep page-side recovery active until preflight has completed and a Worker
+   // port is being initialized; a failed preflight must not leave a false owner.
+   await retrySupabaseInboxQuarantine();
+   const authClient=getSupabaseClient();
+   const {data,error}=await authClient.auth.getSession();
+   if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
+    throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
+   }
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=61",{
+    name:"voicelink-inbox-runtime-v1",type:"module"
+   });
+   sharedInboxPort=sharedInboxWorker.port;
+   sharedInboxTransportActive=true;
+   sharedInboxPort.onmessage=async event=>{
+    const message=event.data||{};
+    if(message.type==="INBOX_QUARANTINE_RESULT"){
+     const pending=sharedInboxQuarantineRequests.get(message.requestId);
+     if(pending){
+      clearTimeout(pending.timeout);sharedInboxQuarantineRequests.delete(message.requestId);
+      if(message.ok)pending.resolve(message.result);
+      else pending.reject(new Error(message.error?.message||"SharedWorker quarantine operation failed."));
+     }
+    }else if(message.type==="INBOX_CHAT_RESULT"){
+      const pending=sharedInboxChatRequests.get(message.requestId);
+      if(pending){
+       clearTimeout(pending.timeout);sharedInboxChatRequests.delete(message.requestId);
+       if(message.ok)pending.resolve(message.result);
+       else pending.reject(new Error(message.error?.message||"SharedWorker chat processing failed."));
+      }
+     }else if(message.type==="INBOX_HISTORY_RECOVERY_RESULT"){
+      const pending=sharedInboxHistoryRecoveryRequests.get(message.requestId);
+      if(pending){
+       clearTimeout(pending.timeout);sharedInboxHistoryRecoveryRequests.delete(message.requestId);
+       if(message.ok)pending.resolve(message.result);
+       else pending.reject(new Error(message.error?.message||"SharedWorker historical key recovery failed."));
+      }
+     }else if(message.type==="INBOX_CONTACT_ACCEPT_RESULT"){
+     const pending=sharedInboxContactAcceptRequests.get(message.requestId);
+     if(pending){
+      clearTimeout(pending.timeout);sharedInboxContactAcceptRequests.delete(message.requestId);
+      if(message.ok)pending.resolve(message.result);
+      else pending.reject(new Error(message.error?.message||"SharedWorker contact acceptance failed."));
+     }
+    }else if(message.type==="INBOX_SEQUENCE_RESULT"){
+     const pending=sharedInboxSequenceRequests.get(message.requestId);
+     if(pending){
+      clearTimeout(pending.timeout);sharedInboxSequenceRequests.delete(message.requestId);
+      if(message.ok)pending.resolve(message.result);
+      else pending.reject(new Error(message.error?.message||"SharedWorker sender sequence failed."));
+     }
+    }else if(message.type==="PAIRWISE_OUTBOUND_MESSAGE_RESULT"){
+     const pending=sharedInboxPublishRequests.get(message.requestId);
+     if(pending){
+      clearTimeout(pending.timeout);sharedInboxPublishRequests.delete(message.requestId);
+      if(message.ok)pending.resolve(message.result);
+      else pending.reject(Object.assign(new Error(message.error?.message||"SharedWorker pairwise outbound publish failed."),{name:message.error?.name||"Error"}));
+     }
+    }else if(message.type==="PAIRWISE_CALL_EVENT"){
+     handlePairwiseCallEvent(message).catch(error=>{debug("[pairwise call] Event error: "+(error.message||String(error)));showAppNotice(error.message||String(error),true)});
+    }else if(message.type==="PAIRWISE_CONVERSATION_UPDATED"){
+     const peer=els.peer.value;
+     if(peer){
+      resolvePairwiseUiContact(peer).then(contact=>{
+       if(contact?.contact_surrogate===message.contactSurrogate&&els.peer.value===peer)
+        renderConversation(peer).catch(error=>debug("[pairwise chat] Не удалось обновить историю: "+(error.message||String(error))));
+      }).catch(error=>debug("[pairwise chat] Не удалось обработать обновление истории: "+(error.message||String(error))));
+     }
+    }else if(message.type==="OUTBOUND_MESSAGE_RESULT"){
+     const pending=sharedInboxPublishRequests.get(message.requestId);
+     if(pending){
+      clearTimeout(pending.timeout);sharedInboxPublishRequests.delete(message.requestId);
+      if(message.ok)pending.resolve(message.result);
+      else pending.reject(Object.assign(new Error(message.error?.message||"SharedWorker outbound publish failed."),{
+       name:message.error?.name||"Error",retryable:message.error?.retryable===true,
+       queuedSequence:message.error?.queuedSequence||null
+      }));
+     }
+    }else if(message.type==="INBOX_SIGNAL_RESULT"){
+      const pending=sharedInboxSignalRequests.get(message.requestId);
+      if(pending){
+       clearTimeout(pending.timeout);sharedInboxSignalRequests.delete(message.requestId);
+       if(message.ok)pending.resolve(message.result);
+       else pending.reject(new Error(message.error?.message||"SharedWorker signaling validation failed."));
+      }
+     }else if(message.type==="INBOX_ROTATION_RESULT"){
+     const pending=sharedInboxRotationRequests.get(message.requestId);
+     if(pending){
+      clearTimeout(pending.timeout);sharedInboxRotationRequests.delete(message.requestId);
+      if(message.ok)pending.resolve(message.result);
+      else pending.reject(new Error(message.error?.message||"SharedWorker key rotation failed."));
+     }
+    }else if(message.type==="INBOX_GRANT_RESULT"){
+     const pending=sharedInboxGrantRequests.get(message.requestId);
+     if(pending){
+      clearTimeout(pending.timeout);sharedInboxGrantRequests.delete(message.requestId);
+      if(message.ok)pending.resolve(message.result);
+      else pending.reject(new Error(message.error?.message||"SharedWorker grant validation failed."));
+     }
+    }else if(message.type==="DECRYPT_INBOX_RESULT"){
+     const pending=sharedInboxDecryptRequests.get(message.requestId);
+     if(pending){
+      clearTimeout(pending.timeout);sharedInboxDecryptRequests.delete(message.requestId);
+      if(message.ok)pending.resolve(message.result);
+      else pending.reject(Object.assign(new Error(message.error?.message||"SharedWorker AES-GCM decrypt failed."),{name:message.error?.name||"Error"}));
+     }
+    }else if(message.type==="READY"){
+     sharedInboxPort.postMessage({type:"CONNECT",userId:state.supabaseUserId,accessToken:data.session.access_token});
+    }else if(message.type==="CONNECTED"){
+     debug("[SharedWorker Inbox] общий транспорт подключён; instance="+message.instanceId+"; processor="+(message.isProcessor?"эта вкладка":"другая вкладка")+"; cursor="+String(message.cursor||"0")+".");
+    }else if(message.type==="SESSION_UPDATE_RESULT"){
+     debug("[SharedWorker Auth] обновление JWT "+(message.ok?"принято":"не принято")+"; realtime="+String(message.realtimeStatus||"unknown")+(message.reason?"; причина="+String(message.reason):"")+".");
+    }else if(message.type==="REALTIME_STATUS"){
+     debug("[SharedWorker Inbox] Realtime status="+message.status+".");
+     if(message.status==="SUBSCRIBED")setServiceStatus(els.supabaseStatus,"Подписка активна");
+     else if(message.status==="CHANNEL_ERROR")setServiceStatus(els.supabaseStatus,"Ошибка подписки");
+     else if(message.status==="TIMED_OUT")setServiceStatus(els.supabaseStatus,"Тайм-аут");
+     else if(message.status==="CLOSED")setServiceStatus(els.supabaseStatus,"Отключено");
+     }else if(message.type==="CHAT_CONVERSATION_UPDATED"){
+      if(els.peer.value===message.contactUserId)await renderConversation(message.contactUserId);
+      debug("[chat-ui] SharedWorker обновил локальную историю: "+String(message.kind||"event")+"; contact="+String(message.contactUserId||"").slice(0,10)+".");
+     }else if(message.type==="CONTACTS_UPDATED"){
+      await refreshContactOptions();
+      debug("[contacts-ui] SharedWorker обновил список контактов после "+String(message.reason||"Inbox event")+".");
+     }else if(message.type==="PROCESS_INBOX_RECORD"){
+     let result=false;
+     try{
+      if(sharedInboxAckTestDelayMs>0){
+       debug("[SharedWorker Inbox TEST] ACK задержан на "+sharedInboxAckTestDelayMs+" мс; закройте эту вкладку до истечения задержки для проверки failover.");
+       await new Promise(resolve=>setTimeout(resolve,sharedInboxAckTestDelayMs));
+      }
+      result=await enqueueSupabaseInboxRecord(message.record,"SharedWorker "+String(message.source||"Inbox"),{workerResolution:message.resolution||null,workerSequenceInspection:message.sequenceInspection||null,workerSignalingVerified:message.signalingVerified===true,workerCallDecisionPersisted:message.callDecisionPersisted===true,replay:message.replay===true})
+     }
+     catch(error){debug("[SharedWorker Inbox] обработка записи завершилась ошибкой: "+(error.message||String(error)))}
+     sharedInboxPort?.postMessage({type:"PROCESS_RESULT",requestId:message.requestId,result});
+    }else if(message.type==="RECOVERY_DONE"){
+     debug("[SharedWorker Inbox] durable recovery завершён; обработано="+message.processed+"; cursor="+String(message.cursor||"0")+".");
+    }else if(message.type==="WORKER_DEBUG"){
+     debug(String(message.message||""));
+    }else if(message.type==="WORKER_ERROR"){
+     debug("[SharedWorker Inbox] "+String(message.message||"ошибка worker"));
+     setServiceStatus(els.supabaseStatus,"Ошибка Inbox");
+    }else if(message.type==="STATUS"){
+     debug("[SharedWorker Inbox] status="+JSON.stringify(message.snapshot||{}));
+    }
+   };
+   sharedInboxPort.start();
+   sharedInboxAuthSubscription=authClient.auth.onAuthStateChange((eventName,session)=>{
+    if(session?.user?.id?.toLowerCase()===state.supabaseUserId.toLowerCase()&&session.access_token){
+     sharedInboxPort?.postMessage({type:"SESSION_UPDATE",accessToken:session.access_token});
+    }else if(eventName==="SIGNED_OUT"){
+     sharedInboxPort?.postMessage({type:"AUTH_UNAVAILABLE"});
+    }
+   }).data?.subscription||null;
+   window.addEventListener("online",()=>{
+    sharedInboxPort?.postMessage({type:"RECOVER"});
+    flushPendingSupabaseOutboxes("возврат сети");
+   });
+   window.addEventListener("pagehide",()=>{
+    for(const [requestId,pending] of sharedInboxQuarantineRequests){
+     clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxQuarantineRequests.delete(requestId);
+    }
+    for(const [requestId,pending] of sharedInboxChatRequests){
+       clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxChatRequests.delete(requestId);
+      }
+      for(const [requestId,pending] of sharedInboxHistoryRecoveryRequests){
+      clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxHistoryRecoveryRequests.delete(requestId);
+     }
+     for(const [requestId,pending] of sharedInboxContactAcceptRequests){
+     clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxContactAcceptRequests.delete(requestId);
+    }
+    for(const [requestId,pending] of sharedInboxSequenceRequests){
+     clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxSequenceRequests.delete(requestId);
+    }
+    for(const [requestId,pending] of sharedInboxRotationRequests){
+     clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxRotationRequests.delete(requestId);
+    }
+    for(const [requestId,pending] of sharedInboxSignalRequests){
+     clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxSignalRequests.delete(requestId);
+    }
+    for(const [requestId,pending] of sharedInboxPublishRequests){
+     clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxPublishRequests.delete(requestId);
+    }
+    for(const [requestId,pending] of sharedInboxGrantRequests){
+     clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxGrantRequests.delete(requestId);
+    }
+    for(const [requestId,pending] of sharedInboxDecryptRequests){
+     clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxDecryptRequests.delete(requestId);
+    }
+    try{sharedInboxPort?.postMessage({type:"DISCONNECT"});sharedInboxPort?.close()}catch{}
+    try{sharedInboxAuthSubscription?.unsubscribe()}catch{}
+   },{once:true});
+   debug("[SharedWorker Inbox] единый worker-владелец Realtime и durable recovery запущен.");
+   return;
+  }catch(error){
+   sharedInboxTransportActive=false;
+   try{sharedInboxPort?.close()}catch{}
+   sharedInboxPort=null;sharedInboxWorker=null;
+   debug("[SharedWorker Inbox] переход на прежний транспорт: "+(error.message||String(error)));
+  }
+ }
+ // Compatibility path: browsers without SharedWorker retain the existing
+ // single-tab Realtime/recovery implementation and bootstrap lock.
+ supabaseInboxChannel=subscribeSupabaseInbox(state.supabaseUserId,
+  record=>{
+   const meta="recipient_seq="+String(record?.recipient_seq??"нет")+"; sender="+String(record?.sender_id||"нет").slice(0,8)+"; created_at="+String(record?.created_at||"нет");   debug("[Supabase Realtime] запись передана в приложение: "+meta+".");
+   const task=enqueueSupabaseInboxRecord(record,"Realtime");
+   return task.then(processed=>{
+    debug("[Supabase Realtime] результат обработки: "+meta+"; result="+(processed===true?"SUCCESS":processed==="QUARANTINED"?"QUARANTINED":processed===false?"NOT_PROCESSED":"UNKNOWN")+".");
+    if(processed===false||processed==null)scheduleSupabaseInboxRecovery();
+    return processed;
+   });
+  },
+  status=>{
+   debug("Supabase Realtime status="+status+".");
+   if(status==="SUBSCRIBED"){
+    setServiceStatus(els.supabaseStatus,"Подписка активна");
+    scheduleSupabaseInboxRecovery();
+   }else if(status==="CHANNEL_ERROR")setServiceStatus(els.supabaseStatus,"Ошибка подписки");
+   else if(status==="TIMED_OUT")setServiceStatus(els.supabaseStatus,"Тайм-аут");
+   else if(status==="CLOSED")setServiceStatus(els.supabaseStatus,"Отключено");
+  },
+  (stage,meta)=>debug("[Supabase Realtime] "+stage+": "+JSON.stringify(meta)+"."));
+}
+async function redeemPendingSupabaseInvitations(){
+ for(const contact of (await listContacts()).filter(isSupabaseContactActive)){
+  if(contact.invitation_id&&!contact.supabase_invitation_attempted_at&&!contact.supabase_invitation_redeemed_at&&!contact.request_pending){
+   await redeemSupabaseInvitationOnce(contact,"проверка сохранённых контактов");
+  }
+ }
+}
+
+async function flushSupabaseOutboxInWorker(peerId){
+ if(!sharedInboxTransportActive||!sharedInboxPort)return null;
+ const requestId="outbox-flush-"+(++sharedInboxDecryptRequestCounter);
+ return new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>{
+   sharedInboxPublishRequests.delete(requestId);
+   reject(new Error("SharedWorker не ответил на повторную отправку outbox."));
+  },30000);
+  sharedInboxPublishRequests.set(requestId,{resolve,reject,timeout});
+  try{
+   sharedInboxPort.postMessage({type:"FLUSH_OUTBOX_FOR_PEER",requestId,peerId,localUserId:state.supabaseUserId});
+  }catch(error){clearTimeout(timeout);sharedInboxPublishRequests.delete(requestId);reject(error)}
+ });
+}
+
+async function flushPendingSupabaseOutboxes(source="повторная отправка") {
+ if(!state.supabaseUserId)return;
+ for(const contact of (await listContacts()).filter(isSupabaseContactActive)){
+  if(!contact.user_id||!contact.invitation_id||
+     (!contact.supabase_invitation_redeemed_at&&!contact.supabase_contact_accepted_at))continue;
+  try{
+   const result=sharedInboxTransportActive
+    ?await flushSupabaseOutboxInWorker(contact.user_id)
+    :await flushSupabaseOutbox({contact});
+   if(result?.sent)debug("Supabase outbox ("+source+"): SharedWorker отправил сообщений контакту «"+contact.name+"»: "+result.sent+".");
+  }catch(error){
+   debug("Supabase outbox ("+source+"): очередь контакта «"+contact.name+"» сохранена для повтора: "+(error.message||String(error)));
+  }
+ }
+}
+
+window.addEventListener("online",()=>{
+ if(state.supabaseUserId)flushPendingSupabaseOutboxes("возврат сети");
+});
+
+function formatInvitationAge(timestamp){
+ const elapsed=Math.max(0,Date.now()-Number(timestamp));
+ if(elapsed<30000)return "только что";
+ const rtf=new Intl.RelativeTimeFormat("ru",{numeric:"always"});
+ const minutes=elapsed/60000;
+ if(minutes<60)return rtf.format(-Math.max(1,Math.round(minutes)),"minute");
+ const hours=elapsed/3600000;
+ if(hours<24)return rtf.format(-Math.max(1,Math.round(hours)),"hour");
+ const days=elapsed/86400000;
+ if(days<30)return rtf.format(-Math.max(1,Math.round(days)),"day");
+ const months=days/30.4375;
+ if(months<12)return rtf.format(-Math.max(1,Math.round(months)),"month");
+ return rtf.format(-Math.max(1,Math.round(days/365.25)),"year");
+}
+let generatedContactNameNumber=null;
+let generatedContactNameInitialization=null;
+async function nextGeneratedContactName(){
+ if(generatedContactNameNumber===null){
+  if(!generatedContactNameInitialization){
+   generatedContactNameInitialization=listContacts().then(contacts=>{
+    let maxNumber=0;
+    for(const contact of contacts){
+     const match=/^Новый контакт\s+(\d+)$/i.exec(String(contact.name||"").trim());
+     if(match)maxNumber=Math.max(maxNumber,Number(match[1])||0);
+    }
+    generatedContactNameNumber=maxNumber;
+   }).catch(error=>{generatedContactNameInitialization=null;throw error});
+  }
+  await generatedContactNameInitialization;
+ }
+ generatedContactNameNumber++;
+ return "Новый контакт "+generatedContactNameNumber;
+}
+async function acceptContactRequest(){
+ const peer=els.peer.value;
+ const contact=await getContact(peer);
+ if(!contact?.request_pending)return;
+ els.acceptContactRequest.disabled=true;
+ try{
+  await saveContact({...contact,request_pending:false,last_interaction_at:new Date().toISOString()});
+  await refreshContactOptions(peer);
+  setStatus("Контакт добавлен","Теперь можно звонить этому контакту.","idle");
+  debug("Запрос принят; контакт "+contact.name+" поднят на первое место в списке.");
+ }catch(error){
+  showError("Не удалось добавить контакт: "+(error.message||String(error)));
+ }finally{
+  els.acceptContactRequest.disabled=false;
+  updateCallButtons();
+ }
+}
+
+async function declineContactRequest(){
+ const peer=els.peer.value;
+ const contact=await getContact(peer);
+ if(!contact?.request_pending)return;
+ els.declineContactRequest.disabled=true;
+ try{
+  await deleteContact(peer);
+  if(state.secure?.peer===peer)setSecurePeer("");
+  await refreshContactOptions();
+  closeContactScreen();
+  clearError();
+  debug("Запрос от "+contact.name+" отклонён и удалён из локального списка.");
+ }catch(error){
+  showError("Не удалось отклонить запрос: "+(error.message||String(error)));
+ }finally{
+  els.declineContactRequest.disabled=false;
+ }
+}
+
+async function saveSelectedContactName(){
+ const peer=els.peer.value;
+ const name=els.editContactName.value.trim();
+ if(!isPairwiseUiPeer(peer)&&(!SupabaseSecureSignaling.validUserId(peer)||peer===state.me)){showError("Сначала выберите сохранённый контакт.");return}
+ if(!name){showError("Укажите имя контакта.");els.editContactName.focus();return}
+ if(state.connecting||state.callStarted||state.peerPresent||state.outgoingCall||state.incomingCall){showError("Завершите текущий вызов, чтобы изменить имя контакта.");return}
+ els.saveContactName.disabled=true;
+ try{
+  if(isPairwiseUiPeer(peer)){
+   const contact=await getPairwiseContact(peer.slice(8));
+   if(!contact)throw Error("Pairwise-контакт не найден в локальной адресной книге.");
+   await savePairwiseContact({...contact,display_name:name});
+  }else{
+   const contact=await getContact(peer);
+   if(!contact)throw Error("Контакт не найден в локальной адресной книге.");
+   await saveContact({...contact,name});
+  }
+  await refreshContactOptions(peer);
+  els.contactScreenName.textContent=name;
+  const updatedItem=Array.from(els.contactList.querySelectorAll(".contact-list-item")).find(item=>item.dataset.peer===peer);
+  if(updatedItem){
+   const updatedAvatar=updatedItem.querySelector(".contact-avatar");
+   if(updatedAvatar){
+    els.contactScreenAvatar.textContent=updatedAvatar.textContent;
+    els.contactScreenAvatar.style.backgroundColor=updatedAvatar.style.backgroundColor||"var(--accent)";
+   }
+  }
+  clearError();
+  setStatus("Имя контакта сохранено","Новое имя хранится только на этом устройстве.","idle");
+  debug("Локальное имя контакта изменено на: "+name+".");
+  closeContactEditScreen();
+ }catch(error){
+  showError("Не удалось сохранить имя контакта: "+(error.message||String(error)));
+ }finally{updateCallButtons()}
+}
+
+async function deleteSelectedContact(){
+ const peer=els.peer.value;
+ if(!isPairwiseUiPeer(peer)&&!SupabaseSecureSignaling.validUserId(peer)){
+  showError("Сначала выберите сохранённый контакт.");
+  return;
+ }
+ if(state.connecting||state.callStarted||state.peerPresent||state.outgoingCall||state.incomingCall){
+  showError("Сначала завершите текущий вызов, чтобы удалить контакт.");
+  return;
+ }
+ const name=els.peer.selectedOptions[0]?.textContent||"контакт";
+ els.confirmDeleteContact.disabled=true;
+ try{
+  if(isPairwiseUiPeer(peer))await deletePairwiseContact(peer.slice(8));
+  else{await deleteContact(peer);clearSentContactRequest(peer);}
+  if(state.secure?.peer===peer)setSecurePeer("");
+  await refreshContactOptions();
+  closeContactScreen();
+  clearError();
+  debug("Контакт "+name+" и все его сохранённые данные удалены из локальной адресной книги.");
+  setStatus("Контакт удалён","Чтобы снова связаться, нужно будет заново обменяться приглашениями.","idle");
+ }catch(error){
+  showError("Не удалось удалить контакт: "+(error.message||String(error)));
+  closeContactDeleteScreen();
+ }finally{updateCallButtons()}
+}
+
+let importingContact=false;
+let contactScreenReturnTarget="main";
+function updateImportContactButton(){
+ els.importContact.disabled=importingContact||!els.contactPackage.value.trim()||!els.contactName.value.trim();
+
+}
+async function importContactFromInput(){
+ importingContact=true;updateImportContactButton();
+ try{
+  await getCurrentSignalingIdentity();
+  const invitation=decodePairwiseInvitationInput(els.contactPackage.value),name=els.contactName.value.trim();
   if(!name)throw Error("Укажите имя контакта.");
   const keyHash=await hashPairwiseInvitationId(invitation.invitation_id);
-  const existing=(await listPairwiseContacts()).find(contact=>contact.invitation_key_hash===keyHash);
-  if(existing)throw Error("Контакт по этому приглашению уже добавлен.");
+  if((await listPairwiseContacts()).some(contact=>contact.invitation_key_hash===keyHash))throw Error("Контакт по этому приглашению уже добавлен.");
   const contact=await resolveRedeemedPairwiseContact(getSupabaseClient(),invitation,name);
   await savePairwiseContact(contact);
   const peerId=pairwiseUiPeerId(contact.contact_surrogate);
   await refreshContactOptions(peerId);
-  els.contactPackage.value="";
-  updatePasteContactButton();
-  els.contactName.value="";
-  closeAddContactScreen();
-  clearError();
+  els.contactPackage.value="";updatePasteContactButton();els.contactName.value="";
+  closeAddContactScreen();clearError();
   debug("Добавлен pairwise v2 контакт: "+name+"; contact_surrogate="+contact.contact_surrogate.slice(0,12)+"…");
-  const contactItem=Array.from(els.contactList.querySelectorAll(".contact-list-item[data-peer]"))
-   .find(item=>item.dataset.peer===peerId);
-  if(contactItem)openContactScreen(contactItem,false,{returnTo:"main"});
+  const item=Array.from(els.contactList.querySelectorAll(".contact-list-item[data-peer]")).find(node=>node.dataset.peer===peerId);
+  if(item)openContactScreen(item,false,{returnTo:"main"});
   else debug("Pairwise-контакт сохранён, но карточку не удалось открыть автоматически.");
- }catch(error){
-  setInlineStatus(els.qrStatus,error.message||"Не удалось добавить pairwise-контакт.",true);
- }finally{importingContact=false;updateImportContactButton()}
+ }catch(error){setInlineStatus(els.qrStatus,error.message||"Не удалось добавить pairwise-контакт.",true)}
+ finally{importingContact=false;updateImportContactButton()}
 }
 async function stopQrScan(){
  qrScanActive=false;
@@ -170,31 +2778,19 @@ async function startQrScan(){
 let contactInvitationLookupRevision=0;
 async function validateContactInvitation(value,source="Ссылка-приглашение"){
  const revision=++contactInvitationLookupRevision,invitation=String(value??"");
- els.contactInvitationDetails.classList.add("hidden");els.firstContactWelcome.classList.add("hidden");
- clearInlineStatus(els.qrStatus);
- if(!invitation.trim()){
-  els.contactInvitationEntry.classList.remove("hidden");
-  setInlineStatus(els.qrStatus,"Вставьте ссылку-приглашение или отсканируйте QR-код.",true);
-  return false;
- }
+ els.contactInvitationDetails.classList.add("hidden");els.firstContactWelcome.classList.add("hidden");clearInlineStatus(els.qrStatus);
+ if(!invitation.trim()){els.contactInvitationEntry.classList.remove("hidden");setInlineStatus(els.qrStatus,"Вставьте ссылку-приглашение или отсканируйте QR-код.",true);return false}
  els.contactInvitationEntry.classList.add("hidden");
  try{
-  if(source!=="Ссылка-приглашение"){
-   if(!invitation.startsWith("https://"))throw Error("Ссылка должна начинаться с https://.");
-   if(/\\s/.test(invitation))throw Error("В ссылке не должно быть пробелов или переносов строк.");
-  }
+  if(source!=="Ссылка-приглашение"&&(!invitation.startsWith("https://")||/\\s/.test(invitation)))throw Error("Укажите корректную HTTPS-ссылку без пробелов.");
   const contact=decodePairwiseInvitationInput(invitation);
   if(revision!==contactInvitationLookupRevision||invitation!==els.contactPackage.value)return false;
   const keyHash=await hashPairwiseInvitationId(contact.invitation_id);
-  const existing=(await listPairwiseContacts()).find(item=>item.invitation_key_hash===keyHash);
-  if(existing)throw Error("Контакт по этому приглашению уже добавлен.");
-  els.contactInvitationDetails.classList.remove("hidden");
-  els.firstContactWelcome.classList.toggle("hidden",allContacts.length!==0);
+  if((await listPairwiseContacts()).some(item=>item.invitation_key_hash===keyHash))throw Error("Контакт по этому приглашению уже добавлен.");
+  els.contactInvitationDetails.classList.remove("hidden");els.firstContactWelcome.classList.toggle("hidden",allContacts.length!==0);
   if(!els.contactName.value.trim())els.contactName.value=contact.display_name||await nextGeneratedContactName();
   if(revision!==contactInvitationLookupRevision||invitation!==els.contactPackage.value)return false;
-  updateResponseDisplayNameSection();updateImportContactButton();
-  clearInlineStatus(els.qrStatus);
-  els.contactName.focus();return true;
+  updateResponseDisplayNameSection();updateImportContactButton();clearInlineStatus(els.qrStatus);els.contactName.focus();return true;
  }catch(error){
   if(revision!==contactInvitationLookupRevision)return false;
   if(source!=="Ссылка-приглашение")els.contactInvitationEntry.classList.remove("hidden");
