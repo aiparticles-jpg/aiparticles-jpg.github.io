@@ -14,5 +14,5 @@ test("outgoing and incoming call UI routes only through pairwise v2 contacts",()
 });
 
 test("microphone recovery supports active pairwise calls without a legacy secure session",()=>{
- assert.match(app,/state\.hangingUp\|\|!state\.peerPresent\|\|!\(state\.pairwiseCall\|\|state\.secure\?\.ready\)/);
+ assert.match(app,/state\.hangingUp\|\|!state\.peerPresent\|\|!state\.pairwiseCall\|\|!webrtc/);
 });
