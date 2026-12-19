@@ -330,3 +330,11 @@ The complete syntax/test workflow passed after integration (including the existi
 - The Pages build now publishes `version.json` containing the deployed app version and commit identifier.
 - Each open client checks the published version immediately and then once per minute using a cache-bypassing request. When a newer version is detected, the app reloads automatically. If a call is active, reload is deferred until the call ends to avoid dropping it.
 - This is a branch-only change until Pages is explicitly deployed; live Supabase and production remain untouched.
+
+
+## 27. Version check throttling and tab-activation lifecycle (2026-12-19)
+
+- Removed the periodic timer entirely. The app checks `version.json` only when the document is activated (visible), including initial opening of the page.
+- A successful version check is throttled to at most once per 24 hours using a local timestamp. Failed requests do not consume the 24-hour interval.
+- If a newer version is found while any call state is active, the app records a pending reload and does not poll in the background. If the call ends while the tab is visible, it reloads immediately after teardown; if the tab is hidden, it reloads on the next activation.
+- No version checks run during a call unless the user activates the tab and the 24-hour check is due. No live production deployment or Supabase change.
