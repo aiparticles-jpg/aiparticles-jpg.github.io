@@ -11,7 +11,7 @@ const TOKEN_REFRESHED = "ci-sharedworker-integration-token-refreshed".padEnd(72,
 
 function openDatabase() {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open("voicelink-local", 7);
+    const request = indexedDB.open("voicelink-local", 8);
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains("meta")) db.createObjectStore("meta", { keyPath: "key" });
@@ -34,6 +34,33 @@ function openDatabase() {
         const store = db.createObjectStore("pairwise_contacts", { keyPath: "contact_surrogate" });
         store.createIndex("updated_at", "updated_at");
       }
+      if (!db.objectStoreNames.contains("pairwise_conversation")) {
+        const store = db.createObjectStore("pairwise_conversation", { keyPath: "id" });
+        store.createIndex("contact_surrogate", "contact_surrogate");
+        store.createIndex("created_at", "created_at");
+      }
+      if (!db.objectStoreNames.contains("pairwise_call_history")) {
+        const store = db.createObjectStore("pairwise_call_history", { keyPath: "id" });
+        store.createIndex("contact_surrogate", "contact_surrogate");
+        store.createIndex("created_at", "created_at");
+      }
+      if (!db.objectStoreNames.contains("pairwise_outbox")) {
+        const store = db.createObjectStore("pairwise_outbox", { keyPath: "id" });
+        store.createIndex("contact_surrogate", "contact_surrogate");
+        store.createIndex("status", "status");
+      }
+      if (!db.objectStoreNames.contains("pairwise_sequence")) db.createObjectStore("pairwise_sequence", { keyPath: "contact_surrogate" });
+      if (!db.objectStoreNames.contains("pairwise_quarantine")) {
+        const store = db.createObjectStore("pairwise_quarantine", { keyPath: "id" });
+        store.createIndex("contact_surrogate", "contact_surrogate");
+        store.createIndex("recipient_seq", "recipient_seq");
+      }
+      if (!db.objectStoreNames.contains("pairwise_pending_call_cancel")) {
+        const store = db.createObjectStore("pairwise_pending_call_cancel", { keyPath: "id" });
+        store.createIndex("contact_surrogate", "contact_surrogate");
+        store.createIndex("valid_until", "valid_until");
+      }
+      if (!db.objectStoreNames.contains("pairwise_meta")) db.createObjectStore("pairwise_meta", { keyPath: "key" });
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
