@@ -168,7 +168,8 @@ async function renderContacts() {
 
 async function readLatestReceivedPush() {
   const db = await new Promise((resolve, reject) => {
-    const request = indexedDB.open("voicelink-push-events-v1", 1);
+    const request = indexedDB.open("voicelink-push-events-v1", 2);
+    request.onupgradeneeded = () => { if (!request.result.objectStoreNames.contains("events")) request.result.createObjectStore("events", { autoIncrement: true }); };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error || new Error("Push journal open failed"));
   });
