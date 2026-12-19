@@ -55,6 +55,7 @@ async function importContactFromInput(){
  importingContact=true;
  updateImportContactButton();
  try{
+  await getCurrentSignalingIdentity();
   const invitation=decodePairwiseInvitationInput(els.contactPackage.value);
   const name=els.contactName.value.trim();
   if(!name)throw Error("Укажите имя контакта.");
