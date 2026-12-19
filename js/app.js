@@ -1132,6 +1132,18 @@ async function startWebRtcOffer(){
 }
 
 async function connect(){
+ if(!state.incomingCall){
+  try{
+   const pairwiseContact=await resolvePairwiseUiContact(els.peer.value);
+   if(pairwiseContact){
+    showAppNotice("Переписка этого контакта уже использует pairwise v2. Голосовые вызовы v2 ещё не подключены; старый UUID-сигналинг не запускаем.",true);
+    return;
+   }
+  }catch(error){
+   showAppNotice("Не удалось безопасно определить протокол контакта: "+(error.message||String(error)),true);
+   return;
+  }
+ }
  const answering=state.incomingCall;
  if(!answering)setCallPeer(els.peer.value,els.contactScreenName.textContent);
  const peer=state.callPeer;
