@@ -242,6 +242,12 @@ async function connect(port, id, token) {
   if (!ports.has(port)) throw new Error("SharedWorker port закрыт во время CONNECT.");
   if (!channel) {
     channel = client.channel("inbox:" + userId, { config: { private: true } })
+      .on("broadcast", { event: "PAIRWISE_CONTACT_LINKED" }, () => {
+        // The invitation owner learns that redemption created the link. The
+        // page resolves its own directional surrogate from the authenticated
+        // contacts RPC and its locally retained invitation secret.
+        broadcast("PAIRWISE_CONTACT_LINKED");
+      })
       .on("broadcast", { event: "INSERT" }, event => {
         const record = event?.payload?.record || event?.record || null;
         if (!record) return;
