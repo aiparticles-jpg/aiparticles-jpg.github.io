@@ -1,0 +1,43 @@
+name: Pairwise IndexedDB v8 migration tests
+
+on:
+  push:
+    branches:
+      - pairwise-active-protocol-v1
+    paths:
+      - 'js/local-store.js'
+      - 'tests/pairwise-local-store-browser.mjs'
+      - 'tests/pairwise-local-store-harness.html'
+      - '.github/workflows/pairwise-local-store-v8-test.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  browser-migration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pairwise-active-protocol-v1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install --with-deps chromium
+      - name: Serve repository
+        run: |
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/voicelink-http.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4173/tests/pairwise-local-store-harness.html >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/voicelink-http.log
+          exit 1
+      - name: Test v7 to v8 migration and UUID isolation
+        env:
+          VOICELINK_BASE_URL: http://127.0.0.1:4173/
+        run: node tests/pairwise-local-store-browser.mjs
