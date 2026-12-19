@@ -17,9 +17,10 @@ import { replaySupabaseSenderSequenceBackfill } from "./supabase-inbox-sequence-
 import { awaitInboxProcessorAckAndCommit } from "./supabase-inbox-processing-coordinator.mjs?v=2";
 import { createInboxRecoveryRetryScheduler, runInboxRecoveryPass } from "./supabase-inbox-recovery-retry.mjs?v=1";
 import { shouldRetrySupabaseInboxQuarantine } from "./supabase-inbox-quarantine-domain.mjs?v=1";
-import { listPairwiseContacts, getPairwiseInboxCursor, setPairwiseInboxCursor, advancePairwiseIncomingSequence, getPairwiseSequenceState, addPairwiseConversationEvent, updatePairwiseConversationDeliveryStatus, savePairwiseInboxQuarantine } from "./local-store.js?v=38";
+import { listPairwiseContacts, getPairwiseInboxCursor, setPairwiseInboxCursor, advancePairwiseIncomingSequence, getPairwiseSequenceState, addPairwiseConversationEvent, updatePairwiseConversationDeliveryStatus, savePairwiseInboxQuarantine, getPairwiseCallState, setPairwiseCallState } from "./local-store.js?v=38";
 import { fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs";
 import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs";
+import { reducePairwiseCallSignal } from "./pairwise-call-domain-v2.mjs";
 
 const INSTANCE_ID = crypto.randomUUID();
 const SUPABASE_URL = "https://lcmccpecmtnqknthtijl.supabase.co";
@@ -730,6 +731,41 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
   advanceIncomingSequence: advancePairwiseIncomingSequence,
   persistConversationEvent: addPairwiseConversationEvent,
   updateDelivery: updatePairwiseConversationDeliveryStatus,
+  handleCallMessage: async ({ contact, row, message }) => {
+    const createdAt = Date.parse(row.created_at);
+    const now = Number.isFinite(createdAt) ? createdAt : Date.now();
+    let transition;
+    try {
+      transition = reducePairwiseCallSignal({
+        state: await getPairwiseCallState(contact.contact_surrogate),
+        type: message.type,
+        body: message.body,
+        direction: "incoming",
+        localIsCanonicalA: contact.local_is_canonical_a,
+        now
+      });
+    } catch (error) {
+      await savePairwiseInboxQuarantine({
+        contactSurrogate: row.sender_surrogate,
+        recipientSeq: row.recipient_seq,
+        payload: { sender_seq: row.sender_seq, conversation_context: row.conversation_context, payload: row.payload, created_at: row.created_at },
+        reason: "invalid_pairwise_call_message:" + String(error?.message || error).slice(0, 100)
+      });
+      return;
+    }
+    if (transition.state && transition.state !== await getPairwiseCallState(contact.contact_surrogate)) {
+      await setPairwiseCallState(contact.contact_surrogate, transition.state);
+    }
+    if (!["ignore", "duplicate", "duplicate_ice", "busy"].includes(transition.action)) {
+      broadcast("PAIRWISE_CALL_EVENT", {
+        contactSurrogate: contact.contact_surrogate,
+        action: transition.action,
+        callId: message.body.call_id,
+        state: transition.state
+      });
+    }
+  },
+  onCallUpdated: (contactSurrogate, kind) => broadcast("PAIRWISE_CONVERSATION_UPDATED", { contactSurrogate, kind }),
   quarantine: (row, reason) => savePairwiseInboxQuarantine({
     contactSurrogate: row.sender_surrogate, recipientSeq: row.recipient_seq,
     payload: { sender_seq: row.sender_seq, conversation_context: row.conversation_context, payload: row.payload, created_at: row.created_at },
