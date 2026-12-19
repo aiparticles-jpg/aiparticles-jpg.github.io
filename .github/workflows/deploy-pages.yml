@@ -87,7 +87,7 @@ jobs:
 
           path.write_text(html, encoding="utf-8")
           Path("version.json").write_text(
-              __import__("json").dumps({"version": version, "commit": cache_version}, separators=(",", ":")) + "\\n",
+              __import__("json").dumps({"version": version, "commit": cache_version}, separators=(",", ":")) + chr(10),
               encoding="utf-8",
           )
           print(f"Application version: {version}")
