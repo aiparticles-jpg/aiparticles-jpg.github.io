@@ -204,3 +204,11 @@ References checked: [Supabase Broadcast](https://supabase.com/docs/guides/realti
 - The adapter is not yet wired into the production SharedWorker. Its SQL contract remains branch-only and has not been applied to live Supabase.
 
 - Strengthened the SQL invitation-binding test with direct-table privilege checks and one-time replay rejection. PostgreSQL 17 workflow [50470660106](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50470660106) passed; browser syntax/unit workflow [50470670497](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50470670497) passed.
+
+## 15. Pairwise-native IndexedDB operations and durable outbox
+
+- Added pairwise-native local operations for conversation events, call history, outgoing sequence allocation, incoming sequence-gap handling, durable Inbox cursor, outbox reservation/envelope storage/deletion, encrypted Inbox quarantine, and pending call-cancel recovery. These records are keyed by contact surrogate and do not store legacy peer UUID fields.
+- Pairwise outbox send now reserves sender_seq and persists plaintext locally, encrypts once, stores a stable v2 AES-GCM envelope, then submits. If the network fails, the same ciphertext and sender_seq are reused on retry, satisfying the server idempotency contract. A successful acknowledgement deletes the outbox item.
+- Migrated v1 outbox records remain blocked with `legacy_requires_reencrypt`; the retry adapter will not submit them under v2 until an explicit re-encryption path is performed.
+- Browser IndexedDB v8 workflow [50471238624](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50471238624) passed the full migration and local CRUD suite, including stable-ciphertext retry after a simulated network failure and blocking legacy envelopes. Syntax/unit workflow [50471238588](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50471238588) and Chromium startup/SharedWorker failover workflow [50471203103](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50471203103) passed.
+- This is still a branch implementation; the active SharedWorker and main UI have not been switched to pairwise v2.
