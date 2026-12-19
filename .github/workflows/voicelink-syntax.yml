@@ -21,6 +21,8 @@ on:
       - "js/device-registration-client.mjs"
       - "js/pairwise-identity-client.mjs"
       - "js/pairwise-local-migration.mjs"
+      - "js/pairwise-envelope-v2.mjs"
+      - "tests/pairwise-envelope-v2.test.mjs"
       - "tests/pairwise-local-store-browser.mjs"
       - "tests/pairwise-identity-client.test.mjs"
       - "tests/device-registration-client.test.mjs"
@@ -119,6 +121,8 @@ jobs:
           node --check backend/push-permission.js
           node --check js/pairwise-identity-client.mjs
           node --input-type=module --check < js/pairwise-local-migration.mjs
+          node --check js/pairwise-envelope-v2.mjs
+          node --test tests/pairwise-envelope-v2.test.mjs
           node --input-type=module --check < js/pairwise-v1-test.mjs
           node --test tests/pairwise-identity-client.test.mjs
           node backend/scripts/test-push-permission.js
