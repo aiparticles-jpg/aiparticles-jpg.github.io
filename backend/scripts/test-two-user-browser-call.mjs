@@ -404,7 +404,9 @@ try {
   await userA.page.locator("#profile-screen-back").click();
   await userA.page.locator(`.contact-list-item[data-peer="pairwise:${surrogateA}"]`).click();
   await userA.page.locator("#contact-screen").waitFor({ state: "visible" });
-  await userB.page.locator(`.contact-list-item[data-peer="pairwise:${surrogateB}"]`).click();
+  if (!await userB.page.locator("#contact-screen").isVisible()) {
+    await userB.page.locator(`.contact-list-item[data-peer="pairwise:${surrogateB}"]`).click();
+  }
   await userB.page.locator("#contact-screen").waitFor({ state: "visible" });
 
   // Verify encrypted messages in both directions through the active pairwise UI.
