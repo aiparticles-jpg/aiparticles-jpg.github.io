@@ -355,7 +355,7 @@ try {
     pairwiseCallHistoryPersisted: true,
     pairwiseOutboxPersisted: true,
     pairwiseOutboxRetryStable: true,
-    legacyOutboxBlocked: true,
+    migratedV2OutboxPreserved: true,
     pairwiseSequenceCorrect: true,
     pairwiseCursorCorrect: true,
     pairwiseQuarantinePersisted: true,
