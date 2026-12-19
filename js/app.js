@@ -454,10 +454,8 @@ async function refreshAudioOutputCount(){
  }
 }
 function updateCallButtons(){
- const expiredOutgoingAwaitingAnswer=state.secure?.helloDirection==="outgoing"&&
-  Date.now()>=Number(state.secure.hello?.expiresAt)&&!state.outgoingCall&&!state.peerPresent;
  const active=!!(state.connecting||state.peerPresent||state.outgoingCall||
-  (state.secure?.active&&!expiredOutgoingAwaitingAnswer)||state.callStarted||state.answeringCall);
+  state.callStarted||state.answeringCall);
 
  els.connect.classList.toggle("hidden",active); els.connect.disabled=active||state.connecting;
  els.connect.textContent=state.connecting?"Подключаемся…":state.incomingCall?"Ответить":"Подключиться";
@@ -1582,7 +1580,6 @@ async function deleteSelectedContact(){
  try{
   if(isPairwiseUiPeer(peer))await deletePairwiseContact(peer.slice(8));
   else{await deleteContact(peer);clearSentContactRequest(peer);}
-  if(state.secure?.peer===peer)setSecurePeer("");
   await refreshContactOptions();
   closeContactScreen();
   clearError();
