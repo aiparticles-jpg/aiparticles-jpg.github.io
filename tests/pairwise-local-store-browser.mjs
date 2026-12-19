@@ -116,6 +116,33 @@ try {
         local_is_canonical_a: true },
         { legacy_user_id: unresolvedUserId, is_linked: false }]
     });
+    // Simulate active v2 progress after migration, then replay the legacy migration.
+    await store.allocatePairwiseOutgoingSequence(migrationSurrogate);
+    await store.allocatePairwiseOutgoingSequence(migrationSurrogate);
+    await store.allocatePairwiseOutgoingSequence(migrationSurrogate);
+    await store.advancePairwiseIncomingSequence(migrationSurrogate, "10");
+    await store.setPairwiseInboxCursor("99");
+    await store.updatePairwiseConversationDeliveryStatus(migrationSurrogate, "legacy-event-1", "delivered");
+    const migrationDb = await requestResult(indexedDB.open(dbName));
+    const migrationTx = migrationDb.transaction("pairwise_outbox", "readwrite");
+    const migrationOutboxStore = migrationTx.objectStore("pairwise_outbox");
+    const migrationOutboxRequest = migrationOutboxStore.get(migrationSurrogate + ":13");
+    migrationOutboxRequest.onsuccess = () => {
+      const record = migrationOutboxRequest.result;
+      record.status = "pending";
+      record.payload = { v: 2, data: "preserve-v2-ciphertext" };
+      delete record.body;
+      migrationOutboxStore.put(record);
+    };
+    await transactionResult(migrationTx);
+    migrationDb.close();
+    const migrationAfterV2Progress = await store.migrateLegacyDataToPairwise({
+      localUserId,
+      mappings: [{ legacy_user_id: legacyUserId, is_linked: true,
+        contact_surrogate: migrationSurrogate, conversation_context: migrationContext,
+        local_is_canonical_a: true },
+        { legacy_user_id: unresolvedUserId, is_linked: false }]
+    });
     const surrogate = "a".repeat(64);
     const contextId = "b".repeat(64);
     const permission = "v1." + "A".repeat(16) + "." + "B".repeat(24);
@@ -256,16 +283,17 @@ try {
       v8StoresExist,
       migration,
       migrationRepeat,
+      migrationAfterV2Progress,
       pairwiseEventCount,
       migratedSharedSecretPreserved: migratedContact?.shared_secret === legacyInvitationId && migratedContact?.local_is_canonical_a === true,
       unresolvedLegacyPreserved: unresolvedEvent?.text === "keep until server mapping exists",
       pairwiseEventMapped: pairwiseEvent?.contact_surrogate === migrationSurrogate && !Object.hasOwn(pairwiseEvent, "contact_user_id"),
       pairwiseCallMapped: pairwiseCall?.contact_surrogate === migrationSurrogate && !Object.hasOwn(pairwiseCall, "contact_user_id"),
-      outboxMappedForReencrypt: pairwiseOutbox?.contact_surrogate === migrationSurrogate && pairwiseOutbox.status === "legacy_requires_reencrypt" && !Object.hasOwn(pairwiseOutbox, "peer_id"),
-      sequenceMapped: pairwiseSequence?.outgoing === "12" && pairwiseSequence?.incoming === "9",
+      outboxMappedForReencrypt: pairwiseOutbox?.contact_surrogate === migrationSurrogate && pairwiseOutbox.status === "pending" && pairwiseOutbox.payload?.data === "preserve-v2-ciphertext" && !Object.hasOwn(pairwiseOutbox, "peer_id"),
+      sequenceMapped: pairwiseSequence?.outgoing === "15" && pairwiseSequence?.incoming === "10",
       quarantineMapped: pairwiseQuarantine?.contact_surrogate === migrationSurrogate && !Object.hasOwn(pairwiseQuarantine.record, "sender_id") && !Object.hasOwn(pairwiseQuarantine.record, "recipient_id"),
       pendingCancelMapped: pairwiseCancel?.contact_surrogate === migrationSurrogate && !Object.hasOwn(pairwiseCancel, "peer_id") && !Object.hasOwn(pairwiseCancel, "user_id"),
-      inboxCursorPreserved: pairwiseCursor?.recipient_seq === "88",
+      inboxCursorPreserved: pairwiseCursor?.recipient_seq === "99",
       legacyContactPreserved: legacyContact?.name === "Legacy contact",
       legacyConversationPreserved: legacyEvent?.text === "preserve me",
       surrogateStored: saved.contact_surrogate === surrogate,
@@ -299,7 +327,8 @@ try {
     pairwiseStoreExists: true,
     v8StoresExist: true,
     migration: { linked_contacts: 1, unresolved_contacts: 1, conversations: 1, call_history: 1, outbox_requiring_reencrypt: 1, quarantined: 1, pending_call_cancels: 1, skipped_unmapped_records: 1 },
-    migrationRepeat: { linked_contacts: 1, unresolved_contacts: 1, conversations: 1, call_history: 1, outbox_requiring_reencrypt: 1, quarantined: 1, pending_call_cancels: 1, skipped_unmapped_records: 1 },
+    migrationRepeat: { linked_contacts: 1, unresolved_contacts: 1, conversations: 0, call_history: 0, outbox_requiring_reencrypt: 0, quarantined: 0, pending_call_cancels: 0, skipped_unmapped_records: 1 },
+    migrationAfterV2Progress: { linked_contacts: 1, unresolved_contacts: 1, conversations: 0, call_history: 0, outbox_requiring_reencrypt: 0, quarantined: 0, pending_call_cancels: 0, skipped_unmapped_records: 1 },
     pairwiseEventCount: 3,
     migratedSharedSecretPreserved: true,
     unresolvedLegacyPreserved: true,
@@ -332,7 +361,7 @@ try {
     legacyContactUnaffected: true
   });
 
-  console.log("pairwise IndexedDB v7-to-v8 additive migration and UUID isolation tests passed");
+  console.log("pairwise IndexedDB v7-to-v8 additive migration, monotonic replay and UUID isolation tests passed");
   await context.close();
 } finally {
   await browser.close();
