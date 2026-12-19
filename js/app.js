@@ -2459,6 +2459,7 @@ async function startSupabaseInbox(){
   }
  }
  throw new Error("Этот браузер не поддерживает SharedWorker. Старый UUID-транспорт отключён; для VoiceLink v2 нужен браузер с SharedWorker.");
+}
 function formatInvitationAge(timestamp){
  const elapsed=Math.max(0,Date.now()-Number(timestamp));
  if(elapsed<30000)return "только что";
