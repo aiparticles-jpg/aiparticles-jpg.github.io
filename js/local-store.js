@@ -465,6 +465,30 @@ export async function listPairwiseContacts() {
   return records.sort((a, b) => String(a.display_name || "").localeCompare(String(b.display_name || "")));
 }
 
+export async function touchPairwiseContactActivity(contactSurrogate, timestamp = new Date().toISOString()) {
+  if (typeof contactSurrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(contactSurrogate) ||
+      typeof timestamp !== "string" || !Number.isFinite(Date.parse(timestamp))) {
+    throw new TypeError("A valid pairwise contact and activity timestamp are required.");
+  }
+  const tx = await openTransaction("pairwise_contacts", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_contacts");
+  const contact = await requestValue(store.get(contactSurrogate));
+  if (!contact) {
+    tx.abort();
+    try { await done; } catch {}
+    return null;
+  }
+  const activity = new Date(timestamp).toISOString();
+  if (!contact.last_interaction_at || Date.parse(activity) > Date.parse(contact.last_interaction_at)) {
+    contact.last_interaction_at = activity;
+    contact.updated_at = new Date().toISOString();
+    store.put(contact);
+  }
+  await done;
+  return contact;
+}
+
 export async function savePairwisePushPermission(contactSurrogate, permissionCiphertext) {
   if (typeof contactSurrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(contactSurrogate) ||
       typeof permissionCiphertext !== "string" || !PAIRWISE_PERMISSION_RE.test(permissionCiphertext)) {
