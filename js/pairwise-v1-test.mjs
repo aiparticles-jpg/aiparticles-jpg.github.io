@@ -14,10 +14,13 @@ import {
   parsePairwiseInvitationPackage,
   redeemPairwiseInvitation,
   issuePairwisePushPermissions,
-  loadMyPairwisePushPermissions
+  loadMyPairwisePushPermissions,
+  loadMyPairwiseContacts,
+  hashPairwiseInvitationId
 } from "./pairwise-identity-client.mjs?v=1";
 import {
   createIssuedInvitation,
+  listIssuedInvitations,
   savePairwiseContact,
   getPairwiseContact,
   listPairwiseContacts,
@@ -101,15 +104,26 @@ async function ensureDeviceRegistered(requestPermission = false) {
 }
 async function refreshPairwiseContacts() {
   await ensureDeviceRegistered(false);
-  const { data, error } = await supabase.rpc("get_pairwise_contacts_v1");
-  if (error) throw error;
-  if (!Array.isArray(data)) throw new Error("Сервер вернул некорректный список pairwise-контактов.");
+  const data = await loadMyPairwiseContacts(supabase);
+  const issuedInvitations = await listIssuedInvitations();
+  const issuedSecretsByHash = new Map();
+  for (const invitation of issuedInvitations) {
+    if (typeof invitation.secret !== "string") continue;
+    issuedSecretsByHash.set(await hashPairwiseInvitationId(invitation.secret), invitation.secret);
+  }
 
   for (const row of data) {
     const existing = await getPairwiseContact(row.contact_surrogate);
+    const matchedSecret = row.invitation_key_hash
+      ? issuedSecretsByHash.get(row.invitation_key_hash)
+      : null;
+    const sharedSecret = existing?.shared_secret || matchedSecret || undefined;
     await savePairwiseContact({
       contact_surrogate: row.contact_surrogate,
       conversation_context: row.conversation_context,
+      local_is_canonical_a: row.local_is_canonical_a,
+      invitation_key_hash: row.invitation_key_hash,
+      ...(sharedSecret ? { shared_secret: sharedSecret } : {}),
       display_name: existing?.display_name || "Pairwise contact"
     });
   }
@@ -289,7 +303,8 @@ $("redeem-invite").addEventListener("click", async () => {
       contact_surrogate: redeemed.contact_surrogate,
       conversation_context: redeemed.conversation_context,
       display_name: displayName || "Pairwise contact",
-      shared_secret: pkg.invitation_id
+      shared_secret: pkg.invitation_id,
+      invitation_key_hash: redeemed.invitation_key_hash
     });
     setStatus("Приглашение принято. Выпускаю два направленных push-разрешения…");
     await issuePairwisePushPermissions(supabase, redeemed.contact_surrogate);
