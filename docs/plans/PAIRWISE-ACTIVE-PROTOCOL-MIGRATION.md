@@ -321,4 +321,4 @@ Branch-only vertical integration added to `js/app.js`:
 - Reject/cancel/hangup controls use pairwise message types. Pairwise teardown releases the tab lock and does not reset the legacy UUID signaling session.
 - Existing UUID call routing remains on its previous signaling path.
 
-Validation is in progress in GitHub Actions. This is not yet an end-to-end certification: no two-device browser call has been performed, and call history/push wake-up for pairwise calls still needs verification. The live site and Supabase schema have not been changed.
+The complete syntax/test workflow passed after integration (including the existing call-end diagnostics contract). Pairwise call outcomes are now also written to the existing local call-history store and shown in the conversation timeline. Chromium startup smoke is still running; no two-device browser call has been performed, and push wake-up for pairwise calls still needs verification. The live site and Supabase schema have not been changed.
