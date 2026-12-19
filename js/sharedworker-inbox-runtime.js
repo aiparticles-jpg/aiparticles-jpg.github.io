@@ -17,6 +17,9 @@ import { replaySupabaseSenderSequenceBackfill } from "./supabase-inbox-sequence-
 import { awaitInboxProcessorAckAndCommit } from "./supabase-inbox-processing-coordinator.mjs?v=2";
 import { createInboxRecoveryRetryScheduler, runInboxRecoveryPass } from "./supabase-inbox-recovery-retry.mjs?v=1";
 import { shouldRetrySupabaseInboxQuarantine } from "./supabase-inbox-quarantine-domain.mjs?v=1";
+import { listPairwiseContacts, getPairwiseInboxCursor, setPairwiseInboxCursor, advancePairwiseIncomingSequence, getPairwiseSequenceState, addPairwiseConversationEvent, updatePairwiseConversationDeliveryStatus, savePairwiseInboxQuarantine } from "./local-store.js?v=38";
+import { fetchPairwiseInboxV2 } from "./pairwise-inbox-client-v2.mjs";
+import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs";
 
 const INSTANCE_ID = crypto.randomUUID();
 const SUPABASE_URL = "https://lcmccpecmtnqknthtijl.supabase.co";
@@ -718,6 +721,30 @@ async function processRealtimeRecord(record) {
   if (!processed) scheduleRecoveryRetry();
   return processed;
 }
+const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
+  fetchInbox: (contacts, cursor, limit) => fetchPairwiseInboxV2(client, contacts, cursor, limit),
+  listContacts: listPairwiseContacts,
+  readCursor: getPairwiseInboxCursor,
+  writeCursor: setPairwiseInboxCursor,
+  readIncomingSequence: async contactSurrogate => (await getPairwiseSequenceState(contactSurrogate)).incoming,
+  advanceIncomingSequence: advancePairwiseIncomingSequence,
+  persistConversationEvent: addPairwiseConversationEvent,
+  updateDelivery: updatePairwiseConversationDeliveryStatus,
+  quarantine: (row, reason) => savePairwiseInboxQuarantine({
+    contactSurrogate: row.sender_surrogate, recipientSeq: row.recipient_seq,
+    payload: { sender_seq: row.sender_seq, conversation_context: row.conversation_context, payload: row.payload, created_at: row.created_at },
+    reason
+  }),
+  onConversationUpdated: (contactSurrogate, kind) => broadcast("PAIRWISE_CONVERSATION_UPDATED", { contactSurrogate, kind })
+});
+async function recoverPairwiseInbox(source = "recovery") {
+  if (!client || !userId || !accessToken) return { status: "not_ready", processed: 0 };
+  const result = await pairwiseInboxProcessor.drain();
+  if (result.status === "ok" && result.processed) {
+    broadcast("PAIRWISE_RECOVERY_DONE", { source, processed: result.processed, cursor: result.cursor });
+  }
+  return result;
+}
 const quarantineValidationRetryAttempted = new Set();
 let quarantineSnapshotSignature = null;
 
@@ -879,9 +906,10 @@ async function connect(port, id, token) {
         const record = event?.payload?.record || event?.record || null;
         if (!record) return;
         stats.realtime++;
-        enqueue(() => processRealtimeRecord(record))
+        const pairwise = typeof record.sender_surrogate === "string";
+        enqueue(() => pairwise ? recoverPairwiseInbox("Realtime") : processRealtimeRecord(record))
           .catch(error => {
-            broadcast("WORKER_ERROR", { message: "Realtime queue: " + String(error?.message || error).slice(0, 300) });
+            broadcast("WORKER_ERROR", { message: (pairwise ? "Pairwise Realtime queue: " : "Realtime queue: ") + String(error?.message || error).slice(0, 300) });
             scheduleRecoveryRetry();
           });
       })
@@ -892,6 +920,7 @@ async function connect(port, id, token) {
           enqueue(async () => {
             await retryInboxQuarantine();
             await recoverRows();
+            await recoverPairwiseInbox("SUBSCRIBED");
           }).catch(error => {
             broadcast("WORKER_ERROR", { message: "Initial quarantine/Inbox recovery: " + String(error?.message || error).slice(0, 300) });
             scheduleRecoveryRetry();
