@@ -17,6 +17,7 @@ import {
   loadMyPairwisePushPermissions
 } from "./pairwise-identity-client.mjs?v=1";
 import {
+  createIssuedInvitation,
   savePairwiseContact,
   getPairwiseContact,
   listPairwiseContacts,
@@ -249,6 +250,13 @@ $("create-invite").addEventListener("click", async () => {
     await ensureDeviceRegistered(false);
     const displayName = $("display-name").value.trim();
     const pkg = await createPairwiseInvitation(supabase, displayName ? { display_name: displayName } : {});
+    await createIssuedInvitation({
+      id: pkg.invitation_id,
+      secret: pkg.invitation_id,
+      created_at: Date.now(),
+      max_activations: 1,
+      local_contact_name: displayName
+    });
     const url = new URL("/pairwise-v1-test.html", location.origin);
     url.searchParams.set("invite", encodePackage(pkg));
     $("invite-result").replaceChildren();
@@ -280,7 +288,8 @@ $("redeem-invite").addEventListener("click", async () => {
     await savePairwiseContact({
       contact_surrogate: redeemed.contact_surrogate,
       conversation_context: redeemed.conversation_context,
-      display_name: displayName || "Pairwise contact"
+      display_name: displayName || "Pairwise contact",
+      shared_secret: pkg.invitation_id
     });
     setStatus("Приглашение принято. Выпускаю два направленных push-разрешения…");
     await issuePairwisePushPermissions(supabase, redeemed.contact_surrogate);
