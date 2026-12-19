@@ -759,6 +759,7 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
     if (!["ignore", "duplicate", "duplicate_ice", "busy"].includes(transition.action)) {
       broadcast("PAIRWISE_CALL_EVENT", {
         contactSurrogate: contact.contact_surrogate,
+        protocolVersion: 2,
         action: transition.action,
         callId: message.body.call_id,
         state: transition.state
