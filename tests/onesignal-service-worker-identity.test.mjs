@@ -7,7 +7,7 @@ const source = readFileSync(new URL("../OneSignalSDKWorker.js", import.meta.url)
 
 function extractFunction(name) {
   const start = source.indexOf("function " + name + "(");
-  const end = source.indexOf("\\n}", start) + 2;
+  const end = source.indexOf("\n}", start) + 2;
   assert.ok(start >= 0 && end > start, "Service Worker must define " + name);
   return source.slice(start, end);
 }
@@ -38,10 +38,10 @@ test("push eligibility requires the exact pairwise surrogate and conversation co
 });
 
 test("push sender lookup reads only the pairwise_contacts object store", () => {
-  const lookup = source.match(/async function vlFindActiveContact\\([\\s\\S]*?\\n\\}/)?.[0] || "";
-  assert.match(lookup, /vlIsPairwiseSurrogate\\(contactSurrogate\\)/);
-  assert.match(lookup, /objectStore\\("pairwise_contacts"\\)/);
-  assert.doesNotMatch(lookup, /objectStore\\("contacts"\\)|user_id|invitation_id/);
+  const lookup = source.match(/async function vlFindActiveContact\([\s\S]*?\n\}/)?.[0] || "";
+  assert.match(lookup, /vlIsPairwiseSurrogate\(contactSurrogate\)/);
+  assert.match(lookup, /objectStore\("pairwise_contacts"\)/);
+  assert.doesNotMatch(lookup, /objectStore\("contacts"\)|user_id|invitation_id/);
   assert.doesNotMatch(source, /function vlIsContactUserId|function vlIsActiveContactRecord|function vlFindInvitationName|vlClaimContactRequestNotification/);
 });
 
@@ -54,7 +54,7 @@ test("legacy UUID contact-request pushes are journaled and suppressed", () => {
   const stored = handler.indexOf("vlStorePush(payload)");
   const ignored = handler.indexOf('vlWriteLog("legacy_contact_request_ignored"');
   assert.ok(received >= 0 && stored > received && ignored > stored);
-  assert.match(handler, /if\\(data\\.event===\\"contact_request\\"\\)\\{[\\s\\S]*?legacy_contact_request_ignored[\\s\\S]*?return;/);
+  assert.match(handler, /if\(data\.event===\"contact_request\"\)\{[\s\S]*?legacy_contact_request_ignored[\s\S]*?return;/);
   assert.doesNotMatch(handler.slice(ignored), /vlShowCustomNotification|showNotification/);
 });
 
@@ -65,7 +65,7 @@ test("unknown or deleted pairwise contacts are suppressed before notification di
   const gate = handler.indexOf("const activeContact=await vlFindActiveContact(data.sender_id)");
   const show = handler.indexOf("await vlShowCustomNotification(data,activeContact)");
   assert.ok(gate >= 0 && show > gate);
-  assert.match(handler.slice(gate, show), /if\\(!activeContact\\)[\\s\\S]*?return;/);
+  assert.match(handler.slice(gate, show), /if\(!activeContact\)[\s\S]*?return;/);
 });
 
 test("actual push receipt is persisted and announced before contact filtering", () => {
@@ -83,15 +83,15 @@ test("actual push receipt is persisted and announced before contact filtering", 
 
 test("notification click never opens a duplicate tab when a VoiceLink tab exists", () => {
   const start = source.indexOf('self.addEventListener("notificationclick"');
-  const end = source.indexOf("\\nasync function vlReadPushes()", start);
+  const end = source.indexOf("\nasync function vlReadPushes()", start);
   assert.ok(start >= 0 && end > start);
   const handler = source.slice(start, end);
   const existingBranch = handler.indexOf("if(existing){");
   const noExistingBranch = handler.indexOf("// No app tab exists:");
   assert.ok(existingBranch >= 0 && noExistingBranch > existingBranch);
   const existingPath = handler.slice(existingBranch, noExistingBranch);
-  assert.match(existingPath, /existing\\.postMessage\\(\\{type:"VL_NOTIFICATION_CLICKED",data\\}\\)/);
-  assert.match(existingPath, /await existing\\.focus\\(\\)/);
+  assert.match(existingPath, /existing\.postMessage\(\{type:"VL_NOTIFICATION_CLICKED",data\}\)/);
+  assert.match(existingPath, /await existing\.focus\(\)/);
   assert.match(existingPath, /return;/);
-  assert.doesNotMatch(existingPath, /clients\\.openWindow\\(/);
+  assert.doesNotMatch(existingPath, /clients\.openWindow\(/);
 });
