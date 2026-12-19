@@ -9,7 +9,7 @@ const integration = await readFile(
   new URL("../supabase/tests/pairwise_invitation_v2.sql", import.meta.url),
   "utf8"
 );
-const normalizedMigration = migration.toLowerCase().replace(/\\s+/g, " ");
+const normalizedMigration = migration.toLowerCase().replace(/\s+/g, " ");
 
 for (const [name, signature] of [
   ["create", "public.create_pairwise_invitation_v2()"],
