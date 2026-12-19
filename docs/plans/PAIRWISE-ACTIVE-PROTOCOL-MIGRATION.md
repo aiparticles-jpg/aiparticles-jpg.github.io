@@ -370,3 +370,11 @@ The complete syntax/test workflow passed after integration (including the existi
 - Added browser-level IndexedDB regression coverage for activity persistence across rename and scoped cascade deletion, plus app DOM contract tests for pairwise UI routing and v2 invitation cutover. CI is running for the latest commits.
 - The version watcher now checks on visible-tab activation and window focus, with a strict 24-hour throttle on attempts (including failed requests). A detected update still waits for call teardown before reload.
 - Boundary: syntax and browser startup passing on preceding commits; the newest combined regression run is pending. Two-device end-to-end pairwise messaging/calling and pairwise push wake-up still require real-device validation. Production Pages and live Supabase remain unchanged.
+
+
+## 31. Pairwise push notification click routing (2026-12-19)
+
+- The OneSignal Service Worker now accepts a 64-hex pairwise sender surrogate when building the `openChat` URL for a `new_message` notification. UUID sender routing remains unchanged.
+- The active app converts a raw pairwise sender surrogate from notification data/URL into its local `pairwise:<surrogate>` UI key, then opens the matching pairwise contact card. It does not invent or resolve a peer UUID.
+- Added `tests/pairwise-notification-routing.test.mjs` and wired it into the syntax/regression workflow.
+- This closes click navigation only. Active pairwise push sending is still not wired to the existing Render `/v2/push` path, and pairwise push receipt/click behavior from the active app is not yet end-to-end verified. No production deployment or live Supabase changes were made.
