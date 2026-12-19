@@ -450,3 +450,11 @@ The complete syntax/test workflow passed after integration (including the existi
 - Repository audit found no push_receiver_test / receiver_test mode in the current app or Service Worker. The durable push_received journal and push IndexedDB storage remain; those are the actual receipt evidence and recovery trigger.
 - Syntax/regression CI passed for the helper cleanup commit [run 50534857918](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50534857918). Chromium startup smoke for the cleanup commit is [run 50534857929](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50534857929); a follow-up run for the import-only cleanup commit is [run 50534875549](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50534875549).
 - The larger legacy UUID inbox processor remains in the SharedWorker and page bundle because migration-era helpers still reference its message protocol. It is not removed in this pass; the next cleanup must retire the old message protocol and its tests as one dependency-checked unit.
+
+
+## 44. Suppress retired UUID invitation push events (2026-12-19)
+
+- The Service Worker still recognizes the legacy contact_request event so OneSignal cannot display it through its generic fallback, but now records the receipt and exits before contact lookup or notification display. Old UUID invitation requests therefore no longer create a misleading system notification.
+- The push_received journal, IndexedDB receipt store, and VL_PUSH_RECEIVED wake-up are unchanged; pairwise message/call notifications continue through the 64-hex contact surrogate path.
+- Added a regression test in tests/pairwise-push-app-wiring.test.mjs. Syntax CI passed for the Service Worker change [run 50534993332](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50534993332); the combined regression run for the test addition is [run 50534996957](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50534996957) and is still running.
+- Corrected the migration file header to record that pairwise Inbox v2 was applied to the existing voicelink Supabase project on 2026-12-19; only the Pages app rollout remains branch-only.
