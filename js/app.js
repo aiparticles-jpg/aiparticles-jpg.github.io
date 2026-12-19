@@ -2,7 +2,7 @@ import { WebRtcAudio } from "./webrtc.js?v=47";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
 import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=32";
 import { getCurrentSignalingIdentity } from "./local-identity.js?v=3";
-import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, touchContactActivity, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, getSupabaseInboxCursor, setSupabaseInboxCursor, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity, getPairwiseContact, listPairwiseConversationEvents, migrateLegacyDataToPairwise } from "./local-store.js?v=39";
+import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, clearMyInvitation, createIssuedInvitation, getIssuedInvitation, deleteUnusedIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, touchContactActivity, getSupabaseSequenceState, ensureSupabaseOutgoingSequence, advanceSupabaseIncomingSequence, markSupabaseIncomingSequenceHandledOutOfOrder, getSupabaseInboxCursor, setSupabaseInboxCursor, saveSupabaseInboxQuarantine, listSupabaseInboxQuarantine, deleteSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity, getPairwiseContact, listPairwiseConversationEvents, listPairwiseCallHistory, migrateLegacyDataToPairwise } from "./local-store.js?v=39";
 import { INVITATION_FORMAT_VERSION, verifyContactPackage } from "./contact-exchange.js?v=18";
 import { isSupabaseContactActive } from "./supabase-contact-migration.mjs?v=1";
 import { loginOneSignalUser, enableOneSignalPush, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics } from "./onesignal.js?v=9";
@@ -3262,7 +3262,13 @@ async function publishPairwiseMessageInWorker(contact,text){
 async function renderConversation(contactUserId){
  if(!els.chatEvents||!SupabaseSecureSignaling.validUserId(contactUserId))return;
  const pairwiseContact=await resolvePairwiseUiContact(contactUserId);
- const events=pairwiseContact?await listPairwiseConversationEvents(pairwiseContact.contact_surrogate):await conversationRepository.listEvents(contactUserId);
+ let events=pairwiseContact?await listPairwiseConversationEvents(pairwiseContact.contact_surrogate):await conversationRepository.listEvents(contactUserId);
+ if(pairwiseContact){
+  const callHistory=(await listPairwiseCallHistory())
+   .filter(item=>item.contact_surrogate===pairwiseContact.contact_surrogate)
+   .map(item=>({id:item.id,type:"call-history",direction:"system",outcome:item.outcome,created_at:item.created_at}));
+  events=[...events,...callHistory].sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at));
+ }
  if(els.peer.value!==contactUserId)return;
  els.chatEvents.replaceChildren();
  if(!events.length){
@@ -3300,7 +3306,7 @@ async function renderConversation(contactUserId){
    item.append(bubble);
   }else{
    const label=document.createElement("span");
-   label.textContent=conversationEventLabel(event);
+   label.textContent=event.type==="call-history"?String(event.outcome||"Звонок"):conversationEventLabel(event);
    const time=document.createElement("time");
    time.dateTime=event.created_at;
    time.textContent=new Date(event.created_at).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"});
