@@ -377,7 +377,7 @@ The complete syntax/test workflow passed after integration (including the existi
 - The OneSignal Service Worker now accepts a 64-hex pairwise sender surrogate when building the `openChat` URL for a `new_message` notification. UUID sender routing remains unchanged.
 - The active app converts a raw pairwise sender surrogate from notification data/URL into its local `pairwise:<surrogate>` UI key, then opens the matching pairwise contact card. It does not invent or resolve a peer UUID.
 - Added `tests/pairwise-notification-routing.test.mjs` and wired it into the syntax/regression workflow.
-- This closes click navigation only. Active pairwise push sending is still not wired to the existing Render `/v2/push` path, and pairwise push receipt/click behavior from the active app is not yet end-to-end verified. No production deployment or live Supabase changes were made.
+- This section records the initial click-routing milestone; the active-app sender integration is superseded by section 32, and Service Worker receipt diagnostics are documented in section 33. No production deployment or live Supabase changes were made.
 
 
 ## 32. Active-app pairwise push sender integration (2026-12-19)
@@ -387,3 +387,12 @@ The complete syntax/test workflow passed after integration (including the existi
 - Successful pairwise text publish now triggers a best-effort `new_message` push. Successful outgoing pairwise `call_offer` publish triggers a best-effort `incoming_call` push. Local pairwise call cancel, reject, and hangup also trigger `call_cancelled`, `call_ignored`, and `call_ended` pushes after the durable control signal is sent. Durable Supabase/SharedWorker signaling remains authoritative; push failure does not roll back a sent message or call.
 - Added unit tests for v2 payload validation, endpoint rejection, and active-app wiring; CI now runs them.
 - This is source-level integration only. It has not yet been verified with the real two-device pairwise push E2E against the live Render/Supabase services. No production deployment or live Supabase changes were made.
+
+## 33. Service Worker push receipt journal and removal of the special receiver mode (2026-12-19)
+
+- The normal `push` event handler writes the `push_received` diagnostic record before notification/contact filtering, then stores the received payload in IndexedDB (`voicelink-push-events-v1`) and posts `VL_PUSH_RECEIVED` to open app windows. A `push_store_failed` entry distinguishes browser delivery from failure to persist the payload.
+- The active app records the separate `push_event_received` stage after the Service Worker message reaches the page. These stages are intentionally distinct: `push_received` proves that the browser invoked the Service Worker push handler; `push_event_received` proves that an open app window received the follow-up message.
+- Removed the separate `push_receiver_test` settings flag and the `VL_SET_PUSH_RECEIVER_TEST` / `VL_PUSH_TEST_RECEIVED` protocol. The pairwise test page now observes the normal `VL_PUSH_RECEIVED` event and reads the stored payload. It suppresses test notifications through the existing `VL_PUSH_PREPARE_NOTIFICATION` callback rather than bypassing normal push handling.
+- Updated the two-device E2E test to assert the actual Service Worker IndexedDB receipt and the normal notification-suppression path. Added a regression test that fixes the receipt → payload storage → app message ordering and prevents reintroduction of the obsolete receiver mode.
+- Removed the standalone `ntfy-test.html` and `ntfy-encrypted-test.html` prototypes and an empty root `test.txt`; these were disconnected experiments, not part of the active runtime. The syntax workflow already guards the active runtime against legacy ntfy transport references.
+- All changes remain on `pairwise-active-protocol-v1`. The real two-device push E2E has not yet been run; production Pages and live Supabase remain unchanged.
