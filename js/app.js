@@ -187,6 +187,7 @@ const APP_VERSION_CHECK_INTERVAL_MS=24*60*60*1000;
 const APP_VERSION_LAST_CHECK_KEY="vl.appVersionLastCheck.v1";
 let appVersionCheckRunning=false;
 let appVersionReloadPending=false;
+let appVersionLastCheckAt=0;
 function isVoiceLinkCallActive(){
  return !!(state.connecting||state.hangingUp||state.peerPresent||state.callStarted||
   state.answeringCall||state.outgoingCall||state.incomingCall||
@@ -194,13 +195,16 @@ function isVoiceLinkCallActive(){
 }
 function shouldCheckPublishedAppVersion(){
  try{
-  const last=Number(localStorage.getItem(APP_VERSION_LAST_CHECK_KEY)||0);
-  return !Number.isFinite(last)||Date.now()-last>=APP_VERSION_CHECK_INTERVAL_MS;
+  const stored=Number(localStorage.getItem(APP_VERSION_LAST_CHECK_KEY)||0);
+  const last=Math.max(Number.isFinite(stored)?stored:0,appVersionLastCheckAt);
+  return !last||Date.now()-last>=APP_VERSION_CHECK_INTERVAL_MS;
  }catch{return true}
 }
 async function checkPublishedAppVersion(){
  if(appVersionCheckRunning||!shouldCheckPublishedAppVersion())return;
  appVersionCheckRunning=true;
+ appVersionLastCheckAt=Date.now();
+ try{localStorage.setItem(APP_VERSION_LAST_CHECK_KEY,String(appVersionLastCheckAt))}catch{}
  try{
   const endpoint=new URL("../version.json",import.meta.url);
   endpoint.searchParams.set("check",String(Date.now()));
@@ -208,7 +212,6 @@ async function checkPublishedAppVersion(){
   if(!response.ok)throw new Error("HTTP "+response.status);
   const published=await response.json();
   if(typeof published.version!=="string"||!published.version.trim())throw new Error("Некорректный version.json");
-  try{localStorage.setItem(APP_VERSION_LAST_CHECK_KEY,String(Date.now()))}catch{}
   const current=(document.getElementById("app-version")?.textContent||"").replace("Версия ","").trim();
   if(!current||published.version===current)return;
   appVersionReloadPending=true;
@@ -228,6 +231,7 @@ function handleAppVersionTabActivation(){
 }
 function startAppVersionWatcher(){
  document.addEventListener("visibilitychange",handleAppVersionTabActivation);
+ window.addEventListener("focus",handleAppVersionTabActivation);
  // Opening the page in an already-visible tab is its first activation.
  if(document.visibilityState==="visible")handleAppVersionTabActivation();
 }
