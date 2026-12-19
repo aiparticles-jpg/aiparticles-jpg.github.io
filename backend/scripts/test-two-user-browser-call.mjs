@@ -276,7 +276,7 @@ try {
     await context.route("**/version.json**", route => route.fulfill({
       status: 200, contentType: "application/json", body: JSON.stringify({ version: APP_VERSION })
     }));
-    await context.route("https://signal-backend-9tai.onrender.com/api/health**", route => route.fulfill({
+    await context.route(/^https:\/\/signal-backend-9tai\.onrender\.com\/api\/health(?:\?.*)?$/, route => route.fulfill({
       status: 200, contentType: "application/json",
       headers: { "access-control-allow-origin": testOrigin },
       body: JSON.stringify({ ok: true, status: "ok" })
