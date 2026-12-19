@@ -198,3 +198,18 @@ test("Page runtime no longer implements legacy UUID Inbox recovery", () => {
   assert.match(app, /sharedworker-inbox-runtime\.js\?v=64/);
   assert.match(app, /PAIRWISE_OUTBOUND_MESSAGE_RESULT/);
 });
+
+
+test("active call UI has no UUID secure-signaling fallback", () => {
+  const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
+  for (const legacy of [
+    "state.secure", "createSecureSignaling", "onSecureReady",
+    "showIncomingCall", "startWebRtcOffer", "cancelCall()",
+    "sendSecureHangup", "PROCESS_SIGNALING_INBOX_EVENT"
+  ]) {
+    assert.equal(app.includes(legacy), false, "legacy call path residue: " + legacy);
+  }
+  assert.match(app, /async function connect\(\)[\s\S]*?if\(!state\.pairwiseCall\)[\s\S]*?startPairwiseCall/);
+  assert.match(app, /async function rejectIncoming\(\)[\s\S]*?call_reject/);
+  assert.match(app, /async function hangup\([\s\S]*?call_cancel/);
+});
