@@ -24,6 +24,7 @@ on:
       - "js/pairwise-envelope-v2.mjs"
       - "js/pairwise-inbox-client-v2.mjs"
       - "js/pairwise-sharedworker-inbox-v2.mjs"
+      - "js/pairwise-call-domain-v2.mjs"
       - "tests/pairwise-sharedworker-inbox-v2.test.mjs"
       - "tests/pairwise-inbox-client-v2.test.mjs"
       - "tests/pairwise-envelope-v2.test.mjs"
@@ -131,6 +132,8 @@ jobs:
           node --test tests/pairwise-inbox-client-v2.test.mjs
           node --check js/pairwise-sharedworker-inbox-v2.mjs
           node --test tests/pairwise-sharedworker-inbox-v2.test.mjs
+          node --check js/pairwise-call-domain-v2.mjs
+          node --test tests/pairwise-call-domain-v2.test.mjs
           node --input-type=module --check < js/pairwise-v1-test.mjs
           node --test tests/pairwise-identity-client.test.mjs
           node backend/scripts/test-push-permission.js
