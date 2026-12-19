@@ -200,12 +200,13 @@ try {
     let firstSendFailed = false;
     try {
       await pairwiseClient.queueAndSubmitPairwiseMessageV2(
-        mockSupabase, sendContact, "text", { text: "retry safely" }, "pairwise-retry-1"
+        mockSupabase, sendContact, "text", { text: "retry safely", message_id: "pairwise-outgoing-message-1" }, "pairwise-retry-1"
       );
     } catch { firstSendFailed = true; }
     const pendingAfterNetworkFailure = await store.listPairwiseOutboxMessages(surrogate);
     const retryResults = await pairwiseClient.retryPairwiseOutboxMessagesV2(mockSupabase, sendContact);
     const outboxAfterRetry = await store.listPairwiseOutboxMessages(surrogate);
+    const outgoingPairwiseEvents = await store.listPairwiseConversationEvents(surrogate);
     const migratedPairwiseContact = await store.getPairwiseContact(migrationSurrogate);
     let legacyOutboxRpcCalls = 0;
     const legacyOutboxRetry = await pairwiseClient.retryPairwiseOutboxMessagesV2({
@@ -276,7 +277,7 @@ try {
         pendingAfterNetworkFailure[0].status === "pending" && pendingAfterNetworkFailure[0].payload.v === 2 &&
         !Object.hasOwn(pendingAfterNetworkFailure[0], "body") && retryResults[0]?.status === "sent" &&
         rpcCalls.length === 2 && JSON.stringify(rpcCalls[0].args.p_payload) === JSON.stringify(rpcCalls[1].args.p_payload) &&
-        outboxAfterRetry.length === 0,
+        outboxAfterRetry.length === 0 && outgoingPairwiseEvents.some(item => item.id === "pairwise-outgoing-message-1" && item.text === "retry safely" && item.delivery_status === "sent"),
       legacyOutboxBlocked: legacyOutboxRetry.some(item => item.status === "blocked" && item.reason === "legacy_requires_reencrypt") && legacyOutboxRpcCalls === 0,
       pairwiseSequenceCorrect: nextOutgoing === "2" && gapHandled === false && contiguousHandled === true && sequenceState.outgoing === "2" && sequenceState.incoming === "2",
       pairwiseCursorCorrect: inboxCursor === "88" && cursorBackwardsRejected,
@@ -297,7 +298,7 @@ try {
     v8StoresExist: true,
     migration: { linked_contacts: 1, unresolved_contacts: 1, conversations: 1, call_history: 1, outbox_requiring_reencrypt: 1, quarantined: 1, pending_call_cancels: 1, skipped_unmapped_records: 1 },
     migrationRepeat: { linked_contacts: 1, unresolved_contacts: 1, conversations: 1, call_history: 1, outbox_requiring_reencrypt: 1, quarantined: 1, pending_call_cancels: 1, skipped_unmapped_records: 1 },
-    pairwiseEventCount: 2,
+    pairwiseEventCount: 3,
     migratedSharedSecretPreserved: true,
     unresolvedLegacyPreserved: true,
     pairwiseEventMapped: true,
