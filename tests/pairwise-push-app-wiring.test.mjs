@@ -45,8 +45,8 @@ test("Service Worker resolves push senders only through pairwise contacts",async
 });
 
 
-test("App never falls back to the retired UUID Inbox when SharedWorker is unavailable", () => {
- const app=readFileSync(new URL("../js/app.js",import.meta.url),"utf8");
+test("App never falls back to the retired UUID Inbox when SharedWorker is unavailable", async () => {
+ const app=await readFile(new URL("../js/app.js",import.meta.url),"utf8");
  const start=app.indexOf("function scheduleSupabaseInboxRecovery(){");
  const end=app.indexOf("\n}",start);
  assert.ok(start>=0&&end>start);
