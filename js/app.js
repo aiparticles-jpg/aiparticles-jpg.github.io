@@ -1136,14 +1136,14 @@ if("serviceWorker" in navigator){
   if(event.data?.type==="VL_PUSH_EVENTS"){
    const pending=Array.isArray(event.data.events)?event.data.events:[];
    debug("VoiceLink получил из Service Worker "+pending.length+" сохранённых push-событий; запускаем восстановление Supabase inbox.");
-   scheduleSupabaseInboxRecovery();
+   requestSupabaseInboxRecovery("Service Worker delivered stored push events");
    event.source?.postMessage({type:"VL_CLEAR_PUSH_EVENTS"});
    return;
   }
   if(event.data?.type!=="VL_PUSH_RECEIVED")return;
   appendServiceWorkerLog("push_event_received",{source:"service_worker_message"});
   debug("Service Worker получил фоновый push. Запускаем восстановление Supabase inbox.");
-  scheduleSupabaseInboxRecovery();
+  requestSupabaseInboxRecovery("Service Worker push_received");
  });
 }
 async function onSecureReady(){
