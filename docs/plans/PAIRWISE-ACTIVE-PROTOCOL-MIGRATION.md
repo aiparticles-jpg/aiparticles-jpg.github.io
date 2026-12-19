@@ -394,3 +394,10 @@ The complete syntax/test workflow passed after integration (including the existi
 - Removed legacy invitation redemption and UUID outbox replay from startup and online-recovery handling. Pairwise outbox/recovery remains owned by the SharedWorker runtime.
 - Removed the old app-level UUID Inbox failover test. It seeded legacy `messages(recipient_id, sender_id)` rows and asserted UUID cursor advancement, so it no longer represented the active pairwise Inbox contract. Existing pairwise SharedWorker integration and browser startup ACK/STATUS tests remain in the smoke workflow.
 - Production remains unchanged. The pairwise SQL migration, local migration behavior with real linked/unlinked contacts, and real two-user message/call/push flow still require a dedicated Supabase test project and device validation.
+
+## 37. SharedWorker pairwise-only recovery (2026-12-19)
+
+- Realtime rows without a viewer-specific `sender_surrogate` are now ignored instead of being routed into the legacy UUID decryptor.
+- Initial subscription recovery, scheduled retries, and page-requested recovery now drain only the pairwise Inbox cursor and retry the pairwise encrypted outbox.
+- The old UUID-based browser integration harness (messages table fixture, recipient_id cursor, and legacy ACK test) has been removed from the smoke workflow and deleted. The active pairwise processor has dedicated tests for text, delivery receipts, sequence gaps, call handling, durable cursor advancement, and now runtime-level pairwise-only routing.
+- Legacy UUID helper functions remain in the runtime file temporarily as migration-era code but are no longer reachable from active Realtime, startup recovery, scheduled retry, or page recovery paths. They will be removed after the remaining diagnostic and migration references are separated.
