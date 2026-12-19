@@ -2146,42 +2146,7 @@ async function startSupabaseInbox(){
    sharedInboxTransportActive=true;
    sharedInboxPort.onmessage=async event=>{
     const message=event.data||{};
-    if(message.type==="INBOX_QUARANTINE_RESULT"){
-     const pending=sharedInboxQuarantineRequests.get(message.requestId);
-     if(pending){
-      clearTimeout(pending.timeout);sharedInboxQuarantineRequests.delete(message.requestId);
-      if(message.ok)pending.resolve(message.result);
-      else pending.reject(new Error(message.error?.message||"SharedWorker quarantine operation failed."));
-     }
-    }else if(message.type==="INBOX_CHAT_RESULT"){
-      const pending=sharedInboxChatRequests.get(message.requestId);
-      if(pending){
-       clearTimeout(pending.timeout);sharedInboxChatRequests.delete(message.requestId);
-       if(message.ok)pending.resolve(message.result);
-       else pending.reject(new Error(message.error?.message||"SharedWorker chat processing failed."));
-      }
-     }else if(message.type==="INBOX_HISTORY_RECOVERY_RESULT"){
-      const pending=sharedInboxHistoryRecoveryRequests.get(message.requestId);
-      if(pending){
-       clearTimeout(pending.timeout);sharedInboxHistoryRecoveryRequests.delete(message.requestId);
-       if(message.ok)pending.resolve(message.result);
-       else pending.reject(new Error(message.error?.message||"SharedWorker historical key recovery failed."));
-      }
-     }else if(message.type==="INBOX_CONTACT_ACCEPT_RESULT"){
-     const pending=sharedInboxContactAcceptRequests.get(message.requestId);
-     if(pending){
-      clearTimeout(pending.timeout);sharedInboxContactAcceptRequests.delete(message.requestId);
-      if(message.ok)pending.resolve(message.result);
-      else pending.reject(new Error(message.error?.message||"SharedWorker contact acceptance failed."));
-     }
-    }else if(message.type==="INBOX_SEQUENCE_RESULT"){
-     const pending=sharedInboxSequenceRequests.get(message.requestId);
-     if(pending){
-      clearTimeout(pending.timeout);sharedInboxSequenceRequests.delete(message.requestId);
-      if(message.ok)pending.resolve(message.result);
-      else pending.reject(new Error(message.error?.message||"SharedWorker sender sequence failed."));
-     }
-    }else if(message.type==="PAIRWISE_OUTBOUND_MESSAGE_RESULT"){
+    else if(message.type==="PAIRWISE_OUTBOUND_MESSAGE_RESULT"){
      const pending=sharedInboxPublishRequests.get(message.requestId);
      if(pending){
       clearTimeout(pending.timeout);sharedInboxPublishRequests.delete(message.requestId);
@@ -2199,48 +2164,10 @@ async function startSupabaseInbox(){
         renderConversation(peer).catch(error=>debug("[pairwise chat] Не удалось обновить историю: "+(error.message||String(error))));
       }).catch(error=>debug("[pairwise chat] Не удалось обработать обновление истории: "+(error.message||String(error))));
      }
-    }else if(message.type==="OUTBOUND_MESSAGE_RESULT"){
-     const pending=sharedInboxPublishRequests.get(message.requestId);
-     if(pending){
-      clearTimeout(pending.timeout);sharedInboxPublishRequests.delete(message.requestId);
-      if(message.ok)pending.resolve(message.result);
-      else pending.reject(Object.assign(new Error(message.error?.message||"SharedWorker outbound publish failed."),{
-       name:message.error?.name||"Error",retryable:message.error?.retryable===true,
-       queuedSequence:message.error?.queuedSequence||null
-      }));
-     }
-    }else if(message.type==="INBOX_SIGNAL_RESULT"){
-      const pending=sharedInboxSignalRequests.get(message.requestId);
-      if(pending){
-       clearTimeout(pending.timeout);sharedInboxSignalRequests.delete(message.requestId);
-       if(message.ok)pending.resolve(message.result);
-       else pending.reject(new Error(message.error?.message||"SharedWorker signaling validation failed."));
-      }
-     }else if(message.type==="INBOX_ROTATION_RESULT"){
-     const pending=sharedInboxRotationRequests.get(message.requestId);
-     if(pending){
-      clearTimeout(pending.timeout);sharedInboxRotationRequests.delete(message.requestId);
-      if(message.ok)pending.resolve(message.result);
-      else pending.reject(new Error(message.error?.message||"SharedWorker key rotation failed."));
-     }
-    }else if(message.type==="INBOX_GRANT_RESULT"){
-     const pending=sharedInboxGrantRequests.get(message.requestId);
-     if(pending){
-      clearTimeout(pending.timeout);sharedInboxGrantRequests.delete(message.requestId);
-      if(message.ok)pending.resolve(message.result);
-      else pending.reject(new Error(message.error?.message||"SharedWorker grant validation failed."));
-     }
-    }else if(message.type==="DECRYPT_INBOX_RESULT"){
-     const pending=sharedInboxDecryptRequests.get(message.requestId);
-     if(pending){
-      clearTimeout(pending.timeout);sharedInboxDecryptRequests.delete(message.requestId);
-      if(message.ok)pending.resolve(message.result);
-      else pending.reject(Object.assign(new Error(message.error?.message||"SharedWorker AES-GCM decrypt failed."),{name:message.error?.name||"Error"}));
-     }
     }else if(message.type==="READY"){
      sharedInboxPort.postMessage({type:"CONNECT",userId:state.supabaseUserId,accessToken:data.session.access_token});
     }else if(message.type==="CONNECTED"){
-     debug("[SharedWorker Inbox] общий транспорт подключён; instance="+message.instanceId+"; processor="+(message.isProcessor?"эта вкладка":"другая вкладка")+"; cursor="+String(message.cursor||"0")+".");
+     debug("[SharedWorker Inbox] pairwise v2 общий транспорт подключён; instance="+message.instanceId+"; cursor="+String(message.cursor||"0")+".");
     }else if(message.type==="SESSION_UPDATE_RESULT"){
      debug("[SharedWorker Auth] обновление JWT "+(message.ok?"принято":"не принято")+"; realtime="+String(message.realtimeStatus||"unknown")+(message.reason?"; причина="+String(message.reason):"")+".");
     }else if(message.type==="REALTIME_STATUS"){
@@ -2249,26 +2176,7 @@ async function startSupabaseInbox(){
      else if(message.status==="CHANNEL_ERROR")setServiceStatus(els.supabaseStatus,"Ошибка подписки");
      else if(message.status==="TIMED_OUT")setServiceStatus(els.supabaseStatus,"Тайм-аут");
      else if(message.status==="CLOSED")setServiceStatus(els.supabaseStatus,"Отключено");
-     }else if(message.type==="CHAT_CONVERSATION_UPDATED"){
-      if(els.peer.value===message.contactUserId)await renderConversation(message.contactUserId);
-      debug("[chat-ui] SharedWorker обновил локальную историю: "+String(message.kind||"event")+"; contact="+String(message.contactUserId||"").slice(0,10)+".");
-     }else if(message.type==="CONTACTS_UPDATED"){
-      await refreshContactOptions();
-      debug("[contacts-ui] SharedWorker обновил список контактов после "+String(message.reason||"Inbox event")+".");
-     }else if(message.type==="PROCESS_INBOX_RECORD"){
-     let result=false;
-     try{
-      if(sharedInboxAckTestDelayMs>0){
-       debug("[SharedWorker Inbox TEST] ACK задержан на "+sharedInboxAckTestDelayMs+" мс; закройте эту вкладку до истечения задержки для проверки failover.");
-       await new Promise(resolve=>setTimeout(resolve,sharedInboxAckTestDelayMs));
-      }
-      result=await enqueueSupabaseInboxRecord(message.record,"SharedWorker "+String(message.source||"Inbox"),{workerResolution:message.resolution||null,workerSequenceInspection:message.sequenceInspection||null,workerSignalingVerified:message.signalingVerified===true,workerCallDecisionPersisted:message.callDecisionPersisted===true,replay:message.replay===true})
-     }
-     catch(error){debug("[SharedWorker Inbox] обработка записи завершилась ошибкой: "+(error.message||String(error)))}
-     sharedInboxPort?.postMessage({type:"PROCESS_RESULT",requestId:message.requestId,result});
-    }else if(message.type==="RECOVERY_DONE"){
-     debug("[SharedWorker Inbox] durable recovery завершён; обработано="+message.processed+"; cursor="+String(message.cursor||"0")+".");
-    }else if(message.type==="WORKER_DEBUG"){
+     }else if(message.type==="WORKER_DEBUG"){
      debug(String(message.message||""));
     }else if(message.type==="WORKER_ERROR"){
      debug("[SharedWorker Inbox] "+String(message.message||"ошибка worker"));
