@@ -144,6 +144,7 @@ jobs:
           node --test tests/pairwise-call-lock-v2.test.mjs
           node --input-type=module --check < js/pairwise-v1-test.mjs
           node --test tests/pairwise-identity-client.test.mjs
+          node --test tests/pairwise-invitation-sql-contract.test.mjs
           node backend/scripts/test-push-permission.js
           node backend/scripts/test-device-registration.js
           node backend/scripts/test-supabase-envelope.mjs
