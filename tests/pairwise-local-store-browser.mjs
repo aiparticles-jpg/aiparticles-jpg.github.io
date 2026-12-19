@@ -13,6 +13,7 @@ try {
     const dbName = "voicelink-local";
     const legacyUserId = "11111111-1111-4111-8111-111111111111";
     const legacyInvitationId = "A".repeat(43);
+    const unresolvedUserId = "33333333-3333-4333-8333-333333333333";
 
     const requestResult = request => new Promise((resolve, reject) => {
       request.onsuccess = () => resolve(request.result);
@@ -48,6 +49,19 @@ try {
       user_id: legacyUserId,
       invitation_id: legacyInvitationId,
       name: "Legacy contact"
+    });
+    seedTx.objectStore("contacts").put({
+      user_id: unresolvedUserId,
+      invitation_id: "B".repeat(43),
+      name: "Unresolved contact"
+    });
+    seedTx.objectStore("conversation").put({
+      id: "unresolved-event-1",
+      contact_user_id: unresolvedUserId,
+      type: "text",
+      direction: "incoming",
+      text: "keep until server mapping exists",
+      created_at: new Date().toISOString()
     });
     seedTx.objectStore("conversation").put({
       id: "legacy-event-1",
@@ -92,7 +106,15 @@ try {
       localUserId,
       mappings: [{ legacy_user_id: legacyUserId, is_linked: true,
         contact_surrogate: migrationSurrogate, conversation_context: migrationContext,
-        local_is_canonical_a: true }]
+        local_is_canonical_a: true },
+        { legacy_user_id: unresolvedUserId, is_linked: false }]
+    });
+    const migrationRepeat = await store.migrateLegacyDataToPairwise({
+      localUserId,
+      mappings: [{ legacy_user_id: legacyUserId, is_linked: true,
+        contact_surrogate: migrationSurrogate, conversation_context: migrationContext,
+        local_is_canonical_a: true },
+        { legacy_user_id: unresolvedUserId, is_linked: false }]
     });
     const surrogate = "a".repeat(64);
     const contextId = "b".repeat(64);
@@ -131,6 +153,8 @@ try {
     const readDone = transactionResult(readTx);
     const legacyContact = await requestResult(readTx.objectStore("contacts").get(legacyUserId));
     const legacyEvent = await requestResult(readTx.objectStore("conversation").get("legacy-event-1"));
+    const unresolvedEvent = await requestResult(readTx.objectStore("conversation").get("unresolved-event-1"));
+    const pairwiseEventCount = await requestResult(readTx.objectStore("pairwise_conversation").count());
     const pairwiseEvent = await requestResult(readTx.objectStore("pairwise_conversation").get("legacy-event-1"));
     const pairwiseCall = await requestResult(readTx.objectStore("pairwise_call_history").get("legacy-call-1"));
     const pairwiseOutbox = await requestResult(readTx.objectStore("pairwise_outbox").get(migrationSurrogate + ":13"));
@@ -150,6 +174,9 @@ try {
       pairwiseStoreExists,
       v8StoresExist,
       migration,
+      migrationRepeat,
+      pairwiseEventCount,
+      unresolvedLegacyPreserved: unresolvedEvent?.text === "keep until server mapping exists",
       pairwiseEventMapped: pairwiseEvent?.contact_surrogate === migrationSurrogate && !Object.hasOwn(pairwiseEvent, "contact_user_id"),
       pairwiseCallMapped: pairwiseCall?.contact_surrogate === migrationSurrogate && !Object.hasOwn(pairwiseCall, "contact_user_id"),
       outboxMappedForReencrypt: pairwiseOutbox?.contact_surrogate === migrationSurrogate && pairwiseOutbox.status === "legacy_requires_reencrypt" && !Object.hasOwn(pairwiseOutbox, "peer_id"),
