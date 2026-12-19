@@ -159,6 +159,8 @@ try {
       conversation_context: contextId,
       display_name: "Damir updated"
     });
+    const activityTimestamp = "2026-12-19T12:34:56.000Z";
+    const activityUpdated = await store.touchPairwiseContactActivity(surrogate, activityTimestamp);
     const loaded = await store.getPairwiseContact(surrogate);
     const list = await store.listPairwiseContacts();
     const event = await store.addPairwiseConversationEvent({
@@ -285,6 +287,12 @@ try {
     const deleted = await store.deletePairwiseContact(surrogate);
     const afterDelete = await store.getPairwiseContact(surrogate);
     const legacyContactAfterDelete = await store.getContact(legacyUserId);
+    const cleanupDb = await requestResult(indexedDB.open(dbName));
+    const cleanupTx = cleanupDb.transaction(["pairwise_conversation", "pairwise_call_history", "pairwise_outbox", "pairwise_quarantine", "pairwise_pending_call_cancel", "pairwise_sequence", "pairwise_meta"], "readonly");
+    const cleanupDone = transactionResult(cleanupTx);
+    const cleanupCounts = await Promise.all(["pairwise_conversation", "pairwise_call_history", "pairwise_outbox", "pairwise_quarantine", "pairwise_pending_call_cancel", "pairwise_sequence", "pairwise_meta"].map(name => requestResult(cleanupTx.objectStore(name).count())));
+    await cleanupDone;
+    cleanupDb.close();
 
     return {
       dbVersion,
@@ -306,6 +314,7 @@ try {
       legacyContactPreserved: legacyContact?.name === "Legacy contact",
       legacyConversationPreserved: legacyEvent?.text === "preserve me",
       surrogateStored: saved.contact_surrogate === surrogate,
+      pairwiseActivityPersisted: activityUpdated?.last_interaction_at === activityTimestamp && loaded.last_interaction_at === activityTimestamp,
       permissionPreservedAcrossUpdate: updated.permission_ciphertext === permission && loaded.permission_ciphertext === permission,
       sharedSecretPreservedAcrossUpdate: updated.shared_secret === "F".repeat(43) && loaded.shared_secret === "F".repeat(43),
       pairwiseEventPersisted: pairwiseEvents.length === 1 && pairwiseEvents[0].delivery_status === "delivered" && deliveryUpdated,
@@ -329,6 +338,7 @@ try {
       rawIdRejected,
       deleted,
       deletedRecordAbsent: afterDelete === null,
+      pairwiseRelatedDataDeleted: cleanupCounts.every(count => count === 0),
       legacyContactUnaffected: legacyContactAfterDelete?.name === "Legacy contact"
     };
   });
@@ -353,6 +363,7 @@ try {
     legacyContactPreserved: true,
     legacyConversationPreserved: true,
     surrogateStored: true,
+    pairwiseActivityPersisted: true,
     permissionPreservedAcrossUpdate: true,
     sharedSecretPreservedAcrossUpdate: true,
     pairwiseEventPersisted: true,
@@ -369,6 +380,7 @@ try {
     rawIdRejected: true,
     deleted: true,
     deletedRecordAbsent: true,
+    pairwiseRelatedDataDeleted: true,
     legacyContactUnaffected: true
   });
 
