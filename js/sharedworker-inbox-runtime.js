@@ -920,8 +920,24 @@ function detachPort(port, reason = "MessagePort отключён.") {
     if (processorPort) scheduleRecoveryRetry();
   }
 }
+const PAIRWISE_CLIENT_REQUESTS = new Set([
+  "CONNECT",
+  "SESSION_UPDATE",
+  "DISCONNECT",
+  "AUTH_UNAVAILABLE",
+  "STATUS",
+  "RECOVER",
+  "PUBLISH_PAIRWISE_OUTBOUND_MESSAGE"
+]);
+
 function handlePortMessage(port, message) {
   const data = message || {};
+  if (!PAIRWISE_CLIENT_REQUESTS.has(data.type)) {
+    send(port, "WORKER_ERROR", {
+      message: "Legacy UUID Inbox protocol is disabled; pairwise v2 is the only active transport."
+    });
+    return;
+  }
   if (data.type === "CONNECT") {
     // Serialize CONNECT handshakes: setAuth is client-wide, not port-local.
     const attempt = connectTail.then(() => connect(port, data.userId, data.accessToken));
