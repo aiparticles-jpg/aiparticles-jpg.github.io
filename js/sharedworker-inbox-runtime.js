@@ -18,7 +18,7 @@ import { awaitInboxProcessorAckAndCommit } from "./supabase-inbox-processing-coo
 import { createInboxRecoveryRetryScheduler, runInboxRecoveryPass } from "./supabase-inbox-recovery-retry.mjs?v=1";
 import { shouldRetrySupabaseInboxQuarantine } from "./supabase-inbox-quarantine-domain.mjs?v=1";
 import { listPairwiseContacts, getPairwiseInboxCursor, setPairwiseInboxCursor, advancePairwiseIncomingSequence, getPairwiseSequenceState, addPairwiseConversationEvent, updatePairwiseConversationDeliveryStatus, savePairwiseInboxQuarantine } from "./local-store.js?v=38";
-import { fetchPairwiseInboxV2 } from "./pairwise-inbox-client-v2.mjs";
+import { fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs";
 import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs";
 
 const INSTANCE_ID = crypto.randomUUID();
@@ -737,6 +737,20 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
   }),
   onConversationUpdated: (contactSurrogate, kind) => broadcast("PAIRWISE_CONVERSATION_UPDATED", { contactSurrogate, kind })
 });
+async function retryPairwiseOutboxes() {
+  if (!client || !userId) return [];
+  const contacts = await listPairwiseContacts();
+  const results = [];
+  for (const contact of contacts) {
+    if (!contact || typeof contact.contact_surrogate !== "string" ||
+        typeof contact.shared_secret !== "string" ||
+        typeof contact.local_is_canonical_a !== "boolean") continue;
+    const sent = await retryPairwiseOutboxMessagesV2(client, contact);
+    results.push(...sent.map(item => ({ contact_surrogate: contact.contact_surrogate, ...item })));
+  }
+  if (results.length) broadcast("PAIRWISE_OUTBOX_STATUS", { results });
+  return results;
+}
 async function recoverPairwiseInbox(source = "recovery") {
   if (!client || !userId || !accessToken) return { status: "not_ready", processed: 0 };
   const result = await pairwiseInboxProcessor.drain();
@@ -921,6 +935,7 @@ async function connect(port, id, token) {
             await retryInboxQuarantine();
             await recoverRows();
             await recoverPairwiseInbox("SUBSCRIBED");
+            await retryPairwiseOutboxes();
           }).catch(error => {
             broadcast("WORKER_ERROR", { message: "Initial quarantine/Inbox recovery: " + String(error?.message || error).slice(0, 300) });
             scheduleRecoveryRetry();
@@ -1163,6 +1178,34 @@ function handlePortMessage(port, message) {
       send(port, "OUTBOUND_MESSAGE_RESULT", { requestId: data.requestId, ok: true, result });
     }).catch(error => {
       send(port, "OUTBOUND_MESSAGE_RESULT", {
+        requestId: data.requestId, ok: false,
+        error: { name: String(error?.name || "Error"), message: String(error?.message || error).slice(0, 240) }
+      });
+    });
+  } else if (data.type === "PUBLISH_PAIRWISE_OUTBOUND_MESSAGE") {
+    const contactSurrogate = String(data.contactSurrogate || "");
+    Promise.resolve().then(async () => {
+      if (!client || !userId || userId !== String(data.localUserId || "").toLowerCase()) {
+        throw new Error("SharedWorker Supabase session is not ready for pairwise outbound publishing.");
+      }
+      if (typeof data.messageType !== "string" || !data.body || typeof data.body !== "object" || Array.isArray(data.body)) {
+        throw new TypeError("A pairwise message type and body are required.");
+      }
+      const contact = (await listPairwiseContacts()).find(item => item.contact_surrogate === contactSurrogate);
+      if (!contact) throw new Error("Pairwise contact is not saved on this device.");
+      if (data.messageType === "text") {
+        const text = typeof data.body.text === "string" ? data.body.text.trim() : "";
+        if (!text || text.length > 2000) throw new TypeError("Pairwise text must contain between 1 and 2000 characters.");
+        const body = { ...data.body, text, message_id: data.body.message_id || crypto.randomUUID() };
+        const result = await queueAndSubmitPairwiseMessageV2(client, contact, "text", body, data.dedupeKey || null);
+        return { ...result, message_id: body.message_id, contact_surrogate: contactSurrogate };
+      }
+      return queueAndSubmitPairwiseMessageV2(client, contact, data.messageType, data.body, data.dedupeKey || null);
+    }).then(result => {
+      send(port, "PAIRWISE_OUTBOUND_MESSAGE_RESULT", { requestId: data.requestId, ok: true, result });
+      broadcast("PAIRWISE_CONVERSATION_UPDATED", { contactSurrogate, kind: "message" });
+    }).catch(error => {
+      send(port, "PAIRWISE_OUTBOUND_MESSAGE_RESULT", {
         requestId: data.requestId, ok: false,
         error: { name: String(error?.name || "Error"), message: String(error?.message || error).slice(0, 240) }
       });
