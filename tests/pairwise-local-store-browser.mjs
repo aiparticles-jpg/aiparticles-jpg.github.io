@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
-const baseUrl = process.env.VOICELINK_BASE_URL || "https://127.0.0.1:4173/";
+const baseUrl = process.env.VOICELINK_BASE_URL || "http://127.0.0.1:4173/";
 const browser = await chromium.launch({ headless: true, args: ["--ignore-certificate-errors"] });
 
 try {
@@ -24,10 +24,11 @@ try {
       tx.onerror = () => reject(tx.error || new Error("seed transaction failed"));
     });
 
-    const legacyOpen = indexedDB.open(dbName, 6);
+    const legacyOpen = indexedDB.open(dbName, 7);
     legacyOpen.onupgradeneeded = () => {
       const db = legacyOpen.result;
       db.createObjectStore("meta", { keyPath: "key" });
+      db.createObjectStore("pairwise_contacts", { keyPath: "contact_surrogate" });
       db.createObjectStore("contacts", { keyPath: "user_id" });
       const history = db.createObjectStore("history", { keyPath: "id" });
       history.createIndex("created_at", "created_at");
@@ -41,7 +42,8 @@ try {
       quarantine.createIndex("recipient_id", "recipient_id");
     };
     const legacyDb = await requestResult(legacyOpen);
-    const seedTx = legacyDb.transaction(["contacts", "conversation"], "readwrite");
+    const localUserId = "22222222-2222-4222-8222-222222222222";
+    const seedTx = legacyDb.transaction(["contacts", "conversation", "history", "meta", "supabase_outbox", "supabase_inbox_quarantine"], "readwrite");
     seedTx.objectStore("contacts").put({
       user_id: legacyUserId,
       invitation_id: legacyInvitationId,
@@ -55,10 +57,40 @@ try {
       text: "preserve me",
       created_at: new Date().toISOString()
     });
+    seedTx.objectStore("history").put({
+      id: "legacy-call-1", contact_user_id: legacyUserId,
+      contact_name: "Legacy contact", outcome: "incoming", created_at: new Date().toISOString()
+    });
+    seedTx.objectStore("meta").put({
+      key: "supabase_sequence:" + legacyUserId, outgoing: "12", incoming: "9"
+    });
+    seedTx.objectStore("meta").put({
+      key: "supabase_pending_call_cancel:" + localUserId + ":" + legacyUserId + ":sid-1",
+      value: { user_id: localUserId, peer_id: legacyUserId, sid: "sid-1",
+        expires_at: Date.now() + 30000, received_at: Date.now(), valid_until: Date.now() + 60000, kind: "cancel" }
+    });
+    seedTx.objectStore("supabase_outbox").put({
+      id: legacyUserId + ":13", peer_id: legacyUserId, sequence: "13",
+      type: "text", body: { text: "re-encrypt me" }, status: "preparing", created_at: Date.now()
+    });
+    seedTx.objectStore("supabase_inbox_quarantine").put({
+      id: localUserId + ":4", recipient_id: localUserId, sender_id: legacyUserId,
+      recipient_seq: "4", record: { sender_id: legacyUserId, recipient_id: localUserId,
+        recipient_seq: "4", payload: { v: 1, data: "ciphertext" } },
+      reason: "test", key_fingerprints: [], first_seen_at: Date.now(), updated_at: Date.now(), attempts: 1
+    });
     await transactionResult(seedTx);
     legacyDb.close();
 
-    const store = await import("/js/local-store.js?pairwise-v7-test=1");
+    const store = await import("/js/local-store.js?pairwise-v8-test=1");
+    const migrationSurrogate = "d".repeat(64);
+    const migrationContext = "e".repeat(64);
+    const migration = await store.migrateLegacyDataToPairwise({
+      localUserId,
+      mappings: [{ legacy_user_id: legacyUserId, is_linked: true,
+        contact_surrogate: migrationSurrogate, conversation_context: migrationContext,
+        local_is_canonical_a: true }]
+    });
     const surrogate = "a".repeat(64);
     const contextId = "b".repeat(64);
     const permission = "v1." + "A".repeat(16) + "." + "B".repeat(24);
@@ -91,10 +123,17 @@ try {
     const db = await requestResult(indexedDB.open(dbName));
     const dbVersion = db.version;
     const pairwiseStoreExists = db.objectStoreNames.contains("pairwise_contacts");
-    const readTx = db.transaction(["contacts", "conversation"], "readonly");
+    const v8StoresExist = ["pairwise_conversation","pairwise_call_history","pairwise_outbox","pairwise_sequence","pairwise_quarantine","pairwise_pending_call_cancel"].every(name => db.objectStoreNames.contains(name));
+    const readTx = db.transaction(["contacts", "conversation", "pairwise_conversation", "pairwise_call_history", "pairwise_outbox", "pairwise_sequence", "pairwise_quarantine", "pairwise_pending_call_cancel"], "readonly");
     const readDone = transactionResult(readTx);
     const legacyContact = await requestResult(readTx.objectStore("contacts").get(legacyUserId));
     const legacyEvent = await requestResult(readTx.objectStore("conversation").get("legacy-event-1"));
+    const pairwiseEvent = await requestResult(readTx.objectStore("pairwise_conversation").get("legacy-event-1"));
+    const pairwiseCall = await requestResult(readTx.objectStore("pairwise_call_history").get("legacy-call-1"));
+    const pairwiseOutbox = await requestResult(readTx.objectStore("pairwise_outbox").get(migrationSurrogate + ":13"));
+    const pairwiseSequence = await requestResult(readTx.objectStore("pairwise_sequence").get(migrationSurrogate));
+    const pairwiseQuarantine = await requestResult(readTx.objectStore("pairwise_quarantine").get(migrationSurrogate + ":4"));
+    const pairwiseCancel = await requestResult(readTx.objectStore("pairwise_pending_call_cancel").get(migrationSurrogate + ":sid-1"));
     await readDone;
     db.close();
 
@@ -105,6 +144,14 @@ try {
     return {
       dbVersion,
       pairwiseStoreExists,
+      v8StoresExist,
+      migration,
+      pairwiseEventMapped: pairwiseEvent?.contact_surrogate === migrationSurrogate && !Object.hasOwn(pairwiseEvent, "contact_user_id"),
+      pairwiseCallMapped: pairwiseCall?.contact_surrogate === migrationSurrogate && !Object.hasOwn(pairwiseCall, "contact_user_id"),
+      outboxMappedForReencrypt: pairwiseOutbox?.contact_surrogate === migrationSurrogate && pairwiseOutbox.status === "legacy_requires_reencrypt" && !Object.hasOwn(pairwiseOutbox, "peer_id"),
+      sequenceMapped: pairwiseSequence?.outgoing === "12" && pairwiseSequence?.incoming === "9",
+      quarantineMapped: pairwiseQuarantine?.contact_surrogate === migrationSurrogate && !Object.hasOwn(pairwiseQuarantine.record, "sender_id") && !Object.hasOwn(pairwiseQuarantine.record, "recipient_id"),
+      pendingCancelMapped: pairwiseCancel?.contact_surrogate === migrationSurrogate && !Object.hasOwn(pairwiseCancel, "peer_id") && !Object.hasOwn(pairwiseCancel, "user_id"),
       legacyContactPreserved: legacyContact?.name === "Legacy contact",
       legacyConversationPreserved: legacyEvent?.text === "preserve me",
       surrogateStored: saved.contact_surrogate === surrogate,
@@ -133,7 +180,7 @@ try {
     legacyContactUnaffected: true
   });
 
-  console.log("pairwise IndexedDB v6-to-v7 migration and isolation tests passed");
+  console.log("pairwise IndexedDB v7-to-v8 additive migration and UUID isolation tests passed");
   await context.close();
 } finally {
   await browser.close();
