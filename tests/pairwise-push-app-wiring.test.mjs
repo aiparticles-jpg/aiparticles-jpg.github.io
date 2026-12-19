@@ -21,3 +21,8 @@ test("pairwise message and outgoing call paths send v2 pushes after durable sign
  assert.match(app,/sendPairwisePush\(pairwiseCall\.contact,pushEvent,pairwiseCall\.callId/);
  assert.match(app,/publishPairwiseTypedMessageInWorker\(contact,messageType,body\)/);
 });
+
+test("Service Worker push receipt explicitly wakes the pairwise SharedWorker Inbox",()=>{
+ assert.match(app,/requestSupabaseInboxRecovery\("Service Worker push_received"\)/);
+ assert.match(app,/requestSupabaseInboxRecovery\("Service Worker delivered stored push events"\)/);
+});
