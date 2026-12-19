@@ -39,6 +39,27 @@ function validateSequence(value) {
   }
   return value;
 }
+const FORBIDDEN_IDENTITY_FIELDS = new Set([
+  "user_id", "peer_id", "sender_id", "recipient_id",
+  "contact_user_id", "from", "to", "subscription_id",
+  "push_subscription_id", "recipient_subscription_id"
+]);
+function assertNoLegacyIdentityFields(value, seen = new WeakSet()) {
+  if (!value || typeof value !== "object") return;
+  if (seen.has(value)) throw new TypeError("Pairwise message body must be acyclic JSON.");
+  seen.add(value);
+  if (Array.isArray(value)) {
+    for (const item of value) assertNoLegacyIdentityFields(item, seen);
+  } else {
+    for (const [key, item] of Object.entries(value)) {
+      if (FORBIDDEN_IDENTITY_FIELDS.has(key.toLowerCase())) {
+        throw new TypeError("Pairwise message body contains a legacy identity field.");
+      }
+      assertNoLegacyIdentityFields(item, seen);
+    }
+  }
+  seen.delete(value);
+}
 function validateMessage(message) {
   if (!message || typeof message !== "object" || Array.isArray(message)) {
     throw new TypeError("Invalid pairwise plaintext message.");
@@ -52,6 +73,7 @@ function validateMessage(message) {
     throw new TypeError("Pairwise message type or body is invalid.");
   }
   validateSequence(message.seq);
+  assertNoLegacyIdentityFields(message.body);
   return message;
 }
 function directionForSender(localIsCanonicalA) {
