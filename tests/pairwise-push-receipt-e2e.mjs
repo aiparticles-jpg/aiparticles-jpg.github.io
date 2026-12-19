@@ -102,7 +102,7 @@ async function enableDevice(user, label) {
     return /серверная регистрация устройства подтверждены.*Service Worker фиксирует полученные push|^Ошибка:/i.test(status);
   }, null, { timeout: 90000 });
   const status = await user.page.locator("#status").innerText();
-  assert.match(status, /серверная регистрация устройства подтверждены.*Service Worker фиксирует каждый полученный push/i,
+  assert.match(status, /Push-разрешение и серверная регистрация устройства подтверждены.*Service Worker фиксирует полученные push/i,
     label + " could not register device: " + status);
   console.log(`PASS ${label}: real OneSignal subscription registered and attested; test page suppresses notifications through the normal callback.`);
 }
