@@ -117,7 +117,7 @@ async function refreshPairwiseContacts() {
     const matchedSecret = row.invitation_key_hash
       ? issuedSecretsByHash.get(row.invitation_key_hash)
       : null;
-    const sharedSecret = existing?.shared_secret || matchedSecret || undefined;
+    const sharedSecret = matchedSecret || existing?.shared_secret || undefined;
     await savePairwiseContact({
       contact_surrogate: row.contact_surrogate,
       conversation_context: row.conversation_context,
