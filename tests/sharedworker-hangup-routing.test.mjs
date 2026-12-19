@@ -58,7 +58,7 @@ test("active visible tab becomes the durable Inbox processor", () => {
   assert.equal(chooseInboxProcessorPort([first, second], activity, first), second);
 });
 
-test("most recently focused tab wins and different contacts remain independent", () => {
+test("most recently focused visible tab wins", () => {
   const first = {}, second = {};
   const activity = new Map([
     [first, { visible: true, focused: true, updatedAt: 10 }],
