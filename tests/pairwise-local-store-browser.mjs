@@ -206,6 +206,11 @@ try {
     const pendingAfterNetworkFailure = await store.listPairwiseOutboxMessages(surrogate);
     const retryResults = await pairwiseClient.retryPairwiseOutboxMessagesV2(mockSupabase, sendContact);
     const outboxAfterRetry = await store.listPairwiseOutboxMessages(surrogate);
+    const migratedPairwiseContact = await store.getPairwiseContact(migrationSurrogate);
+    let legacyOutboxRpcCalls = 0;
+    const legacyOutboxRetry = await pairwiseClient.retryPairwiseOutboxMessagesV2({
+      async rpc() { legacyOutboxRpcCalls++; return { data: [], error: null }; }
+    }, migratedPairwiseContact);
 
     let rawIdRejected = false;
     try {
@@ -272,6 +277,7 @@ try {
         !Object.hasOwn(pendingAfterNetworkFailure[0], "body") && retryResults[0]?.status === "sent" &&
         rpcCalls.length === 2 && JSON.stringify(rpcCalls[0].args.p_payload) === JSON.stringify(rpcCalls[1].args.p_payload) &&
         outboxAfterRetry.length === 0,
+      legacyOutboxBlocked: legacyOutboxRetry.some(item => item.status === "blocked" && item.reason === "legacy_requires_reencrypt") && legacyOutboxRpcCalls === 0,
       pairwiseSequenceCorrect: nextOutgoing === "2" && gapHandled === false && contiguousHandled === true && sequenceState.outgoing === "2" && sequenceState.incoming === "2",
       pairwiseCursorCorrect: inboxCursor === "88" && cursorBackwardsRejected,
       pairwiseQuarantinePersisted: quarantineId === surrogate + ":9" && quarantineRows.length === 1 && quarantineDeleted,
@@ -310,6 +316,7 @@ try {
     pairwiseCallHistoryPersisted: true,
     pairwiseOutboxPersisted: true,
     pairwiseOutboxRetryStable: true,
+    legacyOutboxBlocked: true,
     pairwiseSequenceCorrect: true,
     pairwiseCursorCorrect: true,
     pairwiseQuarantinePersisted: true,
