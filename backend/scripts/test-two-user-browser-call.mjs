@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { Client } from "pg";
+import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 
 // End-to-end test uses two isolated browser contexts and real production services.
@@ -12,6 +13,9 @@ const BASE_URL = process.env.VOICELINK_BASE_URL || "https://aiparticles-jpg.gith
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY;
 const SUPABASE_DB_URL = process.env.SUPABASE_DB_URL;
+const INDEX_HTML = await readFile(new URL("../../index.html", import.meta.url), "utf8");
+const APP_VERSION = INDEX_HTML.match(/id="app-version"[^>]*>Версия\\s+([^<]+)/)?.[1]?.trim();
+assert.ok(APP_VERSION, "Could not read the app version from index.html.");
 
 function requireConfig() {
   assert.equal(new URL(SUPABASE_URL || "https://invalid.example").origin, SUPABASE_ORIGIN,
@@ -270,7 +274,7 @@ try {
     // local CI fixtures so the real app does not report expected local-origin
     // CORS/version-manifest noise as browser errors.
     await context.route("**/version.json**", route => route.fulfill({
-      status: 200, contentType: "application/json", body: JSON.stringify({ version: "2026.11.14-169" })
+      status: 200, contentType: "application/json", body: JSON.stringify({ version: APP_VERSION })
     }));
     await context.route("https://signal-backend-9tai.onrender.com/api/health**", route => route.fulfill({
       status: 200, contentType: "application/json",
