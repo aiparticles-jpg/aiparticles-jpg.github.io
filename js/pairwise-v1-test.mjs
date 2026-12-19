@@ -26,7 +26,7 @@ import {
   getPairwiseContact,
   listPairwiseContacts,
   deletePairwiseContact
-} from "./local-store.js?v=42";
+} from "./local-store.js?v=43";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs";
 
 const $ = id => document.getElementById(id);
