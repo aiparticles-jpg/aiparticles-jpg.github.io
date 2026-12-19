@@ -38,6 +38,17 @@ create table public.links (
   primary key (user_a, user_b)
 );
 
+create table public.invitations (
+  token_hash bytea primary key,
+  owner_id uuid not null references auth.users(id) on delete cascade
+);
+create table private.device_registrations (
+  user_id uuid primary key references auth.users(id) on delete cascade
+);
+insert into private.device_registrations(user_id) values
+  ('11111111-1111-4111-8111-111111111111'),
+  ('22222222-2222-4222-8222-222222222222');
+
 create table realtime.messages (
   id bigint generated always as identity primary key,
   topic text not null,
@@ -160,6 +171,10 @@ declare
   v_min_seq bigint;
   v_max_seq bigint;
   v_cursor bigint;
+  v_invitation_id text;
+  v_invitation_key_hash text;
+  v_a_key_hash text;
+  v_b_key_hash text;
 begin
   perform set_config('request.jwt.claim.sub', v_a::text, true);
   perform set_config('request.jwt.claims', jsonb_build_object('sub', v_a, 'is_anonymous', true)::text, true);
@@ -188,6 +203,36 @@ begin
   end if;
   if v_a_role = v_b_role then
     raise exception 'call-role bits must be complementary';
+  end if;
+
+  -- A new v2 invitation retains only a server-side hash-to-pair binding.
+  perform set_config('request.jwt.claim.sub', v_a::text, true);
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', v_a, 'is_anonymous', true)::text, true);
+  v_invitation_id := public.create_pairwise_invitation_v2();
+  v_invitation_key_hash := encode(extensions.digest(convert_to(v_invitation_id, 'UTF8'), 'sha256'), 'hex');
+
+  perform set_config('request.jwt.claim.sub', v_b::text, true);
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', v_b, 'is_anonymous', true)::text, true);
+  select invitation_key_hash into v_b_key_hash
+  from public.redeem_pairwise_invitation_v2(v_invitation_id);
+  if v_b_key_hash <> v_invitation_key_hash then
+    raise exception 'redeemer did not receive the expected non-secret invitation hash';
+  end if;
+
+  perform set_config('request.jwt.claim.sub', v_a::text, true);
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', v_a, 'is_anonymous', true)::text, true);
+  select invitation_key_hash into v_a_key_hash
+  from public.get_pairwise_contacts_v2();
+  if v_a_key_hash <> v_invitation_key_hash then
+    raise exception 'inviter cannot match its local invitation secret to the pairwise contact';
+  end if;
+
+  perform set_config('request.jwt.claim.sub', v_b::text, true);
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', v_b, 'is_anonymous', true)::text, true);
+  select invitation_key_hash into v_b_key_hash
+  from public.get_pairwise_contacts_v2();
+  if v_b_key_hash <> v_invitation_key_hash then
+    raise exception 'both linked users did not receive the same invitation key hash';
   end if;
 
   perform set_config('request.jwt.claim.sub', v_a::text, true);
