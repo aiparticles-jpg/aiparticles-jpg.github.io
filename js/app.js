@@ -3383,9 +3383,10 @@ async function startPairwiseCall(contact,peerId,answering=false){
    return publishPairwiseTypedMessageInWorker(contact,type,body);
   }
  });
+ setCallPeer(peerId,contact.display_name||"Контакт");
  openCallScreen();state.answeringCall=answering;
- if(answering){clearIncomingAttemptTimer();clearIncomingUi();stopRinging();els.callScreenStatus.textContent="Соединяемся…";}
- else{state.outgoingCall=true;state.outgoingCallExpiresAt=Date.now()+45_000;els.callScreenStatus.textContent="Вызываем…";startRinging("outgoing");updateCallButtons();scheduleOutgoingCallExpiry();}
+ if(answering){clearIncomingAttemptTimer();clearIncomingUi();stopRinging();els.callScreenStatus.textContent="Соединяемся…";state.callStarted=true;}
+ else{state.callStarted=true;state.peerPresent=false;state.outgoingCall=true;state.outgoingCallExpiresAt=Date.now()+45_000;els.callScreenStatus.textContent="Вызываем…";startRinging("outgoing");setStatus("Вызываем "+state.callPeerLabel,"Ожидаем ответа. Вызов завершится автоматически через 45 секунд.","wait");updateCallButtons();scheduleOutgoingCallExpiry();}
  if(state.webrtc){await state.webrtc.close({stopTracks:true});state.webrtc=null;}
  await ensureWebRtc();
  if(state.pairwiseCall!==call||!state.webrtc)throw new Error("Pairwise call was interrupted.");
