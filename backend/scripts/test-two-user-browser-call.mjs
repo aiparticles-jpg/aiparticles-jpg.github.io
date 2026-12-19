@@ -14,7 +14,7 @@ const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY;
 const SUPABASE_DB_URL = process.env.SUPABASE_DB_URL;
 const INDEX_HTML = await readFile(new URL("../../index.html", import.meta.url), "utf8");
-const APP_VERSION = INDEX_HTML.match(/id="app-version"[^>]*>Версия\\s+([^<]+)/)?.[1]?.trim();
+const APP_VERSION = INDEX_HTML.match(/id="app-version"[^>]*>Версия\s+([^<]+)/)?.[1]?.trim();
 assert.ok(APP_VERSION, "Could not read the app version from index.html.");
 
 function requireConfig() {
