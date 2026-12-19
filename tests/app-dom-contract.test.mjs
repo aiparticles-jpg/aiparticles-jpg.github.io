@@ -82,8 +82,8 @@ test("pairwise calls use the v2 Inbox transport and same-contact tab ownership",
   const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
   const signaling = await readFile(new URL("../js/pairwise-call-signaling-v2.mjs", import.meta.url), "utf8");
 
-  assert.match(app, /import \{ createPairwiseCallSignalingTransport \} from "\.\/pairwise-call-signaling-v2\.mjs"/);
-  assert.match(app, /import \{ acquirePairwiseCallTabLock \} from "\.\/pairwise-call-lock-v2\.mjs"/);
+  assert.match(app, /import \{ createPairwiseCallSignalingTransport \} from "\.\/pairwise-call-signaling-v2\.mjs(?:\?v=\d+)?"/);
+  assert.match(app, /import \{ acquirePairwiseCallTabLock \} from "\.\/pairwise-call-lock-v2\.mjs(?:\?v=\d+)?"/);
   assert.match(app, /async function handlePairwiseCallEvent\(message\)[\s\S]*?message\?\.protocolVersion!==2/);
   assert.match(app, /message\.action==="ring"[\s\S]*?acquirePairwiseCallTabLock\(contact\.contact_surrogate\)/);
   assert.match(app, /async function startPairwiseCall\(contact,peerId,answering=false\)[\s\S]*?publishPairwiseTypedMessageInWorker\(contact,type,body\)/);
