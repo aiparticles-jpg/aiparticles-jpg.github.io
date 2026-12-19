@@ -2308,6 +2308,8 @@ async function startSupabaseInbox(){
       if(message.ok)pending.resolve(message.result);
       else pending.reject(Object.assign(new Error(message.error?.message||"SharedWorker pairwise outbound publish failed."),{name:message.error?.name||"Error"}));
      }
+    }else if(message.type==="PAIRWISE_CALL_EVENT"){
+     handlePairwiseCallEvent(message).catch(error=>{debug("[pairwise call] Event error: "+(error.message||String(error)));showAppNotice(error.message||String(error),true)});
     }else if(message.type==="PAIRWISE_CONVERSATION_UPDATED"){
      const peer=els.peer.value;
      if(peer){
@@ -3277,16 +3279,120 @@ function conversationEventLabel(event){
  try{return await attempt;}catch(error){pairwiseUiContactPromises.delete(contactUserId);throw error;}
 }
 async function publishPairwiseMessageInWorker(contact,text){
+ return publishPairwiseTypedMessageInWorker(contact,"text",{text});
+}
+async function publishPairwiseTypedMessageInWorker(contact,messageType,body){
  if(!sharedInboxTransportActive||!sharedInboxPort)await startSupabaseInbox();
  if(!sharedInboxTransportActive||!sharedInboxPort)throw new Error("SharedWorker pairwise transport is not ready; message was not sent.");
  const requestId="pairwise-publish-"+(++sharedInboxDecryptRequestCounter);
  return new Promise((resolve,reject)=>{
   const timeout=setTimeout(()=>{sharedInboxPublishRequests.delete(requestId);reject(new Error("SharedWorker не ответил на отправку pairwise-сообщения."));},30000);
   sharedInboxPublishRequests.set(requestId,{resolve,reject,timeout});
-  try{sharedInboxPort.postMessage({type:"PUBLISH_PAIRWISE_OUTBOUND_MESSAGE",requestId,contactSurrogate:contact.contact_surrogate,localUserId:state.supabaseUserId,messageType:"text",body:{text}});}
+  try{sharedInboxPort.postMessage({type:"PUBLISH_PAIRWISE_OUTBOUND_MESSAGE",requestId,contactSurrogate:contact.contact_surrogate,localUserId:state.supabaseUserId,messageType,body});}
   catch(error){clearTimeout(timeout);sharedInboxPublishRequests.delete(requestId);reject(error);}
  });
 }
+async function findLegacyContactForPairwiseSurrogate(contactSurrogate){
+ for(const [legacyId,contact] of pairwiseUiContactsByLegacyId.entries()){
+  if(contact?.contact_surrogate===contactSurrogate)return legacyId;
+ }
+ for(const item of allContacts){
+  const legacyId=item?.user_id;
+  if(!SupabaseSecureSignaling.validUserId(legacyId))continue;
+  const contact=await resolvePairwiseUiContact(legacyId);
+  if(contact?.contact_surrogate===contactSurrogate)return legacyId;
+ }
+ return "";
+}
+async function releasePairwiseCallOwnership(){
+ const call=state.pairwiseCall;
+ if(!call)return;
+ try{call.transport?.close()}catch{}
+ try{call.lock?.release()}catch{}
+ state.pairwiseCall=null;
+}
+async function handlePairwiseCallEvent(message){
+ if(message?.protocolVersion!==2||!message.contactSurrogate||!message.callId)return;
+ const peerId=await findLegacyContactForPairwiseSurrogate(message.contactSurrogate);
+ if(!peerId)return;
+ const contact=await resolvePairwiseUiContact(peerId);
+ if(!contact||contact.contact_surrogate!==message.contactSurrogate)return;
+ const current=state.pairwiseCall;
+ if(message.action==="ring"){
+  if(document.visibilityState!=="visible"||state.connecting||state.callStarted||state.incomingCall||state.peerPresent)return;
+  const lock=await acquirePairwiseCallTabLock(contact.contact_surrogate);
+  if(!lock)return;
+  if(state.pairwiseCall||state.incomingCall||state.peerPresent){lock.release();return}
+  state.pairwiseCall={contact,peerId,callId:message.callId,role:"incoming",callState:message.state,lock,transport:null,appliedIce:new Set()};
+  setCallPeer(peerId,contact.display_name||"Контакт");
+  state.incomingCall=true;
+  els.answerIncoming.classList.remove("hidden");els.dismissIncoming.classList.remove("hidden");els.rejectIncoming.classList.remove("hidden");
+  openCallScreen();updateCallButtons();els.callScreenStatus.textContent="Входящий вызов";
+  setStatus("Входящий вызов","Вам звонит "+state.callPeerLabel+". Нажмите «Ответить» или «Отклонить».","wait");
+  startRinging("incoming");
+  const remaining=Math.max(0,Number(message.state?.expires_at||Date.now())-Date.now());
+  state.callAttemptSid=message.callId;
+  state.callAttemptTimer=setTimeout(()=>{if(state.pairwiseCall?.callId===message.callId&&state.incomingCall)dismissIncoming(true)},remaining);
+  debug("[pairwise call] Входящий вызов; surrogate="+message.contactSurrogate.slice(0,12)+"…");
+  return;
+ }
+ if(!current||current.callId!==message.callId||current.contact.contact_surrogate!==message.contactSurrogate)return;
+ current.callState=message.state||current.callState;
+ if(message.action==="answer"){
+  stopOutgoingCall();clearIncomingAttemptTimer();state.peerPresent=true;
+  els.callScreenStatus.textContent="Соединяемся…";updateCallButtons();
+  await ensureWebRtc();
+  if(state.pairwiseCall!==current||!state.webrtc)return;
+  await state.webrtc.handleSignal({description:message.state.remote_description,candidates:message.state.ice_candidates||[]});
+  for(const item of message.state.ice_candidates||[])current.appliedIce.add(item.candidate);
+ }else if(message.action==="ice"){
+  const fresh=(message.state?.ice_candidates||[]).filter(item=>!current.appliedIce.has(item.candidate));
+  if(!fresh.length||!state.webrtc)return;
+  for(const item of fresh)current.appliedIce.add(item.candidate);
+  await state.webrtc.handleSignal({candidates:fresh});
+ }else if(["reject","cancel","hangup"].includes(message.action)){
+  await hangup({notifyPeer:false,remote:true,reason:"pairwise-remote-"+message.action});
+ }
+}
+async function startPairwiseCall(contact,peerId,answering=false){
+ if(!contact||!peerId)throw new Error("Не удалось определить pairwise-контакт.");
+ let call=state.pairwiseCall;
+ if(answering){
+  if(!call||call.role!=="incoming")throw new Error("Входящий pairwise-вызов уже недоступен.");
+ }else{
+  if(call)throw new Error("Вкладка уже обслуживает другой pairwise-вызов.");
+  const lock=await acquirePairwiseCallTabLock(contact.contact_surrogate);
+  if(!lock)throw new Error("Звонок с этим контактом уже обслуживается другой вкладкой или эта вкладка неактивна.");
+  call={contact,peerId,callId:crypto.randomUUID(),role:"outgoing",callState:null,lock,transport:null,appliedIce:new Set()};
+  state.pairwiseCall=call;
+ }
+ call.transport=createPairwiseCallSignalingTransport({
+  callId:call.callId,video:false,
+  publish:async(type,body)=>{
+   if(type==="call_offer"){
+    call.callState=createPairwiseOutgoingCallState({callId:call.callId,description:body.description,video:body.video,now:Date.now()});
+    await setPairwiseCallState(contact.contact_surrogate,call.callState);
+   }
+   return publishPairwiseTypedMessageInWorker(contact,type,body);
+  }
+ });
+ openCallScreen();state.answeringCall=answering;
+ if(answering){clearIncomingAttemptTimer();clearIncomingUi();stopRinging();els.callScreenStatus.textContent="Соединяемся…";}
+ else{state.outgoingCall=true;state.outgoingCallExpiresAt=Date.now()+45_000;els.callScreenStatus.textContent="Вызываем…";startRinging("outgoing");updateCallButtons();scheduleOutgoingCallExpiry();}
+ await ensureWebRtc();
+ if(state.pairwiseCall!==call||!state.webrtc)throw new Error("Pairwise call was interrupted.");
+ const webrtc=state.webrtc;webrtc.setMicEnabled(!!answering);
+ if(answering)await webrtc.ensureMedia();
+ webrtc.setCallAccepted(!!answering);
+ if(answering){
+  const callState=call.callState;
+  if(!callState?.remote_description)throw new Error("Входящий вызов не содержит SDP offer.");
+  await webrtc.handleSignal({description:callState.remote_description,candidates:callState.ice_candidates||[]});
+  for(const item of callState.ice_candidates||[])call.appliedIce.add(item.candidate);
+  state.peerPresent=true;state.incomingCall=false;state.answeringCall=false;els.callScreenStatus.textContent="Соединяемся…";updateCallButtons();
+ }else await webrtc.createOffer();
+}
+
 async function renderConversation(contactUserId){
  if(!els.chatEvents||!SupabaseSecureSignaling.validUserId(contactUserId))return;
  const pairwiseContact=await resolvePairwiseUiContact(contactUserId);
