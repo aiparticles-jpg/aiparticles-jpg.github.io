@@ -50,7 +50,8 @@ test("active-contact lookup requires a verified local Supabase contact record", 
   assert.ok(source.includes("contact.user_id===userId"));
   assert.ok(source.includes('/^[A-Za-z0-9_-]{43}$/.test(contact.invitation_id)'));
   assert.ok(source.includes("resolve(vlIsActiveContactRecord(userId,contact)?contact:null)"));
-  assert.ok(source.includes('data.event==="new_message"&&(vlIsContactUserId(data.sender_id)||vlIsPairwiseSurrogate(data.sender_id))'));
+  assert.ok(source.includes('data.event==="new_message"&&vlIsPairwiseSurrogate(data.sender_id)'));
+  assert.ok(!source.includes('data.event==="new_message"&&(vlIsContactUserId'));
 });
 
 test("unknown or deleted contacts are suppressed before every notification path", () => {
