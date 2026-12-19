@@ -33,3 +33,13 @@ test("Service Worker records but suppresses retired UUID contact-request pushes"
  assert.match(worker,/if\(data\.event===\"contact_request\"\)\{[\s\S]*?legacy_contact_request_ignored[\s\S]*?return;/);
  assert.match(worker,/await vlWriteLog\(\"push_received\"/);
 });
+
+
+test("Service Worker resolves push senders only through pairwise contacts",async()=>{
+ const worker=await readFile(new URL("../OneSignalSDKWorker.js",import.meta.url),"utf8");
+ const lookup=worker.match(/async function vlFindActiveContact\([\s\S]*?\n\}/)?.[0]||"";
+ assert.match(lookup,/vlIsPairwiseSurrogate\(contactSurrogate\)/);
+ assert.match(lookup,/objectStore\("pairwise_contacts"\)/);
+ assert.doesNotMatch(lookup,/objectStore\("contacts"\)|user_id|invitation_id/);
+ assert.doesNotMatch(worker,/function vlIsContactUserId|function vlIsActiveContactRecord|function vlFindInvitationName/);
+});
