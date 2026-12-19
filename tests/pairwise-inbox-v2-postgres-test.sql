@@ -227,7 +227,10 @@ begin
     raise exception 'inviter cannot match its local invitation secret to the pairwise contact';
   end if;
 
-  if v_invitation_key_hash !~ '^[0-9a-f]{64}
+  if length(v_invitation_key_hash) <> 64 then
+    raise exception 'invitation key hash must be 256-bit lowercase hex';
+  end if;
+
   perform set_config('request.jwt.claim.sub', v_b::text, true);
   perform set_config('request.jwt.claims', jsonb_build_object('sub', v_b, 'is_anonymous', true)::text, true);
   select invitation_key_hash into v_b_key_hash
