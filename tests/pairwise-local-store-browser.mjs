@@ -123,7 +123,8 @@ try {
     const saved = await store.savePairwiseContact({
       contact_surrogate: surrogate,
       conversation_context: contextId,
-      display_name: "Damir"
+      display_name: "Damir",
+      shared_secret: "F".repeat(43)
     });
     await store.savePairwisePushPermission(surrogate, permission);
     const updated = await store.savePairwiseContact({
@@ -188,6 +189,7 @@ try {
       legacyConversationPreserved: legacyEvent?.text === "preserve me",
       surrogateStored: saved.contact_surrogate === surrogate,
       permissionPreservedAcrossUpdate: updated.permission_ciphertext === permission && loaded.permission_ciphertext === permission,
+      sharedSecretPreservedAcrossUpdate: updated.shared_secret === "F".repeat(43) && loaded.shared_secret === "F".repeat(43),
       listCount: list.length,
       noRawPeerIdInPairwiseRecord: !Object.hasOwn(loaded, "user_id") && !Object.hasOwn(loaded, "peer_id"),
       rawIdRejected,
@@ -216,6 +218,7 @@ try {
     legacyConversationPreserved: true,
     surrogateStored: true,
     permissionPreservedAcrossUpdate: true,
+    sharedSecretPreservedAcrossUpdate: true,
     listCount: 2,
     noRawPeerIdInPairwiseRecord: true,
     rawIdRejected: true,
