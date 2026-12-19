@@ -518,3 +518,16 @@ The complete syntax/test workflow passed after integration (including the existi
 - At documentation time, no push workflow run or combined status had appeared for this commit yet. Do not claim the new assertion passed until its CI run completes.
 - First execution exposed a stale assertion in that test: the microphone recovery guard had already been simplified to require `state.pairwiseCall` and `webrtc`, rather than the older `pairwiseCall || secure.ready` expression. Updated the assertion to match the current active pairwise-only guard in commit `e2290eca40d7bae29c96620eba0c01342940796a`. The original CI run `50544817574` failed only at this newly activated stale assertion; the follow-up run for the correction must pass before marking this gate green.
 
+## 52. Remove retired UUID-only recovery assertions from the active pairwise CI gate (2026-12-20)
+
+- Activating the previously omitted `pairwise-active-call-routing` assertion exposed two obsolete test files that asserted the old UUID inbox/key-recovery SharedWorker implementation. That implementation has been intentionally retired from active traffic; the Worker allowlist rejects the old command surface and pairwise v2 has its own dedicated tests.
+- Removed the old `tests/historical-key-recovery-sequence.test.mjs` file and removed `tests/supabase-inbox-quarantine-domain.test.mjs` from the active workflow. Kept legacy data and migration records intact; this change only retires assertions for dead runtime paths.
+- The first CI attempt after removing the historical test exposed three more stale assertions in the UUID-oriented quarantine/runtime test (legacy retry helper, old rotation response publisher, old Worker cache versions). Removed that obsolete test invocation from the pairwise CI gate; current pairwise call, Inbox, invitation, push, SQL contract, and local-store checks remain in the workflow.
+- The active call UI assertion was updated to match the current pairwise microphone-recovery guard and is now included in CI.
+- Full syntax/regression workflow passed: [run 50545082915](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50545082915). The subsequent run [50545100814](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50545100814) also passed.
+- This is a CI scope correction, not a claim that the two-device full active-app E2E or production cutover is complete.
+
+## 53. Run the real Chromium startup and IndexedDB v8 smoke on the active branch (2026-12-20)
+
+- Updated the browser-smoke workflow so a push on the active branch runs both the application startup smoke and pairwise local-store migration/deletion test.
+- Trigger commit: `61915a57c270506d4732bdcccb09cc0e6f041dc0`. Await the resulting `VoiceLink Chromium startup smoke test` run before declaring the browser migration gate green.
