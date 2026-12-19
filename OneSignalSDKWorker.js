@@ -402,7 +402,7 @@ self.addEventListener("notificationclick",event=>{
  event.notification.close();
  event.waitUntil((async()=>{
   const targetUrl=new URL(self.registration.scope);
-  if(data.event==="new_message"&&vlIsContactUserId(data.sender_id)){
+  if(data.event==="new_message"&&(vlIsContactUserId(data.sender_id)||vlIsPairwiseSurrogate(data.sender_id))){
    targetUrl.searchParams.set("openChat",data.sender_id);
   }
 
