@@ -64,7 +64,7 @@ $("enable-push").addEventListener("click", async () => {
     setStatus("Запрашиваю push-разрешение и регистрирую устройство…");
     await ensureDeviceRegistered(true);
 
-    setStatus("Push-разрешение и серверная регистрация устройства подтверждены. Тихий приём push включён на 10 минут; уведомления не показываются.");
+    setStatus("Push-разрешение и серверная регистрация устройства подтверждены. Service Worker фиксирует каждый полученный push; тестовая вкладка подавляет уведомления штатным callback.");
   } catch (error) { showError(error); }
 });
 
