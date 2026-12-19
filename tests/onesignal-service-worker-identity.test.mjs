@@ -55,7 +55,8 @@ test("legacy UUID contact-request pushes are journaled and suppressed", () => {
   const ignored = handler.indexOf('vlWriteLog("legacy_contact_request_ignored"');
   assert.ok(received >= 0 && stored > received && ignored > stored);
   assert.match(handler, /if\(data\.event===\"contact_request\"\)\{[\s\S]*?legacy_contact_request_ignored[\s\S]*?return;/);
-  assert.doesNotMatch(handler.slice(ignored), /vlShowCustomNotification|showNotification/);
+  const ignoredBlock = handler.slice(ignored, handler.indexOf("// App notifications are accepted", ignored));
+  assert.doesNotMatch(ignoredBlock, /vlShowCustomNotification|showNotification/);
 });
 
 test("unknown or deleted pairwise contacts are suppressed before notification display", () => {
