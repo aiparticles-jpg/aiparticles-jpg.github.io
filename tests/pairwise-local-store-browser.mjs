@@ -258,7 +258,7 @@ try {
     v8StoresExist: true,
     migration: { linked_contacts: 1, unresolved_contacts: 1, conversations: 1, call_history: 1, outbox_requiring_reencrypt: 1, quarantined: 1, pending_call_cancels: 1, skipped_unmapped_records: 1 },
     migrationRepeat: { linked_contacts: 1, unresolved_contacts: 1, conversations: 1, call_history: 1, outbox_requiring_reencrypt: 1, quarantined: 1, pending_call_cancels: 1, skipped_unmapped_records: 1 },
-    pairwiseEventCount: 1,
+    pairwiseEventCount: 2,
     migratedSharedSecretPreserved: true,
     unresolvedLegacyPreserved: true,
     pairwiseEventMapped: true,
