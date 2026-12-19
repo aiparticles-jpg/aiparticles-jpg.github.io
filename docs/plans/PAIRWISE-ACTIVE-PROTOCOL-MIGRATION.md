@@ -542,3 +542,9 @@ The complete syntax/test workflow passed after integration (including the existi
 - No production deployment was triggered by this workflow edit.
 - The first regression-test attempt exposed over-escaped backslashes in the new Python raw regexes. Corrected both patterns to match the literal `bootstrap.js` and `app.js` URLs (`ad4afd5388c56d59dfac7832ff3eef4f20630c15`) and retriggered syntax CI with a test-file update. Await the new run before considering the deploy script verified.
 
+## 55. Stage the pairwise cutover as a draft PR (2026-12-20)
+
+- Opened draft PR #181: https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/pull/181 (`pairwise-active-protocol-v1` → `main`). It contains the full pairwise client migration, additive Supabase schema, tests, and Pages cache-busting fix.
+- Latest relevant validation: syntax/regression CI passed [run 50545612535](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50545612535); Chromium app startup, SharedWorker CONNECTED/STATUS, IndexedDB v8 migration/activity/deletion passed [run 50545306411](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50545306411).
+- GitHub currently reports the PR as not mergeable. Comparison shows the feature branch is 3 commits behind `main`; those commits update overlapping `app.js`, `bootstrap.js`, `sharedworker-inbox-runtime.js`, and related tests for the multi-tab startup/processor behavior from PR #180. The pairwise branch has its own v2 SharedWorker architecture, so these changes must be reconciled rather than force-pushing or overwriting the main branch.
+- Do not merge/deploy yet. The active-app two-device chat/call E2E and final privacy audit remain outstanding; the production-origin push receipt harness is ready but requires Pages deployment.
