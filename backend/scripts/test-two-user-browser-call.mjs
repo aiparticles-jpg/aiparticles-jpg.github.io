@@ -189,7 +189,7 @@ async function callDiagnostics(page) {
 async function dumpFailure(pages, pageErrors, rtpSnapshots) {
   for (const [label, page] of pages) {
     try {
-      const details = await page.evaluate(() => ({
+      const details = await page.evaluate(async () => ({
         booted: document.documentElement.dataset.voicelinkBooted,
         appNotice: document.querySelector("#app-notice")?.textContent || "",
         callError: document.querySelector("#call-error-message")?.textContent || "",
