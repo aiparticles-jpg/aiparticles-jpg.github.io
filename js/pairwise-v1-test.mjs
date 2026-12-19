@@ -1,3 +1,139 @@
+import {
+  getSupabaseClient,
+  getSupabaseIdentity,
+  registerOneSignalDevice
+} from "./supabase-client.js?v=18";
+import {
+  enableOneSignalPush,
+  getOptionalOneSignalSubscriptionId,
+  loginOneSignalUser,
+  getOneSignalPushDiagnostics
+} from "./onesignal.js?v=9";
+import {
+  createPairwiseInvitation,
+  parsePairwiseInvitationPackage,
+  issuePairwisePushPermissions,
+  loadMyPairwiseContacts,
+  loadMyPairwisePushPermissions
+} from "./pairwise-identity-client.mjs";
+import {
+  decodePairwiseInvitationInput,
+  encodePairwiseInvitationUrl,
+  resolveRedeemedPairwiseContact
+} from "./pairwise-invitation-flow-v2.mjs";
+import {
+  savePairwiseContact,
+  getPairwiseContact,
+  listPairwiseContacts,
+  deletePairwiseContact
+} from "./local-store.js?v=42";
+import { sendPairwisePushEvent } from "./pairwise-push-client.mjs";
+
+const $ = id => document.getElementById(id);
+const supabase = getSupabaseClient();
+let identity = null;
+let registeredDeviceKey = null;
+let deviceRegistrationPromise = null;
+
+function setStatus(message) {
+  $("status").textContent = String(message);
+}
+function showError(error) {
+  setStatus("Ошибка: " + (error?.message || String(error)));
+}
+function parseInvitationInput(value) {
+  const input = String(value || "").trim();
+  if (!input) throw new Error("Вставьте ссылку или JSON-пакет приглашения.");
+  if (/^https:\/\//i.test(input)) return decodePairwiseInvitationInput(input);
+  return parsePairwiseInvitationPackage(JSON.parse(input));
+}
+function encodePackageForDisplay(pkg) {
+  const bytes = new TextEncoder().encode(JSON.stringify(pkg));
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+async function ensureDeviceRegistered(requestPermission = false) {
+  let subscriptionId = null;
+  if (requestPermission) subscriptionId = await enableOneSignalPush();
+  identity = await getSupabaseIdentity();
+  await loginOneSignalUser(identity.user_id);
+  if (!subscriptionId) subscriptionId = await getOptionalOneSignalSubscriptionId();
+  if (!subscriptionId) {
+    const diagnostics = await getOneSignalPushDiagnostics();
+    throw new Error("Нет активной OneSignal-подписки. Разрешение: " + diagnostics.permission + ".");
+  }
+  const registrationKey = identity.user_id + ":" + subscriptionId;
+  if (registeredDeviceKey !== registrationKey) {
+    if (!deviceRegistrationPromise) {
+      deviceRegistrationPromise = registerOneSignalDevice(subscriptionId)
+        .then(() => { registeredDeviceKey = registrationKey; })
+        .finally(() => { deviceRegistrationPromise = null; });
+    }
+    await deviceRegistrationPromise;
+  }
+  const registration = await navigator.serviceWorker.ready;
+  await registration.update().catch(() => {});
+  $("device").textContent = "Устройство зарегистрировано. Subscription ID не раскрывается.";
+  $("identity").textContent = "Анонимная сессия готова · UUID заканчивается на " + identity.user_id.slice(-8);
+  return identity;
+}
+
+async function refreshPairwiseContacts() {
+  await ensureDeviceRegistered(false);
+  const remoteContacts = await loadMyPairwiseContacts(supabase);
+  for (const row of remoteContacts) {
+    const existing = await getPairwiseContact(row.contact_surrogate);
+    await savePairwiseContact({
+      ...row,
+      display_name: existing?.display_name || "Pairwise contact"
+    });
+  }
+  const permissions = await loadMyPairwisePushPermissions(supabase);
+  for (const item of permissions) {
+    const existing = await getPairwiseContact(item.contact_surrogate);
+    if (existing) await savePairwiseContact({ ...existing, permission_ciphertext: item.permission_ciphertext });
+  }
+  await renderContacts();
+  setStatus("Обновлено: " + remoteContacts.length + " pairwise-контактов, " +
+    permissions.length + " направленных push-разрешений.");
+}
+
+async function renderContacts() {
+  const contacts = await listPairwiseContacts();
+  const host = $("contacts");
+  host.replaceChildren();
+  if (!contacts.length) {
+    host.textContent = "Пока нет локальных pairwise-контактов.";
+    return;
+  }
+  for (const contact of contacts) {
+    const row = document.createElement("div");
+    row.className = "contact";
+    const title = document.createElement("strong");
+    title.textContent = contact.display_name || "Pairwise contact";
+    const meta = document.createElement("div");
+    meta.className = "muted";
+    meta.textContent = "Surrogate …" + contact.contact_surrogate.slice(-8) +
+      (contact.permission_ciphertext ? " · push готов" : " · push-разрешение ещё не загружено");
+    const send = document.createElement("button");
+    send.textContent = "Отправить тестовый push";
+    send.disabled = !contact.permission_ciphertext;
+    send.addEventListener("click", () => sendTestPush(contact).catch(showError));
+    const remove = document.createElement("button");
+    remove.className = "danger";
+    remove.textContent = "Удалить локально";
+    remove.addEventListener("click", async () => {
+      await deletePairwiseContact(contact.contact_surrogate);
+      await renderContacts();
+      setStatus("Локальная запись удалена. Серверное направленное разрешение не отзывалось.");
+    });
+    row.append(title, meta, send, remove);
+    host.append(row);
+  }
+}
+
 async function readLatestReceivedPush() {
   const db = await new Promise((resolve, reject) => {
     const request = indexedDB.open("voicelink-push-events-v1", 1);
@@ -28,6 +164,21 @@ async function readLatestReceivedPush() {
     return null;
   } finally { db.close(); }
 }
+
+async function sendTestPush(contact) {
+  const current = await ensureDeviceRegistered(false);
+  const callId = crypto.randomUUID();
+  await sendPairwisePushEvent({
+    userId: current.user_id,
+    permissionCiphertext: contact.permission_ciphertext,
+    event: "new_message",
+    callId,
+    expiresAt: Date.now() + 120000,
+    senderName: "Pairwise test"
+  });
+  setStatus("Тестовый push отправлен. Ожидается фактическая запись Service Worker. call_id: " + callId);
+}
+
 async function initialize() {
   navigator.serviceWorker.addEventListener("message", event => {
     if (event.data?.type === "VL_PUSH_PREPARE_NOTIFICATION") {
@@ -37,22 +188,22 @@ async function initialize() {
     if (event.data?.type !== "VL_PUSH_RECEIVED") return;
     void readLatestReceivedPush().then(received => {
       if (!received) {
-        setStatus("Service Worker сообщил о push, но запись payload в IndexedDB не найдена.");
+        setStatus("Service Worker сообщил о push, но payload не найден в IndexedDB.");
         return;
       }
       setStatus("PUSH ПОЛУЧЕН Service Worker · " + received.event +
         " · call_id " + received.call_id + " · " +
         new Date(received.receivedAt).toLocaleTimeString() +
-        ". Уведомление подавлено штатным callback этой тестовой вкладки.");
-    }).catch(error => setStatus("Push получен Service Worker, но чтение журнала завершилось ошибкой: " + (error.message || String(error))));
+        ". Показ уведомления подавлен callback тестовой вкладки.");
+    }).catch(error => setStatus("Push получен, но чтение журнала завершилось ошибкой: " +
+      (error.message || String(error))));
   });
   try {
     identity = await getSupabaseIdentity();
     $("identity").textContent = "Анонимная сессия готова · UUID заканчивается на " + identity.user_id.slice(-8);
     $("device").textContent = "Push пока не готов. Нажмите «Разрешить push и зарегистрировать устройство».";
-    const params = new URLSearchParams(location.search);
-    const invite = params.get("invite");
-    if (invite) $("invite-input").value = decodePackage(invite) && JSON.stringify(decodePackage(invite), null, 2);
+    const encoded = new URLSearchParams(location.hash.slice(1)).get("contact");
+    if (encoded) $("invite-input").value = location.href;
     await renderContacts();
   } catch (error) {
     showError(error);
@@ -63,30 +214,24 @@ $("enable-push").addEventListener("click", async () => {
   try {
     setStatus("Запрашиваю push-разрешение и регистрирую устройство…");
     await ensureDeviceRegistered(true);
-
-    setStatus("Push-разрешение и серверная регистрация устройства подтверждены. Service Worker фиксирует каждый полученный push; тестовая вкладка подавляет уведомления штатным callback.");
+    setStatus("Push-разрешение и серверная регистрация устройства подтверждены. Service Worker фиксирует полученные push.");
   } catch (error) { showError(error); }
 });
 
 $("create-invite").addEventListener("click", async () => {
   try {
-    setStatus("Проверяю устройство и создаю серверное приглашение…");
+    setStatus("Проверяю устройство и создаю pairwise-приглашение…");
     await ensureDeviceRegistered(false);
     const displayName = $("display-name").value.trim();
-    const pkg = await createPairwiseInvitation(supabase, displayName ? { display_name: displayName } : {});
-    await createIssuedInvitation({
-      id: pkg.invitation_id,
-      secret: pkg.invitation_id,
-      created_at: Date.now(),
-      max_activations: 1,
-      local_contact_name: displayName
-    });
-    const url = new URL("/pairwise-v1-test.html", location.origin);
-    url.searchParams.set("invite", encodePackage(pkg));
+    const invitation = await createPairwiseInvitation(supabase, displayName ? { display_name: displayName } : {});
+    const url = encodePairwiseInvitationUrl(
+      new URL("/pairwise-v1-test.html", location.origin).href,
+      invitation
+    );
     $("invite-result").replaceChildren();
     const link = document.createElement("a");
-    link.href = url.href;
-    link.textContent = url.href;
+    link.href = url;
+    link.textContent = url;
     link.target = "_blank";
     link.rel = "noopener";
     $("invite-result").append(link);
@@ -94,34 +239,31 @@ $("create-invite").addEventListener("click", async () => {
     copy.className = "secondary";
     copy.textContent = "Скопировать ссылку";
     copy.addEventListener("click", async () => {
-      await navigator.clipboard.writeText(url.href);
-      setStatus("Ссылка приглашения скопирована.");
+      await navigator.clipboard.writeText(url);
+      setStatus("Pairwise-ссылка приглашения скопирована.");
     });
     $("invite-result").append(copy);
-    setStatus("Приглашение создано на сервере. В ссылке нет UUID и Subscription ID.");
+    setStatus("Pairwise-приглашение создано. Ссылка содержит только пакет приглашения, без UUID и Subscription ID.");
   } catch (error) { showError(error); }
 });
 
 $("redeem-invite").addEventListener("click", async () => {
   try {
-    setStatus("Проверяю устройство и принимаю приглашение…");
+    setStatus("Проверяю устройство и принимаю pairwise-приглашение…");
     await ensureDeviceRegistered(false);
-    const pkg = parseInviteInput($("invite-input").value);
-    const redeemed = await redeemPairwiseInvitation(supabase, pkg);
-    const displayName = typeof pkg === "object" ? pkg.display_name : undefined;
-    await savePairwiseContact({
-      contact_surrogate: redeemed.contact_surrogate,
-      conversation_context: redeemed.conversation_context,
-      display_name: displayName || "Pairwise contact",
-      shared_secret: pkg.invitation_id,
-      invitation_key_hash: redeemed.invitation_key_hash
-    });
+    const invitation = parseInvitationInput($("invite-input").value);
+    const contact = await resolveRedeemedPairwiseContact(
+      supabase,
+      invitation,
+      invitation.display_name
+    );
+    await savePairwiseContact(contact);
     setStatus("Приглашение принято. Выпускаю два направленных push-разрешения…");
-    await issuePairwisePushPermissions(supabase, redeemed.contact_surrogate);
+    await issuePairwisePushPermissions(supabase, contact.contact_surrogate);
     await refreshPairwiseContacts();
     history.replaceState({}, "", location.pathname);
-    setStatus("Приглашение принято; оба направления push-разрешений сохранены на сервере. Суррогат …" +
-      redeemed.contact_surrogate.slice(-8) + ".");
+    setStatus("Приглашение принято; оба направления push-разрешений сохранены. Surrogate …" +
+      contact.contact_surrogate.slice(-8) + ".");
   } catch (error) { showError(error); }
 });
 
