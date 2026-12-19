@@ -102,10 +102,24 @@ try {
   });
 
   await page.goto(baseURL, { waitUntil: "domcontentloaded", timeout: 30000 });
-  await page.waitForFunction(
-    () => document.documentElement.dataset.voicelinkBooted === "true",
-    { timeout: 45000 }
-  );
+  try {
+    await page.waitForFunction(
+      () => document.documentElement.dataset.voicelinkBooted === "true",
+      { timeout: 45000 }
+    );
+  } catch (error) {
+    const diagnostics = await page.evaluate(() => ({
+      booted: document.documentElement.dataset.voicelinkBooted || null,
+      title: document.title,
+      startupFailureVisible: !!document.querySelector("#vl-startup-failure") &&
+        getComputedStyle(document.querySelector("#vl-startup-failure")).display !== "none",
+      startupFailureText: document.querySelector("#vl-startup-failure")?.textContent?.slice(0, 1200) || "",
+      bodyText: document.body?.innerText?.slice(0, 1800) || ""
+    }));
+    throw new Error("VoiceLink startup did not complete: " + JSON.stringify({
+      diagnostics, pageErrors, timeout: error.message
+    }));
+  }
 
   const startupFailure = await page.locator("#vl-startup-failure").isVisible();
   assert.equal(startupFailure, false, "VoiceLink displayed its startup-failure screen");
