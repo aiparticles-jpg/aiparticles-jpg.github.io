@@ -1,5 +1,6 @@
--- Pairwise Inbox v2. Additive only: the active UUID inbox remains unchanged.
--- This migration is being developed on pairwise-active-protocol-v1 and is not applied to production.
+-- Pairwise Inbox v2. Additive only: legacy UUID tables and rows remain unchanged.
+-- Applied to the existing voicelink Supabase project on 2026-12-19 as migration
+-- 20261219200757_pairwise_inbox_v2. The Pages app rollout remains branch-only.
 
 create table private.pairwise_recipient_counters (
   recipient_id uuid primary key references auth.users(id) on delete cascade,
