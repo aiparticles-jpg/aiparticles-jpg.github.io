@@ -252,19 +252,15 @@ async function vlHandlePush(event){
    await vlWriteLog("legacy_contact_request_ignored",{invitationIdPresent:typeof data.invitation_id==="string"});
    return;
   }
-  // Contact-originated app events are displayable only while the sender
-  // exists in this browser's active local address book. This gate is outside
-  // the notification try/catch so no fallback path can bypass it.
-  let activeContact=null;
-  if(data.event!=="contact_request"){
-   activeContact=await vlFindActiveContact(data.sender_id);
-   if(!activeContact){
-    await vlWriteLog("notification_suppressed_unknown_contact",{
-     event:data.event,
-     senderIdSuffix:typeof data.sender_id==="string"?data.sender_id.slice(-8):null
-    });
-    return;
-   }
+  // App notifications are accepted only for an active pairwise contact.
+  // Legacy UUID contact rows are deliberately not consulted.
+  const activeContact=await vlFindActiveContact(data.sender_id);
+  if(!activeContact){
+   await vlWriteLog("notification_suppressed_unknown_contact",{
+    event:data.event,
+    senderIdSuffix:typeof data.sender_id==="string"?data.sender_id.slice(-8):null
+   });
+   return;
   }
   try{
    const suppressed=await vlShouldSuppressNotification(data,windows);
@@ -276,7 +272,7 @@ async function vlHandlePush(event){
    // Keep app events out of OneSignal's generic notification path.
    try{await self.registration.showNotification(vlNotificationTitle(data,activeContact?.name||""),{
     body:vlNotificationBody(data,activeContact?.name||""),
-    tag:data.event==="contact_request"&&typeof data.invitation_id==="string"?"voicelink-contact-request-"+data.invitation_id:"voicelink-event-"+String(data.event||"unknown")
+    tag:"voicelink-event-"+String(data.event||"unknown")
    })}catch{}
   }
  })());
