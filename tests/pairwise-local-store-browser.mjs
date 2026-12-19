@@ -65,6 +65,9 @@ try {
       key: "supabase_sequence:" + legacyUserId, outgoing: "12", incoming: "9"
     });
     seedTx.objectStore("meta").put({
+      key: "supabase_inbox_cursor:" + localUserId, recipient_seq: "77"
+    });
+    seedTx.objectStore("meta").put({
       key: "supabase_pending_call_cancel:" + localUserId + ":" + legacyUserId + ":sid-1",
       value: { user_id: localUserId, peer_id: legacyUserId, sid: "sid-1",
         expires_at: Date.now() + 30000, received_at: Date.now(), valid_until: Date.now() + 60000, kind: "cancel" }
@@ -124,7 +127,7 @@ try {
     const dbVersion = db.version;
     const pairwiseStoreExists = db.objectStoreNames.contains("pairwise_contacts");
     const v8StoresExist = ["pairwise_conversation","pairwise_call_history","pairwise_outbox","pairwise_sequence","pairwise_quarantine","pairwise_pending_call_cancel"].every(name => db.objectStoreNames.contains(name));
-    const readTx = db.transaction(["contacts", "conversation", "pairwise_conversation", "pairwise_call_history", "pairwise_outbox", "pairwise_sequence", "pairwise_quarantine", "pairwise_pending_call_cancel"], "readonly");
+    const readTx = db.transaction(["contacts", "conversation", "pairwise_conversation", "pairwise_call_history", "pairwise_outbox", "pairwise_sequence", "pairwise_quarantine", "pairwise_pending_call_cancel", "pairwise_meta"], "readonly");
     const readDone = transactionResult(readTx);
     const legacyContact = await requestResult(readTx.objectStore("contacts").get(legacyUserId));
     const legacyEvent = await requestResult(readTx.objectStore("conversation").get("legacy-event-1"));
@@ -134,6 +137,7 @@ try {
     const pairwiseSequence = await requestResult(readTx.objectStore("pairwise_sequence").get(migrationSurrogate));
     const pairwiseQuarantine = await requestResult(readTx.objectStore("pairwise_quarantine").get(migrationSurrogate + ":4"));
     const pairwiseCancel = await requestResult(readTx.objectStore("pairwise_pending_call_cancel").get(migrationSurrogate + ":sid-1"));
+    const pairwiseCursor = await requestResult(readTx.objectStore("pairwise_meta").get("inbox_cursor"));
     await readDone;
     db.close();
 
@@ -152,6 +156,7 @@ try {
       sequenceMapped: pairwiseSequence?.outgoing === "12" && pairwiseSequence?.incoming === "9",
       quarantineMapped: pairwiseQuarantine?.contact_surrogate === migrationSurrogate && !Object.hasOwn(pairwiseQuarantine.record, "sender_id") && !Object.hasOwn(pairwiseQuarantine.record, "recipient_id"),
       pendingCancelMapped: pairwiseCancel?.contact_surrogate === migrationSurrogate && !Object.hasOwn(pairwiseCancel, "peer_id") && !Object.hasOwn(pairwiseCancel, "user_id"),
+      inboxCursorPreserved: pairwiseCursor?.recipient_seq === "77",
       legacyContactPreserved: legacyContact?.name === "Legacy contact",
       legacyConversationPreserved: legacyEvent?.text === "preserve me",
       surrogateStored: saved.contact_surrogate === surrogate,
