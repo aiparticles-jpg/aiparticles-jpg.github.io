@@ -39,7 +39,7 @@ export function parsePairwiseInvitationPackage(value) {
 export async function createPairwiseInvitation(supabase, options = {}) {
   if (!supabase || typeof supabase.rpc !== "function") fail("supabase_client_required");
   const displayName = validateDisplayName(options.display_name);
-  const { data, error } = await supabase.rpc("create_invitation_v1");
+  const { data, error } = await supabase.rpc("create_pairwise_invitation_v2");
   if (error) throw error;
   if (typeof data !== "string" || !INVITATION_ID_RE.test(data)) {
     fail("invalid_server_invitation_response");
@@ -58,18 +58,22 @@ export async function redeemPairwiseInvitation(supabase, invitationPackage) {
     : parsePairwiseInvitationPackage(invitationPackage);
   if (!INVITATION_ID_RE.test(parsed.invitation_id)) fail("invalid_invitation_id");
 
-  const { data, error } = await supabase.rpc("redeem_invitation_v1", {
+  const { data, error } = await supabase.rpc("redeem_pairwise_invitation_v2", {
     p_invitation_id: parsed.invitation_id
   });
   if (error) throw error;
   const row = Array.isArray(data) ? data[0] : data;
   if (!row || !SURROGATE_RE.test(row.contact_surrogate) ||
-      !SURROGATE_RE.test(row.conversation_context)) {
+      !SURROGATE_RE.test(row.conversation_context) ||
+      !HASH_RE.test(row.invitation_key_hash)) {
     fail("invalid_pairwise_redemption_response");
   }
+  const expectedHash = await hashPairwiseInvitationId(parsed.invitation_id);
+  if (expectedHash !== row.invitation_key_hash) fail("pairwise_invitation_key_hash_mismatch");
   return Object.freeze({
     contact_surrogate: row.contact_surrogate,
-    conversation_context: row.conversation_context
+    conversation_context: row.conversation_context,
+    invitation_key_hash: row.invitation_key_hash
   });
 }
 
@@ -127,6 +131,37 @@ export async function mapLegacyPairwiseContacts(supabase, legacyPeerIds) {
     if (seen.size !== batch.length) fail("incomplete_legacy_contact_mapping");
   }
   return Object.freeze(result);
+}
+
+export async function hashPairwiseInvitationId(invitationId) {
+  if (typeof invitationId !== "string" || !INVITATION_ID_RE.test(invitationId)) {
+    fail("invalid_invitation_id");
+  }
+  if (!globalThis.crypto?.subtle) fail("webcrypto_unavailable");
+  const bytes = new TextEncoder().encode(invitationId);
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export async function loadMyPairwiseContacts(supabase) {
+  if (!supabase || typeof supabase.rpc !== "function") fail("supabase_client_required");
+  const { data, error } = await supabase.rpc("get_pairwise_contacts_v2");
+  if (error) throw error;
+  if (!Array.isArray(data)) fail("invalid_pairwise_contact_list");
+  return Object.freeze(data.map(row => {
+    if (!row || !SURROGATE_RE.test(row.contact_surrogate) ||
+        !SURROGATE_RE.test(row.conversation_context) ||
+        typeof row.local_is_canonical_a !== "boolean" ||
+        (row.invitation_key_hash != null && !HASH_RE.test(row.invitation_key_hash))) {
+      fail("invalid_pairwise_contact_record");
+    }
+    return Object.freeze({
+      contact_surrogate: row.contact_surrogate,
+      conversation_context: row.conversation_context,
+      local_is_canonical_a: row.local_is_canonical_a,
+      invitation_key_hash: row.invitation_key_hash || null
+    });
+  }));
 }
 
 export async function issuePairwisePushPermissions(supabase, contactSurrogate) {
