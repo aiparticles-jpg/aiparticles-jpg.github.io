@@ -163,7 +163,7 @@ test("SharedWorker rejects every legacy UUID Inbox command at the port boundary"
   ]) {
     assert.equal(allowlist.includes('"' + legacy + '"'), false, "legacy command still allowed: " + legacy);
   }
-  assert.equal(runtime.includes("Legacy UUID Inbox protocol is disabled"), true);
+  assert.equal(runtime.includes("Unsupported Inbox request; pairwise v2 is the only active transport."), true);
 });
 
 
