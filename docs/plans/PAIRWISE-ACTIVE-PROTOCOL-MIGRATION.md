@@ -540,3 +540,5 @@ The complete syntax/test workflow passed after integration (including the existi
 - Updated deployment versioning to cache-bust `index.html`'s `bootstrap.js` URL and both `app.js` imports inside `js/bootstrap.js` using the same commit hash. The deploy still updates `version.json` and app version as before.
 - Added `tests/pages-deploy-cache-bust.test.mjs` and wired it into syntax CI to prevent regression. Its run is pending at [run 50545406253](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50545406253).
 - No production deployment was triggered by this workflow edit.
+- The first regression-test attempt exposed over-escaped backslashes in the new Python raw regexes. Corrected both patterns to match the literal `bootstrap.js` and `app.js` URLs (`ad4afd5388c56d59dfac7832ff3eef4f20630c15`) and retriggered syntax CI with a test-file update. Await the new run before considering the deploy script verified.
+
