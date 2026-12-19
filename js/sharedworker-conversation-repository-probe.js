@@ -3,8 +3,8 @@ import { addConversationEvent, listConversationEvents, updateConversationMessage
 
 const INSTANCE_ID=crypto.randomUUID();
 const DB_NAME="voicelink-local";
-const DB_VERSION=7;
-const REQUIRED_STORES=["conversation","meta","contacts","invitations","supabase_outbox","supabase_inbox_quarantine"];
+const DB_VERSION=8;
+const REQUIRED_STORES=["conversation","meta","contacts","invitations","supabase_outbox","supabase_inbox_quarantine","pairwise_contacts","pairwise_conversation","pairwise_call_history","pairwise_outbox","pairwise_sequence","pairwise_quarantine","pairwise_pending_call_cancel","pairwise_meta"];
 const ports=new Set();
 const runs=new Map();
 let queue=Promise.resolve();
