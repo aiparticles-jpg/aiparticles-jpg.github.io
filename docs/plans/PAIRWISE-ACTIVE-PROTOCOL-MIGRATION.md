@@ -195,3 +195,10 @@ References checked: [Supabase Broadcast](https://supabase.com/docs/guides/realti
 - IndexedDB pairwise contacts now retain shared_secret, local_is_canonical_a, and invitation_key_hash. Legacy migration copies the old local invitation secret and server-derived role into the pairwise record.
 - PostgreSQL 17 workflow [50470352002](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50470352002) passed after the new SQL binding, including invite creation, one-time redemption, matching hash at both users, and the existing Inbox privacy/idempotency contract. Browser module/unit workflow [50470352021](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50470352021) passed.
 - Still branch-only: no new SQL has been applied to live Supabase, and the main VoiceLink UI does not use these v2 invitation/E2EE APIs yet.
+
+## 14. Pairwise Inbox v2 client adapter
+
+- Added `js/pairwise-inbox-client-v2.mjs`: outbound messages are encrypted with the v2 directional envelope and submitted using only the viewer-specific contact surrogate, shared context, sender sequence, and ciphertext. Inbound fetch accepts only sanitized rows, resolves the sender by the recipient-view surrogate, checks shared context, enforces strictly increasing recipient_seq, and decrypts using the complementary A/B role.
+- Added bidirectional client contract tests using two complementary contact views and one shared secret. Tests verify A→B and B→A round trips, no Auth UUID in submit arguments, contact/context mismatch rejection, and out-of-order Inbox rejection.
+- Browser module/unit workflow [50470477909](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50470477909) passed. Chromium app startup and SharedWorker Inbox ACK/failover workflow [50470460996](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50470460996) passed.
+- The adapter is not yet wired into the production SharedWorker. Its SQL contract remains branch-only and has not been applied to live Supabase.
