@@ -127,7 +127,7 @@ async function commitCursor(recipientSeq) {
 const recoveryRetryScheduler = createInboxRecoveryRetryScheduler({
   enqueue,
   // Pairwise v2 is the only active Inbox protocol. Retry its durable cursor
-  // and encrypted outbox; legacy UUID quarantine/recovery is migration-only.
+  // and encrypted outbox; the retired v1 quarantine/recovery path is no longer loaded.
   recover: async () => {
     await recoverPairwiseInbox("retry");
     await retryPairwiseOutboxes();
@@ -246,7 +246,7 @@ async function connect(port, id, token) {
         if (!record) return;
         stats.realtime++;
         if (typeof record.sender_surrogate !== "string") {
-          broadcast("WORKER_DEBUG", { message: "[Pairwise Inbox] Legacy UUID Realtime row ignored; v1 transport is disabled." });
+          broadcast("WORKER_DEBUG", { message: "[Pairwise Inbox] Non-pairwise Realtime row ignored; only v2 events are accepted." });
           return;
         }
         enqueue(() => recoverPairwiseInbox("Realtime"))
