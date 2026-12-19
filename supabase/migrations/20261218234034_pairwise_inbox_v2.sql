@@ -497,6 +497,11 @@ begin
 end;
 $function$;
 
+revoke all on function public.create_pairwise_invitation_v2() from public, anon, authenticated;
+revoke all on function public.redeem_pairwise_invitation_v2(text) from public, anon, authenticated;
+grant execute on function public.create_pairwise_invitation_v2() to authenticated;
+grant execute on function public.redeem_pairwise_invitation_v2(text) to authenticated;
+
 revoke all on function public.get_pairwise_contacts_v2() from public, anon, authenticated;
 revoke all on function public.map_legacy_pairwise_contacts_v1(uuid[]) from public, anon, authenticated;
 revoke all on function public.submit_pairwise_message_v1(text, text, bigint, jsonb) from public, anon, authenticated;
