@@ -513,6 +513,7 @@ grant execute on function public.map_legacy_pairwise_contacts_v1(uuid[]) to auth
 grant execute on function public.submit_pairwise_message_v1(text, text, bigint, jsonb) to authenticated;
 grant execute on function public.fetch_pairwise_inbox_v1(bigint, integer) to authenticated;
 grant execute on function public.get_pairwise_inbox_cursor_v1() to authenticated;
+grant execute on function public.get_pairwise_contacts_v2() to authenticated;
 
 comment on table private.pairwise_inbox_messages is
   'Durable pairwise inbox v2. Peer UUIDs are server-only; client-facing RPCs and Broadcast payloads expose only recipient-view surrogates.';
