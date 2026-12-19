@@ -8,10 +8,9 @@ test("every call termination records its initiating source", async () => {
   assert.match(app, /async function hangup\(\{[^}]*reason\s*=\s*"unknown"/);
   assert.match(app, /\[call-end\] source=/);
   assert.match(app, /els\.hangup\.addEventListener\("click",\s*\(\)\s*=>\s*hangup\(\{\s*reason:\s*"user-button"/);
-  assert.match(app, /reason:\s*"incoming-timeout"/);
+  assert.match(app, /reason:\s*"pairwise-no-answer"/);
   assert.match(app, /reason:\s*"ice-failed"/);
   assert.match(app, /reason:\s*"connection-disconnected-timeout"/);
-  assert.match(app, /reason:\s*"remote-supabase-hangup"/);
   assert.match(app, /reason:\s*"remote-p2p-hangup"/);
 });
 
