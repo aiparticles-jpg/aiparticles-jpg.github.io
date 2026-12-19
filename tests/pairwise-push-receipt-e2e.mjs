@@ -99,12 +99,12 @@ async function enableDevice(user, label) {
   await user.page.locator("#enable-push").click();
   await user.page.waitForFunction(() => {
     const status = document.querySelector("#status")?.textContent || "";
-    return /серверная регистрация устройства подтверждены.*тихий приём push включён|^Ошибка:/i.test(status);
+    return /серверная регистрация устройства подтверждены.*Service Worker фиксирует полученные push|^Ошибка:/i.test(status);
   }, null, { timeout: 90000 });
   const status = await user.page.locator("#status").innerText();
   assert.match(status, /серверная регистрация устройства подтверждены.*тихий приём push включён/i,
-    label + " could not register device and arm receiver: " + status);
-  console.log(`PASS ${label}: real OneSignal subscription registered, attested, and silent receiver armed.`);
+    label + " could not register device: " + status);
+  console.log(`PASS ${label}: real OneSignal subscription registered and attested; test page suppresses notifications through the normal callback.`);
 }
 
 async function refreshAndWait(user, label) {
@@ -119,27 +119,6 @@ async function refreshAndWait(user, label) {
   console.log(`PASS ${label}: pairwise contact and directional encrypted permission loaded.`);
 }
 
-async function armSilentReceiver(page) {
-  await page.evaluate(async () => {
-    const registration = await navigator.serviceWorker.ready;
-    const worker = navigator.serviceWorker.controller || registration.active;
-    if (!worker) throw new Error("No active Service Worker to arm silent receiver.");
-    await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        navigator.serviceWorker.removeEventListener("message", onMessage);
-        reject(new Error("Timed out arming silent receiver."));
-      }, 10000);
-      function onMessage(event) {
-        if (event.data?.type !== "VL_PUSH_RECEIVER_TEST_CONFIGURED" || event.data.call_id !== "*") return;
-        clearTimeout(timer);
-        navigator.serviceWorker.removeEventListener("message", onMessage);
-        resolve();
-      }
-      navigator.serviceWorker.addEventListener("message", onMessage);
-      worker.postMessage({type:"VL_SET_PUSH_RECEIVER_TEST",value:{call_id:"*",expires_at:Date.now()+600000}});
-    });
-  });
-}
 async function sendAndAssertSuppressed(sender, receiver, direction) {
   const send = sender.page.locator("#contacts button").filter({hasText:"Отправить тестовый push"}).first();
   const previousStatus = await sender.page.locator("#status").innerText();
@@ -183,41 +162,40 @@ async function refreshAndAssertSameContact(user,label,suffix) {
   console.log(`PASS ${label}: refresh restored stable surrogate …${suffix} and permission.`);
 }
 async function sendAndAssert(sender, receiver, direction) {
-  await receiver.page.evaluate(() => { window.__vlPushAcks = []; });
   const send = sender.page.locator("#contacts button").filter({ hasText: "Отправить тестовый push" }).first();
   const previousStatus = await sender.page.locator("#status").innerText();
-  const previousCallId = previousStatus.match(/call_id:\s*([0-9a-f-]{36})/i)?.[1] || null;
+  const previousCallId = previousStatus.match(/call_id:\\s*([0-9a-f-]{36})/i)?.[1] || null;
   await send.click();
   await sender.page.waitForFunction(previous => {
     const status = document.querySelector("#status")?.textContent || "";
-    const next = status.match(/call_id:\s*([0-9a-f-]{36})/i)?.[1] || null;
+    const next = status.match(/call_id:\\s*([0-9a-f-]{36})/i)?.[1] || null;
     return /Тестовый push отправлен/i.test(status) && !!next && next !== previous;
   }, previousCallId, { timeout: 30000 });
   const senderStatus = await sender.page.locator("#status").innerText();
-  const callId = senderStatus.match(/call_id:\s*([0-9a-f-]{36})/i)?.[1];
+  const callId = senderStatus.match(/call_id:\\s*([0-9a-f-]{36})/i)?.[1];
   assert.ok(callId, direction + ": sender did not expose the unique test call_id.");
-  let ack = null;
-  const ackDeadline = Date.now() + 90000;
-  while (!ack && Date.now() < ackDeadline) {
-    ack = await receiver.page.evaluate(id =>
-      Array.isArray(window.__vlPushAcks)
-        ? window.__vlPushAcks.find(item => item.call_id === id) || null
-        : null, callId);
-    if (!ack) await new Promise(resolve => setTimeout(resolve, 250));
-  }
-  if (!ack) {
-    const receiverDebug = await receiver.page.evaluate(() => ({
-      status: document.querySelector("#status")?.textContent || "",
-      acks: window.__vlPushAcks || []
-    }));
-    throw new Error(direction + ": no matching Service Worker ACK in page state: " + JSON.stringify(receiverDebug));
-  }
-  assert.equal(ack?.event, "new_message", direction + ": Service Worker ACK has an unexpected event.");
+  await receiver.page.waitForFunction(async id => {
+    const db = await new Promise((resolve,reject) => {const r=indexedDB.open("voicelink-push-events-v1",1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
+    try {
+      const events = await new Promise((resolve,reject) => {const r=db.transaction("events","readonly").objectStore("events").getAll();r.onsuccess=()=>resolve(r.result||[]);r.onerror=()=>reject(r.error)});
+      return events.some(item => {
+        try {
+          const p=typeof item.payload==="string"?JSON.parse(item.payload):item.payload;
+          const candidates=[p?.custom?.a,p?.data,p?.additionalData,p?.notification?.data];
+          return candidates.some(value=>{
+            if(typeof value==="string"){try{value=JSON.parse(value)}catch{return false}}
+            return value?.call_id===id && value?.event==="new_message";
+          });
+        } catch { return false; }
+      });
+    } finally { db.close(); }
+  }, callId, { timeout: 90000 });
+  const notifications = await receiver.page.evaluate(async()=> (await navigator.serviceWorker.ready).getNotifications().then(items=>items.length));
+  assert.equal(notifications,0,direction+": test page notification suppression failed.");
   const receiverStatus = await receiver.page.locator("#status").innerText();
-  assert.ok(receiverStatus.includes(callId), direction + ": receiver page did not reflect the Service Worker ACK.");
-  assert.match(receiverStatus, /showNotification не вызывался/i,
-    direction + ": test push was not confirmed as silent.");
-  console.log(`PASS ${direction}: recipient Service Worker persisted and acknowledged call_id ${callId}; no notification was shown.`);
+  assert.ok(receiverStatus.includes(callId), direction + ": receiver page did not reflect the Service Worker receipt.");
+  assert.match(receiverStatus, /PUSH ПОЛУЧЕН Service Worker/i);
+  console.log(`PASS ${direction}: Service Worker persisted and surfaced call_id ${callId}; notification was suppressed by the ordinary callback.`);
 }
 
 try {
@@ -251,13 +229,13 @@ try {
   const bSurrogate = await deleteLocalPairwiseContact(userB, "B");
   await sendAndAssertSuppressed(userA, userB, "A → B after B deleted A locally");
   await refreshAndAssertSameContact(userB, "B", bSurrogate);
-  await armSilentReceiver(userB.page);
+
   await sendAndAssert(userA, userB, "A → B after B re-added A");
 
   const aSurrogate = await deleteLocalPairwiseContact(userA, "A");
   await sendAndAssertSuppressed(userB, userA, "B → A after A deleted B locally");
   await refreshAndAssertSameContact(userA, "A", aSurrogate);
-  await armSilentReceiver(userA.page);
+
   await sendAndAssert(userB, userA, "B → A after A re-added B");
 
   assert.deepEqual(failures, [], "Browser contexts reported unexpected runtime errors.");
