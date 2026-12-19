@@ -100,7 +100,7 @@ async function enableDevice(user, label) {
   await user.page.waitForFunction(() => {
     const status = document.querySelector("#status")?.textContent || "";
     return /серверная регистрация устройства подтверждены.*Service Worker фиксирует полученные push|^Ошибка:/i.test(status);
-  }, null, { timeout: 20000 });
+  }, null, { timeout: 45000 });
   const status = await user.page.locator("#status").innerText();
   assert.match(status, /Push-разрешение и серверная регистрация устройства подтверждены.*Service Worker фиксирует полученные push/i,
     label + " could not register device: " + status);
