@@ -302,3 +302,10 @@ Boundary still in force: this is the transport/state-machine foundation, not end
 Added `js/pairwise-call-signaling-v2.mjs` as a protocol adapter between the existing `WebRtcAudio` callback contract and the encrypted pairwise Inbox publisher. It maps SDP offers/answers and ICE candidate batches to `call_offer`, `call_answer`, and individual `call_ice` messages; it also provides validated reject/cancel/hangup controls. It accepts only a call ID, media flag, clock, and injected publisher—no peer UUID or account identity is part of its routing interface. Duplicate SDP descriptions and use-after-close are rejected.
 
 Added focused tests for ordering, expiry windows, candidate mapping, control messages, and absence of peer identity fields. This is a tested adapter foundation only: it is not yet wired into `app.js`, does not acquire a per-contact Web Lock, and does not enable pairwise calling in the UI. The UUID call path remains unchanged.
+
+
+## 24. Per-contact tab ownership primitive (2026-12-19)
+
+Added `js/pairwise-call-lock-v2.mjs`: an exclusive Web Locks lease scoped to a 64-hex contact surrogate. Acquisition is non-blocking (`ifAvailable`) and refuses hidden tabs; callers must release the lease on call end and when the owning tab becomes hidden. This prevents two same-origin tabs from independently starting/accepting calls for the same contact while allowing different contacts to remain independent.
+
+Tests cover exclusivity, release, hidden-tab refusal, an already-owned lock, and invalid inputs. The helper is not yet connected to the app lifecycle; UI call ownership remains disabled pending integration and multi-tab tests.
