@@ -394,6 +394,7 @@ export async function migrateContactsToSupabaseIdentity(currentUserId) {
 
 const PAIRWISE_SURROGATE_RE = /^[0-9a-f]{64}$/;
 const PAIRWISE_PERMISSION_RE = /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}$/;
+const PAIRWISE_SECRET_RE = /^[A-Za-z0-9_-]{43}$/;
 
 export async function savePairwiseContact(contact) {
   if (!contact || typeof contact !== "object" || Array.isArray(contact)) throw new TypeError("A pairwise contact object is required.");
