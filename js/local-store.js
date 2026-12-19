@@ -1206,10 +1206,21 @@ export async function migrateLegacyDataToPairwise({ localUserId, mappings }) {
   const tx = await openTransaction(stores, "readwrite");
   const done = transactionDone(tx);
   const readAll = name => requestValue(tx.objectStore(name).getAll());
-  const [contacts, conversations, history, metaRecords, outbox, quarantine] = await Promise.all([
+  const [contacts, conversations, history, metaRecords, outbox, quarantine,
+    existingConversations, existingHistory, existingOutbox, existingQuarantine,
+    existingCancels, existingMeta] = await Promise.all([
     readAll("contacts"), readAll("conversation"), readAll("history"),
-    readAll("meta"), readAll("supabase_outbox"), readAll("supabase_inbox_quarantine")
+    readAll("meta"), readAll("supabase_outbox"), readAll("supabase_inbox_quarantine"),
+    readAll("pairwise_conversation"), readAll("pairwise_call_history"),
+    readAll("pairwise_outbox"), readAll("pairwise_quarantine"),
+    readAll("pairwise_pending_call_cancel"), readAll("pairwise_meta")
   ]);
+  const existingConversationIds = new Set(existingConversations.map(item => item.id));
+  const existingHistoryIds = new Set(existingHistory.map(item => item.id));
+  const existingOutboxIds = new Set(existingOutbox.map(item => item.id));
+  const existingQuarantineIds = new Set(existingQuarantine.map(item => item.id));
+  const existingCancelIds = new Set(existingCancels.map(item => item.id));
+  const existingMetaByKey = new Map(existingMeta.map(item => [item.key, item]));
   const targetContacts = tx.objectStore("pairwise_contacts");
   const targetConversation = tx.objectStore("pairwise_conversation");
   const targetHistory = tx.objectStore("pairwise_call_history");
@@ -1255,35 +1266,48 @@ export async function migrateLegacyDataToPairwise({ localUserId, mappings }) {
     const mapping = byLegacyId.get(String(event.contact_user_id || "").toLowerCase());
     if (!mapping?.is_linked) { report.skipped_unmapped_records++; continue; }
     const { contact_user_id, ...safeEvent } = event;
-    targetConversation.put({ ...safeEvent, contact_surrogate: mapping.contact_surrogate });
-    report.conversations++;
+    if (!existingConversationIds.has(safeEvent.id)) {
+      targetConversation.put({ ...safeEvent, contact_surrogate: mapping.contact_surrogate });
+      existingConversationIds.add(safeEvent.id);
+      report.conversations++;
+    }
   }
   for (const entry of history) {
     const legacyId = String(entry.contact_user_id || "").toLowerCase();
     const mapping = legacyId ? byLegacyId.get(legacyId) : null;
     if (legacyId && !mapping?.is_linked) { report.skipped_unmapped_records++; continue; }
     const { contact_user_id, ...safeEntry } = entry;
-    targetHistory.put({ ...safeEntry, contact_surrogate: mapping?.contact_surrogate || null });
-    report.call_history++;
+    if (!existingHistoryIds.has(safeEntry.id)) {
+      targetHistory.put({ ...safeEntry, contact_surrogate: mapping?.contact_surrogate || null });
+      existingHistoryIds.add(safeEntry.id);
+      report.call_history++;
+    }
   }
 
   const metaByKey = new Map(metaRecords.map(item => [item.key, item]));
   for (const [legacyId, mapping] of byLegacyId) {
     if (!mapping.is_linked) continue;
     const state = metaByKey.get("supabase_sequence:" + legacyId);
-    if (state) {
+    const existingState = await requestValue(targetSequence.get(mapping.contact_surrogate));
+    if (state || existingState) {
+      const legacyOutgoing = BigInt(String(state?.outgoing || "0"));
+      const legacyIncoming = BigInt(String(state?.incoming || "0"));
+      const currentOutgoing = BigInt(String(existingState?.outgoing || "0"));
+      const currentIncoming = BigInt(String(existingState?.incoming || "0"));
       targetSequence.put({
+        ...(existingState || {}),
         contact_surrogate: mapping.contact_surrogate,
-        outgoing: String(state.outgoing || "0"),
-        incoming: String(state.incoming || "0"),
+        outgoing: (legacyOutgoing > currentOutgoing ? legacyOutgoing : currentOutgoing).toString(),
+        incoming: (legacyIncoming > currentIncoming ? legacyIncoming : currentIncoming).toString(),
         updated_at: Date.now()
       });
     }
     const skips = metaByKey.get("supabase_sequence_skips:" + legacyId);
     if (skips && Array.isArray(skips.sequences)) {
       const current = await requestValue(targetSequence.get(mapping.contact_surrogate));
+      const mergedSkips = new Set([...(Array.isArray(current?.handled_out_of_order) ? current.handled_out_of_order : []), ...skips.sequences.map(String)]);
       targetSequence.put({ ...(current || { contact_surrogate: mapping.contact_surrogate, outgoing: "0", incoming: "0" }),
-        handled_out_of_order: [...new Set(skips.sequences.map(String))], updated_at: Date.now() });
+        handled_out_of_order: [...mergedSkips], updated_at: Date.now() });
     }
   }
 
@@ -1292,13 +1316,16 @@ export async function migrateLegacyDataToPairwise({ localUserId, mappings }) {
     if (!mapping?.is_linked) { report.skipped_unmapped_records++; continue; }
     const { peer_id, ...safeItem } = item;
     const id = mapping.contact_surrogate + ":" + String(item.sequence);
-    targetOutbox.put({
-      ...safeItem, id, contact_surrogate: mapping.contact_surrogate,
-      status: "legacy_requires_reencrypt",
-      legacy_envelope_version: item.payload?.v ?? null,
-      migrated_at: Date.now()
-    });
-    report.outbox_requiring_reencrypt++;
+    if (!existingOutboxIds.has(id)) {
+      targetOutbox.put({
+        ...safeItem, id, contact_surrogate: mapping.contact_surrogate,
+        status: "legacy_requires_reencrypt",
+        legacy_envelope_version: item.payload?.v ?? null,
+        migrated_at: Date.now()
+      });
+      existingOutboxIds.add(id);
+      report.outbox_requiring_reencrypt++;
+    }
   }
 
   for (const item of quarantine) {
@@ -1309,8 +1336,10 @@ export async function migrateLegacyDataToPairwise({ localUserId, mappings }) {
     const mapping = byLegacyId.get(legacyPeer);
     if (!mapping?.is_linked) { report.skipped_unmapped_records++; continue; }
     const { sender_id, recipient_id, ...safeRecord } = record;
+    const quarantineId = mapping.contact_surrogate + ":" + String(item.recipient_seq);
+    if (existingQuarantineIds.has(quarantineId)) continue;
     targetQuarantine.put({
-      id: mapping.contact_surrogate + ":" + String(item.recipient_seq),
+      id: quarantineId,
       contact_surrogate: mapping.contact_surrogate,
       recipient_seq: String(item.recipient_seq),
       record: safeRecord,
@@ -1320,14 +1349,17 @@ export async function migrateLegacyDataToPairwise({ localUserId, mappings }) {
       updated_at: item.updated_at,
       attempts: item.attempts
     });
+    existingQuarantineIds.add(quarantineId);
     report.quarantined++;
   }
 
   const inboxCursor = metaByKey.get("supabase_inbox_cursor:" + localUserId.toLowerCase());
   if (inboxCursor) {
+    const currentCursor = String(existingMetaByKey.get("inbox_cursor")?.recipient_seq ?? "0");
+    const legacyCursor = String(inboxCursor.recipient_seq ?? "0");
     targetMeta.put({
       key: "inbox_cursor",
-      recipient_seq: String(inboxCursor.recipient_seq ?? "0"),
+      recipient_seq: (BigInt(legacyCursor) > BigInt(currentCursor) ? legacyCursor : currentCursor),
       updated_at: Date.now()
     });
   }
@@ -1340,13 +1372,16 @@ export async function migrateLegacyDataToPairwise({ localUserId, mappings }) {
     const mapping = byLegacyId.get(legacyPeer);
     if (!mapping?.is_linked) { report.skipped_unmapped_records++; continue; }
     const { user_id, peer_id, ...safeValue } = item.value;
+    const cancelId = mapping.contact_surrogate + ":" + String(item.value.sid || "");
+    if (existingCancelIds.has(cancelId)) continue;
     targetCancels.put({
-      id: mapping.contact_surrogate + ":" + String(item.value.sid || ""),
+      id: cancelId,
       contact_surrogate: mapping.contact_surrogate,
       ...safeValue,
       valid_until: Number(item.value.valid_until) || 0,
       migrated_at: Date.now()
     });
+    existingCancelIds.add(cancelId);
     report.pending_call_cancels++;
   }
 
