@@ -708,20 +708,6 @@ async function recoverRows(targetSequence = null) {
     }
   });
 }
-async function processRealtimeRecord(record) {
-  const seqText = String(record?.recipient_seq ?? "");
-  if (!/^[1-9][0-9]*$/.test(seqText)) return false;
-  const cursor = BigInt(await readCursor());
-  const seq = BigInt(seqText);
-  if (seq <= cursor) {
-    stats.duplicates++;
-    return true;
-  }
-  if (seq > cursor + 1n) await recoverRows((seq - 1n).toString());
-  const processed = await processContiguous(record, "Realtime");
-  if (!processed) scheduleRecoveryRetry();
-  return processed;
-}
 const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
   fetchInbox: (contacts, cursor, limit) => fetchPairwiseInboxV2(client, contacts, cursor, limit),
   listContacts: listPairwiseContacts,
@@ -832,98 +818,6 @@ async function persistInboxQuarantine(record, reason) {
   const keyFingerprints = await getQuarantineKeyFingerprintSnapshot(contact, record);
   const id = await saveSupabaseInboxQuarantine({ userId, record, reason, keyFingerprints });
   return { id, keyFingerprints };
-}
-
-async function retryInboxQuarantine() {
-  if (!userId || !processorPort || !ports.has(processorPort)) return;
-  const initial = await listSupabaseInboxQuarantine(userId);
-  const storageSnapshot = {
-    status: initial.length ? "records_present" : "empty",
-    user: userId.slice(0, 8),
-    count: initial.length,
-    recipient_seq: initial.map(item => String(item.recipient_seq)),
-    records: initial.map(item => ({
-      recipient_seq: String(item.recipient_seq), sender: String(item.sender_id || "").slice(0, 8),
-      reason: String(item.reason || "unknown"), attempts: Number(item.attempts || 0),
-      first_seen_at: item.first_seen_at || null, updated_at: item.updated_at || null
-    }))
-  };
-  const signature = JSON.stringify(storageSnapshot);
-  if (signature !== quarantineSnapshotSignature) {
-    quarantineSnapshotSignature = signature;
-    broadcast("WORKER_DEBUG", { message: "[Supabase inbox] QUARANTINE STORAGE SNAPSHOT: " + signature + "." });
-  }
-  if (!initial.length) return;
-  const senderIds = [...new Set(initial.map(item => item.sender_id))];
-  for (const senderId of senderIds) {
-    let progressed = true;
-    let pass = 0;
-    while (progressed && pass <= initial.length) {
-      pass++;
-      progressed = false;
-      const items = (await listSupabaseInboxQuarantine(userId))
-        .filter(item => item.sender_id === senderId)
-        .sort((a, b) => BigInt(a.recipient_seq) < BigInt(b.recipient_seq) ? -1 : BigInt(a.recipient_seq) > BigInt(b.recipient_seq) ? 1 : 0);
-      if (!items.length) break;
-      const contact = await getContact(senderId);
-      let eligibleCount = 0;
-      let skipped = 0;
-      const inventory = [];
-      for (const item of items) {
-        const current = await getQuarantineKeyFingerprintSnapshot(contact, item.record);
-        const stored = Array.isArray(item.key_fingerprints) ? item.key_fingerprints : [];
-        const keySetChanged = JSON.stringify(stored) !== JSON.stringify(current);
-        const sequenceGap = item.reason === "sender_sequence_gap";
-        const validationFailure = item.reason === "invalid_key_recovery";
-        const unknownMessageType = item.reason === "unknown_message_type";
-        const aesFailure = item.reason === "aes_gcm_decrypt_failed";
-        const retryKey = senderId + ":" + String(item.recipient_seq);
-        const retryAlreadyAttempted = quarantineValidationRetryAttempted.has(retryKey);
-        const validationRetry = validationFailure && !retryAlreadyAttempted;
-        const unknownTypeRetry = unknownMessageType && !retryAlreadyAttempted;
-        const invalidBodyRetry = item.reason === "invalid_message_body" && !retryAlreadyAttempted;
-        const aesRetry = aesFailure && Number(item.attempts || 0) <= 1;
-        const eligible = shouldRetrySupabaseInboxQuarantine({
-          reason: item.reason, retryAlreadyAttempted, keySetChanged, attempts: item.attempts
-        });
-        if (!eligible) skipped++;
-        inventory.push({
-          recipient_seq: String(item.recipient_seq), reason: String(item.reason || "unknown"),
-          attempts: Number(item.attempts || 0), stored_fingerprints: stored, current_fingerprints: current,
-          action: sequenceGap ? "retry_sequence_gap" :
-            unknownTypeRetry ? "retry_newly_supported_message_type_once" :
-            invalidBodyRetry ? "retry_legacy_message_body_once" :
-            validationRetry ? "retry_validation_once" :
-            aesRetry ? "retry_aes_decrypt_once" :
-            keySetChanged ? "retry_key_change" :
-            aesFailure ? "skip_aes_diagnostic_retry_already_attempted" :
-            validationFailure ? "skip_validation_already_attempted" : "skip_unchanged_fingerprints"
-        });
-        if (!eligible) continue;
-        if (validationRetry || unknownTypeRetry || invalidBodyRetry) quarantineValidationRetryAttempted.add(retryKey);
-        eligibleCount++;
-        if (sequenceGap) {
-          const backfill = await backfillSenderSequenceGap(item);
-          if (!backfill.ready) continue;
-        }
-        const result = await processContiguous(item.record, "повтор карантина", { quarantineReplay: true });
-        if (result === true) {
-          await deleteSupabaseInboxQuarantine(userId, item.recipient_seq);
-          progressed = true;
-          broadcast("WORKER_DEBUG", { message: "[Supabase inbox] Карантинная запись восстановлена: recipient_seq=" +
-            item.recipient_seq + "; sender=" + senderId.slice(0, 8) + "; reason=" + item.reason + "." });
-        }
-      }
-      broadcast("WORKER_DEBUG", { message: "[Supabase inbox] QUARANTINE INVENTORY: " + JSON.stringify({
-        sender: senderId.slice(0, 8), total: items.length,
-        recipient_seq: items.map(item => String(item.recipient_seq)),
-        eligible: eligibleCount, skipped_unchanged_fingerprints: skipped, records: inventory
-      }) + "." });
-      if (eligibleCount) broadcast("WORKER_DEBUG", { message: "[Supabase inbox] Повтор карантина: sender=" +
-        senderId.slice(0, 8) + "; pass=" + pass + "; checked=" + eligibleCount +
-        "; skipped_unchanged=" + skipped + "; progress=" + (progressed ? "yes" : "no") + "." });
-    }
-  }
 }
 
 async function connect(port, id, token) {
