@@ -779,7 +779,7 @@ async function dismissIncoming(timedOut=false){
 }
 async function finishRejectedCall(info){
  if(!state.outgoingCall)return;
- stopRemoteAudioDiagnostics();stopOutgoingCall();clearIncomingUi();if(!pairwiseCall)state.secure?.resetSession();
+ stopRemoteAudioDiagnostics();stopOutgoingCall();clearIncomingUi();state.secure?.resetSession();
  if(state.webrtc){await state.webrtc.close({stopTracks:true});state.webrtc=null}
  els.audio.srcObject=null;els.remoteVideo.srcObject=null;els.localVideo.srcObject=null;updateCallVideoStage();els.hangup.disabled=true;els.pilot.disabled=false;els.transport.textContent="Не выбран";
  state.callStarted=false;state.peerPresent=false;updateCallButtons();
@@ -1258,9 +1258,9 @@ async function hangup({notifyPeer=true,remote=false,failure=false,reason="unknow
    }catch(error){debug("Не удалось отправить HANGUP через Supabase: "+(error.message||String(error)));}
   }
  }
- stopOutgoingCall();stopRemoteAudioDiagnostics();if(state.incomingCall)state.secure?.dismissIncoming();clearIncomingUi();stopRinging();
+ stopOutgoingCall();stopRemoteAudioDiagnostics();if(state.incomingCall&&!pairwiseCall)state.secure?.dismissIncoming();clearIncomingUi();stopRinging();
  if(state.disconnectTimer){clearTimeout(state.disconnectTimer);state.disconnectTimer=null}
- state.secure?.resetSession();
+ if(!pairwiseCall)state.secure?.resetSession();
  if(state.webrtc){await state.webrtc.close({stopTracks:true});state.webrtc=null}
  els.audio.srcObject=null;els.remoteVideo.srcObject=null;els.localVideo.srcObject=null;updateCallVideoStage();try{if(typeof els.audio.setSinkId==="function")await els.audio.setSinkId("");}catch(error){debug("Не удалось вернуть аудиовыход по умолчанию: "+error.message)}state.speakerOutputId=null;els.pilot.disabled=false;els.transport.textContent="Не выбран";
  state.callStarted=false;state.peerPresent=false;state.answeringCall=false;state.hangingUp=false;if(pairwiseCall)await releasePairwiseCallOwnership();updateCallButtons();
@@ -3324,6 +3324,10 @@ async function handlePairwiseCallEvent(message){
   if(!lock)return;
   if(state.pairwiseCall||state.incomingCall||state.peerPresent){lock.release();return}
   state.pairwiseCall={contact,peerId,callId:message.callId,role:"incoming",callState:message.state,lock,transport:null,appliedIce:new Set()};
+  state.pairwiseCall.transport=createPairwiseCallSignalingTransport({
+   callId:message.callId,video:!!message.state?.video,
+   publish:(type,body)=>publishPairwiseTypedMessageInWorker(contact,type,body)
+  });
   setCallPeer(peerId,contact.display_name||"Контакт");
   state.incomingCall=true;
   els.answerIncoming.classList.remove("hidden");els.dismissIncoming.classList.remove("hidden");els.rejectIncoming.classList.remove("hidden");
@@ -3379,6 +3383,7 @@ async function startPairwiseCall(contact,peerId,answering=false){
  openCallScreen();state.answeringCall=answering;
  if(answering){clearIncomingAttemptTimer();clearIncomingUi();stopRinging();els.callScreenStatus.textContent="Соединяемся…";}
  else{state.outgoingCall=true;state.outgoingCallExpiresAt=Date.now()+45_000;els.callScreenStatus.textContent="Вызываем…";startRinging("outgoing");updateCallButtons();scheduleOutgoingCallExpiry();}
+ if(state.webrtc){await state.webrtc.close({stopTracks:true});state.webrtc=null;}
  await ensureWebRtc();
  if(state.pairwiseCall!==call||!state.webrtc)throw new Error("Pairwise call was interrupted.");
  const webrtc=state.webrtc;webrtc.setMicEnabled(!!answering);
