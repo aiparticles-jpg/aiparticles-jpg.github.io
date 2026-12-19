@@ -74,7 +74,8 @@ export async function queueAndSubmitPairwiseMessageV2(supabase, contactInput, ty
   validateRpcClient(supabase);
   const contact = validateContact(contactInput);
   const queued = await enqueuePairwiseOutboxMessage(contact.contact_surrogate, type, body, dedupeKey);
-  return submitPairwiseOutboxMessageV2(supabase, contact, queued);
+  const result = await submitPairwiseOutboxMessageV2(supabase, contact, queued);
+  return Object.freeze({ ...result, message_id: queued.message_id || queued.body?.message_id || null });
 }
 
 /** Retry one durable pairwise outbox item without changing its ciphertext or sender_seq. */
@@ -102,9 +103,9 @@ export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queu
     throw new Error("pairwise_outbox_requires_reencrypt");
   }
   const acknowledgement = await submitEnvelope(supabase, contact, senderSeq, envelope);
-  if (queued.type === "text" && queued.body && typeof queued.body.message_id === "string") {
+  if (queued.type === "text" && typeof (queued.message_id || queued.body?.message_id) === "string") {
     await addPairwiseConversationEvent({
-      id: queued.body.message_id,
+      id: queued.message_id || queued.body.message_id,
       contact_surrogate: contact.contact_surrogate,
       type: "text",
       direction: "outgoing",
