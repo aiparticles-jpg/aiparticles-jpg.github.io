@@ -378,3 +378,12 @@ The complete syntax/test workflow passed after integration (including the existi
 - The active app converts a raw pairwise sender surrogate from notification data/URL into its local `pairwise:<surrogate>` UI key, then opens the matching pairwise contact card. It does not invent or resolve a peer UUID.
 - Added `tests/pairwise-notification-routing.test.mjs` and wired it into the syntax/regression workflow.
 - This closes click navigation only. Active pairwise push sending is still not wired to the existing Render `/v2/push` path, and pairwise push receipt/click behavior from the active app is not yet end-to-end verified. No production deployment or live Supabase changes were made.
+
+
+## 32. Active-app pairwise push sender integration (2026-12-19)
+
+- Added a dedicated `pairwise-push-client.mjs` that posts the v2 request contract to Render `/v2/push`: sender Supabase Auth UUID, encrypted directional permission, event, call ID, expiry, and optional local profile display name. It never sends a peer UUID, OneSignal subscription ID, or raw invitation secret.
+- Active app now loads `get_my_push_permissions_v1` results into the local pairwise contact records and refreshes them on tab activation. A redeemed contact attempts to issue both directional permissions after verifying that this device has a registered OneSignal subscription. Invitation creation also attempts issuance, but safely defers if the other device is not yet registered.
+- Successful pairwise text publish now triggers a best-effort `new_message` push. Successful outgoing pairwise `call_offer` publish triggers a best-effort `incoming_call` push. Durable Supabase/SharedWorker signaling remains authoritative; push failure does not roll back a sent message or call.
+- Added unit tests for v2 payload validation, endpoint rejection, and active-app wiring; CI now runs them.
+- This is source-level integration only. It has not yet been verified with the real two-device pairwise push E2E against the live Render/Supabase services. No production deployment or live Supabase changes were made.
