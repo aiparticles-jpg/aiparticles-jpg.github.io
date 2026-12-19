@@ -1587,7 +1587,15 @@ async function saveSelectedContactName(){
   if(isPairwiseUiPeer(peer)){
    const contact=await getPairwiseContact(peer.slice("pairwise:".length));
    if(!contact)throw Error("Pairwise-контакт не найден в локальной адресной книге.");
-   await savePairwiseContact({...contact,display_name:name});
+   await savePairwiseContact({
+    contact_surrogate:contact.contact_surrogate,
+    conversation_context:contact.conversation_context,
+    display_name:name,
+    permission_ciphertext:contact.permission_ciphertext,
+    shared_secret:contact.shared_secret,
+    local_is_canonical_a:contact.local_is_canonical_a,
+    invitation_key_hash:contact.invitation_key_hash
+   });
   }else{
    const contact=await getContact(peer);
    if(!contact)throw Error("Контакт не найден в локальной адресной книге.");
@@ -2231,7 +2239,15 @@ async function refreshPairwisePushPermissions(){
   for(const item of permissions){
    const contact=await getPairwiseContact(item.contact_surrogate);
    if(!contact)continue;
-   await savePairwiseContact({...contact,permission_ciphertext:item.permission_ciphertext});
+   await savePairwiseContact({
+    contact_surrogate:contact.contact_surrogate,
+    conversation_context:contact.conversation_context,
+    display_name:contact.display_name,
+    permission_ciphertext:item.permission_ciphertext,
+    shared_secret:contact.shared_secret,
+    local_is_canonical_a:contact.local_is_canonical_a,
+    invitation_key_hash:contact.invitation_key_hash
+   });
    stored++;
   }
   if(stored)debug("[pairwise push] Загружено направленных разрешений: "+stored+".");
