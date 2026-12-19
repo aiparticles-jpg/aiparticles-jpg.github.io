@@ -1665,37 +1665,7 @@ async function startSupabaseInbox(){
     sharedInboxPort?.postMessage({type:"RECOVER"});
    });
    window.addEventListener("pagehide",()=>{
-    for(const [requestId,pending] of sharedInboxQuarantineRequests){
-     clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxQuarantineRequests.delete(requestId);
-    }
-    for(const [requestId,pending] of sharedInboxChatRequests){
-       clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxChatRequests.delete(requestId);
-      }
-      for(const [requestId,pending] of sharedInboxHistoryRecoveryRequests){
-      clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxHistoryRecoveryRequests.delete(requestId);
-     }
-     for(const [requestId,pending] of sharedInboxContactAcceptRequests){
-     clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxContactAcceptRequests.delete(requestId);
-    }
-    for(const [requestId,pending] of sharedInboxSequenceRequests){
-     clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxSequenceRequests.delete(requestId);
-    }
-    for(const [requestId,pending] of sharedInboxRotationRequests){
-     clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxRotationRequests.delete(requestId);
-    }
-    for(const [requestId,pending] of sharedInboxSignalRequests){
-     clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxSignalRequests.delete(requestId);
-    }
-    for(const [requestId,pending] of sharedInboxPublishRequests){
-     clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxPublishRequests.delete(requestId);
-    }
-    for(const [requestId,pending] of sharedInboxGrantRequests){
-     clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxGrantRequests.delete(requestId);
-    }
-    for(const [requestId,pending] of sharedInboxDecryptRequests){
-     clearTimeout(pending.timeout);pending.reject(new Error("Страница закрывается."));sharedInboxDecryptRequests.delete(requestId);
-    }
-    try{sharedInboxPort?.postMessage({type:"DISCONNECT"});sharedInboxPort?.close()}catch{}
+     try{sharedInboxPort?.postMessage({type:"DISCONNECT"});sharedInboxPort?.close()}catch{}
     try{sharedInboxAuthSubscription?.unsubscribe()}catch{}
    },{once:true});
    debug("[SharedWorker Inbox] единый worker-владелец Realtime и durable recovery запущен.");
