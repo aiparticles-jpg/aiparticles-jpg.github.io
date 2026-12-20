@@ -152,7 +152,7 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
   updateDelivery: updatePairwiseConversationDeliveryStatus,
   handlePushBootstrap: async ({ contact, row }) => {
     const { data, error } = await client.functions.invoke("consume-pairwise-push-bootstrap", {
-      body: { message_id: Number(row.message_id) },
+      body: { message_id: String(row.message_id) },
       headers: { Authorization: "Bearer " + accessToken }
     });
     if (error) throw error;
