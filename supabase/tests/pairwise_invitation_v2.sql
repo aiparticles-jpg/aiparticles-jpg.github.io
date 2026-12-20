@@ -17,6 +17,14 @@ declare
   v_user_b uuid;
   v_surrogate_a text;
   v_surrogate_b text;
+  v_sender_contact_surrogate text;
+  v_message_id bigint;
+  v_retry_message_id bigint;
+  v_permission text := 'v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA';
+  v_payload jsonb;
+  v_retry_payload jsonb;
+  v_stored_permission text;
+  v_conflict_rejected boolean := false;
 begin
   if exists (
     select 1 from information_schema.columns
@@ -116,6 +124,49 @@ begin
   if v_surrogate is distinct from (case when v_redeemer=v_user_a then v_surrogate_b else v_surrogate_a end)
      or v_reverse_surrogate is distinct from (case when v_owner=v_user_a then v_surrogate_b else v_surrogate_a end) then
     raise exception 'pairwise_directional_surrogate_mapping_invalid';
+  end if;
+
+  -- Reverse push permission is metadata inside the ordinary message payload.
+  v_sender_contact_surrogate := case when v_owner=v_user_a then v_surrogate_b else v_surrogate_a end;
+  perform set_config('request.jwt.claim.sub',v_owner::text,true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',v_owner::text,'is_anonymous',true)::text,true);
+
+  v_payload:=jsonb_build_object('v',2,'data','opaque-e2ee-envelope','push_permission_ciphertext',v_permission);
+  select message_id into v_message_id
+  from public.submit_pairwise_message_v1(v_sender_contact_surrogate,1,v_payload);
+
+  v_retry_payload:=v_payload-'push_permission_ciphertext';
+  select message_id into v_retry_message_id
+  from public.submit_pairwise_message_v1(v_sender_contact_surrogate,1,v_retry_payload);
+  if v_retry_message_id is distinct from v_message_id then
+    raise exception 'pairwise_message_retry_without_push_metadata_changed_ack';
+  end if;
+
+  v_payload:=jsonb_build_object('v',2,'data','second-e2ee-envelope');
+  select message_id into v_message_id
+  from public.submit_pairwise_message_v1(v_sender_contact_surrogate,2,v_payload);
+  v_retry_payload:=v_payload||jsonb_build_object('push_permission_ciphertext',v_permission);
+  select message_id into v_retry_message_id
+  from public.submit_pairwise_message_v1(v_sender_contact_surrogate,2,v_retry_payload);
+  if v_retry_message_id is distinct from v_message_id then
+    raise exception 'pairwise_message_retry_with_push_metadata_changed_ack';
+  end if;
+  select payload->>'push_permission_ciphertext' into v_stored_permission
+  from private.pairwise_inbox_messages where message_id=v_message_id;
+  if v_stored_permission is distinct from v_permission then
+    raise exception 'pairwise_message_retry_did_not_attach_push_permission';
+  end if;
+
+  begin
+    perform * from public.submit_pairwise_message_v1(
+      v_sender_contact_surrogate,2,
+      v_retry_payload||jsonb_build_object('push_permission_ciphertext','v1.BBBBBBBBBBBBBBBB.BBBBBBBBBBBBBBBBBBBBBB')
+    );
+  exception when unique_violation then
+    v_conflict_rejected:=true;
+  end;
+  if not v_conflict_rejected then
+    raise exception 'pairwise_message_push_permission_conflict_was_not_rejected';
   end if;
 
   begin
