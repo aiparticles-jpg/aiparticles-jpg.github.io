@@ -36,13 +36,32 @@ function decimal(value, label, allowZero = false) {
   return text;
 }
 
-async function submitEnvelope(supabase, contact, senderSeq, envelope) {
-  const { data, error } = await supabase.rpc("submit_pairwise_message_v1", {
+async function submitEnvelope(supabase, contact, senderSeq, envelope, pushBootstrapSubscriptionId = null, accessToken = null) {
+  let data, error;
+  if (pushBootstrapSubscriptionId) {
+    if (typeof supabase?.functions?.invoke !== "function" || typeof accessToken !== "string" || accessToken.length < 20) {
+      throw new Error("Trusted push bootstrap Edge Function is not available.");
+    }
+    ({ data, error } = await supabase.functions.invoke("submit-pairwise-push-bootstrap", {
+      body: {
+        contact_surrogate: contact.contact_surrogate,
+        conversation_context: contact.conversation_context,
+        sender_seq: Number(senderSeq),
+        payload: envelope,
+        subscription_id: pushBootstrapSubscriptionId
+      },
+      headers: { Authorization: "Bearer " + accessToken }
+    }));
+    if (!error && data?.ok !== true) throw new Error(data?.error || "pairwise_push_bootstrap_submit_failed");
+    if (!error) data = { message_id: data.message_id, recipient_seq: data.recipient_seq, created_at: data.created_at };
+  } else {
+    ({ data, error } = await supabase.rpc("submit_pairwise_message_v1", {
     p_contact_surrogate: contact.contact_surrogate,
     p_conversation_context: contact.conversation_context,
     p_sender_seq: senderSeq,
     p_payload: envelope
-  });
+    }));
+  }
   if (error) throw error;
   const row = Array.isArray(data) ? data[0] : data;
   if (!row || row.message_id == null || row.recipient_seq == null ||
@@ -71,7 +90,7 @@ export async function submitPairwiseMessageV2(supabase, contactInput, message) {
 }
 
 /** Persist plaintext, encrypt once, persist the stable envelope, then submit. */
-export async function queueAndSubmitPairwiseMessageV2(supabase, contactInput, type, body, dedupeKey = null) {
+export async function queueAndSubmitPairwiseMessageV2(supabase, contactInput, type, body, dedupeKey = null, pushBootstrap = null) {
   validateRpcClient(supabase);
   const contact = validateContact(contactInput);
   const queued = await enqueuePairwiseOutboxMessage(contact.contact_surrogate, type, body, dedupeKey);
@@ -82,12 +101,12 @@ export async function queueAndSubmitPairwiseMessageV2(supabase, contactInput, ty
       delivery_status: "sending", created_at: new Date(queued.created_at).toISOString()
     });
   }
-  const result = await submitPairwiseOutboxMessageV2(supabase, contact, queued);
+  const result = await submitPairwiseOutboxMessageV2(supabase, contact, queued, pushBootstrap);
   return Object.freeze({ ...result, message_id: queued.message_id || queued.body?.message_id || null });
 }
 
 /** Retry one durable pairwise outbox item without changing its ciphertext or sender_seq. */
-export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queuedInput) {
+export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queuedInput, pushBootstrap = null) {
   validateRpcClient(supabase);
   const contact = validateContact(contactInput);
   if (!queuedInput || typeof queuedInput !== "object" ||
@@ -110,7 +129,7 @@ export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queu
   } else if (queued.status !== "pending" || !envelope || envelope.v !== 2) {
     throw new Error("pairwise_outbox_requires_reencrypt");
   }
-  const acknowledgement = await submitEnvelope(supabase, contact, senderSeq, envelope);
+  const acknowledgement = await submitEnvelope(supabase, contact, senderSeq, envelope, pushBootstrap?.subscriptionId || null, pushBootstrap?.accessToken || null);
   if (queued.type === "text" && typeof queued.message_id === "string") {
     await updatePairwiseConversationDeliveryStatus(
       contact.contact_surrogate, queued.message_id, "sent", acknowledgement.created_at
@@ -189,6 +208,7 @@ export async function fetchPairwiseInboxV2(supabase, contacts, afterRecipientSeq
       conversation_context: row.conversation_context,
       sender_seq: String(row.sender_seq),
       created_at: row.created_at,
+      has_push_bootstrap: row.has_push_bootstrap === true,
       message
     }));
   }
