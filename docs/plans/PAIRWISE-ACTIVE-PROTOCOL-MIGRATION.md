@@ -629,3 +629,20 @@ The complete syntax/test workflow passed after integration (including the existi
 - Updated this migration plan's current status, security boundaries, and historical checkpoints to distinguish the former table/readback design from the current local-only model.
 - Marked the top-level `ARCHITECTURE.md` as a historical pre-pairwise baseline and linked the two current architecture documents, so its old UUID/Subscription-ID contact-package description is not mistaken for the active protocol.
 - No runtime code or database changes are made by this documentation-only checkpoint.
+
+
+## 65. Invitation-scoped Subscription ID custody — mandatory architecture correction (2026-12-20)
+
+This section supersedes the device-registration persistence and re-issuance assumptions in section 64 and 12.18 wherever they conflict.
+
+- A browser retains its own OneSignal Subscription ID locally. No browser may obtain another browser's Subscription ID in plaintext.
+- Supabase may hold a Subscription ID only as authenticated ciphertext attached to one specific, unredeemed invitation, solely so the invitation redemption flow can create the recipient's opaque push capability. There is no persistent device-registration or routing directory.
+- Both Supabase Edge Functions and Render are trusted decryptors and may use the shared AES-256-GCM service key. Browsers never possess that key and cannot decrypt either an invitation's stored Subscription ID ciphertext or a push capability.
+- The invitation-scoped ciphertext is consumed atomically on successful redemption and deleted from Supabase as part of that redemption. It must not be copied to another table, retained for retries/readback, or used for post-redemption permission refresh.
+- After redemption, the peer's Subscription ID exists for the receiving browser only inside its opaque Render capability, stored locally in IndexedDB. Render decrypts it only when validating/delivering a push. Supabase must not retain the raw ID or an encrypted copy after redemption.
+- The current live schema violates this rule: `private.device_registrations.subscription_id` stores plaintext UUIDs, and `private.device_registration_nonces.subscription_id` also stores plaintext UUIDs. The live `register_device_attestation(text)` function verifies a signed attestation and writes both records. The live `get_push_permission_pair_material_v1(...)` returns both plaintext IDs to the Edge Function. All three paths must be removed/replaced as one coordinated migration.
+- The current `create_pairwise_invitation_v2()` does not attach any Subscription ID ciphertext to an invitation, and `redeem_pairwise_invitation_v2(text)` does not consume such ciphertext. The active browser currently calls `issue-push-permissions` after contact creation and can refresh capabilities later from persistent device registrations; that lifecycle is incompatible and must be replaced.
+- The internal `realtime.subscription.subscription_id` column is Supabase Realtime infrastructure, not a VoiceLink OneSignal Subscription ID; it is outside this application data rule.
+- Do not remove the current registration tables/functions until the invitation-scoped creation and redemption flow, including delivery of the reverse-direction capability to the inviter, is implemented and tested. Preserve the existing active pairwise contact/message/call state during the transition.
+
+Audit status at this checkpoint: live database and current GitHub main sources inspected; implementation has not yet been changed. Required gates: schema audit finds no VoiceLink Subscription ID column outside invitation-scoped encrypted data; atomic one-time redemption deletes the ciphertext; no browser bundle or API response exposes a peer ID or service key; two-browser bidirectional push E2E passes; Render and Edge Function deployments match the new protocol.
