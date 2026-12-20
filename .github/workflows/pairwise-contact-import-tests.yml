@@ -6,7 +6,11 @@ on:
     paths:
       - "index.html"
       - "js/app.js"
+      - "js/pairwise-identity-client.mjs"
+      - "js/pairwise-invitation-flow-v2.mjs"
       - "js/local-store.js"
+      - "supabase/functions/redeem-pairwise-invitation/**"
+      - "supabase/migrations/**"
       - "js/pairwise-contact-name-domain.mjs"
       - "js/bootstrap.js"
       - "tests/**"
