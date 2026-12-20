@@ -2,10 +2,10 @@ import { WebRtcAudio } from "./webrtc.js?v=47";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
 import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=32";
 import { getCurrentSignalingIdentity } from "./local-identity.js?v=3";
-import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, getMyInvitation, clearMyInvitation, getIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, getSupabaseSequenceState, getSupabaseInboxCursor, listSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity, getPairwiseContact, listPairwiseContacts, savePairwiseContact, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState, migrateLegacyDataToPairwise } from "./local-store.js?v=44";
-import { createPairwiseInvitation, hashPairwiseInvitationId } from "./pairwise-identity-client.mjs?v=6";
+import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, clearMyInvitation, getIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, getSupabaseSequenceState, getSupabaseInboxCursor, listSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity, getPairwiseContact, listPairwiseContacts, savePairwiseContact, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState, migrateLegacyDataToPairwise } from "./local-store.js?v=44";
+import { createPairwiseInvitation } from "./pairwise-identity-client.mjs?v=7";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=2";
-import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveCreatedPairwiseContact, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=4";
+import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=5";
 import { isSupabaseContactActive } from "./supabase-contact-migration.mjs?v=1";
 import { loginOneSignalUser, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics } from "./onesignal.js?v=9";
 import { getSupabaseIdentity, getSupabaseClient, submitSupabaseDiagnosticSnapshot } from "./supabase-client.js?v=19";
@@ -1261,7 +1261,6 @@ async function createContactInvitationNow({expectedRevision=null}={}){
   const isCurrentRevision=()=>profileRevision===profileInviteRevision&&displayName===getProfileDisplayName()&&inviteContactName===getInviteContactName()&&(expectedRevision===null||expectedRevision===profileInviteRevision);
   if(!isCurrentRevision())return false;
   await saveMyInvitation(url);
-  schedulePairwiseInvitationContactReconcile();
   els.inviteUrl.textContent=url;updateInviteCopyButton();els.inviteQr.replaceChildren();
   try{
    await ensureQrCodeLibrary();if(!isCurrentRevision())return false;
@@ -1271,58 +1270,6 @@ async function createContactInvitationNow({expectedRevision=null}={}){
   debug("Создано одноразовое pairwise v2 приглашение; ожидается погашение получателем.");return true;
  }catch(error){setInlineStatus(els.inviteStatus,"Приглашение не создано. "+(error.message||String(error)),true);return false}
  finally{els.createInvite.disabled=false;els.createInvite.removeAttribute("aria-busy");els.profileDisplayName.disabled=false;els.inviteContactName.disabled=false}
-}
-let pairwiseInvitationReconcile=null;
-async function reconcileMyPairwiseInvitationContact(){
- if(pairwiseInvitationReconcile)return pairwiseInvitationReconcile;
- pairwiseInvitationReconcile=(async()=>{
-  const url=await getMyInvitation();
-  if(!url)return false;
-  const invitation=decodePairwiseInvitationInput(url);
-  const invitationHash=await hashPairwiseInvitationId(invitation.invitation_id);
-  const existing=(await listPairwiseContacts()).find(item=>item.invitation_key_hash===invitationHash);
-  if(existing){
-   await refreshContactOptions(pairwiseUiPeerId(existing.contact_surrogate));
-   if(pairwiseInvitationReconcileTimer){clearTimeout(pairwiseInvitationReconcileTimer);pairwiseInvitationReconcileTimer=null;}
-   return true;
-  }
-  let contact;
-  try{
-   contact=await resolveCreatedPairwiseContact(
-    getSupabaseClient(),invitation,getInviteContactName()||"Контакт"
-   );
-  }catch(error){
-   if(error?.message==="created_pairwise_contact_not_resolved")return false;
-   throw error;
-  }
-  await savePairwiseContact(contact);
-  const peerId=pairwiseUiPeerId(contact.contact_surrogate);
-   await refreshContactOptions(peerId);
-  if(pairwiseInvitationReconcileTimer){clearTimeout(pairwiseInvitationReconcileTimer);pairwiseInvitationReconcileTimer=null;}
-  sharedInboxPort?.postMessage({type:"RECOVER"});
-  debug("[pairwise invitation] Получатель погасил приглашение; локальный контакт создан по направленному surrogate "+contact.contact_surrogate.slice(0,12)+"…");
-  return true;
- })().finally(()=>{pairwiseInvitationReconcile=null});
- return pairwiseInvitationReconcile;
-}
-let pairwiseInvitationReconcileTimer=null;
-let pairwiseInvitationReconcileDelay=2000;
-function schedulePairwiseInvitationContactReconcile(){
- if(pairwiseInvitationReconcileTimer)return;
- getMyInvitation().then(url=>{
-  if(!url||pairwiseInvitationReconcileTimer)return;
-  pairwiseInvitationReconcileTimer=setTimeout(async()=>{
-   pairwiseInvitationReconcileTimer=null;
-   try{
-    const linked=await reconcileMyPairwiseInvitationContact();
-    if(linked){pairwiseInvitationReconcileDelay=2000;return;}
-   }catch(error){
-    debug("[pairwise invitation] Повтор проверки связи: "+(error.message||String(error)));
-   }
-   pairwiseInvitationReconcileDelay=Math.min(30000,Math.round(pairwiseInvitationReconcileDelay*1.8));
-   schedulePairwiseInvitationContactReconcile();
-  },pairwiseInvitationReconcileDelay);
- }).catch(error=>debug("[pairwise invitation] Не удалось проверить сохранённую ссылку: "+(error.message||String(error))));
 }
 function updateInviteCopyButton(){
  els.copyInviteInline.disabled=!els.inviteUrl.textContent.trim();
@@ -1453,13 +1400,10 @@ async function startSupabaseInbox(){
         renderConversation(peer).catch(error=>debug("[pairwise chat] Не удалось обновить историю: "+(error.message||String(error))));
       }).catch(error=>debug("[pairwise chat] Не удалось обработать обновление истории: "+(error.message||String(error))));
      }
-    }else if(message.type==="PAIRWISE_CONTACT_LINKED"){
-     reconcileMyPairwiseInvitationContact().then(linked=>{if(!linked)schedulePairwiseInvitationContactReconcile()}).catch(error=>debug("[pairwise invitation] Не удалось обновить контакт после погашения: "+(error.message||String(error))));
     }else if(message.type==="READY"){
      sharedInboxPort.postMessage({type:"CONNECT",userId:state.supabaseUserId,accessToken:data.session.access_token});
     }else if(message.type==="CONNECTED"){
      debug("[SharedWorker Inbox] pairwise v2 общий транспорт подключён; instance="+message.instanceId+"; cursor="+String(message.cursor||"0")+".");
-     schedulePairwiseInvitationContactReconcile();
     }else if(message.type==="SESSION_UPDATE_RESULT"){
      debug("[SharedWorker Auth] обновление JWT "+(message.ok?"принято":"не принято")+"; realtime="+String(message.realtimeStatus||"unknown")+(message.reason?"; причина="+String(message.reason):"")+".");
     }else if(message.type==="REALTIME_STATUS"){
@@ -1487,7 +1431,6 @@ async function startSupabaseInbox(){
    }).data?.subscription||null;
    window.addEventListener("online",()=>{
     sharedInboxPort?.postMessage({type:"RECOVER"});
-    schedulePairwiseInvitationContactReconcile();
    });
    window.addEventListener("pagehide",()=>{
      try{sharedInboxPort?.postMessage({type:"DISCONNECT"});sharedInboxPort?.close()}catch{}
@@ -1592,7 +1535,6 @@ async function saveSelectedContactName(){
     permission_ciphertext:contact.permission_ciphertext,
     shared_secret:contact.shared_secret,
     local_is_canonical_a:contact.local_is_canonical_a,
-    invitation_key_hash:contact.invitation_key_hash
    });
   }else{
    const contact=await getContact(peer);
@@ -1656,8 +1598,6 @@ async function importContactFromInput(){
   await getCurrentSignalingIdentity();
   const invitation=decodePairwiseInvitationInput(els.contactPackage.value),name=els.contactName.value.trim();
   if(!name)throw Error("Укажите имя контакта.");
-  const keyHash=await hashPairwiseInvitationId(invitation.invitation_id);
-  if((await listPairwiseContacts()).some(contact=>contact.invitation_key_hash===keyHash))throw Error("Контакт по этому приглашению уже добавлен.");
   const contact=await resolveRedeemedPairwiseContact(getSupabaseClient(),invitation,name);
   await savePairwiseContact(contact);
    const peerId=pairwiseUiPeerId(contact.contact_surrogate);
@@ -1768,8 +1708,6 @@ async function validateContactInvitation(value,source="Ссылка-пригла
   if(source!=="Ссылка-приглашение"&&(!invitation.startsWith("https://")||/\\s/.test(invitation)))throw Error("Укажите корректную HTTPS-ссылку без пробелов.");
   const contact=decodePairwiseInvitationInput(invitation);
   if(revision!==contactInvitationLookupRevision||invitation!==els.contactPackage.value)return false;
-  const keyHash=await hashPairwiseInvitationId(contact.invitation_id);
-  if((await listPairwiseContacts()).some(item=>item.invitation_key_hash===keyHash))throw Error("Контакт по этому приглашению уже добавлен.");
   els.contactInvitationDetails.classList.remove("hidden");els.firstContactWelcome.classList.toggle("hidden",allContacts.length!==0);
   if(!els.contactName.value.trim())els.contactName.value=contact.display_name||await nextGeneratedContactName();
   if(revision!==contactInvitationLookupRevision||invitation!==els.contactPackage.value)return false;
