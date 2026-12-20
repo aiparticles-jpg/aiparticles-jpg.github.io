@@ -3,7 +3,7 @@ import {
   redeemPairwiseInvitation,
   loadMyPairwiseContacts,
   derivePairwiseContactSurrogate
-} from "./pairwise-identity-client.mjs?v=9";
+} from "./pairwise-identity-client.mjs?v=10";
 
 const SURROGATE_RE = /^[0-9a-f]{64}$/;
 
