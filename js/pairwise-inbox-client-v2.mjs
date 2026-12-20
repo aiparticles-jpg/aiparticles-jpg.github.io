@@ -178,8 +178,7 @@ export async function fetchPairwiseInboxV2(supabase, contacts, afterRecipientSeq
   let previous = BigInt(cursor);
   for (const row of data) {
     if (!row || row.message_id == null ||
-        !SURROGATE_RE.test(row.sender_surrogate) ||
-        false) {
+        !SURROGATE_RE.test(row.sender_surrogate)) {
       throw new Error("Malformed pairwise Inbox row.");
     }
     const recipientSeq = decimal(row.recipient_seq, "recipient sequence");
@@ -190,7 +189,6 @@ export async function fetchPairwiseInboxV2(supabase, contacts, afterRecipientSeq
     if (!contact) throw new Error("pairwise_inbox_contact_not_found");
     const message = await decryptPairwiseEnvelopeV2({
       sharedSecret: contact.shared_secret,
-      conversationContext: contact.conversation_context,
       localIsCanonicalA: contact.local_is_canonical_a,
       senderSeq: decimal(row.sender_seq, "sender sequence"),
       envelope: row.payload
