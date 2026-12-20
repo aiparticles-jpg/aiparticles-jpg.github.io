@@ -2214,7 +2214,8 @@ async function resolvePairwiseUiContact(peerKey){
 }
 async function sendPairwisePush(contact,event,callId,expiresAt){
  if(!contact?.contact_surrogate||!state.supabaseUserId)return false;
- const permission=contact.permission_ciphertext;
+ const latest=await getPairwiseContact(contact.contact_surrogate);
+ const permission=latest?.permission_ciphertext||contact.permission_ciphertext;
  if(typeof permission!=="string"||!permission){
   debug("[pairwise push] Нет направленного разрешения для "+contact.contact_surrogate.slice(0,12)+"…; push не отправлен.");
   return false;
