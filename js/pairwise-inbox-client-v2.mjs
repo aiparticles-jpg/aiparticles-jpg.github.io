@@ -46,7 +46,7 @@ async function submitEnvelope(supabase, contact, senderSeq, envelope, pushBootst
       body: {
         contact_surrogate: contact.contact_surrogate,
         conversation_context: contact.conversation_context,
-        sender_seq: Number(senderSeq),
+        sender_seq: senderSeq,
         payload: envelope,
         subscription_id: pushBootstrapSubscriptionId
       },
