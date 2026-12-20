@@ -660,3 +660,12 @@ The obsolete `private.device_registration_nonces` replay table and nonce payload
 - Verified live DB: `to_regclass('private.device_registration_nonces')` returns NULL; current RPC definition contains no nonce reference.
 
 This removes only the replay-nonce mechanism. It does not by itself complete the invitation-scoped Subscription ID migration or remove the legacy `private.device_registrations` table and registration RPC; those remain separate migration work and must be retired when the invitation-scoped flow replaces them.
+
+
+## 67. Pairwise invitation creation does not require device registration (2026-12-20)
+
+- Removed the `private.device_registrations` existence check from `public.create_pairwise_invitation_v2()`.
+- Creating an invitation now requires only a valid anonymous Supabase Auth identity. It generates a cryptographically random one-time invitation secret and stores only its hash in `private.pairwise_invitation_bindings`.
+- This change does not register a device, read or store a OneSignal Subscription ID, or weaken the one-time invitation claim.
+- The redemption-side device-registration check and the existing push-permission issuer still depend on `private.device_registrations`; they are separate remaining dependencies and are not represented as removed by this change.
+- Applied live migration: `20261220183000_pairwise_invitation_no_device_registration.sql`.
