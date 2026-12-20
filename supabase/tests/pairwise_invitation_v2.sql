@@ -89,8 +89,8 @@ begin
     raise exception 'pairwise_contact_surrogates_not_derived_from_invitation_id';
   end if;
 
-  if v_surrogate is distinct from case when v_redeemer=v_user_a then v_surrogate_b else v_surrogate_a end
-     or v_reverse_surrogate is distinct from case when v_owner=v_user_a then v_surrogate_b else v_surrogate_a end then
+  if v_surrogate is distinct from (case when v_redeemer=v_user_a then v_surrogate_b else v_surrogate_a end)
+     or v_reverse_surrogate is distinct from (case when v_owner=v_user_a then v_surrogate_b else v_surrogate_a end) then
     raise exception 'pairwise_directional_surrogate_mapping_invalid';
   end if;
 
