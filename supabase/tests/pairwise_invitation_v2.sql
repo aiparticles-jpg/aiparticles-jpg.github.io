@@ -46,6 +46,16 @@ begin
   end if;
 
   if not has_function_privilege('service_role',
+      'public.resolve_pairwise_push_permission_target_v1(uuid,text)', 'EXECUTE')
+     or has_function_privilege('authenticated',
+      'public.resolve_pairwise_push_permission_target_v1(uuid,text)', 'EXECUTE') then
+    raise exception 'pairwise_push_target_resolver_grants_invalid';
+  end if;
+  if position('push_permission_ciphertext' in pg_get_functiondef('public.submit_pairwise_message_v1(text,bigint,jsonb)'::regprocedure))=0 then
+    raise exception 'pairwise_message_retry_does_not_preserve_push_permission_payload';
+  end if;
+
+  if not has_function_privilege('service_role',
       'public.create_pairwise_invitation_with_push_v1(uuid,text)', 'EXECUTE')
      or not has_function_privilege('service_role',
       'public.redeem_pairwise_invitation_for_service_v1(text,uuid)', 'EXECUTE') then
