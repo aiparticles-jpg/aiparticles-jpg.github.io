@@ -93,4 +93,5 @@ test("reverse push bootstrap is attached to the first pairwise Inbox message and
  assert.match(submit,/submit_pairwise_message_with_push_bootstrap_v1/);
  assert.match(consume,/consume_pairwise_push_bootstrap_v1/);
  assert.match(consume,/allowed_sender_user_id:user\.id/);
+ assert.match(consume,/sender_surrogate_for_recipient:row\.sender_surrogate_for_recipient/);
 });
