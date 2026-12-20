@@ -217,6 +217,23 @@ test("actual app rebases a redeemed pair on the latest local E2EE secret before 
   assert.equal(ui.saved[0].contact.local_is_canonical_a, true);
 });
 
+test("actual app refuses to save an existing pair when its local E2EE secret is missing", async () => {
+  const redeemed = {
+    contact_surrogate: "stable-existing-surrogate",
+    local_is_canonical_a: true,
+    permission_ciphertext: "new-permission"
+  };
+  const { context, ui } = makeImportContext({
+    contacts: [],
+    latestContacts: [],
+    redeemedContact: redeemed,
+    name: "Контакт"
+  });
+  await runInContext(importSource, context, "importContactFromInput()");
+  assert.equal(ui.saved.length, 0);
+  assert.match(ui.status, /existing_pairwise_contact_not_found_locally/);
+});
+
 test("actual app import function refuses a name occupied after redemption and keeps the redeemed result pending", async () => {
   const newContact = { contact_surrogate: "new-surrogate", local_is_canonical_a: false };
   const { context, ui } = makeImportContext({ contacts: [], redeemedContact: newContact, conflict: true });
