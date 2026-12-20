@@ -28,14 +28,14 @@ Deno.serve(async req=>{
   p_sender_id:user.id,p_contact_surrogate:body.contact_surrogate
  });
  const target=Array.isArray(targetRows)?targetRows[0]:targetRows;
- if(targetError||!target||!uuid.test(target.recipient_id)||!/^[0-9a-f]{64}$/.test(target.sender_surrogate_for_recipient)) {
+ if(targetError||!target||!uuid.test(target.recipient_id)) {
   return json({ok:false,error:"pairwise_push_target_unavailable"},409);
  }
  const {data:key,error:keyError}=await admin.rpc("get_push_permission_key_for_service_v1");
  if(keyError||typeof key!=="string"||!/^[0-9a-f]{64}$/i.test(key))return json({ok:false,error:"push_key_unavailable"},503);
  const permission={v:1,purpose:"voicelink-push-permission",aud:"voicelink-render-push",allowed_sender_user_id:target.recipient_id,
-  recipient_subscription_id:body.subscription_id,sender_surrogate_for_recipient:target.sender_surrogate_for_recipient};
- const token=await sealPermission(key,permission,user.id+"|"+target.recipient_id+"|"+body.contact_surrogate+"|"+body.sender_seq+"|"+body.subscription_id+"|"+target.sender_surrogate_for_recipient);
+  recipient_subscription_id:body.subscription_id,sender_surrogate_for_recipient:body.contact_surrogate};
+ const token=await sealPermission(key,permission,user.id+"|"+target.recipient_id+"|"+body.contact_surrogate+"|"+body.sender_seq+"|"+body.subscription_id+"|"+body.contact_surrogate);
  const payload={...body.payload,push_permission_ciphertext:token};
  const {data:rows,error}=await userClient.rpc("submit_pairwise_message_v1",{p_contact_surrogate:body.contact_surrogate,p_sender_seq:body.sender_seq,p_payload:payload});
  const row=Array.isArray(rows)?rows[0]:rows;
