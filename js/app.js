@@ -3,7 +3,7 @@ import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
 import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=32";
 import { getCurrentSignalingIdentity } from "./local-identity.js?v=3";
 import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, getMyInvitation, clearMyInvitation, getIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, getSupabaseSequenceState, getSupabaseInboxCursor, listSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity, getPairwiseContact, listPairwiseContacts, savePairwiseContact, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState, migrateLegacyDataToPairwise } from "./local-store.js?v=43";
-import { createPairwiseInvitation, hashPairwiseInvitationId, issuePairwisePushPermissions } from "./pairwise-identity-client.mjs?v=2";
+import { createPairwiseInvitation, hashPairwiseInvitationId, issuePairwisePushPermissions } from "./pairwise-identity-client.mjs?v=3";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=2";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveCreatedPairwiseContact, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=3";
 import { isSupabaseContactActive } from "./supabase-contact-migration.mjs?v=1";
@@ -11,7 +11,7 @@ import { loginOneSignalUser, getOptionalOneSignalSubscriptionId, getOneSignalPus
 import { getSupabaseIdentity, getSupabaseClient, registerOneSignalDevice, submitSupabaseDiagnosticSnapshot } from "./supabase-client.js?v=18";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { createConversationRepositoryClient } from "./conversation-repository-client.mjs?v=1";
-import { mapLegacyPairwiseContacts } from "./pairwise-identity-client.mjs?v=2";
+import { mapLegacyPairwiseContacts } from "./pairwise-identity-client.mjs?v=3";
 import { createPairwiseCallSignalingTransport } from "./pairwise-call-signaling-v2.mjs?v=2";
 import { acquirePairwiseCallTabLock } from "./pairwise-call-lock-v2.mjs?v=2";
 import { createPairwiseOutgoingCallState } from "./pairwise-call-domain-v2.mjs?v=2";
