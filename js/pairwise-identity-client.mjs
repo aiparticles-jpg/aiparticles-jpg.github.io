@@ -2,7 +2,6 @@ const INVITATION_VERSION = "2026-12-17";
 const INVITATION_ID_RE = /^[A-Za-z0-9_-]{43}$/;
 const SURROGATE_RE = /^[0-9a-f]{64}$/;
 const PERMISSION_RE = /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}$/;
-const HASH_RE = /^[0-9a-f]{64}$/;
 
 function fail(message) { throw new Error(message); }
 
@@ -48,14 +47,12 @@ export async function redeemPairwiseInvitation(supabase, invitationPackage) {
   const {data,error}=await supabase.functions.invoke("redeem-pairwise-invitation",{body:{invitation_id:parsed.invitation_id}});
   if(error)throw error;
   if(data?.ok!==true||!SURROGATE_RE.test(data.contact_surrogate)||
-    !SURROGATE_RE.test(data.conversation_context)||!HASH_RE.test(data.invitation_key_hash)||
+    !SURROGATE_RE.test(data.conversation_context)||
     (data.permission_ciphertext!=null&&(typeof data.permission_ciphertext!=="string"||!PERMISSION_RE.test(data.permission_ciphertext)))) {
     fail(data?.error||"invalid_pairwise_redemption_response");
   }
-  const expectedHash=await hashPairwiseInvitationId(parsed.invitation_id);
-  if(expectedHash!==data.invitation_key_hash)fail("pairwise_invitation_key_hash_mismatch");
   return Object.freeze({contact_surrogate:data.contact_surrogate,conversation_context:data.conversation_context,
-    invitation_key_hash:data.invitation_key_hash,permission_ciphertext:data.permission_ciphertext||null});
+    permission_ciphertext:data.permission_ciphertext||null});
 }
 
 /** Resolve legacy UUIDs through the authenticated server mapping RPC. */
@@ -87,14 +84,6 @@ export async function mapLegacyPairwiseContacts(supabase, legacyPeerIds) {
   return Object.freeze(result);
 }
 
-export async function hashPairwiseInvitationId(invitationId) {
-  if(typeof invitationId!=="string"||!INVITATION_ID_RE.test(invitationId))fail("invalid_invitation_id");
-  if(!globalThis.crypto?.subtle)fail("webcrypto_unavailable");
-  const bytes=new TextEncoder().encode(invitationId);
-  const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
-  return Array.from(digest,byte=>byte.toString(16).padStart(2,"0")).join("");
-}
-
 export async function loadMyPairwiseContacts(supabase) {
   if(!supabase||typeof supabase.rpc!=="function")fail("supabase_client_required");
   const {data,error}=await supabase.rpc("get_pairwise_contacts_v2");
@@ -102,10 +91,10 @@ export async function loadMyPairwiseContacts(supabase) {
   if(!Array.isArray(data))fail("invalid_pairwise_contact_list");
   return Object.freeze(data.map(row=>{
     if(!row||!SURROGATE_RE.test(row.contact_surrogate)||!SURROGATE_RE.test(row.conversation_context)||
-      typeof row.local_is_canonical_a!=="boolean"||(row.invitation_key_hash!=null&&!HASH_RE.test(row.invitation_key_hash))) {
+      typeof row.local_is_canonical_a!=="boolean") {
       fail("invalid_pairwise_contact_record");
     }
     return Object.freeze({contact_surrogate:row.contact_surrogate,conversation_context:row.conversation_context,
-      local_is_canonical_a:row.local_is_canonical_a,invitation_key_hash:row.invitation_key_hash||null});
+      local_is_canonical_a:row.local_is_canonical_a});
   }));
 }
