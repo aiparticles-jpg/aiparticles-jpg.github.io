@@ -396,32 +396,6 @@ try {
         });
       }
     }, { label });
-    await context.route("https://signal-backend-9tai.onrender.com/**", route => {
-      const url = new URL(route.request().url());
-      if (url.pathname === "/v1/register-device") {
-        // The trusted device row is seeded directly in private.device_registrations
-        // below. Mock only the browser attestation handshake; the real invite RPC
-        // still checks the seeded server-side prerequisite.
-        return route.fulfill({
-          status: 200,
-          contentType: "application/json",
-          body: JSON.stringify({
-            ok: true,
-            attestation: "ci-test-attestation",
-            issued_at: Date.now(),
-            expires_at: Date.now() + 300000
-          })
-        });
-      }
-      return route.continue();
-    });
-    await context.route("https://lcmccpecmtnqknthtijl.supabase.co/rest/v1/rpc/register_device_attestation", route =>
-      route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({ ok: true, registered: true })
-      })
-    );
     return context;
   }
 
@@ -431,19 +405,6 @@ try {
   const userB = await bootUser(contextB, "User B", pageErrors, pages, temporaryUserIds);
   assert.notEqual(userA.userId, userB.userId,
     "The two browser contexts unexpectedly share one Supabase Auth identity.");
-
-  // Seed the trusted server-side device prerequisite for these isolated test
-  // users. The browser never gets a forged attestation; production RPC checks
-  // the real private registration row before issuing an invitation.
-  await db.query(
-    `insert into private.device_registrations(user_id, subscription_id)
-     values ($1::uuid, $2::uuid), ($3::uuid, $4::uuid)
-     on conflict (user_id) do update
-       set subscription_id = excluded.subscription_id, updated_at = clock_timestamp()`,
-    [userA.userId, "31ebe68c-faa7-4c2e-8363-5003c1556b97",
-     userB.userId, "6f2c44c8-c6a0-40b5-bd94-2b8bd1d200ee"]
-  );
-  console.log("PASS: isolated test users have trusted server-side device-registration fixtures.");
 
   // User A creates a real one-time invitation through the production UI and RPC.
   await userA.page.locator("#profile-dock-button").click();
