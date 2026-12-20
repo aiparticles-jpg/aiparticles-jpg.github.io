@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resolveRedeemedPairwiseContact } from "../js/pairwise-invitation-flow-v2.mjs?v=9";
-import { derivePairwiseContactSurrogate } from "../js/pairwise-identity-client.mjs?v=9";
+import { derivePairwiseContactSurrogate, inspectPairwiseInvitation } from "../js/pairwise-identity-client.mjs?v=9";
 
 const invitation = id => ({ version: "2026-12-17", invitation_id: id });
 const permission = suffix => "v1." + "A".repeat(16) + "." + suffix.repeat(22);
@@ -124,4 +124,28 @@ test("redemption fails closed if the server surrogate is absent from the authent
     ),
     /redeemed_pairwise_contact_not_resolved/
   );
+});
+
+test("invitation preview uses the same redemption endpoint without consuming the invitation", async () => {
+  const stableSurrogate = "e".repeat(64);
+  let request;
+  const supabase = {
+    functions: {
+      invoke: async (name, options) => {
+        request = { name, options };
+        return { data: { ok: true, contact_surrogate: stableSurrogate }, error: null };
+      }
+    }
+  };
+  const result = await inspectPairwiseInvitation(supabase, invitation("V".repeat(43)));
+  assert.equal(result, stableSurrogate);
+  assert.equal(request.name, "redeem-pairwise-invitation");
+  assert.equal(request.options.body.preview, true);
+});
+
+test("invitation preview returns null for a pair that does not exist yet", async () => {
+  const supabase = {
+    functions: { invoke: async () => ({ data: { ok: true, contact_surrogate: null }, error: null }) }
+  };
+  assert.equal(await inspectPairwiseInvitation(supabase, invitation("W".repeat(43))), null);
 });
