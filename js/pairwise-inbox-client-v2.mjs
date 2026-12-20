@@ -4,7 +4,8 @@ import {
   deletePairwiseOutboxMessage,
   listPairwiseOutboxMessages,
   addPairwiseConversationEvent,
-  updatePairwiseConversationDeliveryStatus
+  updatePairwiseConversationDeliveryStatus,
+  markPairwisePushBootstrapSent
 } from "./local-store.js?v=43";
 import {
   encryptPairwiseEnvelopeV2,
@@ -130,6 +131,7 @@ export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queu
     throw new Error("pairwise_outbox_requires_reencrypt");
   }
   const acknowledgement = await submitEnvelope(supabase, contact, senderSeq, envelope, pushBootstrap?.subscriptionId || null, pushBootstrap?.accessToken || null);
+  if (pushBootstrap?.subscriptionId) await markPairwisePushBootstrapSent(contact.contact_surrogate);
   if (queued.type === "text" && typeof queued.message_id === "string") {
     await updatePairwiseConversationDeliveryStatus(
       contact.contact_surrogate, queued.message_id, "sent", acknowledgement.created_at
