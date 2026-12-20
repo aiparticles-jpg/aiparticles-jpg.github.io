@@ -29,6 +29,12 @@ begin
     insert into private.pairwise_invitation_bindings(token_hash,owner_id,invitation_payload)
     values(v_hash,v_owner,v_payload);
 
+    if public.get_pairwise_invitation_payload_for_service_v1(v_token,v_redeemer)<>v_payload then
+      raise exception 'payload_prefetch_mismatch';
+    end if;
+    if not exists(select 1 from private.pairwise_invitation_bindings where token_hash=v_hash) then
+      raise exception 'payload_prefetch_consumed_invitation';
+    end if;
     v_preview:=public.inspect_pairwise_invitation_for_service_v1(v_token,v_redeemer);
     if v_preview<>v_existing.user_a_surrogate_for_b then raise exception 'preview_existing_pair_surrogate_mismatch'; end if;
     if not exists(select 1 from private.pairwise_invitation_bindings where token_hash=v_hash) then
