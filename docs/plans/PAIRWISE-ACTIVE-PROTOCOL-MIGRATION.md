@@ -712,3 +712,6 @@ Implemented the reverse direction using the first normal pairwise Inbox message,
 Live DB verification: new service-only submit/consume RPCs and the updated fetch RPC exist; the temporary ciphertext column exists; `private.device_registrations` remains absent. The new Edge Functions are active.
 
 **Remaining verification:** automated syntax/contract workflows and real two-browser push exchange must pass before declaring the reverse direction fully validated. The service-encrypted bootstrap ciphertext is cleared on consumption; no persistent Subscription ID registry was added.
+
+
+Validation update (2026-12-20): the latest browser module syntax/contract workflow completed successfully after the reverse bootstrap wiring and cache-bust changes. Live SQL checks confirm the corrected consume RPC returns the sender surrogate from the recipient's perspective, exposes no execute grants to browser roles, and remains service-role-only. GitHub Pages build succeeded; its deploy job is still queued. A real two-browser reverse push exchange has not yet been observed, so the end-to-end behavior remains pending device validation.
