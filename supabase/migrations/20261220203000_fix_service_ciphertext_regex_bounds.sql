@@ -1,5 +1,5 @@
 -- PostgreSQL ARE repetition upper bounds are limited; use an unbounded
--- base64url suffix plus an explicit length check instead of {22,4096}.
+-- base64url suffix plus an explicit length check instead of an oversized bound.
 alter table private.pairwise_inbox_messages
   drop constraint if exists pairwise_inbox_push_bootstrap_ciphertext_check;
 alter table private.pairwise_inbox_messages
