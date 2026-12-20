@@ -1,5 +1,4 @@
 const express = require("express");
-const { issueDeviceAttestation } = require("./device-registration");
 const { validatePushPermissionRequest } = require("./push-permission");
 
 const app = express();
@@ -328,60 +327,6 @@ app.get("/health-probe", (req, res) => sendHealthProbe(req, res, false));
 app.get("/health-probe-headers", (req, res) => sendHealthProbe(req, res, true));
 
 
-
-// Additive device-ownership proof endpoint. The authenticated Supabase JWT,
-// not a caller-supplied user_id, determines the owner of the subscription.
-app.post("/v1/register-device", async (req, res) => {
-  res.set("Cache-Control", "no-store");
-  const now = Date.now();
-  cleanupCache(rateCache, now);
-  const ip = req.ip || req.socket.remoteAddress || "unknown";
-  if (!rateLimitSliding("device-registration:" + ip, 12, 60_000, now)) {
-    return res.status(429).json({ ok: false, error: "rate_limited" });
-  }
-
-  const body = req.body;
-  if (!body || typeof body !== "object" || Array.isArray(body) ||
-      Object.keys(body).length !== 1 || typeof body.subscription_id !== "string") {
-    return res.status(400).json({ ok: false, error: "invalid_request" });
-  }
-  const authorization = req.get("Authorization") || "";
-  const match = authorization.match(/^Bearer\s+([^\s]+)$/i);
-  if (!match) return res.status(401).json({ ok: false, error: "invalid_access_token" });
-
-  try {
-    const result = await issueDeviceAttestation({
-      accessToken: match[1],
-      subscriptionId: body.subscription_id,
-      config: {
-        supabaseUrl: process.env.SUPABASE_URL,
-        supabasePublishableKey: process.env.SUPABASE_PUBLISHABLE_KEY,
-        oneSignalRestApiKey: process.env.ONESIGNAL_REST_API_KEY,
-        oneSignalAppId: APP_ID,
-        attestationSecret: process.env.DEVICE_ATTESTATION_SECRET
-      },
-      now
-    });
-    return res.status(200).json({
-      ok: true,
-      attestation: result.attestation,
-      issued_at: result.issued_at,
-      expires_at: result.expires_at
-    });
-  } catch (error) {
-    const status = [400, 401, 403, 503].includes(error.status) ? error.status : 503;
-    console.warn(JSON.stringify({
-      event: "device_registration_rejected",
-      code: error.code || "internal",
-      status,
-      at: new Date().toISOString()
-    }));
-    return res.status(status).json({
-      ok: false,
-      error: error.code || "registration_unavailable"
-    });
-  }
-});
 
 app.post("/v1/push", async (req, res) => {
   const now = Date.now();
