@@ -1,7 +1,6 @@
 import {
   parsePairwiseInvitationPackage,
   redeemPairwiseInvitation,
-  hashPairwiseInvitationId,
   loadMyPairwiseContacts
 } from "./pairwise-identity-client.mjs?v=6";
 
@@ -54,8 +53,7 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
   const contacts = await loadMyPairwiseContacts(supabase);
   const matches = contacts.filter(contact =>
     contact.contact_surrogate === redemption.contact_surrogate &&
-    contact.conversation_context === redemption.conversation_context &&
-    contact.invitation_key_hash === redemption.invitation_key_hash
+    contact.conversation_context === redemption.conversation_context
   );
   if (matches.length !== 1) fail("redeemed_pairwise_contact_not_resolved");
   const contact = matches[0];
@@ -69,25 +67,8 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
     conversation_context: contact.conversation_context,
     local_is_canonical_a: contact.local_is_canonical_a,
     shared_secret: invitation.invitation_id,
-    invitation_key_hash: contact.invitation_key_hash,
     ...(redemption.permission_ciphertext ? { permission_ciphertext: redemption.permission_ciphertext } : {}),
     ...(typeof displayName === "string" && displayName ? { display_name: displayName } : {})
   });
 }
 
-export async function resolveCreatedPairwiseContact(supabase, invitationPackage, displayName) {
-  const invitation = parsePairwiseInvitationPackage(invitationPackage);
-  const expectedHash = await hashPairwiseInvitationId(invitation.invitation_id);
-  const contacts = await loadMyPairwiseContacts(supabase);
-  const matches = contacts.filter(contact => contact.invitation_key_hash === expectedHash);
-  if (matches.length !== 1) fail("created_pairwise_contact_not_resolved");
-  const contact = matches[0];
-  return Object.freeze({
-    contact_surrogate: contact.contact_surrogate,
-    conversation_context: contact.conversation_context,
-    local_is_canonical_a: contact.local_is_canonical_a,
-    shared_secret: invitation.invitation_id,
-    invitation_key_hash: contact.invitation_key_hash,
-    ...(typeof displayName === "string" && displayName ? { display_name: displayName } : {})
-  });
-}
