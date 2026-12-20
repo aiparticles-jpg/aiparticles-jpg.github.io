@@ -63,9 +63,9 @@ begin
   on conflict(recipient_id) do update set last_seq=counters.last_seq+1
   returning last_seq into v_recipient_seq;
 
-  insert into private.pairwise_inbox_messages(sender_id,recipient_id,sender_seq,recipient_seq,payload,created_at)
+  insert into private.pairwise_inbox_messages as inserted(sender_id,recipient_id,sender_seq,recipient_seq,payload,created_at)
   values(v_sender_id,v_pair.peer_id,p_sender_seq,v_recipient_seq,p_payload,clock_timestamp())
-  returning message_id,created_at into v_message_id,v_created_at;
+  returning inserted.message_id,inserted.created_at into v_message_id,v_created_at;
 
   return query select v_message_id,v_recipient_seq,v_created_at;
 end;
