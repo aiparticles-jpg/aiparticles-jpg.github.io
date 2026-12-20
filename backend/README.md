@@ -55,7 +55,7 @@ The request contains the caller's own Supabase Auth UUID, the opaque encrypted d
 
 The backend decrypts the permission with `PUSH_PERMISSION_AES256GCM_KEY`, validates that the embedded `allowed_sender_user_id` matches the caller, and obtains the destination Subscription ID and recipient-specific sender surrogate from the authenticated ciphertext. It then submits the push to OneSignal. The backend does not query Supabase or persist the permission ciphertext during delivery.
 
-Each browser obtains only its own directional capability from the authenticated Supabase `issue-push-permissions` Edge Function and stores it locally in IndexedDB. Supabase does not maintain a `private.push_permissions` table or a permission readback API. Loss of the browser's local identity/contact state is not recoverable from a server-side permission backup.
+Directional capabilities are created by the active invitation flow: `create-pairwise-invitation` optionally submits the creator's own Subscription ID as server-encrypted invitation data; `redeem-pairwise-invitation` consumes that data and returns the redeemer's opaque capability. The reverse direction is carried by the first ordinary `submit-pairwise-message` payload as `push_permission_ciphertext`. Browsers store only opaque capabilities in IndexedDB. No device-registration table, persistent push-permission table, permission readback API, or recurring issuance function exists.
 
 ### Legacy UUID endpoint
 
