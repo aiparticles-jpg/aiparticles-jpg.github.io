@@ -21,7 +21,7 @@ function runInContext(source, context, expression) {
   return vm.runInNewContext(`${source}\n;${expression}`, context);
 }
 
-function makeRefreshContext({ contacts, state, invitation = { invitation_id: "invite" }, name = "Дамир" }) {
+function makeRefreshContext({ contacts, state, invitation = { invitation_id: "invite" }, name = "Дамир", previewSurrogate = null }) {
   const ui = { status: "", error: false, buttonUpdates: 0, debug: [] };
   const context = {
     contactNameLookupRevision: 0,
@@ -30,6 +30,8 @@ function makeRefreshContext({ contacts, state, invitation = { invitation_id: "in
     pairwiseNameConflict: false,
     els: { contactName: { value: name } },
     listPairwiseContacts: async () => contacts,
+    inspectPairwiseInvitation: async () => previewSurrogate,
+    getSupabaseClient: () => ({}),
     resolvePairwiseContactNameState: async () => {
       if (state instanceof Error) throw state;
       return state;
@@ -53,6 +55,24 @@ test("actual app refreshContactNameState handles an existing contact without Ref
   assert.equal(context.pairwiseNameConflict, false);
   assert.equal(ui.status, "Этот контакт уже существует под именем «Дамир».");
   assert.equal(ui.error, false);
+});
+
+test("actual app refresh resolves an existing pair by server preview when invitation ID changed", async () => {
+  const contact = {
+    contact_surrogate: "stable-existing-surrogate",
+    display_name: "Дамир",
+    local_is_canonical_a: true
+  };
+  const { context, ui } = makeRefreshContext({
+    contacts: [contact],
+    state: { existingContact: null, nameConflict: true },
+    invitation: { invitation_id: "a-different-invitation-id" },
+    previewSurrogate: "stable-existing-surrogate"
+  });
+  await runInContext(refreshSource, context, "refreshContactNameState()");
+  assert.equal(context.matchingPairwiseContact, contact);
+  assert.equal(context.pairwiseNameConflict, false);
+  assert.equal(ui.status, "Этот контакт уже существует под именем «Дамир».");
 });
 
 test("actual app refreshContactNameState fails closed when contact lookup throws", async () => {
@@ -81,7 +101,7 @@ function makeImportContext({ contacts, redeemedContact, conflict = false, invita
       keepExistingName ? existingContact.display_name : requestedName,
     resolveRedeemedPairwiseContact: async (...args) => { ui.redemptionCalls++; ui.resolutionLocalContacts = args[3]; return redeemedContact; },
     getSupabaseClient: () => ({}),
-    hasPairwiseContactNameConflict: () => conflict,
+    hasPairwiseContactNameConflict: (...args) => { ui.nameConflictArgs = args; return conflict; },
     saveImportedPairwiseContact: async (contact, displayName) => { ui.saved.push({ contact, displayName }); },
     setContactNameStatus: (message, error = false) => { ui.status = message; ui.error = error; },
     updateImportContactButton: () => { ui.buttonUpdates++; },
@@ -145,6 +165,26 @@ test("actual app passes its local contact snapshot to redemption resolution", as
   assert.equal(ui.resolutionLocalContacts, contacts);
   assert.equal(ui.saved[0].contact.permission_ciphertext, "new-permission");
   assert.equal(ui.saved[0].contact.shared_secret, "S".repeat(43));
+});
+
+test("actual app excludes the resolved existing contact from the final name-collision check", async () => {
+  const existing = {
+    contact_surrogate: "stable-existing-surrogate",
+    local_is_canonical_a: false,
+    shared_secret: "S".repeat(43),
+    display_name: "Дамир"
+  };
+  const redeemed = { ...existing, permission_ciphertext: "new-permission" };
+  const { context, ui } = makeImportContext({
+    contacts: [existing],
+    redeemedContact: redeemed,
+    invitation: { invitation_id: "new-invite-for-same-pair" },
+    name: "Дамир"
+  });
+  await runInContext(importSource, context, "importContactFromInput()");
+  assert.equal(ui.saved.length, 1);
+  assert.equal(ui.saved[0].contact.shared_secret, "S".repeat(43));
+  assert.equal(ui.nameConflictArgs[2], "stable-existing-surrogate");
 });
 
 test("actual app import function refuses a name occupied after redemption and keeps the redeemed result pending", async () => {
