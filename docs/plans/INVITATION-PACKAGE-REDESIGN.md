@@ -89,7 +89,7 @@ For each directed viewer/subject relationship, Supabase provides a stable surrog
 - A sees C as `surrogate_C_for_A`.
 - B sees C as `surrogate_C_for_B`.
 - These values are different and must not allow A and B to correlate C by identifier.
-- The same viewer must receive the same surrogate for the same contact across sessions, including after that contact is deleted and later added again. Reusing the stable surrogate is intentional: it lets a still-valid permanent push permission work again without a new relationship-generation mechanism.
+- The same viewer must receive the same surrogate for the same contact across sessions, including after that contact is deleted and later added again. Reusing the stable surrogate is intentional: it lets a locally retained capability continue to address the same contact identity without a new relationship-generation mechanism.
 
 A suitable derivation is a server-side HMAC with a secret held only by trusted server components:
 
@@ -354,6 +354,8 @@ Before changing any live contact identifiers, the following coupling was confirm
 
 Implement directional push-permission issuance and storage. The permission must be AEAD-encrypted for Render, bound to the authorized sender, and carry the recipient's Subscription ID only inside ciphertext. Provisioning must keep the shared key exclusively in Supabase/Render trusted environments. After that, define envelope v2 and migrate inbox, SharedWorker, call routing, Service Worker, and IndexedDB together.
 
+
+The dated subsections 12.10–12.17 below are historical implementation checkpoints. They record what was built and tested at those dates, including the now-superseded server-side permission-storage design. They are not current requirements; section 12.18 is authoritative for the current push-capability storage model.
 
 ## 12.10 Historical checkpoint — server-side push-permission storage (2026-12-17; superseded 2026-12-20)
 
