@@ -4,7 +4,7 @@ import {
   advancePairwiseIncomingSequence, getPairwiseSequenceState,
   addPairwiseConversationEvent, updatePairwiseConversationDeliveryStatus,
   savePairwiseInboxQuarantine, getPairwiseCallState, setPairwiseCallState, savePairwisePushPermission
-} from "./local-store.js?v=49";
+} from "./local-store.js?v=51";
 import { fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=6";
 import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=4";
 import { reducePairwiseCallSignal } from "./pairwise-call-domain-v2.mjs?v=2";
@@ -78,52 +78,6 @@ function openExistingDb() {
       reject(new Error("SharedWorker не имеет права создавать или обновлять рабочую IndexedDB."));
     };
   });
-}
-async function readCursor() {
-  const db = await openExistingDb();
-  try {
-    return await new Promise((resolve, reject) => {
-      if (!db.objectStoreNames.contains("meta")) return reject(new Error("В IndexedDB отсутствует meta store."));
-      const tx = db.transaction("meta", "readonly");
-      const request = tx.objectStore("meta").get("supabase_inbox_cursor:" + userId);
-      request.onsuccess = () => resolve(String(request.result?.recipient_seq ?? "0"));
-      request.onerror = () => reject(request.error || new Error("Не удалось прочитать durable Inbox cursor."));
-      tx.onerror = () => reject(tx.error || new Error("Ошибка чтения durable Inbox cursor."));
-    });
-  } finally { db.close(); }
-}
-async function commitCursor(recipientSeq) {
-  const value = String(recipientSeq);
-  if (!/^(0|[1-9][0-9]*)$/.test(value)) throw new TypeError("Некорректный recipient_seq для cursor commit.");
-  const db = await openExistingDb();
-  try {
-    await new Promise((resolve, reject) => {
-      if (!db.objectStoreNames.contains("meta")) return reject(new Error("В IndexedDB отсутствует meta store."));
-      const tx = db.transaction("meta", "readwrite");
-      const store = tx.objectStore("meta");
-      const key = "supabase_inbox_cursor:" + userId;
-      const request = store.get(key);
-      request.onsuccess = () => {
-        const record = request.result || { key, recipient_seq: "0" };
-        const current = String(record.recipient_seq ?? "0");
-        if (!/^(0|[1-9][0-9]*)$/.test(current)) {
-          try { tx.abort(); } catch {}
-          reject(new Error("В IndexedDB сохранён некорректный durable cursor."));
-          return;
-        }
-        if (BigInt(value) > BigInt(current)) {
-          record.recipient_seq = value;
-          delete record.message_id;
-          record.updated_at = Date.now();
-          store.put(record);
-        }
-      };
-      request.onerror = () => { try { tx.abort(); } catch {} reject(request.error || new Error("Не удалось прочитать cursor перед commit.")); };
-      tx.oncomplete = resolve;
-      tx.onerror = () => reject(tx.error || new Error("Ошибка durable cursor commit."));
-      tx.onabort = () => reject(tx.error || new Error("Durable cursor commit отменён."));
-    });
-  } finally { db.close(); }
 }
 const recoveryRetryScheduler = createInboxRecoveryRetryScheduler({
   enqueue,
@@ -282,7 +236,7 @@ async function connect(port, id, token) {
         }
       });
   }
-  const cursor = await readCursor();
+  const cursor = await getPairwiseInboxCursor();
   // Auth can emit INITIAL_SESSION/TOKEN_REFRESHED immediately after the page
   // posts CONNECT, while this async handshake is still awaiting IndexedDB.
   // Apply every queued token before making the port eligible.
