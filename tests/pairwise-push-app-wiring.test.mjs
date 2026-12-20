@@ -87,6 +87,7 @@ test("reverse push bootstrap is attached to the first pairwise Inbox message and
  const client=await readFile(new URL("../js/pairwise-inbox-client-v2.mjs",import.meta.url),"utf8");
  const submit=await readFile(new URL("../supabase/functions/submit-pairwise-push-bootstrap/index.ts",import.meta.url),"utf8");
  const consume=await readFile(new URL("../supabase/functions/consume-pairwise-push-bootstrap/index.ts",import.meta.url),"utf8");
+ const redeem=await readFile(new URL("../supabase/functions/redeem-pairwise-invitation/index.ts",import.meta.url),"utf8");
  assert.match(app,/pushBootstrapSubscriptionId=contact\.push_bootstrap_sent_at\?null:await getOptionalOneSignalSubscriptionId\(\)/);
  assert.match(runtime,/consume-pairwise-push-bootstrap/);
  assert.match(runtime,/savePairwisePushPermission\(contact\.contact_surrogate,\s*data\.permission_ciphertext\)/);
@@ -95,4 +96,6 @@ test("reverse push bootstrap is attached to the first pairwise Inbox message and
  assert.match(consume,/consume_pairwise_push_bootstrap_v1/);
  assert.match(consume,/allowed_sender_user_id:user\.id/);
  assert.match(consume,/sender_surrogate_for_recipient:row\.sender_surrogate_for_recipient/);
+ assert.match(redeem,/allowed_sender_user_id:user\.id/);
+ assert.match(redeem,/sender_surrogate_for_recipient:row\.redeemer_surrogate_for_owner/);
 });
