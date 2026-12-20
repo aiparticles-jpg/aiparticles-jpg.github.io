@@ -172,4 +172,8 @@ test("deployed redemption Edge Function source has a non-consuming preview branc
   assert.match(source, /inspect_pairwise_invitation_for_service_v1/);
   assert.match(source, /return json\(\{ok:false,error:"invitation_preview_failed"\},409\)/);
   assert.match(source, /return json\(\{ok:true,contact_surrogate:contactSurrogate\|\|null\}\)/);
+  assert.match(source, /const ownerSubscriptionCiphertext=row\.invitation_payload\?\.push_subscription_ciphertext\?\?null/);
+  assert.match(source, /await open\(key,ownerSubscriptionCiphertext,/);
+  assert.match(source, /permissionCiphertext=await seal\(key,permission,/);
+  assert.match(source, /permission_ciphertext:permissionCiphertext/);
 });
