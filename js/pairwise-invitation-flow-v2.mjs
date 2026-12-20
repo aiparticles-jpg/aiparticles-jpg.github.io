@@ -51,7 +51,7 @@ export async function restoreIssuedPairwiseContactSecrets(supabase, issuedInvita
   for (const contact of contacts) {
     const matches = [];
     for (const item of issuedInvitations) {
-      const invitationId = typeof item === "string" ? item : item?.id;
+      const invitationId = typeof item === "string" ? item : item?.invitation_id;
       if (typeof invitationId !== "string") continue;
       const expected = await derivePairwiseContactSurrogate(invitationId, contact.local_is_canonical_a);
       if (expected === contact.contact_surrogate) matches.push(invitationId);
