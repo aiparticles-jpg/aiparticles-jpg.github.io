@@ -47,11 +47,10 @@ export async function redeemPairwiseInvitation(supabase, invitationPackage) {
   const {data,error}=await supabase.functions.invoke("redeem-pairwise-invitation",{body:{invitation_id:parsed.invitation_id}});
   if(error)throw error;
   if(data?.ok!==true||!SURROGATE_RE.test(data.contact_surrogate)||
-    !SURROGATE_RE.test(data.conversation_context)||
     (data.permission_ciphertext!=null&&(typeof data.permission_ciphertext!=="string"||!PERMISSION_RE.test(data.permission_ciphertext)))) {
     fail(data?.error||"invalid_pairwise_redemption_response");
   }
-  return Object.freeze({contact_surrogate:data.contact_surrogate,conversation_context:data.conversation_context,
+  return Object.freeze({contact_surrogate:data.contact_surrogate,
     permission_ciphertext:data.permission_ciphertext||null});
 }
 
@@ -74,10 +73,10 @@ export async function mapLegacyPairwiseContacts(supabase, legacyPeerIds) {
       if(!Number.isInteger(index)||index<1||index>batch.length||seen.has(index)||typeof row.is_linked!=="boolean")fail("invalid_legacy_contact_mapping_row");
       seen.add(index);
       if(row.is_linked){
-        if(!SURROGATE_RE.test(row.contact_surrogate)||!SURROGATE_RE.test(row.conversation_context)||typeof row.local_is_canonical_a!=="boolean")fail("invalid_linked_legacy_contact_mapping");
-      }else if(row.contact_surrogate!=null||row.conversation_context!=null||row.local_is_canonical_a!=null)fail("invalid_unlinked_legacy_contact_mapping");
+        if(!SURROGATE_RE.test(row.contact_surrogate)||typeof row.local_is_canonical_a!=="boolean")fail("invalid_linked_legacy_contact_mapping");
+      }else if(row.contact_surrogate!=null||row.local_is_canonical_a!=null)fail("invalid_unlinked_legacy_contact_mapping");
       result.push(Object.freeze({legacy_user_id:batch[index-1],is_linked:row.is_linked,
-        ...(row.is_linked?{contact_surrogate:row.contact_surrogate,conversation_context:row.conversation_context,local_is_canonical_a:row.local_is_canonical_a}:{})}));
+        ...(row.is_linked?{contact_surrogate:row.contact_surrogate,local_is_canonical_a:row.local_is_canonical_a}:{})}));
     }
     if(seen.size!==batch.length)fail("incomplete_legacy_contact_mapping");
   }
@@ -94,7 +93,7 @@ export async function loadMyPairwiseContacts(supabase) {
       typeof row.local_is_canonical_a!=="boolean") {
       fail("invalid_pairwise_contact_record");
     }
-    return Object.freeze({contact_surrogate:row.contact_surrogate,conversation_context:row.conversation_context,
+    return Object.freeze({contact_surrogate:row.contact_surrogate,
       local_is_canonical_a:row.local_is_canonical_a});
   }));
 }
