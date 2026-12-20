@@ -79,7 +79,7 @@ function makeImportContext({ contacts, redeemedContact, conflict = false, invita
     derivePairwiseContactSurrogate: async (_id, role) => role ? "existing-surrogate" : "new-surrogate",
     choosePairwiseContactDisplayName: ({ requestedName, existingContact, keepExistingName }) =>
       keepExistingName ? existingContact.display_name : requestedName,
-    resolveRedeemedPairwiseContact: async () => { ui.redemptionCalls++; return redeemedContact; },
+    resolveRedeemedPairwiseContact: async (...args) => { ui.redemptionCalls++; ui.resolutionLocalContacts = args[3]; return redeemedContact; },
     getSupabaseClient: () => ({}),
     hasPairwiseContactNameConflict: () => conflict,
     saveImportedPairwiseContact: async (contact, displayName) => { ui.saved.push({ contact, displayName }); },
@@ -123,6 +123,28 @@ test("actual app import function redeems and saves a new contact when its name i
   assert.equal(ui.saved.length, 1);
   assert.equal(ui.saved[0].contact, newContact);
   assert.equal(ui.saved[0].displayName, "Новый контакт");
+});
+
+test("actual app passes its local contact snapshot to redemption resolution", async () => {
+  const existing = {
+    contact_surrogate: "stable-existing-surrogate",
+    local_is_canonical_a: false,
+    shared_secret: "S".repeat(43),
+    permission_ciphertext: "old-permission"
+  };
+  const redeemed = {
+    contact_surrogate: "stable-existing-surrogate",
+    local_is_canonical_a: false,
+    shared_secret: "S".repeat(43),
+    permission_ciphertext: "new-permission"
+  };
+  const contacts = [existing];
+  const { context, ui } = makeImportContext({ contacts, redeemedContact: redeemed });
+  await runInContext(importSource, context, "importContactFromInput()");
+  assert.equal(ui.redemptionCalls, 1);
+  assert.equal(ui.resolutionLocalContacts, contacts);
+  assert.equal(ui.saved[0].contact.permission_ciphertext, "new-permission");
+  assert.equal(ui.saved[0].contact.shared_secret, "S".repeat(43));
 });
 
 test("actual app import function refuses a name occupied after redemption and keeps the redeemed result pending", async () => {
