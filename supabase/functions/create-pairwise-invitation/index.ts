@@ -32,9 +32,12 @@ Deno.serve(async req => {
   const subscriptionId=body?.subscription_id ?? null;
   if(subscriptionId!==null&&(typeof subscriptionId!=="string"||!uuid.test(subscriptionId))) return json({ok:false,error:"invalid_subscription_id"},{status:400});
   const admin=createClient(url,service,{auth:{persistSession:false}});
-  const {data:key,error:keyError}=await admin.rpc("get_push_permission_key_for_service_v1");
-  if(keyError||typeof key!=="string"||!/^[0-9a-f]{64}$/i.test(key)) return json({ok:false,error:"push_key_unavailable"},{status:503});
-  const ciphertext=subscriptionId ? await seal(key,subscriptionId,"voicelink:invitation-subscription:v1") : null;
+  let ciphertext=null;
+  if(subscriptionId){
+    const {data:key,error:keyError}=await admin.rpc("get_push_permission_key_for_service_v1");
+    if(keyError||typeof key!=="string"||!/^[0-9a-f]{64}$/i.test(key)) return json({ok:false,error:"push_key_unavailable"},{status:503});
+    ciphertext=await seal(key,subscriptionId,"voicelink:invitation-subscription:v1");
+  }
   const {data:invitationId,error}=await admin.rpc("create_pairwise_invitation_with_push_v1",{p_owner_id:user.id,p_owner_subscription_ciphertext:ciphertext});
   if(error||typeof invitationId!=="string") return json({ok:false,error:"invitation_creation_failed"},{status:500});
   return json({ok:true,invitation_id:invitationId});
