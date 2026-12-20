@@ -3,7 +3,7 @@ import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
 import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=32";
 import { getCurrentSignalingIdentity } from "./local-identity.js?v=3";
 import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, getMyInvitation, clearMyInvitation, getIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, getSupabaseSequenceState, getSupabaseInboxCursor, listSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity, getPairwiseContact, listPairwiseContacts, savePairwiseContact, saveIssuedPairwiseInvitation, listIssuedPairwiseInvitations, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState, migrateLegacyDataToPairwise } from "./local-store.js?v=50";
-import { createPairwiseInvitation } from "./pairwise-identity-client.mjs?v=9";
+import { createPairwiseInvitation, inspectPairwiseInvitation } from "./pairwise-identity-client.mjs?v=9";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=2";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact, restoreIssuedPairwiseContactSecrets } from "./pairwise-invitation-flow-v2.mjs?v=9";
 import { isSupabaseContactActive } from "./supabase-contact-migration.mjs?v=1";
@@ -1689,7 +1689,7 @@ async function importContactFromInput({keepExistingName=false}={}){
    pendingRedeemedPairwiseContact=contact;
   }
   const latestContacts=await listPairwiseContacts();
-  const duplicate=hasPairwiseContactNameConflict(latestContacts,name);
+  const duplicate=hasPairwiseContactNameConflict(latestContacts,name,contact.contact_surrogate);
   if(duplicate){
    pairwiseNameConflict=true;
    matchingPairwiseContact=null;
