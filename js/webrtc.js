@@ -692,7 +692,11 @@ export class WebRtcAudio {
         this.lastIceCandidateAt=Date.now();this.localCandidateCount++;
         const batch=this.iceBatching;
         if(batch&&!batch.stopped){
-          this.pendingLocalCandidates.push(event.candidate.toJSON());
+          const rawCandidate=event.candidate;
+          const candidateString=rawCandidate.candidate;
+          const sdpMid=typeof rawCandidate.sdpMid==="string"&&rawCandidate.sdpMid.length<=128?rawCandidate.sdpMid:null;
+          const sdpMLineIndex=Number.isInteger(rawCandidate.sdpMLineIndex)&&rawCandidate.sdpMLineIndex>=0&&rawCandidate.sdpMLineIndex<=255?rawCandidate.sdpMLineIndex:null;
+          this.pendingLocalCandidates.push({candidate:candidateString,sdpMid,sdpMLineIndex});
           if(batch.descriptionSent)this.flushIceBatch(4,batch).catch(error=>this.onError(error));
         }
         const elapsed=this.iceGatheringStartedAt?((Date.now()-this.iceGatheringStartedAt)/1000).toFixed(3)+"s":"n/a";

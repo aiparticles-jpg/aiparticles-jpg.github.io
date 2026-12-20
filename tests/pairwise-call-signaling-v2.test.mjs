@@ -36,6 +36,26 @@ test("maps WebRTC answer and candidate-only batches", async () => {
   assert.equal(sent[0].body.expires_at, now + 24 * 60 * 60 * 1000);
 });
 
+test("normalizes non-standard optional Firefox ICE metadata before validation", async () => {
+  const sent = [];
+  const transport = createPairwiseCallSignalingTransport({
+    callId, now: () => now, publish: async (type, body) => sent.push({ type, body })
+  });
+  await transport.sendSignal({
+    candidates: [{
+      candidate: "candidate:firefox 1 UDP 1 192.0.2.8 5008 typ host",
+      sdpMid: 17,
+      sdpMLineIndex: "0",
+      usernameFragment: "ignored"
+    }]
+  });
+  assert.deepEqual(sent[0].body.candidate, {
+    candidate: "candidate:firefox 1 UDP 1 192.0.2.8 5008 typ host",
+    sdpMid: null,
+    sdpMLineIndex: null
+  });
+});
+
 test("rejects duplicate descriptions, invalid controls, and sends after close", async () => {
   const sent = [];
   const transport = createPairwiseCallSignalingTransport({
