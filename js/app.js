@@ -11,7 +11,7 @@ import { loginOneSignalUser, getOptionalOneSignalSubscriptionId, getOneSignalPus
 import { getSupabaseIdentity, getSupabaseClient, submitSupabaseDiagnosticSnapshot } from "./supabase-client.js?v=19";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { createConversationRepositoryClient } from "./conversation-repository-client.mjs?v=1";
-import { mapLegacyPairwiseContacts } from "./pairwise-identity-client.mjs?v=3";
+import { mapLegacyPairwiseContacts } from "./pairwise-identity-client.mjs?v=9";
 import { createPairwiseCallSignalingTransport } from "./pairwise-call-signaling-v2.mjs?v=2";
 import { acquirePairwiseCallTabLock } from "./pairwise-call-lock-v2.mjs?v=2";
 import { createPairwiseOutgoingCallState } from "./pairwise-call-domain-v2.mjs?v=2";
