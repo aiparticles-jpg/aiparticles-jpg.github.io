@@ -67,26 +67,57 @@ export async function restoreIssuedPairwiseContactSecrets(supabase, issuedInvita
   return Object.freeze(restored);
 }
 
-export async function resolveRedeemedPairwiseContact(supabase, invitationInput, displayName) {
+export async function resolveRedeemedPairwiseContact(supabase, invitationInput, displayName, localContacts = []) {
   const invitation = typeof invitationInput === "string"
     ? decodePairwiseInvitationInput(invitationInput)
     : parsePairwiseInvitationPackage(invitationInput);
+  if (!Array.isArray(localContacts)) fail("invalid_local_pairwise_contacts");
+
   const redemption = await redeemPairwiseInvitation(supabase, invitation);
-  const contacts = await loadMyPairwiseContacts(supabase);
-  const matches = [];
-  for (const contact of contacts) {
-    const expected = await derivePairwiseContactSurrogate(invitation.invitation_id, contact.local_is_canonical_a);
-    if (contact.contact_surrogate === expected && contact.contact_surrogate === redemption.contact_surrogate) matches.push(contact);
-  }
-  if (matches.length !== 1) fail("redeemed_pairwise_contact_not_resolved");
-  const contact = matches[0];
-  if (!SURROGATE_RE.test(contact.contact_surrogate) ||
-      typeof contact.local_is_canonical_a !== "boolean") {
+  const serverContacts = await loadMyPairwiseContacts(supabase);
+  const serverMatches = serverContacts.filter(contact =>
+    contact.contact_surrogate === redemption.contact_surrogate
+  );
+  if (serverMatches.length !== 1) fail("redeemed_pairwise_contact_not_resolved");
+
+  const serverContact = serverMatches[0];
+  if (!SURROGATE_RE.test(serverContact.contact_surrogate) ||
+      typeof serverContact.local_is_canonical_a !== "boolean") {
     fail("invalid_resolved_pairwise_contact");
   }
+
+  // A re-issued invitation for an existing pair has a new invitation_id,
+  // but redemption returns the pair's stable server-side surrogate. Keep the
+  // old local E2EE secret and role; only replace the directional push grant.
+  const localMatches = localContacts.filter(contact =>
+    contact?.contact_surrogate === redemption.contact_surrogate
+  );
+  if (localMatches.length > 1) fail("duplicate_local_pairwise_contact");
+  const existing = localMatches[0] || null;
+  if (existing) {
+    if (existing.local_is_canonical_a !== serverContact.local_is_canonical_a ||
+        typeof existing.shared_secret !== "string" ||
+        !/^[A-Za-z0-9_-]{43}$/.test(existing.shared_secret)) {
+      fail("existing_pairwise_contact_credentials_mismatch");
+    }
+    const permissionCiphertext = redemption.permission_ciphertext || existing.permission_ciphertext;
+    return Object.freeze({
+      contact_surrogate: serverContact.contact_surrogate,
+      local_is_canonical_a: existing.local_is_canonical_a,
+      shared_secret: existing.shared_secret,
+      ...(permissionCiphertext ? { permission_ciphertext: permissionCiphertext } : {}),
+      ...(typeof displayName === "string" && displayName ? { display_name: displayName } : {})
+    });
+  }
+
+  const expected = await derivePairwiseContactSurrogate(
+    invitation.invitation_id, serverContact.local_is_canonical_a
+  );
+  if (expected !== redemption.contact_surrogate) fail("redeemed_pairwise_contact_not_resolved");
+
   return Object.freeze({
-    contact_surrogate: contact.contact_surrogate,
-    local_is_canonical_a: contact.local_is_canonical_a,
+    contact_surrogate: serverContact.contact_surrogate,
+    local_is_canonical_a: serverContact.local_is_canonical_a,
     shared_secret: invitation.invitation_id,
     ...(redemption.permission_ciphertext ? { permission_ciphertext: redemption.permission_ciphertext } : {}),
     ...(typeof displayName === "string" && displayName ? { display_name: displayName } : {})
