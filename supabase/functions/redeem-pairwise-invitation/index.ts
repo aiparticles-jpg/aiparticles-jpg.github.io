@@ -1,0 +1,48 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const b64u = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replaceAll("+","-").replaceAll("/","_").replace(/=+$/g,"");
+function unb64u(value:string){return Uint8Array.from(atob(value.replaceAll("-","+").replaceAll("_","/")+"=".repeat((4-value.length%4)%4)),c=>c.charCodeAt(0))}
+async function open(keyHex:string,token:string,aadText:string){
+ const p=token.split(".");if(p.length!==3||p[0]!=="v1")throw new Error("invalid_ciphertext");
+ const raw=Uint8Array.from(keyHex.match(/.{2}/g)!,x=>parseInt(x,16));
+ const key=await crypto.subtle.importKey("raw",raw,{name:"AES-GCM"},false,["decrypt"]);
+ return dec.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64u(p[1]),additionalData:enc.encode(aadText),tagLength:128},key,unb64u(p[2])));
+}
+async function seal(keyHex:string,payload:unknown,aadText:string){
+ const raw=Uint8Array.from(keyHex.match(/.{2}/g)!,x=>parseInt(x,16));
+ const key=await crypto.subtle.importKey("raw",raw,{name:"AES-GCM"},false,["encrypt"]);
+ const iv=crypto.getRandomValues(new Uint8Array(12));
+ const data=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:enc.encode(aadText),tagLength:128},key,enc.encode(JSON.stringify(payload))));
+ return "v1."+b64u(iv)+"."+b64u(data);
+}
+Deno.serve(async req=>{
+ if(req.method!=="POST")return new Response("Method not allowed",{status:405});
+ const url=Deno.env.get("SUPABASE_URL")!,anon=Deno.env.get("SUPABASE_ANON_KEY")!,service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+ const auth=req.headers.get("Authorization")||"";
+ const userClient=createClient(url,anon,{global:{headers:{Authorization:auth}},auth:{persistSession:false}});
+ const {data:{user},error:userError}=await userClient.auth.getUser();
+ if(userError||!user||user.is_anonymous!==true)return Response.json({ok:false,error:"anonymous_authentication_required"},{status:401});
+ let body:any;try{body=await req.json()}catch{return Response.json({ok:false,error:"invalid_json"},{status:400})}
+ const invitationId=body?.invitation_id;
+ if(typeof invitationId!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(invitationId))return Response.json({ok:false,error:"invalid_invitation_id"},{status:400});
+ const admin=createClient(url,service,{auth:{persistSession:false}});
+ const {data:key,error:keyError}=await admin.rpc("get_push_permission_key_for_service_v1");
+ if(keyError||typeof key!=="string"||!/^[0-9a-f]{64}$/i.test(key))return Response.json({ok:false,error:"push_key_unavailable"},{status:503});
+ const {data:rows,error}=await admin.rpc("redeem_pairwise_invitation_for_service_v1",{p_invitation_id:invitationId,p_redeemer_id:user.id});
+ const row=Array.isArray(rows)?rows[0]:rows;
+ if(error||!row)return Response.json({ok:false,error:"invitation_invalid_or_already_used"},{status:409});
+ let permissionCiphertext:string|null=null;
+ if(row.owner_subscription_ciphertext){
+  try{
+   const recipientSubscriptionId=await open(key,row.owner_subscription_ciphertext,"voicelink:invitation-subscription:v1");
+   if(!uuid.test(recipientSubscriptionId))throw new Error("invalid_subscription_id");
+   const permission={v:1,purpose:"voicelink-push-permission",aud:"voicelink-render-push",allowed_sender_user_id:row.owner_id,recipient_subscription_id:recipientSubscriptionId,sender_surrogate_for_recipient:row.contact_surrogate};
+   permissionCiphertext=await seal(key,permission,"voicelink:push-permission:v1");
+  }catch{return Response.json({ok:false,error:"invitation_push_bootstrap_failed"},{status:500})}
+ }
+ return Response.json({ok:true,contact_surrogate:row.contact_surrogate,conversation_context:row.conversation_context,invitation_key_hash:row.invitation_key_hash,permission_ciphertext});
+});
