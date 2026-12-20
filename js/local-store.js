@@ -195,6 +195,25 @@ export async function listIssuedInvitations() {
   return Array.isArray(records) ? records : [];
 }
 
+export async function saveIssuedPairwiseInvitation(invitationId) {
+  if (typeof invitationId !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(invitationId)) {
+    throw new TypeError("A 256-bit pairwise invitation ID is required.");
+  }
+  const tx = await openTransaction("invitations", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("invitations");
+  const existing = await requestValue(store.get(invitationId));
+  store.put({ ...(existing || {}), id: invitationId, kind: "pairwise", created_at: existing?.created_at || Date.now() });
+  await done;
+  return invitationId;
+}
+
+export async function listIssuedPairwiseInvitations() {
+  const records = await listIssuedInvitations();
+  return records.filter(record => record?.kind === "pairwise" && typeof record.id === "string" &&
+    /^[A-Za-z0-9_-]{43}$/.test(record.id));
+}
+
 export async function consumeIssuedInvitation({ invitationId, userId, requestId }) {
   if (typeof invitationId !== "string" || !INVITATION_ID_RE.test(invitationId) ||
       typeof userId !== "string" || !USER_ID_UUID_RE.test(userId) ||
