@@ -201,7 +201,7 @@ export async function fetchPairwiseInboxV2(supabase, contacts, afterRecipientSeq
     const permissionCiphertext = row.payload.push_permission_ciphertext;
     if (permissionCiphertext !== undefined &&
         (typeof permissionCiphertext !== "string" ||
-         !/^v1\\.[A-Za-z0-9_-]{16}\\.[A-Za-z0-9_-]{22,4096}$/.test(permissionCiphertext))) {
+         !/^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}$/.test(permissionCiphertext))) {
       throw new Error("Malformed encrypted pairwise push permission.");
     }
     const message = await decryptPairwiseEnvelopeV2({
