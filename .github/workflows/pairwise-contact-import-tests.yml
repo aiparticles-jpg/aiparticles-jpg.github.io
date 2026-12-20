@@ -27,6 +27,11 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Install Chromium browser test dependencies
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+
       - name: Check application JavaScript syntax
         run: |
           node --check js/app.js
@@ -35,3 +40,14 @@ jobs:
 
       - name: Run complete repository test suite
         run: node --test tests/*.test.mjs
+
+      - name: Run contact import browser UI scenarios
+        run: |
+          python3 -m http.server 4173 >/tmp/voicelink-http.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:4173/ >/dev/null; then break; fi
+            sleep 1
+          done
+          VOICELINK_BASE_URL=http://127.0.0.1:4173/ node tests/contact-import-ui.browser.mjs
