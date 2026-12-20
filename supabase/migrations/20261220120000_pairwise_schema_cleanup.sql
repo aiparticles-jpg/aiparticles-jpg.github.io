@@ -146,13 +146,12 @@ drop function if exists public.create_invitation_v1();
 drop function if exists public.redeem_invitation_v1(text);
 drop function if exists public.submit_message(jsonb, uuid, text);
 drop function if exists public.get_pairwise_contacts_v1();
-drop function if exists public.broadcast_message_to_inbox();
 
--- These tables contain only the old invitation and UUID-message protocol.
--- The new pairwise inbox and invitation bindings remain intact.
+-- Dropping the legacy message table also removes its broadcast trigger.
 drop table public.invitations;
 drop table public.messages;
 drop table public.recipient_counters;
+drop function if exists public.broadcast_message_to_inbox();
 
 comment on table private.pairwise_invitation_bindings is
   'Server-only one-time pairwise invitation hashes and redeemed pair bindings. Legacy invitation tokens are never stored or accepted here.';
