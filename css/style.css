@@ -1068,7 +1068,7 @@ body{
 
 
 /* Make the import-contact action visible even while its required fields are incomplete. */
-#add-contact-screen #import-contact.button-primary{
+#add-contact-screen #import-contact.button-primary:not(:disabled){
   display:flex;
   align-items:center;
   justify-content:center;
@@ -1088,15 +1088,6 @@ body{
 }
 #add-contact-screen #import-contact.button-primary:hover:not(:disabled){
   background:#a2efd4;
-}
-#add-contact-screen #import-contact.button-primary:disabled{
-  color:#c4d0df;
-  background:#2b3b51;
-  border-color:rgba(185,207,235,.22);
-  box-shadow:none;
-  opacity:1;
-  cursor:not-allowed;
-  transform:none;
 }
 
 /* Keep the profile invitation action clearly visible above the safe-area inset. */
