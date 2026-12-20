@@ -52,7 +52,7 @@ Deno.serve(async req=>{
    if(!uuid.test(recipientSubscriptionId))throw new Error("invalid_subscription_id");
    const permission={v:1,purpose:"voicelink-push-permission",aud:"voicelink-render-push",allowed_sender_user_id:user.id,recipient_subscription_id:recipientSubscriptionId,sender_surrogate_for_recipient:row.redeemer_surrogate_for_owner};
    permissionCiphertext=await seal(key,permission,"voicelink:push-permission:v1");
-  }catch{return json({ok:false,error:"invitation_push_bootstrap_failed"},500)}
+  }catch(error){console.error("invitation_push_bootstrap_failed",error);return json({ok:false,error:"invitation_push_bootstrap_failed"},500)}
  }
  return json({ok:true,contact_surrogate:row.contact_surrogate,conversation_context:row.conversation_context,invitation_key_hash:row.invitation_key_hash,permission_ciphertext});
 });
