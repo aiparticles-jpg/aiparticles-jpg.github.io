@@ -1600,7 +1600,7 @@ function normalizeContactName(value){
 function setContactNameStatus(message="",isWarning=false){
  els.contactNameStatus.textContent=message;
  els.contactNameStatus.classList.toggle("hidden",!message);
- els.contactNameStatus.classList.toggle("contact-name-status-warning",!!message&&isWarning);
+ els.contactNameStatus.classList.toggle("hint-error",!!message&&isWarning);
 }
 function updateImportContactButton(){
  const name=els.contactName.value.trim();
