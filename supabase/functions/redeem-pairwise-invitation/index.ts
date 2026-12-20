@@ -50,7 +50,7 @@ Deno.serve(async req=>{
   try{
    const recipientSubscriptionId=await open(key,row.owner_subscription_ciphertext,"voicelink:invitation-subscription:v1");
    if(!uuid.test(recipientSubscriptionId))throw new Error("invalid_subscription_id");
-   const permission={v:1,purpose:"voicelink-push-permission",aud:"voicelink-render-push",allowed_sender_user_id:row.owner_id,recipient_subscription_id:recipientSubscriptionId,sender_surrogate_for_recipient:row.contact_surrogate};
+   const permission={v:1,purpose:"voicelink-push-permission",aud:"voicelink-render-push",allowed_sender_user_id:user.id,recipient_subscription_id:recipientSubscriptionId,sender_surrogate_for_recipient:row.redeemer_surrogate_for_owner};
    permissionCiphertext=await seal(key,permission,"voicelink:push-permission:v1");
   }catch{return json({ok:false,error:"invitation_push_bootstrap_failed"},{status:500})}
  }
