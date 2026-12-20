@@ -3,7 +3,7 @@ import {
   listPairwiseContacts, getPairwiseInboxCursor, setPairwiseInboxCursor,
   advancePairwiseIncomingSequence, getPairwiseSequenceState,
   addPairwiseConversationEvent, updatePairwiseConversationDeliveryStatus,
-  savePairwiseInboxQuarantine, getPairwiseCallState, setPairwiseCallState
+  savePairwiseInboxQuarantine, getPairwiseCallState, setPairwiseCallState, savePairwisePushPermission
 } from "./local-store.js?v=43";
 import { fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=3";
 import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=2";
@@ -150,6 +150,18 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
   advanceIncomingSequence: advancePairwiseIncomingSequence,
   persistConversationEvent: addPairwiseConversationEvent,
   updateDelivery: updatePairwiseConversationDeliveryStatus,
+  handlePushBootstrap: async ({ contact, row }) => {
+    const { data, error } = await client.functions.invoke("consume-pairwise-push-bootstrap", {
+      body: { message_id: Number(row.message_id) },
+      headers: { Authorization: "Bearer " + accessToken }
+    });
+    if (error) throw error;
+    if (data?.ok !== true) throw new Error(data?.error || "push_bootstrap_consume_failed");
+    if (typeof data.permission_ciphertext === "string" && data.permission_ciphertext) {
+      await savePairwisePushPermission(contact.contact_surrogate, data.permission_ciphertext);
+      broadcast("PAIRWISE_PUSH_PERMISSION_UPDATED", { contactSurrogate: contact.contact_surrogate });
+    }
+  },
   handleCallMessage: async ({ contact, row, message }) => {
     const createdAt = Date.parse(row.created_at);
     const now = Number.isFinite(createdAt) ? createdAt : Date.now();
@@ -380,10 +392,10 @@ function handlePortMessage(port, message) {
         const text = typeof data.body.text === "string" ? data.body.text.trim() : "";
         if (!text || text.length > 2000) throw new TypeError("Pairwise text must contain between 1 and 2000 characters.");
         const body = { ...data.body, text, message_id: data.body.message_id || crypto.randomUUID() };
-        const result = await queueAndSubmitPairwiseMessageV2(client, contact, "text", body, data.dedupeKey || null);
+        const result = await queueAndSubmitPairwiseMessageV2(client, contact, "text", body, data.dedupeKey || null, data.pushBootstrapSubscriptionId ? { subscriptionId: data.pushBootstrapSubscriptionId, accessToken } : null);
         return { ...result, contact_surrogate: contactSurrogate };
       }
-      return queueAndSubmitPairwiseMessageV2(client, contact, data.messageType, data.body, data.dedupeKey || null);
+      return queueAndSubmitPairwiseMessageV2(client, contact, data.messageType, data.body, data.dedupeKey || null, data.pushBootstrapSubscriptionId ? { subscriptionId: data.pushBootstrapSubscriptionId, accessToken } : null);
     }).then(result => {
       send(port, "PAIRWISE_OUTBOUND_MESSAGE_RESULT", { requestId: data.requestId, ok: true, result });
       broadcast("PAIRWISE_CONVERSATION_UPDATED", { contactSurrogate, kind: "message" });
