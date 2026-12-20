@@ -179,5 +179,8 @@ test("deployed redemption Edge Function source has a non-consuming preview branc
   assert.match(source, /const ownerSubscriptionCiphertext=invitationPayload\.push_subscription_ciphertext\?\?null/);
   assert.match(source, /await open\(key,ownerSubscriptionCiphertext,/);
   assert.match(source, /permissionCiphertext=await seal\(key,permission,/);
+  assert.match(source, /p_expected_redeemer_surrogate_for_owner:expectedRedeemerSurrogate/);
+  assert.match(source, /pairwise_contact_surrogate_changed/);
+  assert.match(source, /attempt===0/);
   assert.match(source, /permission_ciphertext:permissionCiphertext/);
 });
