@@ -13,7 +13,7 @@ Deno.serve(async req=>{
  const {data:{user},error:userError}=await userClient.auth.getUser();
  if(userError||!user||user.is_anonymous!==true)return json({ok:false,error:"anonymous_authentication_required"},401);
  let body:any;try{body=await req.json()}catch{return json({ok:false,error:"invalid_json"},400)}
- if(!surrogate.test(body?.contact_surrogate)||!surrogate.test(body?.conversation_context)||
+ if(!surrogate.test(body?.contact_surrogate)||
    (typeof body?.sender_seq!=="string"||!/^[1-9][0-9]{0,19}$/.test(body.sender_seq))||
    !body?.payload||typeof body.payload!=="object"||body.payload.v!==2||
    typeof body.subscription_id!=="string"||!uuid.test(body.subscription_id))return json({ok:false,error:"invalid_push_bootstrap_message"},400);
@@ -22,7 +22,7 @@ Deno.serve(async req=>{
  if(keyError||typeof key!=="string"||!/^[0-9a-f]{64}$/i.test(key))return json({ok:false,error:"push_key_unavailable"},503);
  const ciphertext=await seal(key,body.subscription_id,"voicelink:pairwise-message-subscription:v1");
  const {data:rows,error}=await admin.rpc("submit_pairwise_message_with_push_bootstrap_v1",{
-  p_sender_id:user.id,p_contact_surrogate:body.contact_surrogate,p_conversation_context:body.conversation_context,
+  p_sender_id:user.id,p_contact_surrogate:body.contact_surrogate,
   p_sender_seq:body.sender_seq,p_payload:body.payload,p_push_bootstrap_ciphertext:ciphertext
  });
  const row=Array.isArray(rows)?rows[0]:rows;
