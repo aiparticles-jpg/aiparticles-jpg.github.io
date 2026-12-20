@@ -1,5 +1,7 @@
 # VoiceLink identity model
 
+> **Historical UUID-era reference — superseded for active invitations and contacts (2026-12-20).** The package examples and UUID-keyed contact migration below describe the earlier protocol. The active pairwise invitation contains only `version`, `invitation_id`, and optional `display_name`; it must not contain a Supabase `user_id` or OneSignal Subscription ID. See [the current invitation/push architecture](docs/plans/INVITATION-PACKAGE-REDESIGN.md).
+
 ## Canonical user identity
 
 The only participant `user_id` is the Supabase Anonymous Auth UUID. It is assigned by Supabase and is used for contact keys, inbox routing, signaling, push sender identity, and conversation ownership. The former client-generated 64-character hexadecimal VoiceLink identity is no longer created or used.
