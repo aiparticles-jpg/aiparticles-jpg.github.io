@@ -17,18 +17,17 @@ function decodeBase64Url(value) {
   return Buffer.from(value, "base64url");
 }
 
-function signDeviceAttestation({ userId, subscriptionId, secret, now = Date.now(), nonce = crypto.randomUUID() }) {
+function signDeviceAttestation({ userId, subscriptionId, secret, now = Date.now() }) {
   if (!isUuidV4(userId) || !isUuidV4(subscriptionId)) throw new TypeError("Valid UUID v4 identities are required.");
   if (typeof secret !== "string" || Buffer.byteLength(secret, "utf8") < 32) throw new TypeError("Device attestation secret must contain at least 32 bytes.");
-  if (!Number.isSafeInteger(now) || !isUuidV4(nonce)) throw new TypeError("Invalid attestation timestamp or nonce.");
+  if (!Number.isSafeInteger(now)) throw new TypeError("Invalid attestation timestamp.");
   const payload = {
     v: ATTESTATION_VERSION,
     purpose: ATTESTATION_PURPOSE,
     aud: ATTESTATION_AUDIENCE,
     user_id: userId.toLowerCase(),
     subscription_id: subscriptionId.toLowerCase(),
-    issued_at: now,
-    nonce: nonce.toLowerCase()
+    issued_at: now
   };
   const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
   const signature = crypto.createHmac("sha256", secret).update(encoded, "utf8").digest("base64url");
@@ -52,13 +51,12 @@ function verifyDeviceAttestation(token, secret, { now = Date.now() } = {}) {
   if (!payload || payload.v !== ATTESTATION_VERSION ||
       payload.purpose !== ATTESTATION_PURPOSE || payload.aud !== ATTESTATION_AUDIENCE ||
       !isUuidV4(payload.user_id) || !isUuidV4(payload.subscription_id) ||
-      !isUuidV4(payload.nonce) || !Number.isSafeInteger(payload.issued_at)) return null;
+      !Number.isSafeInteger(payload.issued_at)) return null;
   if (now - payload.issued_at > MAX_AGE_MS || payload.issued_at - now > CLOCK_SKEW_MS) return null;
   return Object.freeze({
     user_id: payload.user_id.toLowerCase(),
     subscription_id: payload.subscription_id.toLowerCase(),
     issued_at: payload.issued_at,
-    nonce: payload.nonce.toLowerCase(),
     purpose: payload.purpose,
     aud: payload.aud,
     v: payload.v
@@ -66,7 +64,7 @@ function verifyDeviceAttestation(token, secret, { now = Date.now() } = {}) {
 }
 
 
-async function issueDeviceAttestation({ accessToken, subscriptionId, config, fetchImpl = fetch, now = Date.now(), nonce }) {
+async function issueDeviceAttestation({ accessToken, subscriptionId, config, fetchImpl = fetch, now = Date.now() }) {
   if (typeof accessToken !== "string" || accessToken.length < 20 || accessToken.length > 8192 || /\s/.test(accessToken)) {
     const error = new Error("Missing or malformed Supabase access token.");
     error.status = 401;
@@ -186,8 +184,7 @@ async function issueDeviceAttestation({ accessToken, subscriptionId, config, fet
     userId: authUser.id,
     subscriptionId,
     secret: attestationSecret,
-    now,
-    ...(nonce ? { nonce } : {})
+    now
   });
   return Object.freeze({
     attestation,
