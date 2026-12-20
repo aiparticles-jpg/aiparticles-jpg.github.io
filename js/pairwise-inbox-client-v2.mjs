@@ -11,7 +11,6 @@ import {
   encryptPairwiseEnvelopeV2,
   decryptPairwiseEnvelopeV2
 } from "./pairwise-envelope-v2.mjs";
-import { derivePairwiseContactSurrogate } from "./pairwise-identity-client.mjs?v=9";
 
 const SURROGATE_RE = /^[0-9a-f]{64}$/;
 
@@ -43,16 +42,12 @@ async function submitEnvelope(supabase, contact, senderSeq, envelope, pushBootst
         typeof pushBootstrap.accessToken !== "string" || pushBootstrap.accessToken.length < 20) {
       throw new Error("Trusted pairwise message Edge Function is not available.");
     }
-    const senderSurrogateForRecipient = await derivePairwiseContactSurrogate(
-      contact.shared_secret, !contact.local_is_canonical_a
-    );
     ({ data, error } = await supabase.functions.invoke("submit-pairwise-message", {
       body: {
         contact_surrogate: contact.contact_surrogate,
         sender_seq: senderSeq,
         payload: envelope,
-        subscription_id: pushBootstrap.subscriptionId,
-        sender_surrogate_for_recipient: senderSurrogateForRecipient
+        subscription_id: pushBootstrap.subscriptionId
       },
       headers: { Authorization: "Bearer " + pushBootstrap.accessToken }
     }));
