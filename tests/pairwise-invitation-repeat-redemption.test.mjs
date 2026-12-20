@@ -97,6 +97,17 @@ test("first redemption derives a new contact and uses its invitation ID as the s
   assert.equal(result.permission_ciphertext, nextPermission);
 });
 
+test("repeat redemption defers shared-secret resolution when the initial local snapshot is stale", async () => {
+  const stableSurrogate = "f".repeat(64);
+  const supabase = makeSupabase({ surrogate: stableSurrogate, role: true });
+  const result = await resolveRedeemedPairwiseContact(
+    supabase, invitation("X".repeat(43)), "Контакт", []
+  );
+  assert.equal(result.contact_surrogate, stableSurrogate);
+  assert.equal(result.local_is_canonical_a, true);
+  assert.equal(Object.hasOwn(result, "shared_secret"), false);
+});
+
 test("repeat redemption fails closed when local and server pair roles disagree", async () => {
   const stableSurrogate = "c".repeat(64);
   const supabase = makeSupabase({ surrogate: stableSurrogate, role: true });
