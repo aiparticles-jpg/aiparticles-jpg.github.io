@@ -1711,6 +1711,8 @@ async function importContactFromInput({keepExistingName=false}={}){
     ...((contact.permission_ciphertext||latestExisting.permission_ciphertext)
       ?{permission_ciphertext:contact.permission_ciphertext||latestExisting.permission_ciphertext}:{})
    };
+  }else if(typeof contact.shared_secret!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(contact.shared_secret)){
+   throw Error("existing_pairwise_contact_not_found_locally");
   }
   const duplicate=hasPairwiseContactNameConflict(latestContacts,name,contact.contact_surrogate);
   if(duplicate){
