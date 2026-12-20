@@ -5,7 +5,6 @@ import {
 } from "./pairwise-identity-client.mjs?v=7";
 
 const SURROGATE_RE = /^[0-9a-f]{64}$/;
-const CONTEXT_RE = /^[0-9a-f]{64}$/;
 
 function fail(message) {
   throw new Error(message);
@@ -52,19 +51,16 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
   const redemption = await redeemPairwiseInvitation(supabase, invitation);
   const contacts = await loadMyPairwiseContacts(supabase);
   const matches = contacts.filter(contact =>
-    contact.contact_surrogate === redemption.contact_surrogate &&
-    contact.conversation_context === redemption.conversation_context
+    contact.contact_surrogate === redemption.contact_surrogate
   );
   if (matches.length !== 1) fail("redeemed_pairwise_contact_not_resolved");
   const contact = matches[0];
   if (!SURROGATE_RE.test(contact.contact_surrogate) ||
-      !CONTEXT_RE.test(contact.conversation_context) ||
       typeof contact.local_is_canonical_a !== "boolean") {
     fail("invalid_resolved_pairwise_contact");
   }
   return Object.freeze({
     contact_surrogate: contact.contact_surrogate,
-    conversation_context: contact.conversation_context,
     local_is_canonical_a: contact.local_is_canonical_a,
     shared_secret: invitation.invitation_id,
     ...(redemption.permission_ciphertext ? { permission_ciphertext: redemption.permission_ciphertext } : {}),
