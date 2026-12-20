@@ -733,5 +733,6 @@ End-to-end completion checkpoint (2026-12-20): the production pairwise push rece
 - The invitation token hash needed by the existing pairwise contact-key flow is moved onto `private.pairwise_contacts.invitation_key_hash`; it is not retained in an invitation or redemption-history row.
 - Updated `get_pairwise_contacts_v2()` to read the hash from the contact pair, not the invitation binding.
 - Removed the obsolete `create_pairwise_invitation_v2()` and `redeem_pairwise_invitation_v2(text)` RPC wrappers. Active clients use the trusted Edge Functions and service-role RPCs.
-- Updated the SQL integration test and JavaScript contract test to assert invitation-row deletion, replay rejection, contact hash retention, and absence of redeemer metadata.
+- Updated the SQL integration test and JavaScript contract test to assert invitation-row deletion, replay rejection, contact hash retention, and absence of redeemer metadata. The live SQL integration test ran successfully and rolled back its temporary contact/invitation writes.
+- Migration filenames are aligned with the live Supabase migration history: `20261220161745_pairwise_invitation_ephemeral_redemption_v1` and `20261220161945_remove_obsolete_pairwise_invitation_v2_wrappers`.
 - Live Supabase verification: the binding table has exactly four columns listed above; the contact-linked Realtime trigger is attached to `private.pairwise_contacts`; the old v2 wrappers are absent. Existing anonymous Auth identities remain intact.
