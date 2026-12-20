@@ -1606,7 +1606,7 @@ function updateImportContactButton(){
  const hasInvitation=!!els.contactPackage.value.trim();
  els.importContact.disabled=importingContact||!hasInvitation||!name||pairwiseNameConflict;
  const label=els.importContact.querySelector("span");
- if(label)label.textContent=matchingPairwiseContact?"Обновить контакт":"Сохранить";
+ if(label)label.textContent=matchingPairwiseContact?"Обновить контакт":"Добавить";
  const keepNameButton=$("update-contact-keep-name");
  if(keepNameButton){
   const different=!!matchingPairwiseContact&&normalizeContactName(name)!==normalizeContactName(matchingPairwiseContact.display_name||"");
