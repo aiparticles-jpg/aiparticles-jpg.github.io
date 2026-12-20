@@ -40,7 +40,15 @@ assert.doesNotMatch(ciphertextRegexFix,/\{22,4096\}/);
 assert.match(redeemerAmbiguityFix,/b\.redeemer_id is null/);
 assert.match(bootstrapConsumeFix,/m\.push_bootstrap_ciphertext is not null/);
 
-console.log("pairwise invitation and reverse push bootstrap SQL contracts passed");
+
+const payloadCleanup=await readFile(new URL("../supabase/migrations/20261220212000_embed_reverse_push_permission_in_payload.sql",import.meta.url),"utf8");
+const payloadCleanupNormalized=payloadCleanup.toLowerCase().replace(/\\s+/g," ");
+assert.match(payloadCleanupNormalized,/drop function if exists public\\.consume_pairwise_push_bootstrap_v1/);
+assert.match(payloadCleanupNormalized,/drop function if exists public\\.submit_pairwise_message_with_push_bootstrap_v1/);
+assert.match(payloadCleanupNormalized,/drop column if exists push_bootstrap_ciphertext/);
+assert.match(payloadCleanupNormalized,/returns table\\(message_id bigint,recipient_seq bigint,sender_surrogate text,sender_seq bigint,payload jsonb,created_at timestamptz\\)/);
+assert.doesNotMatch(payloadCleanupNormalized,/has_push_bootstrap boolean/);
+console.log("pairwise invitation and payload-based reverse push SQL contracts passed");
 
 const ephemeralRedemption=await readFile(new URL("../supabase/migrations/20261220161745_pairwise_invitation_ephemeral_redemption_v1.sql",import.meta.url),"utf8");
 const ephemeralNormalized=ephemeralRedemption.toLowerCase().replace(/\s+/g," ");
