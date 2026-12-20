@@ -1697,6 +1697,21 @@ async function importContactFromInput({keepExistingName=false}={}){
    pendingRedeemedPairwiseContact=contact;
   }
   const latestContacts=await listPairwiseContacts();
+  const localMatches=latestContacts.filter(item=>item?.contact_surrogate===contact.contact_surrogate);
+  if(localMatches.length>1)throw Error("duplicate_local_pairwise_contact");
+  const latestExisting=localMatches[0]||null;
+  if(latestExisting){
+   if(latestExisting.local_is_canonical_a!==contact.local_is_canonical_a||
+     typeof latestExisting.shared_secret!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(latestExisting.shared_secret))
+    throw Error("existing_pairwise_contact_credentials_mismatch");
+   contact={
+    ...contact,
+    shared_secret:latestExisting.shared_secret,
+    local_is_canonical_a:latestExisting.local_is_canonical_a,
+    ...((contact.permission_ciphertext||latestExisting.permission_ciphertext)
+      ?{permission_ciphertext:contact.permission_ciphertext||latestExisting.permission_ciphertext}:{})
+   };
+  }
   const duplicate=hasPairwiseContactNameConflict(latestContacts,name,contact.contact_surrogate);
   if(duplicate){
    pairwiseNameConflict=true;
