@@ -13,12 +13,10 @@ import {
 } from "./pairwise-envelope-v2.mjs";
 
 const SURROGATE_RE = /^[0-9a-f]{64}$/;
-const CONTEXT_RE = /^[0-9a-f]{64}$/;
 
 function validateContact(contact) {
   if (!contact || typeof contact !== "object" ||
       !SURROGATE_RE.test(contact.contact_surrogate) ||
-      !CONTEXT_RE.test(contact.conversation_context) ||
       typeof contact.local_is_canonical_a !== "boolean" ||
       typeof contact.shared_secret !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(contact.shared_secret)) {
     throw new TypeError("A complete pairwise contact with shared key and canonical role is required.");
@@ -46,7 +44,6 @@ async function submitEnvelope(supabase, contact, senderSeq, envelope, pushBootst
     ({ data, error } = await supabase.functions.invoke("submit-pairwise-push-bootstrap", {
       body: {
         contact_surrogate: contact.contact_surrogate,
-        conversation_context: contact.conversation_context,
         sender_seq: senderSeq,
         payload: envelope,
         subscription_id: pushBootstrapSubscriptionId
@@ -58,7 +55,6 @@ async function submitEnvelope(supabase, contact, senderSeq, envelope, pushBootst
   } else {
     ({ data, error } = await supabase.rpc("submit_pairwise_message_v1", {
     p_contact_surrogate: contact.contact_surrogate,
-    p_conversation_context: contact.conversation_context,
     p_sender_seq: senderSeq,
     p_payload: envelope
     }));
@@ -83,7 +79,6 @@ export async function submitPairwiseMessageV2(supabase, contactInput, message) {
   const senderSeq = decimal(message?.seq, "sender sequence");
   const envelope = await encryptPairwiseEnvelopeV2({
     sharedSecret: contact.shared_secret,
-    conversationContext: contact.conversation_context,
     localIsCanonicalA: contact.local_is_canonical_a,
     message
   });
@@ -122,7 +117,6 @@ export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queu
     const message = { type: queued.type, seq: senderSeq, body: queued.body };
     envelope = await encryptPairwiseEnvelopeV2({
       sharedSecret: contact.shared_secret,
-      conversationContext: contact.conversation_context,
       localIsCanonicalA: contact.local_is_canonical_a,
       message
     });
@@ -185,7 +179,7 @@ export async function fetchPairwiseInboxV2(supabase, contacts, afterRecipientSeq
   for (const row of data) {
     if (!row || row.message_id == null ||
         !SURROGATE_RE.test(row.sender_surrogate) ||
-        !CONTEXT_RE.test(row.conversation_context)) {
+        false) {
       throw new Error("Malformed pairwise Inbox row.");
     }
     const recipientSeq = decimal(row.recipient_seq, "recipient sequence");
@@ -193,9 +187,7 @@ export async function fetchPairwiseInboxV2(supabase, contacts, afterRecipientSeq
     if (seqBig <= previous) throw new Error("Pairwise Inbox rows are not strictly ordered.");
     previous = seqBig;
     const contact = bySurrogate.get(row.sender_surrogate);
-    if (!contact || contact.conversation_context !== row.conversation_context) {
-      throw new Error("pairwise_inbox_contact_context_mismatch");
-    }
+    if (!contact) throw new Error("pairwise_inbox_contact_not_found");
     const message = await decryptPairwiseEnvelopeV2({
       sharedSecret: contact.shared_secret,
       conversationContext: contact.conversation_context,
@@ -207,7 +199,6 @@ export async function fetchPairwiseInboxV2(supabase, contacts, afterRecipientSeq
       message_id: String(row.message_id),
       recipient_seq: recipientSeq,
       sender_surrogate: row.sender_surrogate,
-      conversation_context: row.conversation_context,
       sender_seq: String(row.sender_seq),
       created_at: row.created_at,
       has_push_bootstrap: row.has_push_bootstrap === true,
