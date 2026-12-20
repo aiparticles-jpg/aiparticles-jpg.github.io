@@ -34,6 +34,7 @@ assert.match(reverseDirectionFix,/sender_surrogate_for_recipient text/);
 assert.match(invitationDirectionFix,/redeemer_surrogate_for_owner text/);
 assert.match(invitationDirectionFix,/private\.derive_pairwise_surrogate_v1\(v_owner,p_redeemer_id\)/);
 assert.match(ciphertextRegexFix,/length\(p_push_bootstrap_ciphertext\)>4096/);
+assert.match(ciphertextRegexFix,/length\(push_bootstrap_ciphertext\) between 40 and 4096/);
 assert.doesNotMatch(ciphertextRegexFix,/\{22,4096\}/);
 assert.match(redeemerAmbiguityFix,/b\.redeemer_id is null/);
 
