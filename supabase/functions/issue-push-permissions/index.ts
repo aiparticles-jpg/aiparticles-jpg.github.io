@@ -108,26 +108,13 @@ Deno.serve(async (req: Request) => {
       sender_surrogate_for_recipient: material.sender_surrogate_for_peer
     }, key);
 
-    const peerToViewer = await encryptPermission({
-      v: 1,
-      purpose: "voicelink-push-permission",
-      aud: "voicelink-render-push",
-      allowed_sender_user_id: String(material.peer_id).toLowerCase(),
-      recipient_subscription_id: material.viewer_subscription_id,
-      sender_surrogate_for_recipient: body.contact_surrogate
-    }, key);
-
-    const { error: storeError } = await admin.rpc("store_pair_push_permissions_v1", {
-      p_viewer_id: userId,
-      p_contact_surrogate: body.contact_surrogate,
-      p_viewer_to_peer: viewerToPeer,
-      p_peer_to_viewer: peerToViewer
-    });
-    if (storeError) {
-      return jsonResponse({ ok: false, error: "permission_store_failed" }, 503);
-    }
-
-    return jsonResponse({ ok: true, stored: true }, 200);
+    // Return only this browser's sender capability. The peer obtains its
+    // reverse-direction capability independently from its own browser session.
+    // The ciphertext is persisted by the caller in its local IndexedDB contact.
+    return jsonResponse({
+      ok: true,
+      permission_ciphertext: viewerToPeer
+    }, 200);
   } catch {
     return jsonResponse({ ok: false, error: "permission_issuance_failed" }, 500);
   }
