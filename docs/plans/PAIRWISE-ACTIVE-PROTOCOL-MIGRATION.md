@@ -669,3 +669,14 @@ This removes only the replay-nonce mechanism. It does not by itself complete the
 - This change does not register a device, read or store a OneSignal Subscription ID, or weaken the one-time invitation claim.
 - The redemption-side device-registration check and the existing push-permission issuer still depend on `private.device_registrations`; they are separate remaining dependencies and are not represented as removed by this change.
 - Applied live migration: `20261220142024_pairwise_invitation_no_device_registration.sql`.
+
+
+## 68. Device registration removal (2026-12-20)
+
+- Dropped `private.device_registrations` from the live Supabase project. Its two plaintext Subscription IDs were removed with the table.
+- Dropped `public.register_device_attestation(text)`, `public.get_push_permission_pair_material_v1(uuid,text)`, and the obsolete service-key lookup RPC.
+- Pairwise invitation redemption no longer checks device registration. The invitation binding has a nullable `owner_subscription_ciphertext` slot for the agreed temporary invitation-scoped encrypted value; the invitation package remains unchanged.
+- Removed the browser registration client, Render `/v1/register-device` route, backend attestation module, recurring `issue-push-permissions` client API, and old Edge Function implementation. The deployed `issue-push-permissions` endpoint now returns HTTP 410.
+- Existing local opaque push capabilities remain usable through Render `/v2/push`; the app no longer tries to refresh or re-issue them from a device registry.
+- Live verification: `to_regclass('private.device_registrations')` is NULL; the registration and pair-material RPCs are absent; invitation binding ciphertext column exists; invitation table currently has 0 rows.
+- **Not yet complete:** encrypted Subscription ID handoff on invitation creation/redemption and the reverse handoff in the first pairwise message are not yet wired end-to-end. New contacts therefore do not automatically acquire fresh push capabilities through the new two-way exchange. Do not mark the push migration complete until both handoffs and real two-browser tests pass.
