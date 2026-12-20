@@ -113,7 +113,17 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
   const expected = await derivePairwiseContactSurrogate(
     invitation.invitation_id, serverContact.local_is_canonical_a
   );
-  if (expected !== redemption.contact_surrogate) fail("redeemed_pairwise_contact_not_resolved");
+  if (expected !== redemption.contact_surrogate) {
+    // The server recognized an existing pair, but the initial local snapshot
+    // may be stale (for example, another tab saved it during redemption).
+    // Defer secret resolution to the caller's post-redemption local re-read.
+    return Object.freeze({
+      contact_surrogate: serverContact.contact_surrogate,
+      local_is_canonical_a: serverContact.local_is_canonical_a,
+      ...(redemption.permission_ciphertext ? { permission_ciphertext: redemption.permission_ciphertext } : {}),
+      ...(typeof displayName === "string" && displayName ? { display_name: displayName } : {})
+    });
+  }
 
   return Object.freeze({
     contact_surrogate: serverContact.contact_surrogate,
