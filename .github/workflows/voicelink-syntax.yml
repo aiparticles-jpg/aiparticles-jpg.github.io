@@ -91,6 +91,7 @@ on:
       - "backend/push-permission.js"
       - "backend/scripts/test-push-permission.js"
       - "supabase/functions/issue-push-permissions/index.ts"
+      - "supabase/functions/submit-pairwise-message/index.ts"
       - "backend/scripts/test-supabase-envelope.mjs"
       - "backend/scripts/test-supabase-flow.js"
       - "backend/scripts/test-supabase-realtime.js"
