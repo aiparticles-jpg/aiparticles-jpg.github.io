@@ -15,14 +15,12 @@ $f$;
 revoke all on function public.get_push_permission_key_for_service_v1() from public,anon,authenticated;
 grant execute on function public.get_push_permission_key_for_service_v1() to service_role;
 
-create or replace function public.create_pairwise_invitation_with_push_v1(p_owner_subscription_ciphertext text default null)
+create or replace function public.create_pairwise_invitation_with_push_v1(p_owner_id uuid,p_owner_subscription_ciphertext text default null)
 returns text language plpgsql security definer set search_path=''
 as $f$
-declare v_owner uuid:=auth.uid(); v_id text; v_hash bytea;
+declare v_id text; v_hash bytea;
 begin
-  if v_owner is null or coalesce(auth.jwt()->>'is_anonymous','false')<>'true' then
-    raise exception 'anonymous_authentication_required' using errcode='42501';
-  end if;
+  if p_owner_id is null then raise exception 'owner_required' using errcode='22023'; end if;
   if p_owner_subscription_ciphertext is not null and
      (length(p_owner_subscription_ciphertext)>4096 or p_owner_subscription_ciphertext !~ '^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}$') then
     raise exception 'invalid_subscription_ciphertext' using errcode='22023';
@@ -30,11 +28,11 @@ begin
   v_id:=translate(rtrim(encode(extensions.gen_random_bytes(32),'base64'),'='),'+/','-_');
   v_hash:=extensions.digest(convert_to(v_id,'UTF8'),'sha256');
   insert into private.pairwise_invitation_bindings(token_hash,owner_id,owner_subscription_ciphertext)
-  values(v_hash,v_owner,p_owner_subscription_ciphertext);
+  values(v_hash,p_owner_id,p_owner_subscription_ciphertext);
   return v_id;
 end;
 $f$;
-revoke all on function public.create_pairwise_invitation_with_push_v1(text) from public,anon,authenticated;
+revoke all on function public.create_pairwise_invitation_with_push_v1(uuid,text) from public,anon,authenticated;
 grant execute on function public.create_pairwise_invitation_with_push_v1(text) to service_role;
 
 create or replace function public.redeem_pairwise_invitation_for_service_v1(p_invitation_id text,p_redeemer_id uuid)
