@@ -1689,7 +1689,7 @@ async function importContactFromInput({keepExistingName=false}={}){
    if(expected===contact.contact_surrogate){existing=contact;break;}
   }
   if(existing){
-   const displayName=keepExistingName?(existing.display_name||name):name;
+   const displayName=keepExistingName||normalizeContactName(name)===normalizeContactName(existing.display_name||"")?(existing.display_name||name):name;
    await saveImportedPairwiseContact(existing,displayName);
    return;
   }
