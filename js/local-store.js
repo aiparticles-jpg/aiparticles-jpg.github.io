@@ -398,11 +398,10 @@ const PAIRWISE_SECRET_RE = /^[A-Za-z0-9_-]{43}$/;
 
 export async function savePairwiseContact(contact) {
   if (!contact || typeof contact !== "object" || Array.isArray(contact)) throw new TypeError("A pairwise contact object is required.");
-  const allowedKeys = new Set(["contact_surrogate", "conversation_context", "display_name", "permission_ciphertext", "shared_secret", "local_is_canonical_a"]);
+  const allowedKeys = new Set(["contact_surrogate", "display_name", "permission_ciphertext", "shared_secret", "local_is_canonical_a"]);
   if (Object.keys(contact).some(key => !allowedKeys.has(key)) ||
-      typeof contact.contact_surrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(contact.contact_surrogate) ||
-      typeof contact.conversation_context !== "string" || !PAIRWISE_SURROGATE_RE.test(contact.conversation_context)) {
-    throw new TypeError("A pairwise contact requires only a 256-bit contact surrogate and conversation context.");
+      typeof contact.contact_surrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(contact.contact_surrogate)) {
+    throw new TypeError("A pairwise contact requires a 256-bit contact surrogate.");
   }
   if (contact.display_name !== undefined && contact.display_name !== null &&
       (typeof contact.display_name !== "string" || contact.display_name.length > 40 ||
@@ -426,7 +425,7 @@ export async function savePairwiseContact(contact) {
   const done = transactionDone(tx);
   const store = tx.objectStore("pairwise_contacts");
   const existing = await requestValue(store.get(contact.contact_surrogate));
-  const record = { contact_surrogate: contact.contact_surrogate, conversation_context: contact.conversation_context,
+  const record = { contact_surrogate: contact.contact_surrogate,
     created_at: existing?.created_at || new Date().toISOString(), updated_at: new Date().toISOString(),
     ...(existing?.last_interaction_at ? { last_interaction_at: existing.last_interaction_at } : {}) };
   const displayName = contact.display_name === undefined ? existing?.display_name : (contact.display_name || undefined);
@@ -457,8 +456,9 @@ export async function listPairwiseContacts() {
   const store = tx.objectStore("pairwise_contacts");
   const records = await requestValue(store.getAll());
   for (const record of records) {
-    if (Object.prototype.hasOwnProperty.call(record, "invitation_key_hash")) {
+    if (Object.prototype.hasOwnProperty.call(record, "invitation_key_hash") || Object.prototype.hasOwnProperty.call(record, "conversation_context")) {
       delete record.invitation_key_hash;
+      delete record.conversation_context;
       store.put(record);
     }
   }
@@ -1257,13 +1257,12 @@ export async function migrateLegacyDataToPairwise({ localUserId, mappings }) {
     if (byLegacyId.has(legacyId)) throw new TypeError("Duplicate legacy contact mapping.");
     if (item.is_linked) {
       if (typeof item.contact_surrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(item.contact_surrogate) ||
-          typeof item.conversation_context !== "string" || !PAIRWISE_SURROGATE_RE.test(item.conversation_context) ||
           typeof item.local_is_canonical_a !== "boolean") {
-        throw new TypeError("A linked mapping requires pairwise surrogate, context and role.");
+        throw new TypeError("A linked mapping requires pairwise surrogate and role.");
       }
       if (bySurrogate.has(item.contact_surrogate)) throw new TypeError("Pairwise surrogate collision in migration input.");
       bySurrogate.set(item.contact_surrogate, legacyId);
-    } else if (item.contact_surrogate != null || item.conversation_context != null) {
+    } else if (item.contact_surrogate != null) {
       throw new TypeError("An unlinked mapping must not contain pairwise identity material.");
     }
     byLegacyId.set(legacyId, item);
@@ -1317,7 +1316,6 @@ export async function migrateLegacyDataToPairwise({ localUserId, mappings }) {
     if (!local) continue;
     const record = {
       contact_surrogate: mapping.contact_surrogate,
-      conversation_context: mapping.conversation_context,
       display_name: String(local.name || "Contact").trim().slice(0, 40) || "Contact",
       ...(typeof local.invitation_id === "string" && PAIRWISE_SECRET_RE.test(local.invitation_id) ? { shared_secret: local.invitation_id } : {}),
       ...(Number.isFinite(Date.parse(local.last_interaction_at || "")) ? { last_interaction_at: new Date(local.last_interaction_at).toISOString() } : {}),
