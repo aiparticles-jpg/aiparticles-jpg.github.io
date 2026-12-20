@@ -66,3 +66,9 @@ end;
 $f$;
 revoke all on function public.redeem_pairwise_invitation_for_service_v1(text,uuid) from public,anon,authenticated;
 grant execute on function public.redeem_pairwise_invitation_for_service_v1(text,uuid) to service_role;
+
+-- All browser invitation lifecycle calls now pass through the authenticated Edge Functions.
+revoke all on function public.create_pairwise_invitation_v2() from public,anon,authenticated;
+revoke all on function public.redeem_pairwise_invitation_v2(text) from public,anon,authenticated;
+grant execute on function public.create_pairwise_invitation_v2() to service_role;
+grant execute on function public.redeem_pairwise_invitation_v2(text) to service_role;
