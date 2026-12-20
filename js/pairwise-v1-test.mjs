@@ -26,7 +26,7 @@ import {
   savePairwisePushPermission
 } from "./local-store.js?v=49";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=2";
-import { queueAndSubmitPairwiseMessageV2 } from "./pairwise-inbox-client-v2.mjs?v=6";
+import { fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2 } from "./pairwise-inbox-client-v2.mjs?v=6";
 
 const $ = id => document.getElementById(id);
 const supabase = getSupabaseClient();
@@ -122,31 +122,21 @@ async function ensurePushReady(requestPermission = false) {
   return { identity, subscriptionId };
 }
 
-async function consumePendingPushBootstraps() {
-  const { data: rows, error } = await supabase.rpc("fetch_pairwise_inbox_v1", {
-    p_after_recipient_seq: 0,
-    p_limit: 500
-  });
-  if (error) throw error;
-  let consumed = 0;
-  for (const row of rows || []) {
-    if (row?.has_push_bootstrap !== true) continue;
-    const { data, error: consumeError } = await supabase.functions.invoke("consume-pairwise-push-bootstrap", {
-      body: { message_id: String(row.message_id) }
-    });
-    if (consumeError) throw consumeError;
-    if (data?.ok !== true) throw new Error(data?.error || "push_bootstrap_consume_failed");
-    if (typeof data.permission_ciphertext === "string" && data.permission_ciphertext) {
-      await savePairwisePushPermission(row.sender_surrogate, data.permission_ciphertext);
-      consumed++;
-    }
+async function collectInboxPushPermissions() {
+  const contacts = await listPairwiseContacts();
+  if (!contacts.length) return 0;
+  const rows = await fetchPairwiseInboxV2(supabase, contacts, "0", 500);
+  let stored = 0;
+  for (const row of rows) {
+    if (typeof row.push_permission_ciphertext !== "string" || !row.push_permission_ciphertext) continue;
+    await savePairwisePushPermission(row.sender_surrogate, row.push_permission_ciphertext);
+    stored++;
   }
-  return consumed;
+  return stored;
 }
 
 async function refreshPairwiseContacts() {
   await ensureIdentity();
-  const consumed = await consumePendingPushBootstraps();
   if (createdInvitation) {
     const restored = await restoreIssuedPairwiseContactSecrets(supabase, [createdInvitation]);
     for (const created of restored) {
@@ -154,9 +144,10 @@ async function refreshPairwiseContacts() {
       if (!existing) await saveTestPairwiseContact(created, "created-contact-refresh");
     }
   }
+  const receivedPermissions = await collectInboxPushPermissions();
   await renderContacts();
   const contacts = await listPairwiseContacts();
-  setStatus("Обновлено локально: " + contacts.length + " pairwise-контактов; получено обратных Push-разрешений: " + consumed + ".");
+  setStatus("Обновлено локально: " + contacts.length + " pairwise-контактов; получено разрешений из payload: " + receivedPermissions + ".");
 }
 
 async function renderContacts() {
