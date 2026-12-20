@@ -1625,7 +1625,15 @@ async function refreshContactNameState(){
  }
  try{
   const contacts=await listPairwiseContacts();
-  const state=await resolvePairwiseContactNameState({invitation,contacts,name,deriveSurrogate:derivePairwiseContactSurrogate});
+  let state=await resolvePairwiseContactNameState({invitation,contacts,name,deriveSurrogate:derivePairwiseContactSurrogate});
+  if(!state.existingContact&&state.nameConflict){
+   const targetSurrogate=await inspectPairwiseInvitation(getSupabaseClient(),invitation);
+   if(targetSurrogate){
+    const matches=contacts.filter(contact=>contact?.contact_surrogate===targetSurrogate);
+    if(matches.length!==1)throw Error("existing_pairwise_contact_not_found_locally");
+    state={existingContact:matches[0],nameConflict:false};
+   }
+  }
   if(revision!==contactNameLookupRevision||invitation!==currentPairwiseInvitation)return;
   matchingPairwiseContact=state.existingContact;
   pairwiseNameConflict=state.nameConflict;
