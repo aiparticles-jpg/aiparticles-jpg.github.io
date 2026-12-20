@@ -16,8 +16,8 @@ import {
   decodePairwiseInvitationInput,
   encodePairwiseInvitationUrl,
   resolveRedeemedPairwiseContact,
-  resolveCreatedPairwiseContact
-} from "./pairwise-invitation-flow-v2.mjs?v=4";
+  restoreIssuedPairwiseContactSecrets
+} from "./pairwise-invitation-flow-v2.mjs?v=5";
 import {
   savePairwiseContact,
   getPairwiseContact,
@@ -26,7 +26,7 @@ import {
   savePairwisePushPermission
 } from "./local-store.js?v=44";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=2";
-import { queueAndSubmitPairwiseMessageV2 } from "./pairwise-inbox-client-v2.mjs?v=4";
+import { queueAndSubmitPairwiseMessageV2 } from "./pairwise-inbox-client-v2.mjs?v=6";
 
 const $ = id => document.getElementById(id);
 const supabase = getSupabaseClient();
@@ -148,12 +148,10 @@ async function refreshPairwiseContacts() {
   await ensureIdentity();
   const consumed = await consumePendingPushBootstraps();
   if (createdInvitation) {
-    try {
-      const created = await resolveCreatedPairwiseContact(supabase, createdInvitation, "Pairwise contact");
+    const restored = await restoreIssuedPairwiseContactSecrets(supabase, [createdInvitation]);
+    for (const created of restored) {
       const existing = await getPairwiseContact(created.contact_surrogate);
       if (!existing) await saveTestPairwiseContact(created, "created-contact-refresh");
-    } catch (error) {
-      if (error?.message !== "created_pairwise_contact_not_resolved") throw error;
     }
   }
   await renderContacts();
