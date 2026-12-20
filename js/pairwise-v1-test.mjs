@@ -1,8 +1,7 @@
 import {
   getSupabaseClient,
-  getSupabaseIdentity,
-  registerOneSignalDevice
-} from "./supabase-client.js?v=18";
+  getSupabaseIdentity
+} from "./supabase-client.js?v=19";
 import {
   enableOneSignalPush,
   getOptionalOneSignalSubscriptionId,
@@ -11,29 +10,28 @@ import {
 } from "./onesignal.js?v=9";
 import {
   createPairwiseInvitation,
-  parsePairwiseInvitationPackage,
-  issuePairwisePushPermissions,
-  loadMyPairwiseContacts,
-} from "./pairwise-identity-client.mjs?v=3";
+  parsePairwiseInvitationPackage
+} from "./pairwise-identity-client.mjs?v=6";
 import {
   decodePairwiseInvitationInput,
   encodePairwiseInvitationUrl,
-  resolveRedeemedPairwiseContact
-} from "./pairwise-invitation-flow-v2.mjs?v=3";
+  resolveRedeemedPairwiseContact,
+  resolveCreatedPairwiseContact
+} from "./pairwise-invitation-flow-v2.mjs?v=4";
 import {
   savePairwiseContact,
   getPairwiseContact,
   listPairwiseContacts,
   deletePairwiseContact,
   savePairwisePushPermission
-} from "./local-store.js?v=43";
+} from "./local-store.js?v=44";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=2";
+import { queueAndSubmitPairwiseMessageV2 } from "./pairwise-inbox-client-v2.mjs?v=4";
 
 const $ = id => document.getElementById(id);
 const supabase = getSupabaseClient();
 let identity = null;
-let registeredDeviceKey = null;
-let deviceRegistrationPromise = null;
+let createdInvitation = null;
 
 function setStatus(message) {
   $("status").textContent = String(message);
@@ -105,59 +103,62 @@ async function waitForPushWorkerBuild(expectedBuild, timeoutMs = 30000) {
   throw new Error("Expected push Service Worker " + expectedBuild + " did not become active.");
 }
 
-async function ensureDeviceRegistered(requestPermission = false) {
-  let subscriptionId = null;
-  if (requestPermission) subscriptionId = await enableOneSignalPush();
+async function ensureIdentity() {
   identity = await getSupabaseIdentity();
   await loginOneSignalUser(identity.user_id);
-  if (!subscriptionId) subscriptionId = await getOptionalOneSignalSubscriptionId();
-  if (!subscriptionId) {
-    const diagnostics = await getOneSignalPushDiagnostics();
-    throw new Error("Нет активной OneSignal-подписки. Разрешение: " + diagnostics.permission + ".");
-  }
-  const registrationKey = identity.user_id + ":" + subscriptionId;
-  if (registeredDeviceKey !== registrationKey) {
-    if (!deviceRegistrationPromise) {
-      deviceRegistrationPromise = registerOneSignalDevice(subscriptionId)
-        .then(() => { registeredDeviceKey = registrationKey; })
-        .finally(() => { deviceRegistrationPromise = null; });
-    }
-    await deviceRegistrationPromise;
-  }
-  const workerStatus = await waitForPushWorkerBuild("2026-12-19-push-receipt-journal-2");
-  $("device").textContent = "Устройство зарегистрировано · Service Worker " + workerStatus.workerBuild + ". Subscription ID не раскрывается.";
   $("identity").textContent = "Анонимная сессия готова · UUID заканчивается на " + identity.user_id.slice(-8);
   return identity;
 }
 
-async function refreshPairwiseContacts() {
-  await ensureDeviceRegistered(false);
-  const remoteContacts = await loadMyPairwiseContacts(supabase);
-  for (const row of remoteContacts) {
-    const existing = await getPairwiseContact(row.contact_surrogate);
-    await saveTestPairwiseContact({
-      contact_surrogate: row.contact_surrogate,
-      conversation_context: row.conversation_context,
-      display_name: existing?.display_name || "Pairwise contact",
-      shared_secret: row.shared_secret,
-      local_is_canonical_a: row.local_is_canonical_a,
-      invitation_key_hash: row.invitation_key_hash
-    }, "refresh");
+async function ensurePushReady(requestPermission = false) {
+  await ensureIdentity();
+  const subscriptionId = requestPermission ? await enableOneSignalPush() : await getOptionalOneSignalSubscriptionId();
+  if (!subscriptionId) {
+    const diagnostics = await getOneSignalPushDiagnostics();
+    throw new Error("Нет активной OneSignal-подписки. Разрешение: " + diagnostics.permission + ".");
   }
-  let issued = 0;
-  for (const contact of await listPairwiseContacts()) {
-    if (contact.permission_ciphertext) continue;
+  const workerStatus = await waitForPushWorkerBuild("2026-12-19-push-receipt-journal-2");
+  $("device").textContent = "Push готов · Subscription ID остаётся локальным до одноразового обмена. Service Worker " + workerStatus.workerBuild + ".";
+  return { identity, subscriptionId };
+}
+
+async function consumePendingPushBootstraps() {
+  const { data: rows, error } = await supabase.rpc("fetch_pairwise_inbox_v1", {
+    p_after_recipient_seq: 0,
+    p_limit: 500
+  });
+  if (error) throw error;
+  let consumed = 0;
+  for (const row of rows || []) {
+    if (row?.has_push_bootstrap !== true) continue;
+    const { data, error: consumeError } = await supabase.functions.invoke("consume-pairwise-push-bootstrap", {
+      body: { message_id: String(row.message_id) }
+    });
+    if (consumeError) throw consumeError;
+    if (data?.ok !== true) throw new Error(data?.error || "push_bootstrap_consume_failed");
+    if (typeof data.permission_ciphertext === "string" && data.permission_ciphertext) {
+      await savePairwisePushPermission(row.sender_surrogate, data.permission_ciphertext);
+      consumed++;
+    }
+  }
+  return consumed;
+}
+
+async function refreshPairwiseContacts() {
+  await ensureIdentity();
+  const consumed = await consumePendingPushBootstraps();
+  if (createdInvitation) {
     try {
-      const permission_ciphertext = await issuePairwisePushPermissions(supabase, contact.contact_surrogate);
-      await savePairwisePushPermission(contact.contact_surrogate, permission_ciphertext);
-      issued++;
+      const created = await resolveCreatedPairwiseContact(supabase, createdInvitation, "Pairwise contact");
+      const existing = await getPairwiseContact(created.contact_surrogate);
+      if (!existing) await saveTestPairwiseContact(created, "created-contact-refresh");
     } catch (error) {
-      setStatus("Контакт " + contact.display_name + ": push-разрешение пока не получено (" +
-        (error?.message || String(error)) + ").");
+      if (error?.message !== "created_pairwise_contact_not_resolved") throw error;
     }
   }
   await renderContacts();
-  setStatus("Обновлено локально: " + remoteContacts.length + " pairwise-контактов; новых push-разрешений получено: " + issued + ".");
+  const contacts = await listPairwiseContacts();
+  setStatus("Обновлено локально: " + contacts.length + " pairwise-контактов; получено обратных Push-разрешений: " + consumed + ".");
 }
 
 async function renderContacts() {
@@ -179,7 +180,7 @@ async function renderContacts() {
       (contact.permission_ciphertext ? " · push готов" : " · push-разрешение ещё не загружено");
     const send = document.createElement("button");
     send.textContent = "Отправить тестовый push";
-    send.disabled = !contact.permission_ciphertext;
+    send.disabled = false;
     send.addEventListener("click", () => sendTestPush(contact).catch(showError));
     const remove = document.createElement("button");
     remove.className = "danger";
@@ -227,11 +228,31 @@ async function readLatestReceivedPush() {
 }
 
 async function sendTestPush(contact) {
-  const current = await ensureDeviceRegistered(false);
+  const current = await ensureIdentity();
+  let latest = await getPairwiseContact(contact.contact_surrogate);
+  if (!latest) throw new Error("Локальный pairwise-контакт не найден.");
+  if (!latest.push_bootstrap_sent_at) {
+    const subscriptionId = await getOptionalOneSignalSubscriptionId();
+    if (subscriptionId) {
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError || !sessionData?.session?.access_token) throw new Error("Нет активной Auth-сессии для push bootstrap.");
+      await queueAndSubmitPairwiseMessageV2(
+        supabase, latest, "text",
+        { text: "Push bootstrap handshake", message_id: crypto.randomUUID() },
+        null,
+        { subscriptionId, accessToken: sessionData.session.access_token }
+      );
+      latest = await getPairwiseContact(contact.contact_surrogate);
+    }
+  }
+  if (!latest?.permission_ciphertext) {
+    setStatus("Первое pairwise-сообщение с зашифрованным Push ID отправлено. Получатель должен обновить Inbox, чтобы выдать обратное разрешение.");
+    return;
+  }
   const callId = crypto.randomUUID();
   await sendPairwisePushEvent({
     userId: current.user_id,
-    permissionCiphertext: contact.permission_ciphertext,
+    permissionCiphertext: latest.permission_ciphertext,
     event: "new_message",
     callId,
     expiresAt: Date.now() + 120000,
@@ -262,7 +283,7 @@ async function initialize() {
   try {
     identity = await getSupabaseIdentity();
     $("identity").textContent = "Анонимная сессия готова · UUID заканчивается на " + identity.user_id.slice(-8);
-    $("device").textContent = "Push пока не готов. Нажмите «Разрешить push и зарегистрировать устройство».";
+    $("device").textContent = "Push пока не готов. Нажмите «Разрешить push».";
     const encoded = new URLSearchParams(location.hash.slice(1)).get("contact");
     if (encoded) $("invite-input").value = location.href;
     await renderContacts();
@@ -273,18 +294,20 @@ async function initialize() {
 
 $("enable-push").addEventListener("click", async () => {
   try {
-    setStatus("Запрашиваю push-разрешение и регистрирую устройство…");
-    await ensureDeviceRegistered(true);
-    setStatus("Push-разрешение и серверная регистрация устройства подтверждены. Service Worker фиксирует полученные push.");
+    setStatus("Запрашиваю push-разрешение…");
+    await ensurePushReady(true);
+    setStatus("Push-разрешение готово. Subscription ID будет передан только через одноразовый зашифрованный обмен.");
   } catch (error) { showError(error); }
 });
 
 $("create-invite").addEventListener("click", async () => {
   try {
-    setStatus("Проверяю устройство и создаю pairwise-приглашение…");
-    await ensureDeviceRegistered(false);
+    setStatus("Создаю pairwise-приглашение…");
+    await ensureIdentity();
     const displayName = $("display-name").value.trim();
-    const invitation = await createPairwiseInvitation(supabase, displayName ? { display_name: displayName } : {});
+    const subscriptionId = await getOptionalOneSignalSubscriptionId();
+    const invitation = await createPairwiseInvitation(supabase, { display_name: displayName || undefined, subscription_id: subscriptionId });
+    createdInvitation = invitation;
     const url = encodePairwiseInvitationUrl(
       new URL("/pairwise-v1-test.html", location.origin).href,
       invitation
@@ -310,8 +333,8 @@ $("create-invite").addEventListener("click", async () => {
 
 $("redeem-invite").addEventListener("click", async () => {
   try {
-    setStatus("Проверяю устройство и принимаю pairwise-приглашение…");
-    await ensureDeviceRegistered(false);
+    setStatus("Принимаю pairwise-приглашение…");
+    await ensureIdentity();
     const invitation = parseInvitationInput($("invite-input").value);
     const contact = await resolveRedeemedPairwiseContact(
       supabase,
@@ -319,12 +342,10 @@ $("redeem-invite").addEventListener("click", async () => {
       invitation.display_name
     );
     await savePairwiseContact(contact);
-    setStatus("Приглашение принято. Получаю разрешение для этого устройства…");
-    const permission_ciphertext = await issuePairwisePushPermissions(supabase, contact.contact_surrogate);
-    await savePairwisePushPermission(contact.contact_surrogate, permission_ciphertext);
+    setStatus("Приглашение принято. Направленное разрешение отправителя сохранено; обратное будет получено через первое pairwise-сообщение.");
     await refreshPairwiseContacts();
     history.replaceState({}, "", location.pathname);
-    setStatus("Приглашение принято; разрешение этого устройства сохранено в IndexedDB. Surrogate …" +
+    setStatus("Приглашение принято; входящее Push-разрешение сохранено в IndexedDB. Surrogate …" +
       contact.contact_surrogate.slice(-8) + ".");
   } catch (error) { showError(error); }
 });
