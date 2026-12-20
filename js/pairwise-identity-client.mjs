@@ -2,6 +2,7 @@ const INVITATION_VERSION = "2026-12-17";
 const INVITATION_ID_RE = /^[A-Za-z0-9_-]{43}$/;
 const SURROGATE_RE = /^[0-9a-f]{64}$/;
 const PERMISSION_RE = /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}$/;
+const encoder = new TextEncoder();
 
 function fail(message) { throw new Error(message); }
 
@@ -52,6 +53,17 @@ export async function redeemPairwiseInvitation(supabase, invitationPackage) {
   }
   return Object.freeze({contact_surrogate:data.contact_surrogate,
     permission_ciphertext:data.permission_ciphertext||null});
+}
+
+/** Derive the directional contact alias from the sole shared secret: invitation_id. */
+export async function derivePairwiseContactSurrogate(invitationId, localIsCanonicalA) {
+  if (typeof invitationId !== "string" || !INVITATION_ID_RE.test(invitationId) ||
+      typeof localIsCanonicalA !== "boolean") fail("invalid_pairwise_surrogate_input");
+  const role = localIsCanonicalA ? "b" : "a";
+  const digest = new Uint8Array(await crypto.subtle.digest(
+    "SHA-256", encoder.encode("voicelink:pairwise-contact:v1:" + role + ":" + invitationId)
+  ));
+  return [...digest].map(byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
 /** Resolve legacy UUIDs through the authenticated server mapping RPC. */
