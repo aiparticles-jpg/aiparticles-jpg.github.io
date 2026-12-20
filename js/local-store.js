@@ -1326,7 +1326,6 @@ export async function migrateLegacyDataToPairwise({ localUserId, mappings }) {
     const existing = await requestValue(targetContacts.get(mapping.contact_surrogate));
     targetContacts.put({ ...record, ...(existing || {}),
       contact_surrogate: mapping.contact_surrogate,
-      conversation_context: mapping.conversation_context,
       local_is_canonical_a: mapping.local_is_canonical_a,
       display_name: record.display_name });
     report.linked_contacts++;
