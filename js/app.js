@@ -1810,7 +1810,7 @@ async function validateContactInvitation(value,source="Ссылка-пригла
  if(!invitation.trim()){els.contactInvitationEntry.classList.remove("hidden");setInlineStatus(els.qrStatus,"Вставьте ссылку-приглашение или отсканируйте QR-код.",true);return false}
  els.contactInvitationEntry.classList.add("hidden");
  try{
-  if(source!=="Ссылка-приглашение"&&(!invitation.startsWith("https://")||/\\s/.test(invitation)))throw Error("Укажите корректную HTTPS-ссылку без пробелов.");
+  if(source!=="Ссылка-приглашение"&&(!invitation.startsWith("https://")||/\s/.test(invitation)))throw Error("Укажите корректную HTTPS-ссылку без пробелов.");
   const contact=decodePairwiseInvitationInput(invitation);
   if(revision!==contactInvitationLookupRevision||invitation!==els.contactPackage.value)return false;
   currentPairwiseInvitation=contact;
