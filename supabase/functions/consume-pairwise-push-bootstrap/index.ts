@@ -25,7 +25,7 @@ Deno.serve(async req=>{
  try{
   const recipientSubscriptionId=await open(key,row.push_bootstrap_ciphertext,"voicelink:pairwise-message-subscription:v1");
   if(!uuid.test(recipientSubscriptionId))throw new Error("invalid_subscription_id");
-  const permission={v:1,purpose:"voicelink-push-permission",aud:"voicelink-render-push",allowed_sender_user_id:row.sender_id,recipient_subscription_id:recipientSubscriptionId,sender_surrogate_for_recipient:row.sender_surrogate};
+  const permission={v:1,purpose:"voicelink-push-permission",aud:"voicelink-render-push",allowed_sender_user_id:user.id,recipient_subscription_id:recipientSubscriptionId,sender_surrogate_for_recipient:row.sender_surrogate};
   const permissionCiphertext=await seal(key,permission,"voicelink:push-permission:v1");
   return json({ok:true,permission_ciphertext});
  }catch{return json({ok:false,error:"push_bootstrap_decrypt_failed"},500)}
