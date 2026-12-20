@@ -101,7 +101,7 @@ test("reverse push permission travels in the first pairwise message payload with
  assert.match(submit,/push_permission_ciphertext:token/);
  assert.match(submit,/resolve_pairwise_push_permission_target_v1/);
  assert.match(submit,/allowed_sender_user_id:target\.recipient_id/);
- assert.match(submit,/sender_surrogate_for_recipient:target\.sender_surrogate_for_recipient/);
+ assert.match(submit,/sender_surrogate_for_recipient:body\.contact_surrogate/);
  assert.doesNotMatch(client,/derivePairwiseContactSurrogate/);
  assert.match(submit,/submit_pairwise_message_v1/);
  assert.doesNotMatch(submit,/submit_pairwise_message_with_push_bootstrap_v1/);
