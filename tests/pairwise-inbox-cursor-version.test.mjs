@@ -95,8 +95,8 @@ test("SharedWorker reports the actual pairwise v2 cursor and uses cache-busted c
   assert.match(app, /local-store\.js\?v=51/);
   assert.match(app, /getPairwiseInboxCursor\(\)/);
   assert.doesNotMatch(app, /getSupabaseInboxCursor/);
-  assert.match(bootstrap, /app\.js\?v=392/);
-  assert.match(html, /bootstrap\.js\?v=48/);
+  assert.match(bootstrap, /app\.js\?v=393/);
+  assert.match(html, /bootstrap\.js\?v=49/);
 });
 
 function processorHarness({ incoming = "143" } = {}) {
