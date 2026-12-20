@@ -109,7 +109,7 @@ async function enableDevice(user, label) {
 
 async function refreshAndWait(user, label) {
   await user.page.locator("#refresh-contacts").click();
-  await user.page.waitForFunction(() => /Обновлено:/i.test(
+  await user.page.waitForFunction(() => /Обновлено локально:/i.test(
     document.querySelector("#status")?.textContent || ""), null, { timeout: 20000 });
   await user.page.waitForFunction(() => {
     const button = [...document.querySelectorAll("#contacts button")]
@@ -155,7 +155,7 @@ async function deleteLocalPairwiseContact(user,label) {
 }
 async function refreshAndAssertSameContact(user,label,suffix) {
   await user.page.locator("#refresh-contacts").click();
-  await user.page.waitForFunction(()=>/Обновлено:/i.test(document.querySelector("#status")?.textContent||""),null,{timeout:20000});
+  await user.page.waitForFunction(()=>/Обновлено локально:/i.test(document.querySelector("#status")?.textContent||""),null,{timeout:20000});
   await user.page.waitForFunction(()=>[...document.querySelectorAll("#contacts button")].some(b=>b.textContent.includes("Отправить тестовый push")&&!b.disabled),null,{timeout:20000});
   const meta=await user.page.locator("#contacts .contact .muted").first().innerText();
   assert.ok(meta.includes("Surrogate …"+suffix),label+": surrogate changed after refresh: "+meta);
