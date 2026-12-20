@@ -1251,7 +1251,9 @@ async function createContactInvitationNow({expectedRevision=null}={}){
  setInlineStatus(els.inviteStatus,"Создаём одноразовое pairwise-приглашение…");clearError();
  try{
   await getCurrentSignalingIdentity();
-  const invitationPackage=await createPairwiseInvitation(getSupabaseClient(),{display_name:displayName||undefined});
+  let ownSubscriptionId=null;
+  try{ownSubscriptionId=await getOptionalOneSignalSubscriptionId()}catch(error){debug("Push ID пока недоступен; приглашение будет создано без push: "+(error.message||String(error)))}
+  const invitationPackage=await createPairwiseInvitation(getSupabaseClient(),{display_name:displayName||undefined,subscription_id:ownSubscriptionId||null});
   // A pairwise contact does not exist until the recipient redeems this invitation.
   // Keep the one-time secret locally and resolve the directional surrogate only
   // after the server confirms that redemption created the link.
