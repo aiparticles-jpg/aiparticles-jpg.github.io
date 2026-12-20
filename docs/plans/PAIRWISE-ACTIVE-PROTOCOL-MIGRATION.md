@@ -749,3 +749,13 @@ This section supersedes the earlier device-registration, recurring issuance, and
 - Browsers persist only opaque permission ciphertext locally. Render decrypts it when handling `/v2/push`. No device-registration directory or persistent push-permission table exists.
 - `issue-push-permissions`, `consume-pairwise-push-bootstrap`, and `submit-pairwise-push-bootstrap` are retired HTTP 410 endpoints with no source files or active call sites in the repository. Their Supabase registry entries remain pending physical deletion.
 - Do not reintroduce a standalone permission issuance/consumption flow or a second storage channel for reverse-direction permission metadata.
+
+
+## 73. Extensible one-time invitation payload envelope (2026-12-20)
+
+- Replaced the invitation-specific `owner_subscription_ciphertext` column with `invitation_payload jsonb` on `private.pairwise_invitation_bindings`.
+- The column is a JSON object envelope with a default of `{}`. Its serialized representation is limited to 128 characters by a database CHECK constraint.
+- The current field is `push_subscription_ciphertext`, containing the same server-encrypted Subscription ID ciphertext. Future invitation-scoped metadata can be added as additional object properties within the existing size limit, without adding database columns.
+- Invitation creation now calls `create_pairwise_invitation_with_payload_v1`; redemption calls `redeem_pairwise_invitation_for_service_v2`, which returns the opaque JSON envelope to the trusted Edge Function. The Edge Function reads only the known push field and ignores unrelated future fields.
+- The one-time lifecycle is unchanged: the entire invitation row and its payload are deleted atomically on redemption. No redeemer ID or post-redemption payload copy is stored.
+- The current 128-character limit is intentional and can be raised later with a constraint migration if the envelope needs to grow.
