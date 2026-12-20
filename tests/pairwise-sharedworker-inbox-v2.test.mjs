@@ -213,3 +213,48 @@ test("active call UI has no UUID secure-signaling fallback", () => {
   assert.match(app, /async function rejectIncoming\(\)[\s\S]*?call_reject/);
   assert.match(app, /async function hangup\([\s\S]*?call_cancel/);
 });
+
+test("pairwise SharedWorker consumes a reverse push bootstrap before committing the Inbox cursor", async () => {
+  const rows = [{
+    message_id: "81", recipient_seq: "1", sender_surrogate: surrogate, conversation_context: context, sender_seq: "1",
+    has_push_bootstrap: true,
+    message: { type: "text", seq: "1", body: { message_id: "m-bootstrap", text: "hello" } }, created_at: stamp
+  }];
+  let cursor = "0", incoming = "0", consumed = 0;
+  const processor = createPairwiseSharedWorkerInboxProcessor({
+    fetchInbox: async () => rows, listContacts: async () => [contact],
+    readCursor: async () => cursor, writeCursor: async value => { cursor = value; },
+    readIncomingSequence: async () => incoming,
+    advanceIncomingSequence: async (_peer, value) => { incoming = value; return true; },
+    persistConversationEvent: async () => {}, updateDelivery: async () => {}, quarantine: async () => {},
+    handlePushBootstrap: async ({ row, contact: received }) => {
+      assert.equal(row.message_id, "81");
+      assert.equal(received.contact_surrogate, surrogate);
+      consumed++;
+    }
+  });
+  await processor.drain();
+  assert.equal(consumed, 1);
+  assert.equal(incoming, "1");
+  assert.equal(cursor, "1");
+});
+
+test("pairwise SharedWorker leaves the cursor uncommitted if reverse push bootstrap processing fails", async () => {
+  const rows = [{
+    message_id: "82", recipient_seq: "1", sender_surrogate: surrogate, conversation_context: context, sender_seq: "1",
+    has_push_bootstrap: true,
+    message: { type: "text", seq: "1", body: { message_id: "m-bootstrap-fail", text: "hello" } }, created_at: stamp
+  }];
+  let cursor = "0", incoming = "0";
+  const processor = createPairwiseSharedWorkerInboxProcessor({
+    fetchInbox: async () => rows, listContacts: async () => [contact],
+    readCursor: async () => cursor, writeCursor: async value => { cursor = value; },
+    readIncomingSequence: async () => incoming,
+    advanceIncomingSequence: async (_peer, value) => { incoming = value; return true; },
+    persistConversationEvent: async () => {}, updateDelivery: async () => {}, quarantine: async () => {},
+    handlePushBootstrap: async () => { throw new Error("Edge consume unavailable"); }
+  });
+  await assert.rejects(processor.drain(), /Edge consume unavailable/);
+  assert.equal(incoming, "0");
+  assert.equal(cursor, "0");
+});
