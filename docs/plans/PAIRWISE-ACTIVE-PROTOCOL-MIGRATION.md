@@ -724,3 +724,14 @@ Final validation update (2026-12-20): the GitHub Actions **VoiceLink pairwise pu
 
 
 End-to-end completion checkpoint (2026-12-20): the production pairwise push receipt workflow passed on commit `233a73148cc9e1b64fe666ffe85bd49d7c3c14e1`. Two independent anonymous browser contexts enabled OneSignal, created/redeemed a real invitation, and verified both directions. The redeemer received the creator's capability during redemption. The creator then sent the first ordinary pairwise message carrying the redeemer's Subscription ID only in the service-encrypted bootstrap envelope; the redeemer consumed it and stored the returned opaque capability locally. Both real push deliveries were received and journaled by the Service Worker. The test also verified local-contact deletion suppresses display and refresh restores the stable surrogate/capability. Temporary Auth users were removed. GitHub Pages recovery deployment for the same commit succeeded. Render remains on the live backend deployment; no backend change was required for this reverse exchange.
+
+
+## 71. Invitation bindings are anonymous one-time claims (2026-12-20)
+
+- Removed `redeemer_id` and `redeemed_at` from `private.pairwise_invitation_bindings`. The table now contains only `token_hash`, `owner_id`, `created_at`, and the optional `owner_subscription_ciphertext` needed for the one-time push bootstrap.
+- Successful redemption locks the invitation row, reads the owner's temporary ciphertext, deletes the invitation row, and creates the contact pair in the same database transaction. A second redemption fails because the binding no longer exists.
+- The invitation token hash needed by the existing pairwise contact-key flow is moved onto `private.pairwise_contacts.invitation_key_hash`; it is not retained in an invitation or redemption-history row.
+- Updated `get_pairwise_contacts_v2()` to read the hash from the contact pair, not the invitation binding.
+- Removed the obsolete `create_pairwise_invitation_v2()` and `redeem_pairwise_invitation_v2(text)` RPC wrappers. Active clients use the trusted Edge Functions and service-role RPCs.
+- Updated the SQL integration test and JavaScript contract test to assert invitation-row deletion, replay rejection, contact hash retention, and absence of redeemer metadata.
+- Live Supabase verification: the binding table has exactly four columns listed above; the contact-linked Realtime trigger is attached to `private.pairwise_contacts`; the old v2 wrappers are absent. Existing anonymous Auth identities remain intact.
