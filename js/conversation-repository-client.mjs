@@ -1,4 +1,4 @@
-const WORKER_URL = new URL("./conversation-repository.sharedworker.js?v=1", import.meta.url);
+const WORKER_URL = new URL("./conversation-repository.sharedworker.js?v=2", import.meta.url);
 const WORKER_NAME = "voicelink-conversation-repository-v1";
 const REQUEST_TIMEOUT_MS = 30000;
 
