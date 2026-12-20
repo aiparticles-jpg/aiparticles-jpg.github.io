@@ -21,6 +21,7 @@ const reverseDirectionFix=await readFile(new URL("../supabase/migrations/2026122
 const invitationDirectionFix=await readFile(new URL("../supabase/migrations/20261220202000_correct_invitation_push_capability_sender_direction.sql",import.meta.url),"utf8");
 const ciphertextRegexFix=await readFile(new URL("../supabase/migrations/20261220203000_fix_service_ciphertext_regex_bounds.sql",import.meta.url),"utf8");
 const redeemerAmbiguityFix=await readFile(new URL("../supabase/migrations/20261220204000_qualify_redeemer_id_in_invitation_claim.sql",import.meta.url),"utf8");
+const bootstrapConsumeFix=await readFile(new URL("../supabase/migrations/20261220205000_qualify_bootstrap_ciphertext_in_consume_rpc.sql",import.meta.url),"utf8");
 const reverseNormalized=reverseBootstrap.toLowerCase().replace(/\s+/g," ");
 assert.match(reverseNormalized,/push_bootstrap_ciphertext text/);
 assert.match(reverseNormalized,/submit_pairwise_message_with_push_bootstrap_v1/);
@@ -37,5 +38,6 @@ assert.match(ciphertextRegexFix,/length\(p_push_bootstrap_ciphertext\)>4096/);
 assert.match(ciphertextRegexFix,/length\(push_bootstrap_ciphertext\) between 40 and 4096/);
 assert.doesNotMatch(ciphertextRegexFix,/\{22,4096\}/);
 assert.match(redeemerAmbiguityFix,/b\.redeemer_id is null/);
+assert.match(bootstrapConsumeFix,/m\.push_bootstrap_ciphertext is not null/);
 
 console.log("pairwise invitation and reverse push bootstrap SQL contracts passed");
