@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 const migration=await readFile(new URL("../supabase/migrations/20261220190000_pairwise_one_time_push_bootstrap_v1.sql",import.meta.url),"utf8");
 const integration=await readFile(new URL("../supabase/tests/pairwise_invitation_v2.sql",import.meta.url),"utf8");
+const ownerBindingFix=await readFile(new URL("../supabase/migrations/20261220191000_bind_invitation_owner_to_edge_auth.sql",import.meta.url),"utf8");
 const normalized=migration.toLowerCase().replace(/\s+/g," ");
 assert.match(normalized,/get_push_permission_key_for_service_v1/);
 assert.match(normalized,/create_pairwise_invitation_with_push_v1\(uuid,text\)/);
