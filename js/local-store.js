@@ -456,6 +456,7 @@ export async function savePairwiseContact(contact) {
   if (permission) record.permission_ciphertext = permission;
   if (sharedSecret) record.shared_secret = sharedSecret;
   if (canonicalRole !== undefined) record.local_is_canonical_a = canonicalRole;
+  if (existing && Object.prototype.hasOwnProperty.call(existing, "push_bootstrap_sent_at")) record.push_bootstrap_sent_at = existing.push_bootstrap_sent_at;
   store.put(record);
   await done;
   return record;
