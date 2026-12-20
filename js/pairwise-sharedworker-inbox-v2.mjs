@@ -56,8 +56,8 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
             throw new Error("pairwise_inbox_recipient_sequence_gap");
           }
           const contact = bySurrogate.get(row.sender_surrogate);
-          if (!contact || row.conversation_context !== contact.conversation_context) {
-            await deps.quarantine(row, "unknown_contact_or_context");
+          if (!contact) {
+            await deps.quarantine(row, "unknown_contact");
             cursor = recipientSeq;
             await deps.writeCursor(cursor);
             continue;
