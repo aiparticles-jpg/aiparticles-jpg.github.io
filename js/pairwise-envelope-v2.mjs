@@ -1,7 +1,6 @@
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
 const SECRET_RE = /^[A-Za-z0-9_-]{43}$/;
-const CONTEXT_RE = /^[0-9a-f]{64}$/;
 const MAX_UINT64 = 18446744073709551615n;
 
 function requireCrypto() {
@@ -26,12 +25,6 @@ function validateSecret(secret) {
     throw new TypeError("Pairwise shared secret must be exactly 32 bytes.");
   }
   return decode64url(secret);
-}
-function validateContext(context) {
-  if (typeof context !== "string" || !CONTEXT_RE.test(context)) {
-    throw new TypeError("A 256-bit pairwise conversation context is required.");
-  }
-  return context;
 }
 function validateSequence(value) {
   if (typeof value !== "string" || !/^[1-9][0-9]{0,19}$/.test(value) || BigInt(value) > MAX_UINT64) {
@@ -84,9 +77,9 @@ function directionForReceiver(localIsCanonicalA) {
   if (typeof localIsCanonicalA !== "boolean") throw new TypeError("Pairwise canonical role is required.");
   return localIsCanonicalA ? "b-to-a" : "a-to-b";
 }
-async function deriveKey(secretBytes, context, direction) {
+async function deriveKey(secretBytes, direction) {
   const material = await crypto.subtle.importKey("raw", secretBytes, "HKDF", false, ["deriveKey"]);
-  const salt = await crypto.subtle.digest("SHA-256", encoder.encode("voicelink-pairwise-context-v2|" + context));
+  const salt = await crypto.subtle.digest("SHA-256", encoder.encode("voicelink-pairwise-envelope-v2"));
   return crypto.subtle.deriveKey({
     name: "HKDF",
     hash: "SHA-256",
@@ -94,11 +87,10 @@ async function deriveKey(secretBytes, context, direction) {
     info: encoder.encode("voicelink-pairwise-envelope-v2|" + direction)
   }, material, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 }
-function associatedData(context, direction, sequence) {
+function associatedData(direction, sequence) {
   return encoder.encode([
     "voicelink-pairwise-envelope",
     "version=2",
-    "context=" + context,
     "direction=" + direction,
     "sender_seq=" + sequence
   ].join("|"));
@@ -108,18 +100,17 @@ function associatedData(context, direction, sequence) {
  * Encrypt one v2 envelope without Auth UUIDs. Canonical role is the
  * complementary server-derived A/B bit stored with the pairwise contact.
  */
-export async function encryptPairwiseEnvelopeV2({ sharedSecret, conversationContext, localIsCanonicalA, message }) {
+export async function encryptPairwiseEnvelopeV2({ sharedSecret, localIsCanonicalA, message }) {
   requireCrypto();
   const secretBytes = validateSecret(sharedSecret);
-  const context = validateContext(conversationContext);
   const direction = directionForSender(localIsCanonicalA);
   const valid = validateMessage(message);
-  const key = await deriveKey(secretBytes, context, direction);
+  const key = await deriveKey(secretBytes, direction);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ciphertext = new Uint8Array(await crypto.subtle.encrypt({
     name: "AES-GCM",
     iv,
-    additionalData: associatedData(context, direction, valid.seq),
+    additionalData: associatedData(direction, valid.seq),
     tagLength: 128
   }, key, encoder.encode(JSON.stringify(valid))));
   const framed = new Uint8Array(iv.length + ciphertext.length);
@@ -130,7 +121,7 @@ export async function encryptPairwiseEnvelopeV2({ sharedSecret, conversationCont
 
 /** Decrypt using the receiver's complementary role and server-returned row metadata. */
 export async function decryptPairwiseEnvelopeV2({
-  sharedSecret, conversationContext, localIsCanonicalA, senderSeq, envelope
+  sharedSecret, localIsCanonicalA, senderSeq, envelope
 }) {
   requireCrypto();
   const secretBytes = validateSecret(sharedSecret);
@@ -144,11 +135,11 @@ export async function decryptPairwiseEnvelopeV2({
   }
   const framed = decode64url(envelope.data);
   if (framed.length < 29) throw new TypeError("Pairwise encrypted message is too short.");
-  const key = await deriveKey(secretBytes, context, direction);
+  const key = await deriveKey(secretBytes, direction);
   const plaintext = await crypto.subtle.decrypt({
     name: "AES-GCM",
     iv: framed.slice(0, 12),
-    additionalData: associatedData(context, direction, sequence),
+    additionalData: associatedData(direction, sequence),
     tagLength: 128
   }, key, framed.slice(12));
   const message = validateMessage(JSON.parse(decoder.decode(plaintext)));
