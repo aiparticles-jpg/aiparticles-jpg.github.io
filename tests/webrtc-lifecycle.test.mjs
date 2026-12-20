@@ -313,6 +313,7 @@ test("completed local ICE gathering sends SDP, candidates and end marker togethe
       });
       this.onicecandidate?.({
         candidate: {
+          candidate: "candidate:2 1 UDP 1 192.0.2.2 5001 typ host",
           type: "host", protocol: "udp", address: "192.0.2.2", port: 5001,
           toJSON: () => ({ candidate: "candidate:2 1 UDP 1 192.0.2.2 5001 typ host", sdpMid: "0", sdpMLineIndex: 0 })
         }
