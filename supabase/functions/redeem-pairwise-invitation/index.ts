@@ -1,6 +1,15 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "https://aiparticles-jpg.github.io",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Vary": "Origin"
+};
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+  status, headers: { ...corsHeaders, "Content-Type": "application/json" }
+});
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -20,21 +29,22 @@ async function seal(keyHex:string,payload:unknown,aadText:string){
  return "v1."+b64u(iv)+"."+b64u(data);
 }
 Deno.serve(async req=>{
- if(req.method!=="POST")return new Response("Method not allowed",{status:405});
+ if(req.method==="OPTIONS")return new Response("ok",{headers:corsHeaders});
+ if(req.method!=="POST")return json({ok:false,error:"method_not_allowed"},405);
  const url=Deno.env.get("SUPABASE_URL")!,anon=Deno.env.get("SUPABASE_ANON_KEY")!,service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
  const auth=req.headers.get("Authorization")||"";
  const userClient=createClient(url,anon,{global:{headers:{Authorization:auth}},auth:{persistSession:false}});
  const {data:{user},error:userError}=await userClient.auth.getUser();
- if(userError||!user||user.is_anonymous!==true)return Response.json({ok:false,error:"anonymous_authentication_required"},{status:401});
- let body:any;try{body=await req.json()}catch{return Response.json({ok:false,error:"invalid_json"},{status:400})}
+ if(userError||!user||user.is_anonymous!==true)return json({ok:false,error:"anonymous_authentication_required"},{status:401});
+ let body:any;try{body=await req.json()}catch{return json({ok:false,error:"invalid_json"},{status:400})}
  const invitationId=body?.invitation_id;
- if(typeof invitationId!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(invitationId))return Response.json({ok:false,error:"invalid_invitation_id"},{status:400});
+ if(typeof invitationId!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(invitationId))return json({ok:false,error:"invalid_invitation_id"},{status:400});
  const admin=createClient(url,service,{auth:{persistSession:false}});
  const {data:key,error:keyError}=await admin.rpc("get_push_permission_key_for_service_v1");
- if(keyError||typeof key!=="string"||!/^[0-9a-f]{64}$/i.test(key))return Response.json({ok:false,error:"push_key_unavailable"},{status:503});
+ if(keyError||typeof key!=="string"||!/^[0-9a-f]{64}$/i.test(key))return json({ok:false,error:"push_key_unavailable"},{status:503});
  const {data:rows,error}=await admin.rpc("redeem_pairwise_invitation_for_service_v1",{p_invitation_id:invitationId,p_redeemer_id:user.id});
  const row=Array.isArray(rows)?rows[0]:rows;
- if(error||!row)return Response.json({ok:false,error:"invitation_invalid_or_already_used"},{status:409});
+ if(error||!row)return json({ok:false,error:"invitation_invalid_or_already_used"},{status:409});
  let permissionCiphertext:string|null=null;
  if(row.owner_subscription_ciphertext){
   try{
@@ -42,7 +52,7 @@ Deno.serve(async req=>{
    if(!uuid.test(recipientSubscriptionId))throw new Error("invalid_subscription_id");
    const permission={v:1,purpose:"voicelink-push-permission",aud:"voicelink-render-push",allowed_sender_user_id:row.owner_id,recipient_subscription_id:recipientSubscriptionId,sender_surrogate_for_recipient:row.contact_surrogate};
    permissionCiphertext=await seal(key,permission,"voicelink:push-permission:v1");
-  }catch{return Response.json({ok:false,error:"invitation_push_bootstrap_failed"},{status:500})}
+  }catch{return json({ok:false,error:"invitation_push_bootstrap_failed"},{status:500})}
  }
- return Response.json({ok:true,contact_surrogate:row.contact_surrogate,conversation_context:row.conversation_context,invitation_key_hash:row.invitation_key_hash,permission_ciphertext});
+ return json({ok:true,contact_surrogate:row.contact_surrogate,conversation_context:row.conversation_context,invitation_key_hash:row.invitation_key_hash,permission_ciphertext});
 });
