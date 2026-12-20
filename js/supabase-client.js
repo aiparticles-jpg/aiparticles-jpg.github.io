@@ -1,6 +1,5 @@
 import { encryptSupabaseMessage, decryptSupabaseMessage, fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { enqueueSupabaseOutboxMessage, listSupabaseOutboxMessages, saveSupabaseOutboxEnvelope, deleteSupabaseOutboxMessage } from "./local-store.js?v=28";
-import { registerDeviceWithAttestation } from "./device-registration-client.mjs?v=1";
 
 const SUPABASE_URL = "https://lcmccpecmtnqknthtijl.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_GEu1s4k6b44_2km0_9w1gw_3RuiN_S9";
@@ -47,14 +46,6 @@ export async function getSupabaseIdentity() {
     throw new Error("Supabase вернул сессию без анонимного Auth UUID.");
   }
   return { user_id: session.user.id.toLowerCase() };
-}
-
-/** Verify the current browser's OneSignal subscription against its anonymous Supabase identity. */
-export async function registerOneSignalDevice(subscriptionId) {
-  return registerDeviceWithAttestation({
-    supabase: getSupabaseClient(),
-    subscriptionId
-  });
 }
 
 /** Upload one bounded snapshot of the current application and Service Worker logs. */
