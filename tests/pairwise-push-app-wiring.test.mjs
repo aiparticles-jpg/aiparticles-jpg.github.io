@@ -67,7 +67,7 @@ test("Pairwise push E2E page uses v2 invitation, permission and receipt APIs", a
  const page=await readFile(new URL("../pairwise-v1-test.html",import.meta.url),"utf8");
  const e2e=await readFile(new URL("./pairwise-push-receipt-e2e.mjs",import.meta.url),"utf8");
  const worker=await readFile(new URL("../OneSignalSDKWorker.js",import.meta.url),"utf8");
- assert.match(harness,/resolveCreatedPairwiseContact/);
+ assert.match(harness,/restoreIssuedPairwiseContactSecrets/);
  assert.match(harness,/resolveRedeemedPairwiseContact/);
  assert.match(harness,/sendPairwisePushEvent/);
  assert.match(harness,/queueAndSubmitPairwiseMessageV2/);
