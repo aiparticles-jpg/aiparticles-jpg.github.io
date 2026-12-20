@@ -100,3 +100,22 @@ test("pairwise Inbox client rejects unknown contacts and unordered rows", async 
     ], error: null }; }
   }, [contactB]));
 });
+
+test("pairwise Inbox client extracts opaque push permission metadata without passing it to E2EE decryption", async () => {
+  const permission = "v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA";
+  const message = { type: "text", seq: "1", body: { text: "metadata", message_id: "m-meta" } };
+  const sender = { async rpc(name, args) {
+    assert.equal(name, "submit_pairwise_message_v1");
+    return { data: [{ message_id: "1", recipient_seq: "1", created_at: new Date().toISOString() }], error: null };
+  }};
+  const { encryptPairwiseEnvelopeV2 } = await import("../js/pairwise-envelope-v2.mjs");
+  const envelope = await encryptPairwiseEnvelopeV2({ sharedSecret: secret, localIsCanonicalA: true, message });
+  const receiver = { async rpc() { return { data: [{
+    message_id: "1", recipient_seq: "1", sender_surrogate: contactB.contact_surrogate,
+    sender_seq: "1", payload: { ...envelope, push_permission_ciphertext: permission },
+    created_at: new Date().toISOString()
+  }], error: null }; }};
+  const inbox = await fetchPairwiseInboxV2(receiver, [contactB]);
+  assert.deepEqual(inbox[0].message, message);
+  assert.equal(inbox[0].push_permission_ciphertext, permission);
+});
