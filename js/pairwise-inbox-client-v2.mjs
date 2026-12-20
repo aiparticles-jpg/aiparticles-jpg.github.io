@@ -6,7 +6,7 @@ import {
   addPairwiseConversationEvent,
   updatePairwiseConversationDeliveryStatus,
   markPairwisePushBootstrapSent
-} from "./local-store.js?v=43";
+} from "./local-store.js?v=44";
 import {
   encryptPairwiseEnvelopeV2,
   decryptPairwiseEnvelopeV2
