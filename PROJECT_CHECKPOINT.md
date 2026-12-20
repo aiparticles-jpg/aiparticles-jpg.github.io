@@ -509,3 +509,23 @@ Successful CI run: https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/
 Result: all 277 repository Node tests passed; Chromium UI interaction scenarios passed; app JavaScript syntax checks passed.
 
 Test boundary: the browser scenario harness uses controlled/mock local-store and redemption dependencies. It exercises real DOM controls and app handler code, but does not perform a live Supabase redemption, a real IndexedDB persistence cycle, or a manual Firefox Android run. Those remain separate validation layers and must not be described as covered by this CI result.
+
+
+## Existing-pair invitation redemption and push-permission refresh — 2026-12-21
+
+Implemented a complete repeat-invitation path for an already linked pair:
+
+- Database migration `20261220223038_reuse_existing_pair_on_invitation_redemption_v1` changes `redeem_pairwise_invitation_for_service_v2`: it serializes redemptions for the same user pair with a transaction-scoped advisory lock; if the pair already exists, it reuses both stored directional contact surrogates instead of inserting a duplicate; if the pair is new, it retains the original invitation-derived surrogate creation. In either path the one-time invitation binding is deleted only as part of the successful transaction, and the current invitation payload is returned.
+- Database migration `20261220223138_inspect_existing_pair_for_invitation_import_v1` adds a service-role-only, non-consuming invitation preview RPC. It returns only the redeemer's stable contact surrogate when the pair already exists; it does not return either user's Auth ID or consume the invitation.
+- Deployed `redeem-pairwise-invitation` Edge Function version 13. Its `preview:true` mode calls the inspection RPC and returns the stable surrogate (or null) without decrypting/consuming the invitation. Normal redemption continues to decrypt the current invitation's optional `push_subscription_ciphertext` and produce a fresh opaque directional push permission.
+- Frontend contact-name validation uses that preview only when the entered name collides locally and the invitation-derived surrogate did not match. This allows a re-issued invitation for the same pair to be recognized before disabling the action, while a genuinely new pair with an occupied name remains blocked. The preview does not consume the invitation.
+- On actual redemption, `resolveRedeemedPairwiseContact` matches the server-returned stable surrogate against the local address book. For an existing local pair it preserves the old `shared_secret` and canonical role, and replaces `permission_ciphertext` with the fresh directional permission when the invitation supplies a new subscription. If the invitation has no subscription ciphertext, the previous permission remains. For a new pair, the invitation ID remains the initial shared secret as before.
+- Final name-collision validation excludes the resolved contact's own stable surrogate, so updating that contact under its current name does not self-conflict.
+- Cache versions were bumped for the changed frontend modules and bootstrap chain.
+
+Regression coverage:
+- `tests/pairwise-invitation-repeat-redemption.test.mjs`: existing-pair re-import preserves E2EE secret/role, refreshes permission, preserves permission when no new subscription is present, verifies new-pair behavior, fails closed on role mismatch, and covers non-consuming preview.
+- `tests/pairwise-contact-import-integration.test.mjs`: app passes the local contact snapshot into redemption resolution, recognizes the stable contact returned by preview, and excludes that contact from its final duplicate-name check.
+- `tests/sql/pairwise-invitation-redemption.sql`: transactional SQL integration test covers preview non-consumption, stable-surrogate reuse, payload return, one-time invitation deletion/replay rejection, and unchanged new-pair creation. The test was executed against the live Supabase project and completed successfully; its test rows were rolled back.
+- GitHub Actions regression workflow was triggered for the changes; final status is pending until the run completes. The separate browser module syntax workflow had an older run fail because its static assertion expected the previous two-argument name-conflict call; that assertion and workflow path triggers were updated afterward. A new CI run is still required to confirm the corrected assertion and full suite.
+- Not yet tested: manual Firefox Android re-import, live cross-device push delivery using the refreshed permission, and an actual end-to-end redemption using two real devices.
