@@ -1,6 +1,6 @@
 # VoiceLink — Invitation package and private push routing redesign
 
-**Status:** production device registration, pairwise surrogate derivation, server-issued invitation/redemption RPCs, directional push-permission storage, Supabase issuance Edge Function, Render `/v2/push`, IndexedDB v7 storage, and Service Worker surrogate filtering are deployed. The isolated two-browser pairwise push E2E **passed**, including both directions, local deletion suppression, and stable refresh/re-add. Integration of pairwise messaging/calls into the active app remains pending.  
+**Current architecture (2026-12-20):** device registration, pairwise surrogate derivation, server-issued invitation/redemption, Supabase issuance Edge Function, Render `/v2/push`, IndexedDB pairwise contacts, and Service Worker surrogate filtering are implemented. Push permission ciphertext is stored **only in the issuing browser's IndexedDB**; there is no Supabase `private.push_permissions` table or server-side permission readback. The earlier two-browser E2E passed against the previous server-storage implementation; it does not by itself validate the newly changed local-only issuance flow. See section 12.18 for the current boundary.  
 **Scope:** формат invitation package, серверная регистрация OneSignal Subscription ID, попарные суррогатные идентификаторы и автономные push-разрешения для Render.  
 **Important:** этот документ фиксирует архитектуру, фактически развёрнутые серверные компоненты, результаты проверок и оставшиеся этапы. Серверная инфраструктура уже частично реализована; клиентский протокол пока не переключён.
 
@@ -101,15 +101,15 @@ Supabase retains the real contact relationships and the mapping/derivation input
 
 Surrogate IDs provide identifier unlinkability between contacts; they do not hide information separately disclosed through display names, avatars, message content, or other metadata.
 
-## 7. Invitation redemption and directional push permissions
+## 7. Invitation redemption and browser-local push permissions
 
 When B redeems A's invitation:
 
 1. Supabase validates and atomically redeems the one-time invitation.
 2. Supabase creates the A–B contact relationship.
 3. Supabase creates/derives the appropriate pairwise surrogate IDs: B receives a surrogate for A, and A receives a different surrogate for B.
-4. Supabase obtains each user's already-registered device Subscription ID from its own server-side records.
-5. Supabase creates a separate directional push permission for each direction.
+4. Each browser has its own registered device identity and OneSignal Subscription ID bound server-side.
+5. Each browser independently obtains the directional push capability it needs through the authenticated `issue-push-permissions` Edge Function. The function resolves the pair's routing material server-side, encrypts a capability for the current caller, and returns only that caller's opaque ciphertext.
 
 For the permission allowing B to send a push to A, the protected payload contains at least:
 
@@ -117,27 +117,23 @@ For the permission allowing B to send a push to A, the protected payload contain
 - `recipient_subscription_id`: A's OneSignal Subscription ID.
 - A purpose/context marker identifying this as a push-routing permission.
 
-The reverse permission contains A's real user ID and B's Subscription ID.
+The browser does not receive the plaintext fields. It receives only the opaque AEAD ciphertext and saves it in its own IndexedDB record, `pairwise_contacts.permission_ciphertext`. The peer obtains its reverse-direction capability independently from its own browser session.
 
-Each browser receives only the permission it needs to send to its contact. The permission is opaque to the browser: it must not reveal the recipient's real user ID or Subscription ID.
+**Storage rule:** the ciphertext is a local browser capability, not a server-side record. Supabase does not persist it in a permissions table, and there is no `get_my_push_permissions_v1()` readback path. On push send, the browser passes its locally stored ciphertext to Render `/v2/push`; Render decrypts and validates it without querying Supabase.
 
-### 7.1 Permission lifetime and contact deletion
+### 7.1 Permission lifetime, local deletion, and loss of browser data
 
-**Agreed behavior:** directional push permissions are permanent: no expiry timestamp, periodic refresh, or reissuance mechanism is required.
+The opaque capability remains usable while it is retained by the browser and its underlying device registration/routing binding remains valid. It is not a permanent server-side permission record.
 
-Contact removal is handled by the recipient browser's local notification filter, not by revoking the sender's already-issued permission:
+- The sender's browser stores its own ciphertext in IndexedDB alongside the pairwise contact.
+- Deleting the local contact deletes that browser's local copy. The recipient Service Worker independently suppresses notification display when the sender's surrogate is absent from the recipient's active local contacts.
+- Re-adding a contact does not retrieve an old ciphertext from Supabase. A capability must be obtained again through the authenticated issuance flow while the required identity, relationship, and device-registration state are still available.
+- If the browser loses the local identity/contact state needed to establish that it is the same registered participant, there is no server-side permission backup or recovery mechanism. A lost IndexedDB must not be described as recoverable from `private.push_permissions`.
+- The Service Worker lookup uses the recipient-specific surrogate sender ID carried in push metadata, not another user's real Supabase UUID. The filter covers every notification path, including error/fallback paths.
 
-- The Service Worker checks whether the sender is currently present in the recipient browser's active local contacts before displaying any notification.
-- The lookup uses the recipient-specific surrogate sender ID carried in the push metadata, not another user's real Supabase UUID.
-- If the sender is absent, the Service Worker silently discards the notification and must not call `showNotification()`.
-- This check must cover every notification path, including error/fallback paths, so a failure in normal notification processing cannot display a notification for a deleted/unknown contact.
-- Removing a contact from the local active contacts makes future pushes from that sender silent on that browser, even though the sender may still hold the permanent encrypted push permission. Push delivery can still wake the Service Worker; this is a display/sound filter, not server-side delivery revocation.
-- If the same contact is added again, the stable pairwise surrogate is reused. The existing permanent permission can therefore work again; no new permission, relationship generation, or revocation token is needed for this behavior.
-
-This is deliberately the simplest policy. Each browser is an independent identity and maintains its own contact list and notification filter. Multiple browsers/devices belonging to one person are out of scope for this design.
+Each browser/device is treated as an independent identity. There is no cross-device synchronization or server-side backup of the opaque push capability.
 
 The redemption response must not return the other user's raw Subscription ID or real `user_id`.
-
 ## 8. Encryption of push permissions for Render
 
 Supabase and Render are two trusted services exchanging data. An asymmetric public/private key arrangement is not a requirement for this service-to-service channel.
@@ -178,27 +174,26 @@ This comparison relies on the agreed trust assumption that each user's real `use
 Supabase remains the source of truth for:
 
 - real user identities;
-- each user's registered OneSignal Subscription ID and its Render-issued binding attestation;
+- each registered device's OneSignal Subscription ID and its Render-issued binding attestation;
 - invitation records and one-time redemption state;
-- contact relationships and permissions;
-- pairwise surrogate identity derivation/mapping;
-- issuance of directional encrypted push permissions.
+- contact relationships;
+- pairwise surrogate derivation/mapping inputs;
+- the server-side routing material and key access required to issue a caller-specific encrypted capability.
 
-Render holds the service encryption key and OneSignal credentials and performs push delivery. It does not need the contact graph or a database lookup for each push.
-
+Supabase does **not** persist issued permission ciphertexts. The browser that receives a capability is responsible for storing it locally. Render holds the service encryption key and OneSignal credentials and performs push delivery; it does not need the contact graph or a database lookup for each push.
 ## 11. Explicit constraints
 
 - Never include another user's real `user_id` or OneSignal Subscription ID in an invitation package or expose them to contacts.
 - Never return the inviter's raw Subscription ID to the invitee browser during redemption.
-- Use stable, viewer-specific surrogate IDs for contacts; reuse the same surrogate when a deleted contact is added again.
-- Keep directional push permissions permanent. Contact removal suppresses notification display locally in the recipient Service Worker; it does not revoke or expire the sender's permission.
-- Keep the real contact graph and routing associations in Supabase.
-- Use a service-to-service symmetric AEAD key for push permissions if selected during implementation; only Supabase and Render may possess it.
-- A separate signature on each encrypted push permission is not required under the agreed shared-key AEAD trust model.
-- Render must authorize the sender by comparing the supplied sender ID with the sender ID inside the decrypted permission.
+- Use stable, viewer-specific surrogate IDs for contacts.
+- Store each browser's opaque directional push capability only in that browser's IndexedDB; do not create a durable server-side copy or a permissions table.
+- Do not provide a server readback API for issued permission ciphertexts. The sender supplies its locally stored ciphertext to Render.
+- Local contact deletion removes that browser's local capability. Recipient-side Service Worker filtering independently suppresses notifications from contacts absent from the local active contact list.
+- If the browser loses the identity/local state required to prove continuity with its registered device, do not claim the old capability can be recovered from Supabase.
+- Keep the service-to-service symmetric AEAD key only in trusted Supabase/Render environments; never deliver it to browsers.
+- Render authorizes the sender by comparing the supplied sender ID with the sender ID inside the decrypted permission.
 - Render must not query Supabase or a database during push delivery.
 - Do not introduce JWT-based sender authentication or additional ownership checks as assumed requirements without first identifying and explaining a concrete attack path compatible with the stated trust model.
-
 ## 12. Remaining design questions before implementation
 
 The high-level architecture is agreed, but these details still need specification and codebase validation:
@@ -360,7 +355,7 @@ Before changing any live contact identifiers, the following coupling was confirm
 Implement directional push-permission issuance and storage. The permission must be AEAD-encrypted for Render, bound to the authorized sender, and carry the recipient's Subscription ID only inside ciphertext. Provisioning must keep the shared key exclusively in Supabase/Render trusted environments. After that, define envelope v2 and migrate inbox, SharedWorker, call routing, Service Worker, and IndexedDB together.
 
 
-## 12.10 Directional push-permission issuance infrastructure deployed — 2026-12-17
+## 12.10 Historical checkpoint — server-side push-permission storage (2026-12-17; superseded 2026-12-20)
 
 - Applied Supabase migration `20261217152713_directional_push_permission_storage_v1`; identical migration committed at `supabase/migrations/20261217152713_directional_push_permission_storage_v1.sql`.
 - Created private `private.push_permissions`, keyed by directed sender/recipient, with permanent opaque ciphertexts. RLS is enabled and direct client table access is revoked.
@@ -479,7 +474,7 @@ Add a separate, versioned pairwise local persistence store keyed by `contact_sur
 - Root cause of the remaining post-re-add E2E false negatives identified: the sender status still contained the previous `call_id`, and the runner's wait predicate accepted that stale “Тестовый push отправлен” status immediately. It then waited for the old ID even though the recipient Service Worker had received and recorded the new ID (the final diagnostic dump showed the matching new ACK in `window.__vlPushAcks`). Both normal and suppression send helpers now capture the previous ID and wait until the sender exposes a different, fresh `call_id` before asserting delivery. This was a test-harness correlation bug, not a pairwise push-delivery failure.
 
 
-## 12.17 Full bidirectional pairwise push + delete/re-add gate passed — 2026-12-19
+## 12.17 Historical E2E — bidirectional pairwise push + delete/re-add under the former storage model (2026-12-19)
 
 - Workflow: [50411250325](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50411250325), commit `0b4b1d0`; conclusion: **success**.
 - Two separate persistent Chromium profiles each created an anonymous Supabase Auth user, registered/attested a real OneSignal subscription, redeemed the invitation, and obtained the correct directional encrypted permission. The browser test runner did not mock OneSignal, Render, or push delivery.
@@ -488,3 +483,13 @@ Add a separate, versioned pairwise local persistence store keyed by `contact_sur
 - Refresh/re-add gate passed both ways. B retained surrogate suffix `782c7655`; A retained `84a83b0d`. After re-add, A → B was ACKed with `bafaaaed-608a-417c-bc0b-bbeeb3add375` and B → A with `482823ba-3183-44da-92aa-62e540b20cc4`. No test push invoked `showNotification`.
 - CI cleanup removed both temporary anonymous Auth users. The earlier false negatives were in the runner's stale-call_id correlation: it reused a previous sender status before the new request completed. The runner now waits for a fresh call_id, and this complete run passed.
 - Scope boundary: the pairwise invitation + push + local delete/re-add gate is complete. The active UUID-based contact/message/call protocol is **not** migrated. The next release must migrate active push senders/click routing and then the E2EE inbox/call signaling/SharedWorker/IndexedDB flows as one verified compatibility transition; do not remove the UUID baseline yet.
+
+
+## 12.18 Browser-local push capability architecture — 2026-12-20
+
+- The agreed and current design has no `private.push_permissions` table and no server-side permission ciphertext registry. The table, `get_my_push_permissions_v1()`, and `store_pair_push_permissions_v1(...)` were removed from the live Supabase schema.
+- `issue-push-permissions` is an issuance operation, not a persistence/readback service: it resolves the registered pair's routing material server-side, encrypts the current caller's directional capability, and returns that opaque ciphertext to that browser only.
+- The active browser stores the ciphertext in its own IndexedDB `pairwise_contacts.permission_ciphertext` record and supplies it to Render `/v2/push`. Render decrypts and validates the capability locally; it does not query Supabase during delivery.
+- The peer independently obtains its reverse-direction capability through its own authenticated browser session. No browser receives the peer's raw Subscription ID or the service AEAD key.
+- The old section 12.10 and 12.17 checkpoints describe the superseded design and historical E2E results. Their evidence must not be represented as proof that the new local-only issuance flow has passed a fresh two-browser E2E.
+- Current verification boundary: live schema removal and browser-module syntax checks are confirmed. Fresh live two-browser issuance, IndexedDB persistence, and bidirectional `/v2/push` delivery under the local-only design remain separate verification requirements.
