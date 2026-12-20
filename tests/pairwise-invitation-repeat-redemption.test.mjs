@@ -170,6 +170,6 @@ test("deployed redemption Edge Function source has a non-consuming preview branc
   assert.notEqual(redemptionIndex, -1);
   assert.ok(previewIndex < redemptionIndex);
   assert.match(source, /inspect_pairwise_invitation_for_service_v1/);
-  assert.match(source, /return json\(\{ok:true,error:"invitation_preview_failed"\},409\)/);
+  assert.match(source, /return json\(\{ok:false,error:"invitation_preview_failed"\},409\)/);
   assert.match(source, /return json\(\{ok:true,contact_surrogate:contactSurrogate\|\|null\}\)/);
 });
