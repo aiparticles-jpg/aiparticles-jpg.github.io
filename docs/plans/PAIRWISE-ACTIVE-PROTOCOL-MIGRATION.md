@@ -646,3 +646,17 @@ This section supersedes the device-registration persistence and re-issuance assu
 - Do not remove the current registration tables/functions until the invitation-scoped creation and redemption flow, including delivery of the reverse-direction capability to the inviter, is implemented and tested. Preserve the existing active pairwise contact/message/call state during the transition.
 
 Audit status at this checkpoint: live database and current GitHub main sources inspected; implementation has not yet been changed. Required gates: schema audit finds no VoiceLink Subscription ID column outside invitation-scoped encrypted data; atomic one-time redemption deletes the ciphertext; no browser bundle or API response exposes a peer ID or service key; two-browser bidirectional push E2E passes; Render and Edge Function deployments match the new protocol.
+
+
+## 66. Remove device-registration nonce mechanism (2026-12-20)
+
+The obsolete `private.device_registration_nonces` replay table and nonce payload field have been removed.
+
+- Applied Supabase migration: `20261220170000_remove_device_registration_nonces.sql`.
+- Dropped `private.device_registration_nonces`.
+- Updated `public.register_device_attestation(text)` to validate the signed payload without a nonce and without any nonce-table read/write.
+- Updated `backend/device-registration.js` so Render no longer generates or signs a nonce.
+- Kept HMAC signature validation, authenticated-user binding, Subscription ID validation, and the five-minute attestation age check.
+- Verified live DB: `to_regclass('private.device_registration_nonces')` returns NULL; current RPC definition contains no nonce reference.
+
+This removes only the replay-nonce mechanism. It does not by itself complete the invitation-scoped Subscription ID migration or remove the legacy `private.device_registrations` table and registration RPC; those remain separate migration work and must be retired when the invitation-scoped flow replaces them.
