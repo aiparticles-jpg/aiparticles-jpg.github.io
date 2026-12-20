@@ -1296,26 +1296,25 @@ export async function migrateLegacyDataToPairwise({ localUserId, mappings }) {
     "contacts", "conversation", "history", "meta", "supabase_outbox",
     "supabase_inbox_quarantine", "pairwise_contacts", "pairwise_conversation",
     "pairwise_call_history", "pairwise_outbox", "pairwise_sequence",
-    "pairwise_quarantine", "pairwise_pending_call_cancel", "pairwise_meta"
+    "pairwise_quarantine", "pairwise_pending_call_cancel"
   ];
   const tx = await openTransaction(stores, "readwrite");
   const done = transactionDone(tx);
   const readAll = name => requestValue(tx.objectStore(name).getAll());
   const [contacts, conversations, history, metaRecords, outbox, quarantine,
     existingConversations, existingHistory, existingOutbox, existingQuarantine,
-    existingCancels, existingMeta] = await Promise.all([
+    existingCancels] = await Promise.all([
     readAll("contacts"), readAll("conversation"), readAll("history"),
     readAll("meta"), readAll("supabase_outbox"), readAll("supabase_inbox_quarantine"),
     readAll("pairwise_conversation"), readAll("pairwise_call_history"),
     readAll("pairwise_outbox"), readAll("pairwise_quarantine"),
-    readAll("pairwise_pending_call_cancel"), readAll("pairwise_meta")
+    readAll("pairwise_pending_call_cancel")
   ]);
   const existingConversationIds = new Set(existingConversations.map(item => item.id));
   const existingHistoryIds = new Set(existingHistory.map(item => item.id));
   const existingOutboxIds = new Set(existingOutbox.map(item => item.id));
   const existingQuarantineIds = new Set(existingQuarantine.map(item => item.id));
   const existingCancelIds = new Set(existingCancels.map(item => item.id));
-  const existingMetaByKey = new Map(existingMeta.map(item => [item.key, item]));
   const targetContacts = tx.objectStore("pairwise_contacts");
   const targetConversation = tx.objectStore("pairwise_conversation");
   const targetHistory = tx.objectStore("pairwise_call_history");
@@ -1323,7 +1322,6 @@ export async function migrateLegacyDataToPairwise({ localUserId, mappings }) {
   const targetSequence = tx.objectStore("pairwise_sequence");
   const targetQuarantine = tx.objectStore("pairwise_quarantine");
   const targetCancels = tx.objectStore("pairwise_pending_call_cancel");
-  const targetMeta = tx.objectStore("pairwise_meta");
 
   const report = {
     linked_contacts: 0, unresolved_contacts: 0, conversations: 0,
