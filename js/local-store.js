@@ -202,16 +202,17 @@ export async function saveIssuedPairwiseInvitation(invitationId) {
   const tx = await openTransaction("invitations", "readwrite");
   const done = transactionDone(tx);
   const store = tx.objectStore("invitations");
-  const existing = await requestValue(store.get(invitationId));
-  store.put({ ...(existing || {}), id: invitationId, kind: "pairwise", created_at: existing?.created_at || Date.now() });
+  const key = "pairwise:" + invitationId;
+  const existing = await requestValue(store.get(key));
+  store.put({ ...(existing || {}), id: key, invitation_id: invitationId, kind: "pairwise", created_at: existing?.created_at || Date.now() });
   await done;
   return invitationId;
 }
 
 export async function listIssuedPairwiseInvitations() {
   const records = await listIssuedInvitations();
-  return records.filter(record => record?.kind === "pairwise" && typeof record.id === "string" &&
-    /^[A-Za-z0-9_-]{43}$/.test(record.id));
+  return records.filter(record => record?.kind === "pairwise" && typeof record.invitation_id === "string" &&
+    /^[A-Za-z0-9_-]{43}$/.test(record.invitation_id));
 }
 
 export async function consumeIssuedInvitation({ invitationId, userId, requestId }) {
