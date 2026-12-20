@@ -44,15 +44,39 @@ export function encodePairwiseInvitationUrl(baseUrl, invitationPackage) {
   return url.href;
 }
 
+export async function restoreIssuedPairwiseContactSecrets(supabase, issuedInvitations) {
+  if (!Array.isArray(issuedInvitations)) fail("invalid_issued_pairwise_invitations");
+  const contacts = await loadMyPairwiseContacts(supabase);
+  const restored = [];
+  for (const contact of contacts) {
+    const matches = [];
+    for (const item of issuedInvitations) {
+      const invitationId = typeof item === "string" ? item : item?.id;
+      if (typeof invitationId !== "string") continue;
+      const expected = await derivePairwiseContactSurrogate(invitationId, contact.local_is_canonical_a);
+      if (expected === contact.contact_surrogate) matches.push(invitationId);
+    }
+    if (matches.length === 1) restored.push(Object.freeze({
+      contact_surrogate: contact.contact_surrogate,
+      local_is_canonical_a: contact.local_is_canonical_a,
+      shared_secret: matches[0]
+    }));
+    else if (matches.length > 1) fail("ambiguous_issued_pairwise_invitation");
+  }
+  return Object.freeze(restored);
+}
+
 export async function resolveRedeemedPairwiseContact(supabase, invitationInput, displayName) {
   const invitation = typeof invitationInput === "string"
     ? decodePairwiseInvitationInput(invitationInput)
     : parsePairwiseInvitationPackage(invitationInput);
   const redemption = await redeemPairwiseInvitation(supabase, invitation);
   const contacts = await loadMyPairwiseContacts(supabase);
-  const matches = contacts.filter(contact =>
-    contact.contact_surrogate === redemption.contact_surrogate
-  );
+  const matches = [];
+  for (const contact of contacts) {
+    const expected = await derivePairwiseContactSurrogate(invitation.invitation_id, contact.local_is_canonical_a);
+    if (contact.contact_surrogate === expected && contact.contact_surrogate === redemption.contact_surrogate) matches.push(contact);
+  }
   if (matches.length !== 1) fail("redeemed_pairwise_contact_not_resolved");
   const contact = matches[0];
   if (!SURROGATE_RE.test(contact.contact_surrogate) ||
