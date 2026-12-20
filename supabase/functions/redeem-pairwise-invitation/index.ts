@@ -47,23 +47,38 @@ Deno.serve(async req=>{
     (typeof contactSurrogate!=="string"||!/^[0-9a-f]{64}$/.test(contactSurrogate)))return json({ok:false,error:"invalid_invitation_preview"},500);
   return json({ok:true,contact_surrogate:contactSurrogate||null});
  }
- const {data:invitationPayload,error:payloadError}=await admin.rpc("get_pairwise_invitation_payload_for_service_v1",{p_invitation_id:invitationId,p_redeemer_id:user.id});
- if(payloadError||!invitationPayload||typeof invitationPayload!=="object"||Array.isArray(invitationPayload))
+ for(let attempt=0;attempt<2;attempt++){
+  const {data:prepared,error:prepareError}=await admin.rpc("get_pairwise_invitation_payload_for_service_v1",{p_invitation_id:invitationId,p_redeemer_id:user.id});
+  if(prepareError||!prepared||typeof prepared!=="object"||Array.isArray(prepared))
+   return json({ok:false,error:"invitation_invalid_or_already_used"},409);
+  const invitationPayload=prepared.invitation_payload;
+  const expectedRedeemerSurrogate=prepared.redeemer_surrogate_for_owner;
+  if(!invitationPayload||typeof invitationPayload!=="object"||Array.isArray(invitationPayload)||
+    typeof expectedRedeemerSurrogate!=="string"||!/^[0-9a-f]{64}$/.test(expectedRedeemerSurrogate))
+   return json({ok:false,error:"invalid_invitation_payload"},500);
+
+  let permissionCiphertext:string|null=null;
+  const ownerSubscriptionCiphertext=invitationPayload.push_subscription_ciphertext??null;
+  if(ownerSubscriptionCiphertext){
+   try{
+    const {data:key,error:keyError}=await admin.rpc("get_push_permission_key_for_service_v1");
+    if(keyError||typeof key!=="string"||!/^[0-9a-f]{64}$/i.test(key))return json({ok:false,error:"push_key_unavailable"},503);
+    const recipientSubscriptionId=await open(key,ownerSubscriptionCiphertext,"voicelink:invitation-subscription:v1");
+    if(!uuid.test(recipientSubscriptionId))throw new Error("invalid_subscription_id");
+    const permission={v:1,purpose:"voicelink-push-permission",aud:"voicelink-render-push",allowed_sender_user_id:user.id,recipient_subscription_id:recipientSubscriptionId,sender_surrogate_for_recipient:expectedRedeemerSurrogate};
+    permissionCiphertext=await seal(key,permission,"voicelink:push-permission:v1");
+   }catch(error){console.error("invitation_push_bootstrap_failed",error);return json({ok:false,error:"invitation_push_bootstrap_failed"},500)}
+  }
+
+  const {data:rows,error}=await admin.rpc("redeem_pairwise_invitation_for_service_v2",{
+   p_invitation_id:invitationId,
+   p_redeemer_id:user.id,
+   p_expected_redeemer_surrogate_for_owner:expectedRedeemerSurrogate
+  });
+  const row=Array.isArray(rows)?rows[0]:rows;
+  if(!error&&row)return json({ok:true,contact_surrogate:row.contact_surrogate,permission_ciphertext:permissionCiphertext});
+  if(attempt===0&&error?.message?.includes("pairwise_contact_surrogate_changed"))continue;
   return json({ok:false,error:"invitation_invalid_or_already_used"},409);
- let permissionCiphertext:string|null=null;
- const ownerSubscriptionCiphertext=invitationPayload.push_subscription_ciphertext??null;
- if(ownerSubscriptionCiphertext){
-  try{
-   const {data:key,error:keyError}=await admin.rpc("get_push_permission_key_for_service_v1");
-   if(keyError||typeof key!=="string"||!/^[0-9a-f]{64}$/i.test(key))return json({ok:false,error:"push_key_unavailable"},503);
-   const recipientSubscriptionId=await open(key,ownerSubscriptionCiphertext,"voicelink:invitation-subscription:v1");
-   if(!uuid.test(recipientSubscriptionId))throw new Error("invalid_subscription_id");
-   const permission={v:1,purpose:"voicelink-push-permission",aud:"voicelink-render-push",allowed_sender_user_id:user.id,recipient_subscription_id:recipientSubscriptionId,sender_surrogate_for_recipient:row.redeemer_surrogate_for_owner};
-   permissionCiphertext=await seal(key,permission,"voicelink:push-permission:v1");
-  }catch(error){console.error("invitation_push_bootstrap_failed",error);return json({ok:false,error:"invitation_push_bootstrap_failed"},500)}
  }
- const {data:rows,error}=await admin.rpc("redeem_pairwise_invitation_for_service_v2",{p_invitation_id:invitationId,p_redeemer_id:user.id});
- const row=Array.isArray(rows)?rows[0]:rows;
- if(error||!row)return json({ok:false,error:"invitation_invalid_or_already_used"},409);
- return json({ok:true,contact_surrogate:row.contact_surrogate,permission_ciphertext:permissionCiphertext});
+ return json({ok:false,error:"invitation_invalid_or_already_used"},409);
 });
