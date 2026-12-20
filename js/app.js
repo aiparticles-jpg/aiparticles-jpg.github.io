@@ -1657,10 +1657,11 @@ async function refreshContactNameState(){
  }
 }
 async function saveImportedPairwiseContact(contact,displayName){
- await savePairwiseContact({
-  contact_surrogate:contact.contact_surrogate,
-  display_name:displayName
- });
+ const record={contact_surrogate:contact.contact_surrogate,display_name:displayName};
+ for(const key of ["permission_ciphertext","shared_secret","local_is_canonical_a"]){
+  if(Object.prototype.hasOwnProperty.call(contact,key))record[key]=contact[key];
+ }
+ await savePairwiseContact(record);
  const peerId=pairwiseUiPeerId(contact.contact_surrogate);
  await refreshContactOptions(peerId);
  els.contactPackage.value="";updatePasteContactButton();els.contactName.value="";
