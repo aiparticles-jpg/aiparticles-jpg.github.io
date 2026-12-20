@@ -50,6 +50,7 @@ assert.match(payloadCleanupNormalized,/returns table\(message_id bigint,recipien
 assert.doesNotMatch(payloadCleanupNormalized,/has_push_bootstrap boolean/);
 const pushTargetResolver=await readFile(new URL("../supabase/migrations/20261220214000_add_service_pairwise_push_target_resolver.sql",import.meta.url),"utf8");
 assert.match(pushTargetResolver,/resolve_pairwise_push_permission_target_v1/);
+assert.match(pushTargetResolver,/returns table\(recipient_id uuid\)/);
 assert.match(pushTargetResolver,/private\.resolve_pairwise_contact_v1/);
 assert.match(pushTargetResolver,/grant execute on function public\.resolve_pairwise_push_permission_target_v1\(uuid,text\) to service_role/);
 assert.match(pushTargetResolver,/revoke all on function public\.resolve_pairwise_push_permission_target_v1\(uuid,text\) from public,anon,authenticated/);
