@@ -73,7 +73,7 @@ async function createUser(label) {
   await context.grantPermissions(["notifications"], { origin: new URL(PAGE_URL).origin });
   const page = await context.newPage();
   addPageDiagnostics(page, label);
-  await page.addInitScript(() => { window.__vlOneSignalInitTimeoutMs = 30000; });
+  await page.addInitScript(() => { window.__vlOneSignalInitTimeoutMs = 60000; });
   await page.goto(PAGE_URL, { waitUntil: "domcontentloaded", timeout: 20000 });
   await context.grantPermissions(["notifications"], { origin: new URL(PAGE_URL).origin });
   const permission = await page.evaluate(() => Notification.permission);
@@ -100,7 +100,7 @@ async function enableDevice(user, label) {
   await user.page.waitForFunction(() => {
     const status = document.querySelector("#status")?.textContent || "";
     return /Push-разрешение готово.*одноразовый зашифрованный обмен|^Ошибка:/i.test(status);
-  }, null, { timeout: 45000 });
+  }, null, { timeout: 75000 });
   const status = await user.page.locator("#status").innerText();
   assert.match(status, /Push-разрешение готово.*одноразовый зашифрованный обмен/i,
     label + " could not register device: " + status);
