@@ -41,6 +41,21 @@ export async function createPairwiseInvitation(supabase, options = {}) {
   return Object.freeze({version:INVITATION_VERSION,invitation_id:data.invitation_id,...(displayName?{display_name:displayName}:{})});
 }
 
+export async function inspectPairwiseInvitation(supabase, invitationPackage) {
+  if (!supabase?.functions || typeof supabase.functions.invoke !== "function") fail("supabase_functions_client_required");
+  const parsed=typeof invitationPackage==="string"?{invitation_id:invitationPackage}:parsePairwiseInvitationPackage(invitationPackage);
+  if(!INVITATION_ID_RE.test(parsed.invitation_id))fail("invalid_invitation_id");
+  const {data,error}=await supabase.functions.invoke("redeem-pairwise-invitation",{
+    body:{invitation_id:parsed.invitation_id,preview:true}
+  });
+  if(error)throw error;
+  if(data?.ok!==true||
+    (data.contact_surrogate!=null&&(typeof data.contact_surrogate!=="string"||!SURROGATE_RE.test(data.contact_surrogate)))) {
+    fail(data?.error||"invalid_pairwise_invitation_preview");
+  }
+  return data.contact_surrogate||null;
+}
+
 export async function redeemPairwiseInvitation(supabase, invitationPackage) {
   if (!supabase?.functions || typeof supabase.functions.invoke !== "function") fail("supabase_functions_client_required");
   const parsed=typeof invitationPackage==="string"?{invitation_id:invitationPackage}:parsePairwiseInvitationPackage(invitationPackage);
