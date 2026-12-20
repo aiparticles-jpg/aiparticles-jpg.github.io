@@ -11,15 +11,11 @@ test("pairwise UI peer IDs strip the complete pairwise: prefix",()=>{
  assert.doesNotMatch(app,/peer(?:Key|Id)?\.slice\(8\)/);
 });
 
-test("active app keeps directional pairwise push permissions only in local IndexedDB",()=>{
+test("pairwise invitation push bootstrap is optional and uses trusted Edge Functions",()=>{
+ assert.match(app,/getOptionalOneSignalSubscriptionId/);
+ assert.match(app,/createPairwiseInvitation\(getSupabaseClient\(\),\{display_name:displayName\|\|undefined,subscription_id:ownSubscriptionId\|\|null\}\)/);
  assert.match(app,/savePairwisePushPermission/);
- assert.match(app,/async function issuePairwisePushPermissionsForContact\(contact\)/);
- assert.match(app,/const permissionCiphertext=await issuePairwisePushPermissions\(getSupabaseClient\(\),contact\.contact_surrogate\)/);
- assert.match(app,/await savePairwisePushPermission\(contact\.contact_surrogate,permissionCiphertext\)/);
- assert.match(app,/async function refreshPairwisePushPermissions\(\)/);
- assert.match(app,/if\(contact\.permission_ciphertext\)continue/);
- assert.match(app,/await issuePairwisePushPermissionsForContact\(contact\)/);
- assert.doesNotMatch(app,/loadMyPairwisePushPermissions|get_my_push_permissions_v1/);
+ assert.doesNotMatch(app,/issuePairwisePushPermissions|refreshPairwisePushPermissions|registerOneSignalDevice/);
 });
 
 test("pairwise message and outgoing call paths send v2 pushes after durable signaling succeeds",()=>{
