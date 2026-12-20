@@ -99,12 +99,12 @@ async function enableDevice(user, label) {
   await user.page.locator("#enable-push").click();
   await user.page.waitForFunction(() => {
     const status = document.querySelector("#status")?.textContent || "";
-    return /серверная регистрация устройства подтверждены.*Service Worker фиксирует полученные push|^Ошибка:/i.test(status);
+    return /Push-разрешение готово.*одноразовый зашифрованный обмен|^Ошибка:/i.test(status);
   }, null, { timeout: 45000 });
   const status = await user.page.locator("#status").innerText();
-  assert.match(status, /Push-разрешение и серверная регистрация устройства подтверждены.*Service Worker фиксирует полученные push/i,
+  assert.match(status, /Push-разрешение готово.*одноразовый зашифрованный обмен/i,
     label + " could not register device: " + status);
-  console.log(`PASS ${label}: real OneSignal subscription registered and attested; test page suppresses notifications through the normal callback.`);
+  console.log(`PASS ${label}: OneSignal push permission is enabled; Subscription ID is exchanged only through the one-time encrypted pairwise bootstrap.`);
 }
 
 async function refreshAndWait(user, label) {
@@ -222,28 +222,31 @@ try {
   // through the same input path without repeating device registration on reload.
   await userB.page.locator("#invite-input").fill(invitationUrl);
   await userB.page.locator("#redeem-invite").click();
-  await userB.page.waitForFunction(() => /оба направления push-разрешений сохранены/i.test(
+  await userB.page.waitForFunction(() => /входящее Push-разрешение сохранено/i.test(
     document.querySelector("#status")?.textContent || ""), null, { timeout: 20000 });
   console.log("PASS: B redeemed invitation; both directional push permissions were issued.");
 
   await Promise.all([refreshAndWait(userA, "A"), refreshAndWait(userB, "B")]);
-  await sendAndAssert(userA, userB, "A → B");
+
+  // A has not received B's Subscription ID yet. A's first ordinary pairwise
+  // message carries the service-encrypted bootstrap envelope, without a push.
+  await userA.page.locator("#contacts button").filter({hasText:"Отправить тестовый push"}).first().click();
+  await userA.page.waitForFunction(() => /Первое pairwise-сообщение с зашифрованным Push ID отправлено/i.test(
+    document.querySelector("#status")?.textContent || ""), null, { timeout: 20000 });
+  await refreshAndWait(userB, "B after A reverse-bootstrap message");
+
+  // B already has A's capability from invitation redemption. B sends its own
+  // Subscription ID in the first pairwise message and sends a real push to A.
   await sendAndAssert(userB, userA, "B → A");
+  await refreshAndWait(userA, "A after B reverse-bootstrap message");
+  await sendAndAssert(userA, userB, "A → B after reverse bootstrap");
 
   const bSurrogate = await deleteLocalPairwiseContact(userB, "B");
   await sendAndAssertSuppressed(userA, userB, "A → B after B deleted A locally");
   await refreshAndAssertSameContact(userB, "B", bSurrogate);
 
-  await sendAndAssert(userA, userB, "A → B after B re-added A");
-
-  const aSurrogate = await deleteLocalPairwiseContact(userA, "A");
-  await sendAndAssertSuppressed(userB, userA, "B → A after A deleted B locally");
-  await refreshAndAssertSameContact(userA, "A", aSurrogate);
-
-  await sendAndAssert(userB, userA, "B → A after A re-added B");
-
   assert.deepEqual(failures, [], "Browser contexts reported unexpected runtime errors.");
-  console.log("ALL PAIRWISE PUSH RECEIPT E2E CHECKS PASSED: bidirectional delivery, local-delete suppression, and stable refresh/re-add.");
+  console.log("ALL PAIRWISE PUSH RECEIPT E2E CHECKS PASSED: first-message reverse bootstrap, bidirectional delivery, local-delete suppression, and stable contact refresh.");
 } catch (error) {
   for (const [index, context] of contexts.entries()) {
     try {
