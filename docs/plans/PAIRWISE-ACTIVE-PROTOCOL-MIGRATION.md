@@ -2,7 +2,7 @@
 
 **Branch:** pairwise-active-protocol-v1  
 **Baseline:** main at 29b2bc94a0d699ed6b0f6fe1321692314f875583  
-**Status (2026-12-19):** the active app on this branch now has pairwise v2 invitations, native pairwise contacts, chat routing, SharedWorker Inbox processing, pairwise call signaling/UI, and pairwise push-sender integration. IndexedDB schema v8 and cross-tab activity/call ownership are in place. This remains branch-only: the pairwise SQL migration has not been applied to live Supabase, and no production Pages/Render cutover has been made.
+**Status (2026-12-20):** the active app has pairwise v2 invitations, native pairwise contacts, chat routing, SharedWorker Inbox processing, pairwise call signaling/UI, and pairwise push-sender integration. Pairwise database schema is live and the legacy UUID database schema cleanup has been applied. Push permission ciphertext is browser-local only: the live `private.push_permissions` table and its read/store RPCs have been removed. The latest local-only client/Edge Function changes are committed; fresh two-browser E2E and final Pages publication must be checked separately.
 
 ## 1. Current implementation and verification boundary
 
@@ -33,7 +33,7 @@ This inventory describes the baseline at `29b2bc94a0d699ed6b0f6fe1321692314f8755
 4. Push requests use the opaque directional permission and Render /v2/push; no raw recipient subscription ID in browser payloads.
 5. The recipient receives only its own viewer-specific sender surrogate in push and inbox events.
 6. The conversation context is pair-scoped and shared by both participants; it is suitable for protocol binding, not a substitute for viewer-specific contact IDs.
-7. The local-delete filter remains a recipient-side Service Worker gate. Deletion does not revoke permanent server-side permissions; re-add must reuse the stable surrogate.
+7. The local-delete filter remains a recipient-side Service Worker gate. Each sender browser stores its opaque directional permission in its own IndexedDB; no server-side copy exists. Local deletion removes the local copy, and re-issuance is possible only through the authenticated issuance flow while the required identity, contact relationship, and device-registration state remain available.
 8. Do not remove or mutate the production UUID path until the full pairwise messaging/call E2E passes. No partial deployment to the active app.
 
 ## 4. Required server-side protocol work
@@ -115,7 +115,7 @@ Project: lcmccpecmtnqknthtijl. No DDL or data writes were performed during this 
 - public.messages currently contains 651 rows and columns sender_id UUID, recipient_id UUID, payload JSONB, created_at, message_id BIGINT identity, recipient_seq BIGINT. RLS has one SELECT policy: authenticated users may read rows where recipient_id = auth.uid(). This row policy does not hide sender_id from the recipient.
 - A live AFTER INSERT trigger named messages_broadcast_insert executes public.broadcast_message_to_inbox(). That SECURITY DEFINER trigger function calls realtime.broadcast_changes('inbox:' || NEW.recipient_id, 'INSERT', 'INSERT', 'messages', 'public', NEW, NULL). It broadcasts the complete NEW row, including sender_id and recipient_id. This is the concrete peer-UUID disclosure path to replace for v2.
 - The live public.get_pairwise_contacts_v1() currently returns only (contact_surrogate text, conversation_context text). It does not yet return a deterministic call-role bit or display-name metadata.
-- Current private schema contains device_registrations, device_registration_nonces, and push_permissions; no pairwise inbox table or pairwise recipient counter exists yet. The temporary push_permissions rows were zero after E2E cleanup.
+- Historical snapshot (2026-12-19): private schema contained device_registrations, device_registration_nonces, and push_permissions; this was before the 2026-12-20 local-only push-permission correction. The push_permissions table has since been dropped.
 - Live public.recipient_counters has 19 rows. Keep the current UUID counter/table path untouched while v2 is built.
 - Supabase migration history currently lists five applied migrations: device registration attestation, its JSONB fix, pairwise surrogate identity, server-issued invitation/redemption, and directional push-permission storage. The original messages schema and live messages_broadcast_insert trigger/function are not represented in that migration history. Capture the real live baseline in source before planning any trigger replacement; do not assume the checked-in initial_direct_signaling.sql is a complete description of the deployed schema.
 - Current Supabase docs recommend Broadcast for database-triggered realtime delivery. The database Broadcast path uses realtime.send(payload,event,topic,is_private) or realtime.broadcast_changes; the latter sends NEW/OLD records and is therefore unsuitable when the row contains raw peer UUIDs. For v2, use a private server-only table plus a trigger that calls realtime.send with a hand-built sanitized payload. Keep the durable inbox rows in the private table; Realtime Broadcast is only the low-latency notification, not the source of truth.
@@ -353,10 +353,10 @@ The complete syntax/test workflow passed after integration (including the existi
 - This section records the initial click-routing milestone; the active-app sender integration is superseded by section 32, and Service Worker receipt diagnostics are documented in section 33. No production deployment or live Supabase changes were made.
 
 
-## 32. Active-app pairwise push sender integration (2026-12-19)
+## 32. Historical active-app pairwise push sender integration (2026-12-19; permission retrieval path superseded 2026-12-20)
 
 - Added a dedicated `pairwise-push-client.mjs` that posts the v2 request contract to Render `/v2/push`: sender Supabase Auth UUID, encrypted directional permission, event, call ID, expiry, and optional local profile display name. It never sends a peer UUID, OneSignal subscription ID, or raw invitation secret.
-- Active app now loads `get_my_push_permissions_v1` results into the local pairwise contact records and refreshes them on tab activation. A redeemed contact attempts to issue both directional permissions after verifying that this device has a registered OneSignal subscription. Invitation creation also attempts issuance, but safely defers if the other device is not yet registered.
+- Historical implementation loaded `get_my_push_permissions_v1` results into local pairwise contact records. This server-readback behavior was removed on 2026-12-20; see section 63. The current client stores only the caller's issued ciphertext in its own IndexedDB.
 - Successful pairwise text publish now triggers a best-effort `new_message` push. Successful outgoing pairwise `call_offer` publish triggers a best-effort `incoming_call` push. Local pairwise call cancel, reject, and hangup also trigger `call_cancelled`, `call_ignored`, and `call_ended` pushes after the durable control signal is sent. Durable Supabase/SharedWorker signaling remains authoritative; push failure does not roll back a sent message or call.
 - Added unit tests for v2 payload validation, endpoint rejection, and active-app wiring; CI now runs them.
 - This is source-level integration only. It has not yet been verified with the real two-device pairwise push E2E against the live Render/Supabase services. No production deployment or live Supabase changes were made.
@@ -433,7 +433,7 @@ The complete syntax/test workflow passed after integration (including the existi
 - Post-test counts remain: pairwise Inbox rows 0, pairwise recipient counters 0, pairwise invitation bindings 0; legacy invitations 20 and legacy messages 651 remain unchanged.
 - Existing Realtime authorization policy `realtime_read_own_inbox_topic` already permits authenticated users to subscribe only to `inbox:<their auth.uid()>`; no policy change was needed.
 - Supabase security advisor reports existing anonymous-access warnings on the legacy diagnostic/messages tables and SECURITY DEFINER RPCs executable by authenticated users. The pairwise RPCs intentionally require authenticated anonymous users and explicitly validate `auth.uid()` plus the anonymous JWT claim; legacy RPCs remain during rollout. Do not revoke the legacy RPCs until the old app path is retired.
-- The pairwise schema is live, but the app is not yet switched in production. The existing edge function `issue-push-permissions` is deployed (v1); no live push permissions have been issued yet (table currently empty). Real device-to-device message, push, and call E2E remains pending.
+- Historical snapshot (2026-12-19, superseded): the app was not yet switched and the permission table was empty. On 2026-12-20 the table and its readback/store RPCs were removed; see section 63.
 
 ## 42. Push wake-up and pairwise-only call UI (2026-12-19)
 
@@ -490,7 +490,7 @@ The complete syntax/test workflow passed after integration (including the existi
 - Removed the two unreferenced legacy UUID recovery loops processRealtimeRecord() and retryInboxQuarantine(). The active Realtime listener already ignores UUID-shaped rows and wakes only the pairwise durable Inbox processor.
 - Added regression coverage proving the allowlist, legacy-command rejection, and absence of the dead recovery loops in tests/pairwise-sharedworker-inbox-v2.test.mjs.
 - Validation: browser module syntax/regression CI passed on latest test commit [run 50539539075](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50539539075). Chromium startup smoke passed on the immediately preceding runtime commit [run 50539489367](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50539489367); the only subsequent change was test assertion cleanup.
-- Verified the live Supabase issue-push-permissions Edge Function is ACTIVE at version 1 and its deployed source matches the branch implementation: it accepts only a 64-hex contact_surrogate, derives pair material server-side, encrypts both directional permissions, and stores them through store_pair_push_permissions_v1. This confirms the function is deployed, not that any live device pair has issued permissions.
+- Historical verification (superseded 2026-12-20): the prior Edge Function version encrypted and stored both directions through `store_pair_push_permissions_v1`. The current function returns only the current caller's opaque capability and does not store permission ciphertext.
 
 
 ## 49. Disable the last automatic UUID Inbox fallback (2026-12-20)
@@ -609,7 +609,7 @@ The complete syntax/test workflow passed after integration (including the existi
 - Verified after migration: old public tables `invitations`, `links`, `messages`, and `recipient_counters` are absent; `private.pairwise_contacts` retains all 22 contact pairs; `private.pairwise_inbox_messages` retains all 88 new Inbox rows; two device registrations remain.
 - `public.diagnostic_sessions` is retained because it is diagnostics, not the legacy messaging protocol. `map_legacy_pairwise_contacts_v1` is temporarily retained as a narrow local-browser migration bridge: it maps residual UUID-keyed local contact records against the new private pairwise contacts and does not accept invitations or send messages. Remove it only after local legacy contact migration is no longer needed.
 - Post-cleanup transactional smoke test passed and rolled back its temporary invitation/link writes: active pairwise contact lookup, push-permission lookup, Inbox fetch/cursor, new invitation creation into the private binding table, one-time redemption into the private contact table, and returned surrogate/context/hash validation.
-- Current `private.push_permissions` count remains 0; the separate missing directional push-permission issue is not fixed by schema cleanup and remains an operational follow-up.
+- Historical note: `private.push_permissions` previously had zero rows. It was subsequently dropped entirely in the local-only architecture correction; there is no longer a missing-table-data issue to resolve.
 
 
 ## 63. Pairwise push permissions are browser-local only (2026-12-20)
@@ -620,3 +620,12 @@ The complete syntax/test workflow passed after integration (including the existi
 - Dropped `private.push_permissions`, `get_my_push_permissions_v1()`, and `store_pair_push_permissions_v1(...)`. The server-only pair-material and key RPCs remain because the issuer still needs to derive the destination Subscription ID and encrypt the capability for Render. Render still decrypts and validates the capability; it does not query Supabase during push delivery.
 - Consequence: deleting/loss of a browser's IndexedDB also loses its locally held push capabilities. This is intentional; no server-side recovery copy is maintained. The browser can obtain a new capability only while it still has its authenticated identity, the pairwise contact, and both device registrations available.
 - This change removes the database table and server-side retrieval path; verify Edge Function deployment, browser syntax/CI, and live two-device issuance + push before calling the operational migration complete.
+
+
+## 64. Documentation aligned with browser-local push capabilities (2026-12-20)
+
+- Updated the current architecture sections in `INVITATION-PACKAGE-REDESIGN.md`: each browser receives only its own directional encrypted capability and stores it in IndexedDB; Supabase stores device-registration/routing material but no permission ciphertext; Render decrypts the caller-supplied local capability without a database lookup.
+- Marked the 2026-12-17 server-storage implementation and 2026-12-19 E2E checkpoints as historical evidence for the superseded design, not as current architecture validation.
+- Updated this migration plan's current status, security boundaries, and historical checkpoints to distinguish the former table/readback design from the current local-only model.
+- Marked the top-level `ARCHITECTURE.md` as a historical pre-pairwise baseline and linked the two current architecture documents, so its old UUID/Subscription-ID contact-package description is not mistaken for the active protocol.
+- No runtime code or database changes are made by this documentation-only checkpoint.
