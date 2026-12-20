@@ -29,7 +29,8 @@ begin
   end if;
   if p_payload ? 'push_permission_ciphertext' and
     (jsonb_typeof(p_payload->'push_permission_ciphertext')<>'string' or
-     (p_payload->>'push_permission_ciphertext') !~ '^v1[.][A-Za-z0-9_-]{16}[.][A-Za-z0-9_-]{22,4096}$') then
+     length(p_payload->>'push_permission_ciphertext') not between 40 and 4096 or
+     (p_payload->>'push_permission_ciphertext') !~ '^v1[.][A-Za-z0-9_-]{16}[.][A-Za-z0-9_-]+$') then
     raise exception 'invalid_pairwise_push_permission' using errcode='22023';
   end if;
 
