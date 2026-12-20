@@ -680,3 +680,19 @@ This removes only the replay-nonce mechanism. It does not by itself complete the
 - Existing local opaque push capabilities remain usable through Render `/v2/push`; the app no longer tries to refresh or re-issue them from a device registry.
 - Live verification: `to_regclass('private.device_registrations')` is NULL; the registration and pair-material RPCs are absent; invitation binding ciphertext column exists; invitation table currently has 0 rows.
 - **Not yet complete:** encrypted Subscription ID handoff on invitation creation/redemption and the reverse handoff in the first pairwise message are not yet wired end-to-end. New contacts therefore do not automatically acquire fresh push capabilities through the new two-way exchange. Do not mark the push migration complete until both handoffs and real two-browser tests pass.
+
+
+## 69. One-time encrypted invitation push bootstrap (2026-12-20)
+
+Implemented and deployed the first direction of the one-time capability exchange.
+
+- Invitation creation now calls the trusted `create-pairwise-invitation` Edge Function. The browser supplies its own optional OneSignal Subscription ID only to that function; invitation creation proceeds when the ID is absent or unavailable.
+- The Edge Function authenticates the anonymous Supabase user, encrypts the optional ID with the existing Vault AES-256-GCM key, and calls a service-role-only RPC. The browser receives only the one-time invitation package.
+- Redemption now calls `redeem-pairwise-invitation`. The service RPC locks and claims the invitation, captures its ciphertext, clears the ciphertext in the same transaction, and creates the pairwise link. The Edge Function decrypts the creator's ID and returns only an opaque directional Render capability to the redeemer.
+- The browser stores that capability in the existing local pairwise contact record. No Subscription ID or shared service key is returned to browser code.
+- Restored the Vault key lookup only for `service_role`; service-only RPCs create and redeem the invitation. Direct browser grants on the previous invitation RPCs are revoked.
+- Updated client tests and removed stale deleted-device-registration entries from the syntax workflow.
+
+Live DB verification: `private.device_registrations` is absent; service-only RPCs exist; no public/anon/authenticated grants exist for the new service RPCs; no outstanding invitation ciphertexts or invitation rows existed at verification time.
+
+**Still incomplete:** reverse direction (redeemer Subscription ID returned to the creator through the first pairwise message), full two-browser end-to-end push test, and confirmation that the latest Pages build and CI suite pass. Do not treat push migration as complete until those pass.
