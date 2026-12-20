@@ -81,23 +81,25 @@ test("Pairwise push E2E page uses v2 invitation, permission and receipt APIs", a
  assert.match(e2e,/parsedInvite\.hash\.slice\(1\)/);
 });
 
-test("reverse push bootstrap is attached to the first pairwise Inbox message and consumed by the trusted Edge Function", async () => {
+test("reverse push permission travels in the first pairwise message payload without a consume RPC", async () => {
  const app=await readFile(new URL("../js/app.js",import.meta.url),"utf8");
  const runtime=await readFile(new URL("../js/sharedworker-inbox-runtime.js",import.meta.url),"utf8");
  const client=await readFile(new URL("../js/pairwise-inbox-client-v2.mjs",import.meta.url),"utf8");
- const submit=await readFile(new URL("../supabase/functions/submit-pairwise-push-bootstrap/index.ts",import.meta.url),"utf8");
- const consume=await readFile(new URL("../supabase/functions/consume-pairwise-push-bootstrap/index.ts",import.meta.url),"utf8");
+ const submit=await readFile(new URL("../supabase/functions/submit-pairwise-message/index.ts",import.meta.url),"utf8");
+ const migration=await readFile(new URL("../supabase/migrations/20261220212000_embed_reverse_push_permission_in_payload.sql",import.meta.url),"utf8");
  const redeem=await readFile(new URL("../supabase/functions/redeem-pairwise-invitation/index.ts",import.meta.url),"utf8");
- assert.match(app,/pushBootstrapSubscriptionId=contact\.push_bootstrap_sent_at\?null:await getOptionalOneSignalSubscriptionId\(\)/);
- assert.match(runtime,/consume-pairwise-push-bootstrap/);
- assert.match(runtime,/savePairwisePushPermission\(contact\.contact_surrogate,\s*data\.permission_ciphertext\)/);
- assert.match(client,/submit-pairwise-push-bootstrap/);
- assert.match(submit,/submit_pairwise_message_with_push_bootstrap_v1/);
- assert.match(consume,/consume_pairwise_push_bootstrap_v1/);
- assert.match(consume,/allowed_sender_user_id:user\.id/);
- assert.match(consume,/sender_surrogate_for_recipient:row\.sender_surrogate_for_recipient/);
- assert.match(redeem,/allowed_sender_user_id:user\.id/);
- assert.match(redeem,/sender_surrogate_for_recipient:row\.redeemer_surrogate_for_owner/);
+ assert.match(app,/pushBootstrapSubscriptionId=contact\\.push_bootstrap_sent_at\\?null:await getOptionalOneSignalSubscriptionId\\(\\)/);
+ assert.match(runtime,/handlePushPermission: async/);
+ assert.doesNotMatch(runtime,/consume-pairwise-push-bootstrap/);
+ assert.match(runtime,/savePairwisePushPermission\\(contact\\.contact_surrogate, permissionCiphertext\\)/);
+ assert.match(client,/submit-pairwise-message/);
+ assert.match(client,/push_permission_ciphertext/);
+ assert.match(submit,/push_permission_ciphertext:permissionCiphertext/);
+ assert.match(submit,/submit_pairwise_message_v1/);
+ assert.doesNotMatch(submit,/submit_pairwise_message_with_push_bootstrap_v1/);
+ assert.match(migration,/drop function if exists public\\.consume_pairwise_push_bootstrap_v1/);
+ assert.match(migration,/drop column if exists push_bootstrap_ciphertext/);
+ assert.match(redeem,/allowed_sender_user_id:user\\.id/);
+ assert.match(redeem,/sender_surrogate_for_recipient:row\\.redeemer_surrogate_for_owner/);
  assert.match(redeem,/permission_ciphertext:permissionCiphertext/);
- assert.match(consume,/permission_ciphertext:permissionCiphertext/);
 });
