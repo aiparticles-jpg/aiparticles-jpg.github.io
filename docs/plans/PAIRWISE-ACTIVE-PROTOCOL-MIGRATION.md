@@ -718,3 +718,6 @@ Validation update (2026-12-20): the latest browser module syntax/contract workfl
 
 
 Directional binding correction (2026-12-20): both capability directions now bind `allowed_sender_user_id` to the browser that will actually call Render, not the owner of the Subscription ID. Invitation redemption authorizes the redeemer and derives that redeemer's surrogate from the creator's view. Reverse bootstrap authorizes the message recipient and derives that recipient's surrogate from the message sender's view. Both service RPCs expose the necessary direction-specific surrogate; browser roles have no execute grants.
+
+
+Final validation update (2026-12-20): the GitHub Actions **VoiceLink pairwise push receipt end-to-end** workflow passed on commit `2663e2525c0c41cf8280d24c17eed084e9f8143a`. That harness now exercises first-message bootstrap in both directions, bidirectional push delivery, and local-delete suppression. The browser module syntax/contract workflow and GitHub Pages deployment also passed on commit `6acd524852e89da9a1a59cb5f78fb3df9fcdbc45`. The latest repeat of the pairwise E2E workflow is running separately.
