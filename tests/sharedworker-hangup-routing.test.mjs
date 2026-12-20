@@ -57,7 +57,7 @@ test("pairwise contact import uses stable identity, normalized names, and fail-c
   assert.match(app, /else if\(state\.nameConflict\)\{/);
   assert.doesNotMatch(app, /if\(existing\)\{\s*const currentName=existing\.display_name/);
   assert.match(app, /choosePairwiseContactDisplayName\(\{requestedName:name,existingContact:existing,keepExistingName\}\)/);
-  assert.match(app, /hasPairwiseContactNameConflict\(latestContacts,name\)/);
+  assert.match(app, /hasPairwiseContactNameConflict\(latestContacts,name,contact\.contact_surrogate\)/);
   assert.match(app, /pairwiseNameConflict=true;[\s\S]*?Не удалось проверить имя контакта/);
   assert.match(contactNameDomain, /normalize\("NFC"\)/);
   assert.match(contactNameDomain, /toLocaleLowerCase\("ru-RU"\)/);
