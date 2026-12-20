@@ -1,0 +1,173 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import vm from "node:vm";
+import { readFile } from "node:fs/promises";
+
+const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+
+function extractFunction(name, nextName) {
+  const start = app.indexOf(`async function ${name}(`);
+  assert.notEqual(start, -1, `Missing app function: ${name}`);
+  const end = app.indexOf(`async function ${nextName}(`, start + 1);
+  assert.notEqual(end, -1, `Missing boundary function: ${nextName}`);
+  return app.slice(start, end).trim();
+}
+
+const refreshSource = extractFunction("refreshContactNameState", "saveImportedPairwiseContact");
+const saveSource = extractFunction("saveImportedPairwiseContact", "importContactFromInput");
+const importSource = extractFunction("importContactFromInput", "stopQrScan");
+
+function runInContext(source, context, expression) {
+  return vm.runInNewContext(`${source}\n;${expression}`, context);
+}
+
+function makeRefreshContext({ contacts, state, invitation = { invitation_id: "invite" }, name = "Дамир" }) {
+  const ui = { status: "", error: false, buttonUpdates: 0, debug: [] };
+  const context = {
+    contactNameLookupRevision: 0,
+    currentPairwiseInvitation: invitation,
+    matchingPairwiseContact: null,
+    pairwiseNameConflict: false,
+    els: { contactName: { value: name } },
+    listPairwiseContacts: async () => contacts,
+    resolvePairwiseContactNameState: async () => {
+      if (state instanceof Error) throw state;
+      return state;
+    },
+    derivePairwiseContactSurrogate: async () => "surrogate",
+    setContactNameStatus: (message, error = false) => { ui.status = message; ui.error = error; },
+    updateImportContactButton: () => { ui.buttonUpdates++; },
+    debug: message => ui.debug.push(message)
+  };
+  return { context, ui };
+}
+
+test("actual app refreshContactNameState handles an existing contact without ReferenceError", async () => {
+  const contact = { contact_surrogate: "surrogate", display_name: "Дамир" };
+  const { context, ui } = makeRefreshContext({
+    contacts: [contact],
+    state: { existingContact: contact, nameConflict: false }
+  });
+  await runInContext(refreshSource, context, "refreshContactNameState()");
+  assert.equal(context.matchingPairwiseContact, contact);
+  assert.equal(context.pairwiseNameConflict, false);
+  assert.equal(ui.status, "Этот контакт уже существует под именем «Дамир».");
+  assert.equal(ui.error, false);
+});
+
+test("actual app refreshContactNameState fails closed when contact lookup throws", async () => {
+  const { context, ui } = makeRefreshContext({ contacts: [], state: new Error("IndexedDB unavailable") });
+  await runInContext(refreshSource, context, "refreshContactNameState()");
+  assert.equal(context.matchingPairwiseContact, null);
+  assert.equal(context.pairwiseNameConflict, true);
+  assert.equal(ui.status, "Не удалось проверить имя контакта. Повторите проверку.");
+  assert.equal(ui.error, true);
+});
+
+function makeImportContext({ contacts, redeemedContact, conflict = false, invitation = { invitation_id: "new-invite" }, name = "Новый контакт" }) {
+  const ui = { saved: [], status: "", error: false, buttonUpdates: 0, redemptionCalls: 0 };
+  const context = {
+    importingContact: false,
+    pairwiseNameConflict: false,
+    currentPairwiseInvitation: invitation,
+    pendingRedeemedPairwiseContact: null,
+    els: { contactName: { value: name }, contactPackage: { value: "https://example.test/#contact=payload" }, qrStatus: {} },
+    getCurrentSignalingIdentity: async () => ({}),
+    decodePairwiseInvitationInput: () => invitation,
+    listPairwiseContacts: async () => contacts,
+    derivePairwiseContactSurrogate: async (_id, role) => role ? "existing-surrogate" : "new-surrogate",
+    choosePairwiseContactDisplayName: ({ requestedName, existingContact, keepExistingName }) =>
+      keepExistingName ? existingContact.display_name : requestedName,
+    resolveRedeemedPairwiseContact: async () => { ui.redemptionCalls++; return redeemedContact; },
+    getSupabaseClient: () => ({}),
+    hasPairwiseContactNameConflict: () => conflict,
+    saveImportedPairwiseContact: async (contact, displayName) => { ui.saved.push({ contact, displayName }); },
+    setContactNameStatus: (message, error = false) => { ui.status = message; ui.error = error; },
+    updateImportContactButton: () => { ui.buttonUpdates++; },
+    setInlineStatus: (_element, message, error = false) => { ui.status = message; ui.error = error; }
+  };
+  return { context, ui };
+}
+
+test("actual app import function updates the same contact instead of redeeming again", async () => {
+  const existing = {
+    contact_surrogate: "existing-surrogate",
+    display_name: "Дамир",
+    local_is_canonical_a: true,
+    shared_secret: "A".repeat(43),
+    permission_ciphertext: "encrypted-permission"
+  };
+  const { context, ui } = makeImportContext({ contacts: [existing], redeemedContact: null, invitation: { invitation_id: "own-invite" }, name: "Новое имя" });
+  await runInContext(importSource, context, "importContactFromInput()");
+  assert.equal(ui.redemptionCalls, 0);
+  assert.equal(ui.saved.length, 1);
+  assert.equal(ui.saved[0].contact, existing);
+  assert.equal(ui.saved[0].displayName, "Новое имя");
+});
+
+test("actual app import function supports keep-existing-name action", async () => {
+  const existing = { contact_surrogate: "existing-surrogate", display_name: "Дамир", local_is_canonical_a: true };
+  const { context, ui } = makeImportContext({ contacts: [existing], redeemedContact: null, invitation: { invitation_id: "own-invite" }, name: "Новое имя" });
+  await runInContext(importSource, context, "importContactFromInput({keepExistingName:true})");
+  assert.equal(ui.saved.length, 1);
+  assert.equal(ui.saved[0].displayName, "Дамир");
+  assert.equal(ui.redemptionCalls, 0);
+});
+
+test("actual app import function redeems and saves a new contact when its name is free", async () => {
+  const newContact = { contact_surrogate: "new-surrogate", display_name: "Новый контакт", local_is_canonical_a: false };
+  const { context, ui } = makeImportContext({ contacts: [], redeemedContact: newContact });
+  await runInContext(importSource, context, "importContactFromInput()");
+  assert.equal(ui.redemptionCalls, 1);
+  assert.equal(ui.saved.length, 1);
+  assert.equal(ui.saved[0].contact, newContact);
+  assert.equal(ui.saved[0].displayName, "Новый контакт");
+});
+
+test("actual app import function refuses a name occupied after redemption and keeps the redeemed result pending", async () => {
+  const newContact = { contact_surrogate: "new-surrogate", local_is_canonical_a: false };
+  const { context, ui } = makeImportContext({ contacts: [], redeemedContact: newContact, conflict: true });
+  await runInContext(importSource, context, "importContactFromInput()");
+  assert.equal(ui.redemptionCalls, 1);
+  assert.equal(ui.saved.length, 0);
+  assert.equal(context.pendingRedeemedPairwiseContact, newContact);
+  assert.equal(context.pairwiseNameConflict, true);
+  assert.equal(ui.status, "Контакт с таким именем уже существует.");
+  assert.equal(ui.error, true);
+});
+
+test("actual app save helper forwards existing contact credentials and role to the local store", async () => {
+  const contact = {
+    contact_surrogate: "a".repeat(64),
+    permission_ciphertext: "encrypted-permission",
+    shared_secret: "B".repeat(43),
+    local_is_canonical_a: true
+  };
+  const ui = { savedRecord: null };
+  const context = {
+    pairwiseUiPeerId: () => "peer-ui-id",
+    savePairwiseContact: async record => { ui.savedRecord = record; },
+    refreshContactOptions: async () => {},
+    els: {
+      contactPackage: { value: "" }, contactName: { value: "" },
+      contactList: { querySelectorAll: () => [] }
+    },
+    updatePasteContactButton: () => {},
+    closeAddContactScreen: () => {},
+    clearError: () => {},
+    setContactNameStatus: () => {},
+    debug: () => {},
+    currentPairwiseInvitation: {},
+    matchingPairwiseContact: contact,
+    pairwiseNameConflict: false,
+    pendingRedeemedPairwiseContact: null
+  };
+  await runInContext(saveSource, context, 'saveImportedPairwiseContact(contact, "Новое имя")');
+  assert.deepEqual(
+    Object.keys(ui.savedRecord).sort(),
+    ["contact_surrogate", "display_name", "local_is_canonical_a", "permission_ciphertext", "shared_secret"].sort()
+  );
+  assert.equal(ui.savedRecord.permission_ciphertext, "encrypted-permission");
+  assert.equal(ui.savedRecord.shared_secret, "B".repeat(43));
+  assert.equal(ui.savedRecord.local_is_canonical_a, true);
+});
