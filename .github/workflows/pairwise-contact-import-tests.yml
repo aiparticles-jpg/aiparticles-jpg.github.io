@@ -1,4 +1,5 @@
 name: Pairwise contact import regression tests
+# Runs domain, app-function integration, and Chromium UI interaction coverage.
 
 on:
   push:
