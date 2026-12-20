@@ -54,5 +54,5 @@ assert.doesNotMatch(ephemeralNormalized,/redeemer_id\s+uuid\s+(not null|null)/);
 assert.match(ephemeralNormalized,/grant execute on function public\.redeem_pairwise_invitation_for_service_v1\(text,uuid\) to service_role/);
 
 const retiredInvitationWrappers=await readFile(new URL("../supabase/migrations/20261220161945_remove_obsolete_pairwise_invitation_v2_wrappers.sql",import.meta.url),"utf8");
-assert.match(retiredInvitationWrappers,/drop function if exists public\\.redeem_pairwise_invitation_v2\\(text\\)/);
-assert.match(retiredInvitationWrappers,/drop function if exists public\\.create_pairwise_invitation_v2\\(\\)/);
+assert.ok(retiredInvitationWrappers.includes("drop function if exists public.redeem_pairwise_invitation_v2(text);"));
+assert.ok(retiredInvitationWrappers.includes("drop function if exists public.create_pairwise_invitation_v2();"));
