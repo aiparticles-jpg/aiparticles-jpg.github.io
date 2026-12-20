@@ -29,7 +29,10 @@ function makeRefreshContext({ contacts, state, invitation = { invitation_id: "in
     matchingPairwiseContact: null,
     pairwiseNameConflict: false,
     els: { contactName: { value: name } },
-    listPairwiseContacts: async () => contacts,
+    listPairwiseContacts: async () => {
+      ui.listCalls = (ui.listCalls || 0) + 1;
+      return ui.listCalls === 1 ? contacts : latestContacts;
+    },
     inspectPairwiseInvitation: async () => previewSurrogate,
     getSupabaseClient: () => ({}),
     resolvePairwiseContactNameState: async () => {
@@ -84,7 +87,7 @@ test("actual app refreshContactNameState fails closed when contact lookup throws
   assert.equal(ui.error, true);
 });
 
-function makeImportContext({ contacts, redeemedContact, conflict = false, invitation = { invitation_id: "new-invite" }, name = "Новый контакт" }) {
+function makeImportContext({ contacts, latestContacts = contacts, redeemedContact, conflict = false, invitation = { invitation_id: "new-invite" }, name = "Новый контакт" }) {
   const ui = { saved: [], status: "", error: false, buttonUpdates: 0, redemptionCalls: 0 };
   const context = {
     importingContact: false,
@@ -185,6 +188,33 @@ test("actual app excludes the resolved existing contact from the final name-coll
   assert.equal(ui.saved.length, 1);
   assert.equal(ui.saved[0].contact.shared_secret, "S".repeat(43));
   assert.equal(ui.nameConflictArgs[2], "stable-existing-surrogate");
+});
+
+test("actual app rebases a redeemed pair on the latest local E2EE secret before saving", async () => {
+  const existing = {
+    contact_surrogate: "stable-existing-surrogate",
+    local_is_canonical_a: true,
+    shared_secret: "O".repeat(43),
+    permission_ciphertext: "old-permission",
+    display_name: "Дамир"
+  };
+  const redeemed = {
+    contact_surrogate: "stable-existing-surrogate",
+    local_is_canonical_a: true,
+    shared_secret: "N".repeat(43),
+    permission_ciphertext: "new-permission"
+  };
+  const { context, ui } = makeImportContext({
+    contacts: [],
+    latestContacts: [existing],
+    redeemedContact: redeemed,
+    name: "Дамир"
+  });
+  await runInContext(importSource, context, "importContactFromInput()");
+  assert.equal(ui.saved.length, 1);
+  assert.equal(ui.saved[0].contact.shared_secret, "O".repeat(43));
+  assert.equal(ui.saved[0].contact.permission_ciphertext, "new-permission");
+  assert.equal(ui.saved[0].contact.local_is_canonical_a, true);
 });
 
 test("actual app import function refuses a name occupied after redemption and keeps the redeemed result pending", async () => {
