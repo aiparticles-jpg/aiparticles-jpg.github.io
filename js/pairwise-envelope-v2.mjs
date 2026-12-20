@@ -125,7 +125,6 @@ export async function decryptPairwiseEnvelopeV2({
 }) {
   requireCrypto();
   const secretBytes = validateSecret(sharedSecret);
-  const context = validateContext(conversationContext);
   const sequence = validateSequence(String(senderSeq));
   const direction = directionForReceiver(localIsCanonicalA);
   if (!envelope || typeof envelope !== "object" || Array.isArray(envelope) ||
