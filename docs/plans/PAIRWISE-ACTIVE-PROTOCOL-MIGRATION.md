@@ -715,3 +715,6 @@ Live DB verification: new service-only submit/consume RPCs and the updated fetch
 
 
 Validation update (2026-12-20): the latest browser module syntax/contract workflow completed successfully after the reverse bootstrap wiring and cache-bust changes. Live SQL checks confirm the corrected consume RPC returns the sender surrogate from the recipient's perspective, exposes no execute grants to browser roles, and remains service-role-only. GitHub Pages build succeeded; its deploy job is still queued. A real two-browser reverse push exchange has not yet been observed, so the end-to-end behavior remains pending device validation.
+
+
+Directional binding correction (2026-12-20): both capability directions now bind `allowed_sender_user_id` to the browser that will actually call Render, not the owner of the Subscription ID. Invitation redemption authorizes the redeemer and derives that redeemer's surrogate from the creator's view. Reverse bootstrap authorizes the message recipient and derives that recipient's surrogate from the message sender's view. Both service RPCs expose the necessary direction-specific surrogate; browser roles have no execute grants.
