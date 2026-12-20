@@ -33,6 +33,18 @@ begin
     raise exception 'invitation_binding_retains_redeemer_metadata';
   end if;
 
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema='private' and table_name='pairwise_inbox_messages'
+      and column_name='push_bootstrap_ciphertext'
+  ) then
+    raise exception 'reverse_push_bootstrap_side_column_still_exists';
+  end if;
+  if to_regprocedure('public.consume_pairwise_push_bootstrap_v1(uuid,bigint)') is not null
+     or to_regprocedure('public.submit_pairwise_message_with_push_bootstrap_v1(uuid,text,bigint,jsonb,text)') is not null then
+    raise exception 'obsolete_reverse_push_bootstrap_rpc_still_exists';
+  end if;
+
   if not has_function_privilege('service_role',
       'public.create_pairwise_invitation_with_push_v1(uuid,text)', 'EXECUTE')
      or not has_function_privilege('service_role',
