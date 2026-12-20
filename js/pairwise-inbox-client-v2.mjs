@@ -11,6 +11,7 @@ import {
   encryptPairwiseEnvelopeV2,
   decryptPairwiseEnvelopeV2
 } from "./pairwise-envelope-v2.mjs";
+import { derivePairwiseContactSurrogate } from "./pairwise-identity-client.mjs?v=9";
 
 const SURROGATE_RE = /^[0-9a-f]{64}$/;
 
@@ -35,28 +36,33 @@ function decimal(value, label, allowZero = false) {
   return text;
 }
 
-async function submitEnvelope(supabase, contact, senderSeq, envelope, pushBootstrapSubscriptionId = null, accessToken = null) {
+async function submitEnvelope(supabase, contact, senderSeq, envelope, pushBootstrap = null) {
   let data, error;
-  if (pushBootstrapSubscriptionId) {
-    if (typeof supabase?.functions?.invoke !== "function" || typeof accessToken !== "string" || accessToken.length < 20) {
-      throw new Error("Trusted push bootstrap Edge Function is not available.");
+  if (pushBootstrap?.subscriptionId) {
+    if (typeof supabase?.functions?.invoke !== "function" ||
+        typeof pushBootstrap.accessToken !== "string" || pushBootstrap.accessToken.length < 20) {
+      throw new Error("Trusted pairwise message Edge Function is not available.");
     }
-    ({ data, error } = await supabase.functions.invoke("submit-pairwise-push-bootstrap", {
+    const senderSurrogateForRecipient = await derivePairwiseContactSurrogate(
+      contact.shared_secret, !contact.local_is_canonical_a
+    );
+    ({ data, error } = await supabase.functions.invoke("submit-pairwise-message", {
       body: {
         contact_surrogate: contact.contact_surrogate,
         sender_seq: senderSeq,
         payload: envelope,
-        subscription_id: pushBootstrapSubscriptionId
+        subscription_id: pushBootstrap.subscriptionId,
+        sender_surrogate_for_recipient: senderSurrogateForRecipient
       },
-      headers: { Authorization: "Bearer " + accessToken }
+      headers: { Authorization: "Bearer " + pushBootstrap.accessToken }
     }));
-    if (!error && data?.ok !== true) throw new Error(data?.error || "pairwise_push_bootstrap_submit_failed");
+    if (!error && data?.ok !== true) throw new Error(data?.error || "pairwise_message_submit_failed");
     if (!error) data = { message_id: data.message_id, recipient_seq: data.recipient_seq, created_at: data.created_at };
   } else {
     ({ data, error } = await supabase.rpc("submit_pairwise_message_v1", {
-    p_contact_surrogate: contact.contact_surrogate,
-    p_sender_seq: senderSeq,
-    p_payload: envelope
+      p_contact_surrogate: contact.contact_surrogate,
+      p_sender_seq: senderSeq,
+      p_payload: envelope
     }));
   }
   if (error) throw error;
@@ -124,7 +130,7 @@ export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queu
   } else if (queued.status !== "pending" || !envelope || envelope.v !== 2) {
     throw new Error("pairwise_outbox_requires_reencrypt");
   }
-  const acknowledgement = await submitEnvelope(supabase, contact, senderSeq, envelope, pushBootstrap?.subscriptionId || null, pushBootstrap?.accessToken || null);
+  const acknowledgement = await submitEnvelope(supabase, contact, senderSeq, envelope, pushBootstrap);
   if (pushBootstrap?.subscriptionId) await markPairwisePushBootstrapSent(contact.contact_surrogate);
   if (queued.type === "text" && typeof queued.message_id === "string") {
     await updatePairwiseConversationDeliveryStatus(
@@ -187,11 +193,22 @@ export async function fetchPairwiseInboxV2(supabase, contacts, afterRecipientSeq
     previous = seqBig;
     const contact = bySurrogate.get(row.sender_surrogate);
     if (!contact) throw new Error("pairwise_inbox_contact_not_found");
+    if (!row.payload || typeof row.payload !== "object" || Array.isArray(row.payload) ||
+        row.payload.v !== 2 || typeof row.payload.data !== "string" ||
+        Object.keys(row.payload).some(key => !["v", "data", "push_permission_ciphertext"].includes(key))) {
+      throw new Error("Malformed pairwise Inbox payload.");
+    }
+    const permissionCiphertext = row.payload.push_permission_ciphertext;
+    if (permissionCiphertext !== undefined &&
+        (typeof permissionCiphertext !== "string" ||
+         !/^v1\\.[A-Za-z0-9_-]{16}\\.[A-Za-z0-9_-]{22,4096}$/.test(permissionCiphertext))) {
+      throw new Error("Malformed encrypted pairwise push permission.");
+    }
     const message = await decryptPairwiseEnvelopeV2({
       sharedSecret: contact.shared_secret,
       localIsCanonicalA: contact.local_is_canonical_a,
       senderSeq: decimal(row.sender_seq, "sender sequence"),
-      envelope: row.payload
+      envelope: { v: row.payload.v, data: row.payload.data }
     });
     result.push(Object.freeze({
       message_id: String(row.message_id),
@@ -199,7 +216,7 @@ export async function fetchPairwiseInboxV2(supabase, contacts, afterRecipientSeq
       sender_surrogate: row.sender_surrogate,
       sender_seq: String(row.sender_seq),
       created_at: row.created_at,
-      has_push_bootstrap: row.has_push_bootstrap === true,
+      ...(permissionCiphertext ? { push_permission_ciphertext: permissionCiphertext } : {}),
       message
     }));
   }
