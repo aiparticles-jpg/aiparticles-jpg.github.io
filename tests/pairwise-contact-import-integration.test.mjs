@@ -69,6 +69,7 @@ function makeImportContext({ contacts, redeemedContact, conflict = false, invita
   const context = {
     importingContact: false,
     pairwiseNameConflict: false,
+    contact: null,
     currentPairwiseInvitation: invitation,
     pendingRedeemedPairwiseContact: null,
     els: { contactName: { value: name }, contactPackage: { value: "https://example.test/#contact=payload" }, qrStatus: {} },
@@ -145,6 +146,7 @@ test("actual app save helper forwards existing contact credentials and role to t
   };
   const ui = { savedRecord: null };
   const context = {
+    contact,
     pairwiseUiPeerId: () => "peer-ui-id",
     savePairwiseContact: async record => { ui.savedRecord = record; },
     refreshContactOptions: async () => {},
