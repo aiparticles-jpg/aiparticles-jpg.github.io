@@ -696,3 +696,19 @@ Implemented and deployed the first direction of the one-time capability exchange
 Live DB verification: `private.device_registrations` is absent; service-only RPCs exist; no public/anon/authenticated grants exist for the new service RPCs; no outstanding invitation ciphertexts or invitation rows existed at verification time.
 
 **Still incomplete:** reverse direction (redeemer Subscription ID returned to the creator through the first pairwise message), full two-browser end-to-end push test, and confirmation that the latest Pages build and CI suite pass. Do not treat push migration as complete until those pass.
+
+
+## 70. Reverse one-time push bootstrap through the first pairwise message (2026-12-20)
+
+Implemented the reverse direction using the first normal pairwise Inbox message, without creating a device registry or a permanent Subscription ID store.
+
+- When a local contact has not yet sent its own push bootstrap, the app obtains the already-available OneSignal Subscription ID without prompting for notification permission.
+- The SharedWorker submits the normal pairwise E2EE message and the sender's Subscription ID to the trusted `submit-pairwise-push-bootstrap` Edge Function. The Edge Function validates the anonymous Supabase session, encrypts the ID with the existing Vault AES-256-GCM key, and calls a service-role-only RPC to insert the ordinary E2EE Inbox envelope plus the separate service-encrypted bootstrap envelope atomically.
+- The browser never receives the service key or plaintext peer Subscription ID. The encrypted bootstrap is stored only on the corresponding Inbox message.
+- The recipient's SharedWorker sees a boolean bootstrap marker in the sanitized Inbox row and calls `consume-pairwise-push-bootstrap`. The Edge Function atomically consumes and clears the ciphertext, decrypts it server-side, creates a directional Render push capability, and returns only that opaque capability.
+- The recipient stores the capability in the existing local pairwise contact record. The sender separately records locally that its own bootstrap was sent; this is deliberately distinct from the peer capability it has received.
+- A failed consume does not advance the durable Inbox cursor, allowing recovery to retry. Message IDs and sender sequences remain decimal strings across Edge requests to avoid precision loss.
+
+Live DB verification: new service-only submit/consume RPCs and the updated fetch RPC exist; the temporary ciphertext column exists; `private.device_registrations` remains absent. The new Edge Functions are active.
+
+**Remaining verification:** automated syntax/contract workflows and real two-browser push exchange must pass before declaring the reverse direction fully validated. The service-encrypted bootstrap ciphertext is cleared on consumption; no persistent Subscription ID registry was added.
