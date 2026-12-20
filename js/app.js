@@ -2,7 +2,7 @@ import { WebRtcAudio } from "./webrtc.js?v=47";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
 import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=32";
 import { getCurrentSignalingIdentity } from "./local-identity.js?v=3";
-import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, clearMyInvitation, getIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, getSupabaseSequenceState, getSupabaseInboxCursor, listSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity, getPairwiseContact, listPairwiseContacts, savePairwiseContact, saveIssuedPairwiseInvitation, listIssuedPairwiseInvitations, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState, migrateLegacyDataToPairwise } from "./local-store.js?v=48";
+import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, getMyInvitation, clearMyInvitation, getIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, getSupabaseSequenceState, getSupabaseInboxCursor, listSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity, getPairwiseContact, listPairwiseContacts, savePairwiseContact, saveIssuedPairwiseInvitation, listIssuedPairwiseInvitations, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState, migrateLegacyDataToPairwise } from "./local-store.js?v=49";
 import { createPairwiseInvitation } from "./pairwise-identity-client.mjs?v=9";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=2";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact, restoreIssuedPairwiseContactSecrets } from "./pairwise-invitation-flow-v2.mjs?v=9";
@@ -2717,6 +2717,8 @@ async function initializeApp(){
    if(deepLinkInvitation)await validateContactInvitation(els.contactPackage.value,"Ссылка-приглашение");
   if(!state.supabaseUserId)throw Error("Supabase Auth не инициализирован.");
   const pairwiseMigration=await migrateAllLegacyContactsToPairwise();
+  const savedOwnInvitation=await getMyInvitation();
+  if(savedOwnInvitation){try{const savedPackage=decodePairwiseInvitationInput(savedOwnInvitation);await saveIssuedPairwiseInvitation(savedPackage.invitation_id)}catch{}}
   const issuedPairwiseInvitations=await listIssuedPairwiseInvitations();
   const restoredPairwiseContacts=await restoreIssuedPairwiseContactSecrets(getSupabaseClient(),issuedPairwiseInvitations);
   for(const contact of restoredPairwiseContacts)await savePairwiseContact(contact);
