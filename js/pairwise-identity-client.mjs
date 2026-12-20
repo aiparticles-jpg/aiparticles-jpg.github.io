@@ -164,23 +164,3 @@ export async function loadMyPairwiseContacts(supabase) {
     });
   }));
 }
-
-export async function issuePairwisePushPermissions(supabase, contactSurrogate) {
-  if (!supabase || !supabase.functions ||
-      typeof supabase.functions.invoke !== "function") {
-    fail("supabase_functions_client_required");
-  }
-  if (typeof contactSurrogate !== "string" || !SURROGATE_RE.test(contactSurrogate)) {
-    fail("invalid_contact_surrogate");
-  }
-  const { data, error } = await supabase.functions.invoke("issue-push-permissions", {
-    body: { contact_surrogate: contactSurrogate }
-  });
-  if (error) throw error;
-  if (!data || data.ok !== true ||
-      typeof data.permission_ciphertext !== "string" ||
-      !PERMISSION_RE.test(data.permission_ciphertext)) {
-    fail("push_permission_issuance_failed");
-  }
-  return data.permission_ciphertext;
-}
