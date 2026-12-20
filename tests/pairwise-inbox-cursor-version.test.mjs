@@ -7,6 +7,8 @@ import { createPairwiseSharedWorkerInboxProcessor } from "../js/pairwise-sharedw
 const storeSource = await readFile(new URL("../js/local-store.js", import.meta.url), "utf8");
 const runtime = await readFile(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
 const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+const bootstrap = await readFile(new URL("../js/bootstrap.js", import.meta.url), "utf8");
+const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
 
 function extractFunction(source, name) {
   const start = source.indexOf(`export async function ${name}(`);
@@ -91,6 +93,8 @@ test("SharedWorker reports the actual pairwise v2 cursor and uses cache-busted c
   assert.match(runtime, /pairwise-inbox-client-v2\.mjs\?v=7/);
   assert.match(app, /sharedworker-inbox-runtime\.js\?v=71/);
   assert.match(app, /local-store\.js\?v=51/);
+  assert.match(bootstrap, /app\.js\?v=392/);
+  assert.match(html, /bootstrap\.js\?v=48/);
 });
 
 function processorHarness({ incoming = "143" } = {}) {
