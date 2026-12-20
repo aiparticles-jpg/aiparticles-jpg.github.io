@@ -139,7 +139,7 @@ test("actual app import function supports keep-existing-name action", async () =
 });
 
 test("actual app import function redeems and saves a new contact when its name is free", async () => {
-  const newContact = { contact_surrogate: "new-surrogate", display_name: "Новый контакт", local_is_canonical_a: false };
+  const newContact = { contact_surrogate: "new-surrogate", display_name: "Новый контакт", local_is_canonical_a: false, shared_secret: "N".repeat(43) };
   const { context, ui } = makeImportContext({ contacts: [], redeemedContact: newContact });
   await runInContext(importSource, context, "importContactFromInput()");
   assert.equal(ui.redemptionCalls, 1);
@@ -235,7 +235,7 @@ test("actual app refuses to save an existing pair when its local E2EE secret is 
 });
 
 test("actual app import function refuses a name occupied after redemption and keeps the redeemed result pending", async () => {
-  const newContact = { contact_surrogate: "new-surrogate", local_is_canonical_a: false };
+  const newContact = { contact_surrogate: "new-surrogate", local_is_canonical_a: false, shared_secret: "N".repeat(43) };
   const { context, ui } = makeImportContext({ contacts: [], redeemedContact: newContact, conflict: true });
   await runInContext(importSource, context, "importContactFromInput()");
   assert.equal(ui.redemptionCalls, 1);
