@@ -29,10 +29,7 @@ function makeRefreshContext({ contacts, state, invitation = { invitation_id: "in
     matchingPairwiseContact: null,
     pairwiseNameConflict: false,
     els: { contactName: { value: name } },
-    listPairwiseContacts: async () => {
-      ui.listCalls = (ui.listCalls || 0) + 1;
-      return ui.listCalls === 1 ? contacts : latestContacts;
-    },
+    listPairwiseContacts: async () => contacts,
     inspectPairwiseInvitation: async () => previewSurrogate,
     getSupabaseClient: () => ({}),
     resolvePairwiseContactNameState: async () => {
@@ -98,7 +95,10 @@ function makeImportContext({ contacts, latestContacts = contacts, redeemedContac
     els: { contactName: { value: name }, contactPackage: { value: "https://example.test/#contact=payload" }, qrStatus: {} },
     getCurrentSignalingIdentity: async () => ({}),
     decodePairwiseInvitationInput: () => invitation,
-    listPairwiseContacts: async () => contacts,
+    listPairwiseContacts: async () => {
+      ui.listCalls = (ui.listCalls || 0) + 1;
+      return ui.listCalls === 1 ? contacts : latestContacts;
+    },
     derivePairwiseContactSurrogate: async (_id, role) => role ? "existing-surrogate" : "new-surrogate",
     choosePairwiseContactDisplayName: ({ requestedName, existingContact, keepExistingName }) =>
       keepExistingName ? existingContact.display_name : requestedName,
