@@ -74,7 +74,9 @@ test("pairwise v2 cursor commits only to its own versioned key", async () => {
   assert.equal(result, "1");
   assert.equal(records.get("inbox_cursor").recipient_seq, "335");
   assert.equal(records.get("pairwise_v2_inbox_cursor").recipient_seq, "1");
-  assert.deepEqual(writes, [{ key: "pairwise_v2_inbox_cursor", recipient_seq: "1", updated_at: writes[0].updated_at }]);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].key, "pairwise_v2_inbox_cursor");
+  assert.equal(writes[0].recipient_seq, "1");
 });
 
 test("legacy UUID Inbox cursor is not copied into pairwise_meta during contact migration", () => {
