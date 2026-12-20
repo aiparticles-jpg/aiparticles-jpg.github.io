@@ -3,7 +3,7 @@ import {
   addConversationEvent,
   listConversationEvents,
   updateConversationMessageDeliveryStatus
-} from "./local-store.js?v=36";
+} from "./local-store.js?v=51";
 
 const repository = createSupabaseConversationRepository({
   addEvent: addConversationEvent,
