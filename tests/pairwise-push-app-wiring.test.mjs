@@ -98,4 +98,6 @@ test("reverse push bootstrap is attached to the first pairwise Inbox message and
  assert.match(consume,/sender_surrogate_for_recipient:row\.sender_surrogate_for_recipient/);
  assert.match(redeem,/allowed_sender_user_id:user\.id/);
  assert.match(redeem,/sender_surrogate_for_recipient:row\.redeemer_surrogate_for_owner/);
+ assert.match(redeem,/permission_ciphertext:permissionCiphertext/);
+ assert.match(consume,/permission_ciphertext:permissionCiphertext/);
 });
