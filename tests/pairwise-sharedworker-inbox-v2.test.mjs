@@ -213,10 +213,10 @@ test("active call UI has no UUID secure-signaling fallback", () => {
   assert.match(app, /async function hangup\([\s\S]*?call_cancel/);
 });
 
-test("pairwise SharedWorker consumes a reverse push bootstrap before committing the Inbox cursor", async () => {
+test("pairwise SharedWorker stores reverse push permission from the message payload before committing the Inbox cursor", async () => {
   const rows = [{
     message_id: "81", recipient_seq: "1", sender_surrogate: surrogate, sender_seq: "1",
-    has_push_bootstrap: true,
+    push_permission_ciphertext: "v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA",
     message: { type: "text", seq: "1", body: { message_id: "m-bootstrap", text: "hello" } }, created_at: stamp
   }];
   let cursor = "0", incoming = "0", consumed = 0;
@@ -226,8 +226,9 @@ test("pairwise SharedWorker consumes a reverse push bootstrap before committing 
     readIncomingSequence: async () => incoming,
     advanceIncomingSequence: async (_peer, value) => { incoming = value; return true; },
     persistConversationEvent: async () => {}, updateDelivery: async () => {}, quarantine: async () => {},
-    handlePushBootstrap: async ({ row, contact: received }) => {
+    handlePushPermission: async ({ row, contact: received }) => {
       assert.equal(row.message_id, "81");
+      assert.equal(row.push_permission_ciphertext, "v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA");
       assert.equal(received.contact_surrogate, surrogate);
       consumed++;
     }
@@ -238,7 +239,7 @@ test("pairwise SharedWorker consumes a reverse push bootstrap before committing 
   assert.equal(cursor, "1");
 });
 
-test("pairwise SharedWorker leaves the cursor uncommitted if reverse push bootstrap processing fails", async () => {
+test("pairwise SharedWorker leaves the cursor uncommitted if reverse push permission persistence fails", async () => {
   const rows = [{
     message_id: "82", recipient_seq: "1", sender_surrogate: surrogate, sender_seq: "1",
     has_push_bootstrap: true,
@@ -251,9 +252,9 @@ test("pairwise SharedWorker leaves the cursor uncommitted if reverse push bootst
     readIncomingSequence: async () => incoming,
     advanceIncomingSequence: async (_peer, value) => { incoming = value; return true; },
     persistConversationEvent: async () => {}, updateDelivery: async () => {}, quarantine: async () => {},
-    handlePushBootstrap: async () => { throw new Error("Edge consume unavailable"); }
+    handlePushPermission: async () => { throw new Error("local permission persistence unavailable"); }
   });
-  await assert.rejects(processor.drain(), /Edge consume unavailable/);
+  await assert.rejects(processor.drain(), /local permission persistence unavailable/);
   assert.equal(incoming, "0");
   assert.equal(cursor, "0");
 });
