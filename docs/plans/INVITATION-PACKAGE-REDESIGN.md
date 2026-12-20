@@ -495,3 +495,16 @@ Add a separate, versioned pairwise local persistence store keyed by `contact_sur
 - The peer independently obtains its reverse-direction capability through its own authenticated browser session. No browser receives the peer's raw Subscription ID or the service AEAD key.
 - The old section 12.10 and 12.17 checkpoints describe the superseded design and historical E2E results. Their evidence must not be represented as proof that the new local-only issuance flow has passed a fresh two-browser E2E.
 - Current verification boundary: live schema removal and browser-module syntax checks are confirmed. Fresh live two-browser issuance, IndexedDB persistence, and bidirectional `/v2/push` delivery under the local-only design remain separate verification requirements.
+
+
+## 12.19 Mandatory Subscription ID lifecycle — invitation-scoped only (2026-12-20)
+
+- Each browser stores its own OneSignal Subscription ID locally. A peer's ID must never be exposed in plaintext to any browser.
+- Supabase may temporarily store a peer Subscription ID only as AES-256-GCM ciphertext attached to the specific unredeemed invitation that needs it. The sole purpose is to issue the recipient's opaque push capability during redemption.
+- Supabase Edge Functions and Render are both trusted decryptors using the shared service key. No browser has the key or any ability to decrypt a peer's ID/capability.
+- Successful invitation redemption must atomically consume and delete the invitation-scoped ciphertext. No permanent device registration, nonce copy, routing directory, backup, or post-redemption copy of the Subscription ID is allowed in Supabase.
+- After redemption, the peer ID remains only inside the receiving browser's opaque capability in IndexedDB; Render decrypts that capability at push delivery. Supabase must not retain the peer ID in plaintext or ciphertext.
+- Current implementation is non-compliant: `private.device_registrations.subscription_id` and `private.device_registration_nonces.subscription_id` contain plaintext IDs; `register_device_attestation` writes them; `get_push_permission_pair_material_v1` returns plaintext IDs to Edge Function; current invitation creation/redemption does not manage invitation-scoped ciphertext. The post-contact permission refresh path also relies on permanent device registrations.
+- Both Edge Functions and Render are authorized decryptors; the earlier proposal to make Render the sole decryptor is rejected.
+- Reverse-direction capability delivery to the inviter must be handled through the existing authenticated contact/inbox exchange, without creating a persistent Subscription ID or permission registry. Preserve active pairwise contact and message data during migration.
+- No runtime or database changes have been made at this audit checkpoint. Do not call the migration complete until the invitation-scoped lifecycle, cleanup, and fresh bidirectional two-browser push E2E all pass.
