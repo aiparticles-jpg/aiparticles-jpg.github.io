@@ -598,3 +598,14 @@ The complete syntax/test workflow passed after integration (including the existi
 - Live Supabase additive v2 migration and rollback smoke were verified earlier: pairwise create/redeem/replay rejection, idempotent message submission, recipient Inbox fetch/cursor, and private Realtime authorization passed. Legacy UUID tables and records were preserved; rollback left the legacy invitation/message counts unchanged.
 - Operational cutover is complete and deployed. Legacy data is intentionally retained, not deleted. Contacts that could not be mapped to a pairwise identity remain legacy-only and require a fresh pairwise invitation; do not silently route them through the old UUID protocol.
 - Remaining hardening item, not a blocker to the deployed pairwise path: perform a broader production network-payload privacy audit beyond the existing browser-storage assertions and real push receipt E2E. No claim is made that every historical legacy record has been migrated or that legacy tables have been removed.
+
+
+## 62. Legacy UUID database schema removed (2026-12-20)
+
+- Applied Supabase migration `20261220125557_pairwise_only_schema_cleanup` to project `voicelink`.
+- Moved the 22 canonical contact-pair rows from `public.links` to server-only `private.pairwise_contacts`; updated active pairwise contact, Inbox, push-permission and local-contact mapping RPCs to use the private table.
+- Pairwise invitation issuance now stores token hashes only in `private.pairwise_invitation_bindings`; redemption atomically claims that binding. The legacy `public.invitations` table (20 rows) was dropped. Old invitation RPCs were removed, so old invitation tokens cannot be redeemed through the new v2 endpoint.
+- Dropped legacy `public.messages` (655 rows), `public.recipient_counters` (19 rows), and old UUID messaging/invitation RPCs including `submit_message`, `create_invitation`, `create_invitation_v1`, `redeem_invitation_v1`, and `get_pairwise_contacts_v1`.
+- Verified after migration: old public tables `invitations`, `links`, `messages`, and `recipient_counters` are absent; `private.pairwise_contacts` retains all 22 contact pairs; `private.pairwise_inbox_messages` retains all 88 new Inbox rows; two device registrations remain.
+- `public.diagnostic_sessions` is retained because it is diagnostics, not the legacy messaging protocol. `map_legacy_pairwise_contacts_v1` is temporarily retained as a narrow local-browser migration bridge: it maps residual UUID-keyed local contact records against the new private pairwise contacts and does not accept invitations or send messages. Remove it only after local legacy contact migration is no longer needed.
+- Current `private.push_permissions` count remains 0; the separate missing directional push-permission issue is not fixed by schema cleanup and remains an operational follow-up.
