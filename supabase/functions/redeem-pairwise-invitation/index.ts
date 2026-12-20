@@ -47,11 +47,11 @@ Deno.serve(async req=>{
     (typeof contactSurrogate!=="string"||!/^[0-9a-f]{64}$/.test(contactSurrogate)))return json({ok:false,error:"invalid_invitation_preview"},500);
   return json({ok:true,contact_surrogate:contactSurrogate||null});
  }
- const {data:rows,error}=await admin.rpc("redeem_pairwise_invitation_for_service_v2",{p_invitation_id:invitationId,p_redeemer_id:user.id});
- const row=Array.isArray(rows)?rows[0]:rows;
- if(error||!row)return json({ok:false,error:"invitation_invalid_or_already_used"},409);
+ const {data:invitationPayload,error:payloadError}=await admin.rpc("get_pairwise_invitation_payload_for_service_v1",{p_invitation_id:invitationId,p_redeemer_id:user.id});
+ if(payloadError||!invitationPayload||typeof invitationPayload!=="object"||Array.isArray(invitationPayload))
+  return json({ok:false,error:"invitation_invalid_or_already_used"},409);
  let permissionCiphertext:string|null=null;
- const ownerSubscriptionCiphertext=row.invitation_payload?.push_subscription_ciphertext??null;
+ const ownerSubscriptionCiphertext=invitationPayload.push_subscription_ciphertext??null;
  if(ownerSubscriptionCiphertext){
   try{
    const {data:key,error:keyError}=await admin.rpc("get_push_permission_key_for_service_v1");
@@ -62,5 +62,8 @@ Deno.serve(async req=>{
    permissionCiphertext=await seal(key,permission,"voicelink:push-permission:v1");
   }catch(error){console.error("invitation_push_bootstrap_failed",error);return json({ok:false,error:"invitation_push_bootstrap_failed"},500)}
  }
+ const {data:rows,error}=await admin.rpc("redeem_pairwise_invitation_for_service_v2",{p_invitation_id:invitationId,p_redeemer_id:user.id});
+ const row=Array.isArray(rows)?rows[0]:rows;
+ if(error||!row)return json({ok:false,error:"invitation_invalid_or_already_used"},409);
  return json({ok:true,contact_surrogate:row.contact_surrogate,permission_ciphertext:permissionCiphertext});
 });
