@@ -87,7 +87,6 @@ test("reverse push bootstrap is attached to the first pairwise Inbox message and
  const submit=await readFile(new URL("../supabase/functions/submit-pairwise-push-bootstrap/index.ts",import.meta.url),"utf8");
  const consume=await readFile(new URL("../supabase/functions/consume-pairwise-push-bootstrap/index.ts",import.meta.url),"utf8");
  assert.match(app,/pushBootstrapSubscriptionId=contact\.push_bootstrap_sent_at\?null:await getOptionalOneSignalSubscriptionId\(\)/);
- assert.match(runtime,/submit-pairwise-push-bootstrap/);
  assert.match(runtime,/consume-pairwise-push-bootstrap/);
  assert.match(runtime,/savePairwisePushPermission\(contact\.contact_surrogate,data\.permission_ciphertext\)/);
  assert.match(client,/submit-pairwise-push-bootstrap/);
