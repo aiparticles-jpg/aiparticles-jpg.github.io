@@ -14,7 +14,7 @@ Deno.serve(async req=>{
  const {data:{user},error:userError}=await userClient.auth.getUser();
  if(userError||!user||user.is_anonymous!==true)return json({ok:false,error:"anonymous_authentication_required"},401);
  let body:any;try{body=await req.json()}catch{return json({ok:false,error:"invalid_json"},400)}
- const messageId=Number(body?.message_id);if(!Number.isSafeInteger(messageId)||messageId<1)return json({ok:false,error:"invalid_message_id"},400);
+ const messageId=body?.message_id;if(typeof messageId!=="string"||!/^[1-9][0-9]{0,19}$/.test(messageId))return json({ok:false,error:"invalid_message_id"},400);
  const admin=createClient(url,service,{auth:{persistSession:false}});
  const {data:key,error:keyError}=await admin.rpc("get_push_permission_key_for_service_v1");
  if(keyError||typeof key!=="string"||!/^[0-9a-f]{64}$/i.test(key))return json({ok:false,error:"push_key_unavailable"},503);
