@@ -10,11 +10,21 @@ declare
   v_token_hash bytea;
   v_owner_id uuid;
   v_surrogate text;
-  v_context text;
-  v_returned_hash text;
+  v_reverse_surrogate text;
   v_ciphertext text;
   v_redeemed_again boolean := false;
+  v_user_a uuid;
+  v_user_b uuid;
+  v_surrogate_a text;
+  v_surrogate_b text;
 begin
+  if exists (
+    select 1 from information_schema.columns
+    where column_name='conversation_context'
+      and table_schema in ('public','private')
+  ) then
+    raise exception 'conversation_context_column_still_exists';
+  end if;
   if exists (
     select 1 from information_schema.columns
     where table_schema='private' and table_name='pairwise_invitation_bindings'
@@ -52,13 +62,13 @@ begin
     raise exception 'pairwise_invitation_binding_not_created';
   end if;
 
-  select owner_id,contact_surrogate,conversation_context,invitation_key_hash,owner_subscription_ciphertext
-    into v_owner_id,v_surrogate,v_context,v_returned_hash,v_ciphertext
+  select owner_id,contact_surrogate,redeemer_surrogate_for_owner,owner_subscription_ciphertext
+    into v_owner_id,v_surrogate,v_reverse_surrogate,v_ciphertext
   from public.redeem_pairwise_invitation_for_service_v1(v_invitation_id,v_redeemer);
 
   if v_owner_id<>v_owner or v_surrogate is null or v_surrogate !~ '^[0-9a-f]{64}$'
-     or v_context is null or v_context !~ '^[0-9a-f]{64}$'
-     or v_returned_hash<>encode(v_token_hash,'hex') or v_ciphertext is not null then
+     or v_reverse_surrogate is null or v_reverse_surrogate !~ '^[0-9a-f]{64}$'
+     or v_ciphertext is not null then
     raise exception 'pairwise_redemption_response_invalid';
   end if;
 
@@ -68,13 +78,20 @@ begin
     raise exception 'pairwise_invitation_row_not_deleted';
   end if;
 
-  if not exists (
-    select 1 from private.pairwise_contacts
-    where user_a=least(v_owner,v_redeemer)
-      and user_b=greatest(v_owner,v_redeemer)
-      and invitation_key_hash=encode(v_token_hash,'hex')
-  ) then
-    raise exception 'pairwise_contact_or_invitation_hash_not_saved';
+  select user_a,user_b,user_a_surrogate_for_b,user_b_surrogate_for_a
+    into v_user_a,v_user_b,v_surrogate_a,v_surrogate_b
+  from private.pairwise_contacts
+  where user_a=least(v_owner,v_redeemer) and user_b=greatest(v_owner,v_redeemer);
+
+  if v_user_a is null
+     or v_surrogate_a<>encode(extensions.digest(convert_to('voicelink:pairwise-contact:v1:a:'||v_invitation_id,'UTF8'),'sha256'),'hex')
+     or v_surrogate_b<>encode(extensions.digest(convert_to('voicelink:pairwise-contact:v1:b:'||v_invitation_id,'UTF8'),'sha256'),'hex') then
+    raise exception 'pairwise_contact_surrogates_not_derived_from_invitation_id';
+  end if;
+
+  if v_surrogate is distinct from case when v_redeemer=v_user_a then v_surrogate_b else v_surrogate_a end
+     or v_reverse_surrogate is distinct from case when v_owner=v_user_a then v_surrogate_b else v_surrogate_a end then
+    raise exception 'pairwise_directional_surrogate_mapping_invalid';
   end if;
 
   begin
