@@ -479,3 +479,19 @@ Not yet verified: Render deployment of this backend commit, actual OneSignal API
 - Browsers store only opaque directional permissions in their local pairwise contact records. Render decrypts a permission during `/v2/push` delivery. Supabase does not keep a device-registration directory, permanent permission table, or post-redemption Subscription ID copy.
 - `consume-pairwise-push-bootstrap`, `submit-pairwise-push-bootstrap`, and `issue-push-permissions` are retired endpoints returning HTTP 410. Their source files and active call sites are absent from the repository. Their deployed registry entries have not yet been physically deleted.
 - The old historical checkpoints below describing the retired issuance/bootstrap endpoints are retained only as implementation history and must not be treated as current guidance.
+
+
+## Pairwise contact re-import and local-name collision UX — 2026-12-21
+
+Implemented in the main add-contact screen:
+
+- Contact identity is resolved locally by deriving the pairwise contact surrogate from the invitation ID and each saved contact's `local_is_canonical_a` role. A matching surrogate means this is the same contact; display names are never used as identity.
+- Same surrogate + same normalized name: screen title is `Обновить контакт`; status says `Этот контакт уже существует под именем «…».`; one `Обновить контакт` button is shown.
+- Same surrogate + different normalized name: the same status is shown; `Обновить контакт` applies the entered name; `Обновить, не меняя имя` keeps the stored name. Both update the existing IndexedDB record and preserve its pairwise secret, role, and push permission.
+- New surrogate + unique normalized name: screen title is `Добавить контакт`; no positive status message; `Сохранить` is enabled.
+- New surrogate + name used by another contact: show `Контакт с таким именем уже существует.`; disable `Сохранить`. Editing the name to a unique value removes the warning and enables save.
+- Name comparison uses NFC normalization, trimming, and Russian-locale case folding.
+- A final duplicate-name check runs after invitation redemption and before local persistence. If a concurrent change creates a collision during redemption, the redeemed contact remains pending in memory so the user can choose a different name without redeeming the invitation again.
+- Existing-contact re-import deliberately avoids calling the redemption endpoint: the invitation-derived surrogate proves it is the same local pairwise contact, while redemption would be rejected by the backend's existing-pair guard. The local contact record is updated in place.
+
+Files: `index.html`, `js/app.js`, `js/bootstrap.js`.
