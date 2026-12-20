@@ -531,3 +531,24 @@ Regression coverage:
 - SQL privilege checks confirmed that the new prefetch and redemption RPCs are executable by `service_role` but not by `authenticated`. Supabase security advisor reported no findings for these new functions.
 - Final GitHub Actions regression run passed: [run 54](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50690124640) — 291/291 Node tests passed, Chromium UI scenarios passed, and application syntax checks passed. The separate browser module syntax workflow also passed: [run 1725](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50690124587). GitHub Pages deployment completed successfully: [run 2031](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50690124539).
 - Not yet tested: manual Firefox Android re-import, live cross-device push delivery using the refreshed permission, and an actual end-to-end redemption using two real devices.
+
+## Pairwise Inbox cursor-domain recovery fix — 2026-12-21
+
+Live production diagnostics identified why messages were stored in Supabase but not displayed on either Android device:
+
+- Supabase diagnostic session 124 (Chrome Android 10) and 125 (Firefox Android 15) showed SharedWorker Inbox cursors of 152 and 335.
+- The corresponding production pairwise_recipient_counters high-water marks were only 106 and 1. The pairwise inbox contained 106 rows for the Chrome recipient and 1 row for the Firefox recipient.
+- Read-only execution of the real fetch_pairwise_inbox_v1 RPC confirmed the exact failure: Chrome receives 106 rows from cursor 0 but 0 from cursor 152; Firefox receives 1 row from cursor 0 but 0 from cursor 335.
+- The cause was in migrateLegacyDataToPairwise(): it copied the retired UUID Inbox cursor (supabase_inbox_cursor:<user UUID>) into pairwise_meta.inbox_cursor. Those cursors belong to different sequence domains. The pairwise processor then queried only after the old, larger cursor and permanently skipped the new inbox rows. This was not a message-submit or database-write failure.
+- A Chrome diagnostic also showed an outgoing message stored in the pairwise inbox for Firefox at recipient_seq 1, followed by Firefox durable recovery returning an empty response because its cursor was 335. The reverse direction had the same cursor mismatch.
+- Fix: getPairwiseInboxCursor() and setPairwiseInboxCursor() now use a separate pairwise_v2_inbox_cursor key. Legacy UUID cursor data is no longer copied into pairwise metadata, and the pairwise contact migration no longer opens or writes the pairwise metadata store. Existing installations automatically start pairwise recovery from cursor 0 without deleting contacts, E2EE secrets, conversations, or server messages.
+- The SharedWorker CONNECTED diagnostic now reports the actual pairwise v2 cursor rather than the retired UUID cursor. The app's local-storage diagnostic screen also displays the pairwise v2 cursor.
+- Cache-busting was updated through the full entrypoint chain: index -> bootstrap v49 -> app v393 -> pairwise SharedWorker runtime v71; all relevant local-store imports now use v51 and the pairwise inbox client uses v7.
+
+Regression coverage:
+- tests/pairwise-inbox-cursor-version.test.mjs verifies the legacy cursor 335 is ignored, writes use only the pairwise v2 key, the migration does not copy the legacy cursor, the worker reports the actual cursor, and the cache-bust chain is current.
+- The processor regression test starts at recipient cursor 0 and confirms that a first row with recipient_seq 1 and sender_seq 144 is processed when the prior incoming sender sequence is 143. It also confirms that replaying an already-processed row advances the recipient cursor without duplicating the conversation event.
+- Final GitHub Actions regression run passed: 297/297 Node tests and Chromium UI scenarios passed. Run: https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50691876645
+- Browser module syntax workflow passed: https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50691876687
+- GitHub Pages deployment run 2061 is still in progress at checkpoint update: https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50691876715
+- Still required after deployment: reopen the app on both Android devices and verify that Firefox catches up from cursor 0 to 1 and Chrome catches up from 0 to 106, then verify newly sent text and the refreshed directional push permissions. No real-device post-fix result has been claimed yet.
