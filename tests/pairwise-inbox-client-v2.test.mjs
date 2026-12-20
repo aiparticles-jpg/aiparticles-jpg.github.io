@@ -9,10 +9,8 @@ import {
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 
 const secret = "A".repeat(43);
-const context = "b".repeat(64);
 const contactA = {
   contact_surrogate: "a".repeat(64),
-  conversation_context: context,
   local_is_canonical_a: true,
   shared_secret: secret
 };
@@ -35,7 +33,6 @@ test("pairwise Inbox client submits encrypted messages and decrypts sanitized ro
         recipient_seq: String(rows.length + 1),
         sender_surrogate: args.p_contact_surrogate === contactA.contact_surrogate
           ? contactB.contact_surrogate : contactA.contact_surrogate,
-        conversation_context: args.p_conversation_context,
         sender_seq: String(args.p_sender_seq),
         payload: args.p_payload,
         created_at: new Date().toISOString()
@@ -73,7 +70,7 @@ test("pairwise Inbox client submits encrypted messages and decrypts sanitized ro
   assert.deepEqual(inboxA[0].message, secondMessage);
 });
 
-test("pairwise Inbox client rejects wrong context, unknown contacts and unordered rows", async () => {
+test("pairwise Inbox client rejects unknown contacts and unordered rows", async () => {
   const message = { type: "text", seq: "1", body: { text: "test" } };
   const envelope = {
     v: 2,
@@ -87,20 +84,20 @@ test("pairwise Inbox client rejects wrong context, unknown contacts and unordere
       return calls[0].p_payload.data;
     })())
   };
-  const badContext = { ...contactB, conversation_context: "d".repeat(64) };
+  const unknownContact = { ...contactB, contact_surrogate: "d".repeat(64) };
   await assert.rejects(fetchPairwiseInboxV2({
     async rpc() { return { data: [{
       message_id: "1", recipient_seq: "1", sender_surrogate: contactB.contact_surrogate,
-      conversation_context: context, sender_seq: "1", payload: envelope, created_at: new Date().toISOString()
+      sender_seq: "1", payload: envelope, created_at: new Date().toISOString()
     }], error: null }; }
-  }, [badContext]));
+  }, [unknownContact]));
 
   await assert.rejects(fetchPairwiseInboxV2({
     async rpc() { return { data: [
       { message_id: "2", recipient_seq: "2", sender_surrogate: contactB.contact_surrogate,
-        conversation_context: context, sender_seq: "2", payload: envelope, created_at: new Date().toISOString() },
+        sender_seq: "2", payload: envelope, created_at: new Date().toISOString() },
       { message_id: "1", recipient_seq: "1", sender_surrogate: contactB.contact_surrogate,
-        conversation_context: context, sender_seq: "1", payload: envelope, created_at: new Date().toISOString() }
+        sender_seq: "1", payload: envelope, created_at: new Date().toISOString() }
     ], error: null }; }
   }, [contactB]));
 });
