@@ -171,3 +171,29 @@ test("actual app save helper forwards existing contact credentials and role to t
   assert.equal(ui.savedRecord.shared_secret, "B".repeat(43));
   assert.equal(ui.savedRecord.local_is_canonical_a, true);
 });
+
+
+test("contact import screen exposes the agreed controls and wires real input/button handlers", async () => {
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(html, /id="contact-name-status"[^>]*role="status"/);
+  assert.match(html, /id="import-contact"[^>]*>[\\s\\S]*?<span>Сохранить<\\/span>/);
+  assert.match(html, /id="update-contact-keep-name"[^>]*>Обновить, не меняя имя<\\/button>/);
+
+  assert.match(app, /els\\.contactName\\.addEventListener\\("input",\\(\\)=>\\{void refreshContactNameState\\(\\)\\}\\)/);
+  assert.match(app, /els\\.importContact\\.addEventListener\\("click",importContactFromInput\\)/);
+  assert.match(app, /\\$\\("update-contact-keep-name"\\)\\.addEventListener\\("click",\\(\\)=>importContactFromInput\\(\\{keepExistingName:true\\}\\)\\)/);
+  assert.match(app, /els\\.importContact\\.disabled=importingContact\\|\\|!hasInvitation\\|\\|!name\\|\\|pairwiseNameConflict/);
+  assert.match(app, /keepNameButton\\.classList\\.toggle\\("hidden",!different\\)/);
+});
+
+test("local-store update merges existing credentials and push bootstrap state instead of dropping them", async () => {
+  const store = await readFile(new URL("../js/local-store.js", import.meta.url), "utf8");
+  const start = store.indexOf("export async function savePairwiseContact");
+  const end = store.indexOf("export async function getPairwiseContact", start);
+  assert.ok(start >= 0 && end > start, "savePairwiseContact implementation must exist");
+  const implementation = store.slice(start, end);
+  assert.match(implementation, /existing\\?\\.permission_ciphertext/);
+  assert.match(implementation, /existing\\?\\.shared_secret/);
+  assert.match(implementation, /existing\\?\\.local_is_canonical_a/);
+  assert.match(implementation, /push_bootstrap_sent_at/);
+});
