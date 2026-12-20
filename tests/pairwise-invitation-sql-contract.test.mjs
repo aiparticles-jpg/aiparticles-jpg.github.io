@@ -56,6 +56,8 @@ assert.match(pushTargetResolver,/revoke all on function public\.resolve_pairwise
 const retryPayload=await readFile(new URL("../supabase/migrations/20261220213000_idempotent_pairwise_push_permission_payload.sql",import.meta.url),"utf8");
 assert.match(retryPayload,/v_existing\.payload - 'push_permission_ciphertext'/);
 assert.match(retryPayload,/jsonb_build_object\('push_permission_ciphertext'/);
+const payloadBroadcast=await readFile(new URL("../supabase/migrations/20261220218000_broadcast_pairwise_message_payload_updates.sql",import.meta.url),"utf8");
+assert.match(payloadBroadcast,/after insert or update of payload on private\.pairwise_inbox_messages/);
 console.log("pairwise invitation and payload-based reverse push SQL contracts passed");
 
 const ephemeralRedemption=await readFile(new URL("../supabase/migrations/20261220161745_pairwise_invitation_ephemeral_redemption_v1.sql",import.meta.url),"utf8");
