@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { resolveRedeemedPairwiseContact } from "../js/pairwise-invitation-flow-v2.mjs?v=10";
 import { derivePairwiseContactSurrogate, inspectPairwiseInvitation } from "../js/pairwise-identity-client.mjs?v=10";
 
@@ -159,4 +160,16 @@ test("invitation preview returns null for a pair that does not exist yet", async
     functions: { invoke: async () => ({ data: { ok: true, contact_surrogate: null }, error: null }) }
   };
   assert.equal(await inspectPairwiseInvitation(supabase, invitation("W".repeat(43))), null);
+});
+
+test("deployed redemption Edge Function source has a non-consuming preview branch", async () => {
+  const source = await readFile(new URL("../supabase/functions/redeem-pairwise-invitation/index.ts", import.meta.url), "utf8");
+  const previewIndex = source.indexOf('if(body?.preview===true)');
+  const redemptionIndex = source.indexOf('admin.rpc("redeem_pairwise_invitation_for_service_v2"');
+  assert.notEqual(previewIndex, -1);
+  assert.notEqual(redemptionIndex, -1);
+  assert.ok(previewIndex < redemptionIndex);
+  assert.match(source, /inspect_pairwise_invitation_for_service_v1/);
+  assert.match(source, /return json\(\{ok:true,error:"invitation_preview_failed"\},409\)/);
+  assert.match(source, /return json\(\{ok:true,contact_surrogate:contactSurrogate\|\|null\}\)/);
 });
