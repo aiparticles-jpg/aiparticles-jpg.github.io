@@ -165,14 +165,18 @@ test("invitation preview returns null for a pair that does not exist yet", async
 test("deployed redemption Edge Function source has a non-consuming preview branch", async () => {
   const source = await readFile(new URL("../supabase/functions/redeem-pairwise-invitation/index.ts", import.meta.url), "utf8");
   const previewIndex = source.indexOf('if(body?.preview===true)');
+  const payloadIndex = source.indexOf('admin.rpc("get_pairwise_invitation_payload_for_service_v1"');
+  const openIndex = source.indexOf("await open(key,ownerSubscriptionCiphertext,");
+  const sealIndex = source.indexOf("permissionCiphertext=await seal(key,permission,");
   const redemptionIndex = source.indexOf('admin.rpc("redeem_pairwise_invitation_for_service_v2"');
   assert.notEqual(previewIndex, -1);
   assert.notEqual(redemptionIndex, -1);
   assert.ok(previewIndex < redemptionIndex);
+  assert.ok(payloadIndex < openIndex && openIndex < sealIndex && sealIndex < redemptionIndex);
   assert.match(source, /inspect_pairwise_invitation_for_service_v1/);
   assert.match(source, /return json\(\{ok:false,error:"invitation_preview_failed"\},409\)/);
   assert.match(source, /return json\(\{ok:true,contact_surrogate:contactSurrogate\|\|null\}\)/);
-  assert.match(source, /const ownerSubscriptionCiphertext=row\.invitation_payload\?\.push_subscription_ciphertext\?\?null/);
+  assert.match(source, /const ownerSubscriptionCiphertext=invitationPayload\.push_subscription_ciphertext\?\?null/);
   assert.match(source, /await open\(key,ownerSubscriptionCiphertext,/);
   assert.match(source, /permissionCiphertext=await seal\(key,permission,/);
   assert.match(source, /permission_ciphertext:permissionCiphertext/);
