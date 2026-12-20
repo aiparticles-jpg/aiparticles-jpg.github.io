@@ -11,7 +11,7 @@ import { loginOneSignalUser, getOptionalOneSignalSubscriptionId, getOneSignalPus
 import { getSupabaseIdentity, getSupabaseClient, submitSupabaseDiagnosticSnapshot } from "./supabase-client.js?v=19";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { createConversationRepositoryClient } from "./conversation-repository-client.mjs?v=1";
-import { mapLegacyPairwiseContacts } from "./pairwise-identity-client.mjs?v=9";
+import { mapLegacyPairwiseContacts, derivePairwiseContactSurrogate } from "./pairwise-identity-client.mjs?v=9";
 import { createPairwiseCallSignalingTransport } from "./pairwise-call-signaling-v2.mjs?v=2";
 import { acquirePairwiseCallTabLock } from "./pairwise-call-lock-v2.mjs?v=2";
 import { createPairwiseOutgoingCallState } from "./pairwise-call-domain-v2.mjs?v=2";
@@ -24,7 +24,7 @@ const els={
  transport:$("transport-label"),tcp:$("tcp-fallback"),hangup:$("hangup"),micToggle:$("mic-toggle"),speakerToggle:$("speaker-toggle"),cameraToggle:$("camera-toggle"),cameraSwitch:$("camera-switch"),
  audio:$("remote-audio"),remoteVideo:$("remote-video"),localVideo:$("local-video"),callVideoStage:$("call-video-stage"),remoteVideoPlaceholder:$("remote-video-placeholder"),pilot:$("diagnostic-pilot"),cameraPilot:$("diagnostic-camera-pilot"),error:$("error-message"),debugLog:$("debug-log"),swDebugLog:$("sw-debug-log"),
  copyDebugLog:$("copy-debug-log"),copySwDebugLog:$("copy-sw-debug-log"),debugUrl:$("debug-url"),debugState:$("debug-state"),oneSignalStatus:$("onesignal-status"),cameraDevicesStatus:$("camera-devices-status"),cameraDevicesList:$("camera-devices-list"),microphoneDevicesStatus:$("microphone-devices-status"),microphoneDevicesList:$("microphone-devices-list"),refreshCameraDevices:$("refresh-camera-devices"),
-  contactTools:$("contact-tools"),contactInvitationEntry:$("contact-invitation-entry"),contactInvitationDetails:$("contact-invitation-details"),contactPackage:$("contact-package"),pasteContact:$("paste-contact"),contactName:$("contact-name"),responseDisplayName:$("response-display-name"),saveResponseDisplayName:$("save-response-display-name"),saveResponseDisplayNameLabel:$("save-response-display-name-label"),responseDisplayNameSection:$("response-display-name-section"),importContact:$("import-contact"),scanQr:$("scan-qr"),qrVideo:$("qr-video"),qrStatus:$("qr-status"),profileDisplayName:$("profile-display-name"),inviteContactName:$("invite-contact-name"),inviteStatus:$("invite-status"),invitePushHint:$("invite-push-hint"),createInvite:$("create-invite"),inviteUrl:$("invite-url"),copyInviteInline:$("copy-invite-inline"),inviteQr:$("invite-qr"),replyInvite:$("reply-contact-invite"),replyInviteStatus:$("reply-contact-invite-status"),contactRequestText:$("contact-request-detail-text"),contactRequestReceivedAge:$("contact-request-received-age"),contactRequestAge:$("contact-request-age"),contactRequestActions:$("contact-request-actions"),acceptContactRequest:$("accept-contact-request"),declineContactRequest:$("decline-contact-request"),chatEvents:$("chat-events"),chatComposer:$("chat-composer"),chatMessage:$("chat-message"),sendChatMessage:$("send-chat-message")
+  contactTools:$("contact-tools"),contactInvitationEntry:$("contact-invitation-entry"),contactInvitationDetails:$("contact-invitation-details"),contactPackage:$("contact-package"),pasteContact:$("paste-contact"),contactName:$("contact-name"),contactNameStatus:$("contact-name-status"),responseDisplayName:$("response-display-name"),saveResponseDisplayName:$("save-response-display-name"),saveResponseDisplayNameLabel:$("save-response-display-name-label"),responseDisplayNameSection:$("response-display-name-section"),importContact:$("import-contact"),scanQr:$("scan-qr"),qrVideo:$("qr-video"),qrStatus:$("qr-status"),profileDisplayName:$("profile-display-name"),inviteContactName:$("invite-contact-name"),inviteStatus:$("invite-status"),invitePushHint:$("invite-push-hint"),createInvite:$("create-invite"),inviteUrl:$("invite-url"),copyInviteInline:$("copy-invite-inline"),inviteQr:$("invite-qr"),replyInvite:$("reply-contact-invite"),replyInviteStatus:$("reply-contact-invite-status"),contactRequestText:$("contact-request-detail-text"),contactRequestReceivedAge:$("contact-request-received-age"),contactRequestAge:$("contact-request-age"),contactRequestActions:$("contact-request-actions"),acceptContactRequest:$("accept-contact-request"),declineContactRequest:$("decline-contact-request"),chatEvents:$("chat-events"),chatComposer:$("chat-composer"),chatMessage:$("chat-message"),sendChatMessage:$("send-chat-message")
 };
 const contactOverlayScreens=[
  els.profileScreen,els.invitationScreen,els.diagnosticScreen,els.addContactScreen,
@@ -1588,28 +1588,131 @@ async function deleteSelectedContact(){
 
 let importingContact=false;
 let contactScreenReturnTarget="main";
-function updateImportContactButton(){
- els.importContact.disabled=importingContact||!els.contactPackage.value.trim()||!els.contactName.value.trim();
+let currentPairwiseInvitation=null;
+let matchingPairwiseContact=null;
+let pairwiseNameConflict=false;
+let pendingRedeemedPairwiseContact=null;
+let contactNameLookupRevision=0;
 
+function normalizeContactName(value){
+ return String(value??"").normalize("NFC").trim().toLocaleLowerCase("ru-RU");
 }
-async function importContactFromInput(){
+function setContactNameStatus(message="",isWarning=false){
+ els.contactNameStatus.textContent=message;
+ els.contactNameStatus.classList.toggle("hidden",!message);
+ els.contactNameStatus.classList.toggle("contact-name-status-warning",!!message&&isWarning);
+}
+function updateImportContactButton(){
+ const name=els.contactName.value.trim();
+ const hasInvitation=!!els.contactPackage.value.trim();
+ els.importContact.disabled=importingContact||!hasInvitation||!name||pairwiseNameConflict;
+ const label=els.importContact.querySelector("span");
+ if(label)label.textContent=matchingPairwiseContact?"Обновить контакт":"Сохранить";
+ const keepNameButton=$("update-contact-keep-name");
+ if(keepNameButton){
+  const different=!!matchingPairwiseContact&&normalizeContactName(name)!==normalizeContactName(matchingPairwiseContact.display_name||"");
+  keepNameButton.classList.toggle("hidden",!different);
+  keepNameButton.disabled=importingContact||!hasInvitation||!name;
+ }
+ const heading=$("add-contact-screen-title");
+ if(heading)heading.textContent=matchingPairwiseContact?"Обновить контакт":"Добавить контакт";
+}
+async function refreshContactNameState(){
+ const revision=++contactNameLookupRevision;
+ const invitation=currentPairwiseInvitation;
+ const name=els.contactName.value.trim();
+ if(!invitation||!name){
+  matchingPairwiseContact=null;pairwiseNameConflict=false;setContactNameStatus("");updateImportContactButton();return;
+ }
+ try{
+  const contacts=await listPairwiseContacts();
+  let existing=null;
+  for(const contact of contacts){
+   if(typeof contact?.contact_surrogate!=="string"||typeof contact.local_is_canonical_a!=="boolean")continue;
+   const expected=await derivePairwiseContactSurrogate(invitation.invitation_id,contact.local_is_canonical_a);
+   if(expected===contact.contact_surrogate){existing=contact;break;}
+  }
+  if(revision!==contactNameLookupRevision||invitation!==currentPairwiseInvitation)return;
+  matchingPairwiseContact=existing;
+  const normalized=normalizeContactName(name);
+  const duplicate=existing?null:contacts.find(contact=>
+   normalizeContactName(contact?.display_name||"")===normalized&&normalized
+  );
+  pairwiseNameConflict=!!duplicate;
+  if(existing){
+   const currentName=existing.display_name||"Контакт";
+   setContactNameStatus("Этот контакт уже существует под именем «"+currentName+"».");
+  }else if(duplicate){
+   setContactNameStatus("Контакт с таким именем уже существует.",true);
+  }else{
+   setContactNameStatus("");
+  }
+  updateImportContactButton();
+ }catch(error){
+  if(revision!==contactNameLookupRevision)return;
+  matchingPairwiseContact=null;pairwiseNameConflict=false;
+  setContactNameStatus("");
+  updateImportContactButton();
+  debug("Не удалось проверить совпадение имени контакта: "+(error.message||String(error)));
+ }
+}
+async function saveImportedPairwiseContact(contact,displayName){
+ await savePairwiseContact({
+  contact_surrogate:contact.contact_surrogate,
+  display_name:displayName
+ });
+ const peerId=pairwiseUiPeerId(contact.contact_surrogate);
+ await refreshContactOptions(peerId);
+ els.contactPackage.value="";updatePasteContactButton();els.contactName.value="";
+ currentPairwiseInvitation=null;matchingPairwiseContact=null;pairwiseNameConflict=false;pendingRedeemedPairwiseContact=null;
+ setContactNameStatus("");
+ closeAddContactScreen();clearError();
+ debug("Pairwise v2 контакт обновлён/добавлен: "+displayName+"; contact_surrogate="+contact.contact_surrogate.slice(0,12)+"…");
+ const item=Array.from(els.contactList.querySelectorAll(".contact-list-item[data-peer]")).find(node=>node.dataset.peer===peerId);
+ if(item)openContactScreen(item,false,{returnTo:"main"});
+ else debug("Pairwise-контакт сохранён, но карточку не удалось открыть автоматически.");
+}
+async function importContactFromInput({keepExistingName=false}={}){
+ if(importingContact||pairwiseNameConflict)return;
  importingContact=true;updateImportContactButton();
  try{
   await getCurrentSignalingIdentity();
-  const invitation=decodePairwiseInvitationInput(els.contactPackage.value),name=els.contactName.value.trim();
+  const invitation=currentPairwiseInvitation||decodePairwiseInvitationInput(els.contactPackage.value);
+  const name=els.contactName.value.trim();
   if(!name)throw Error("Укажите имя контакта.");
-  const contact=await resolveRedeemedPairwiseContact(getSupabaseClient(),invitation,name);
-  await savePairwiseContact(contact);
-   const peerId=pairwiseUiPeerId(contact.contact_surrogate);
-  await refreshContactOptions(peerId);
-  els.contactPackage.value="";updatePasteContactButton();els.contactName.value="";
-  closeAddContactScreen();clearError();
-  debug("Добавлен pairwise v2 контакт: "+name+"; contact_surrogate="+contact.contact_surrogate.slice(0,12)+"…");
-  const item=Array.from(els.contactList.querySelectorAll(".contact-list-item[data-peer]")).find(node=>node.dataset.peer===peerId);
-  if(item)openContactScreen(item,false,{returnTo:"main"});
-  else debug("Pairwise-контакт сохранён, но карточку не удалось открыть автоматически.");
- }catch(error){setInlineStatus(els.qrStatus,error.message||"Не удалось добавить pairwise-контакт.",true)}
- finally{importingContact=false;updateImportContactButton()}
+  const contacts=await listPairwiseContacts();
+  let existing=null;
+  for(const contact of contacts){
+   if(typeof contact?.contact_surrogate!=="string"||typeof contact.local_is_canonical_a!=="boolean")continue;
+   const expected=await derivePairwiseContactSurrogate(invitation.invitation_id,contact.local_is_canonical_a);
+   if(expected===contact.contact_surrogate){existing=contact;break;}
+  }
+  if(existing){
+   const displayName=keepExistingName?(existing.display_name||name):name;
+   await saveImportedPairwiseContact(existing,displayName);
+   return;
+  }
+  let contact=pendingRedeemedPairwiseContact;
+  if(!contact){
+   contact=await resolveRedeemedPairwiseContact(getSupabaseClient(),invitation,name);
+   pendingRedeemedPairwiseContact=contact;
+  }
+  const latestContacts=await listPairwiseContacts();
+  const normalized=normalizeContactName(name);
+  const duplicate=latestContacts.find(item=>normalizeContactName(item?.display_name||"")===normalized&&normalized);
+  if(duplicate){
+   pairwiseNameConflict=true;
+   matchingPairwiseContact=null;
+   setContactNameStatus("Контакт с таким именем уже существует.",true);
+   updateImportContactButton();
+   return;
+  }
+  await saveImportedPairwiseContact(contact,name);
+ }catch(error){
+  setInlineStatus(els.qrStatus,error.message||"Не удалось добавить или обновить pairwise-контакт.",true);
+ }finally{
+  importingContact=false;updateImportContactButton();
+ }
 }
 async function stopQrScan(){
  qrScanActive=false;
@@ -1702,16 +1805,18 @@ let contactInvitationLookupRevision=0;
 async function validateContactInvitation(value,source="Ссылка-приглашение"){
  const revision=++contactInvitationLookupRevision,invitation=String(value??"");
  els.contactInvitationDetails.classList.add("hidden");els.firstContactWelcome.classList.add("hidden");clearInlineStatus(els.qrStatus);
+ currentPairwiseInvitation=null;matchingPairwiseContact=null;pairwiseNameConflict=false;pendingRedeemedPairwiseContact=null;setContactNameStatus("");updateImportContactButton();
  if(!invitation.trim()){els.contactInvitationEntry.classList.remove("hidden");setInlineStatus(els.qrStatus,"Вставьте ссылку-приглашение или отсканируйте QR-код.",true);return false}
  els.contactInvitationEntry.classList.add("hidden");
  try{
   if(source!=="Ссылка-приглашение"&&(!invitation.startsWith("https://")||/\\s/.test(invitation)))throw Error("Укажите корректную HTTPS-ссылку без пробелов.");
   const contact=decodePairwiseInvitationInput(invitation);
   if(revision!==contactInvitationLookupRevision||invitation!==els.contactPackage.value)return false;
+  currentPairwiseInvitation=contact;
   els.contactInvitationDetails.classList.remove("hidden");els.firstContactWelcome.classList.toggle("hidden",allContacts.length!==0);
   if(!els.contactName.value.trim())els.contactName.value=contact.display_name||await nextGeneratedContactName();
   if(revision!==contactInvitationLookupRevision||invitation!==els.contactPackage.value)return false;
-  updateResponseDisplayNameSection();updateImportContactButton();clearInlineStatus(els.qrStatus);els.contactName.focus();return true;
+  updateResponseDisplayNameSection();await refreshContactNameState();clearInlineStatus(els.qrStatus);els.contactName.focus();return true;
  }catch(error){
   if(revision!==contactInvitationLookupRevision)return false;
   if(source!=="Ссылка-приглашение")els.contactInvitationEntry.classList.remove("hidden");
@@ -1744,7 +1849,8 @@ els.contactPackage.addEventListener("input",()=>{
 els.contactPackage.addEventListener("paste",()=>{setTimeout(()=>validateContactInvitation(els.contactPackage.value,"Вставленная ссылка"),0);});
 els.pasteContact.addEventListener("click",pasteContactInvitation);
 updatePasteContactButton();
-els.contactName.addEventListener("input",updateImportContactButton);
+els.contactName.addEventListener("input",()=>{void refreshContactNameState()});
+$("update-contact-keep-name").addEventListener("click",()=>importContactFromInput({keepExistingName:true}));
 let responseDisplayNameWasPresent=false;
 function updateSaveResponseDisplayNameOption(){const hasName=!!els.responseDisplayName.value.trim();els.saveResponseDisplayNameLabel.classList.toggle("hidden",!hasName);els.saveResponseDisplayName.disabled=!hasName;if(hasName&&!responseDisplayNameWasPresent)els.saveResponseDisplayName.checked=true;if(!hasName)els.saveResponseDisplayName.checked=false;responseDisplayNameWasPresent=hasName;}
  els.responseDisplayName.addEventListener("input",updateSaveResponseDisplayNameOption);
