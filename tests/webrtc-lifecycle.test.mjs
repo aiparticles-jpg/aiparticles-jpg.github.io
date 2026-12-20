@@ -306,6 +306,11 @@ test("completed local ICE gathering sends SDP, candidates and end marker togethe
       this.localDescription = description;
       this.iceGatheringState = "gathering";
       this.onicegatheringstatechange?.();
+      // Firefox may emit an empty candidate object as an end marker
+      // before the final null event. It must not be sent as a concrete ICE candidate.
+      this.onicecandidate?.({
+        candidate: { candidate: "", sdpMid: null, sdpMLineIndex: null, toJSON: () => ({ candidate: "", sdpMid: null, sdpMLineIndex: null }) }
+      });
       this.onicecandidate?.({
         candidate: {
           type: "host", protocol: "udp", address: "192.0.2.2", port: 5001,
