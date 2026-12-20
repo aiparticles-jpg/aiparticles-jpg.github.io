@@ -6,7 +6,8 @@ import {
 } from "../js/pairwise-identity-client.mjs";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
-const invitationId="A".repeat(43),surrogate="a".repeat(64);
+const invitationId="A".repeat(43);
+const surrogate=await derivePairwiseContactSurrogate(invitationId,true);
 const permission="v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAA";
 const calls=[];
 const supabase={
