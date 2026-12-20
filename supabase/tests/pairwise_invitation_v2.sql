@@ -63,6 +63,14 @@ begin
     raise exception 'pairwise_message_retry_does_not_preserve_push_permission_payload';
   end if;
 
+  if position('update of payload' in lower((
+    select pg_get_triggerdef(t.oid) from pg_trigger t
+    where t.tgrelid='private.pairwise_inbox_messages'::regclass
+      and t.tgname='pairwise_inbox_messages_broadcast_insert'
+  )))=0 then
+    raise exception 'pairwise_push_permission_payload_updates_not_broadcast';
+  end if;
+
   if not has_function_privilege('service_role',
       'public.create_pairwise_invitation_with_push_v1(uuid,text)', 'EXECUTE')
      or not has_function_privilege('service_role',
