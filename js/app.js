@@ -1629,10 +1629,10 @@ async function refreshContactNameState(){
   if(revision!==contactNameLookupRevision||invitation!==currentPairwiseInvitation)return;
   matchingPairwiseContact=state.existingContact;
   pairwiseNameConflict=state.nameConflict;
-  if(existing){
-   const currentName=existing.display_name||"Контакт";
+  if(state.existingContact){
+   const currentName=state.existingContact.display_name||"Контакт";
    setContactNameStatus("Этот контакт уже существует под именем «"+currentName+"».");
-  }else if(duplicate){
+  }else if(state.nameConflict){
    setContactNameStatus("Контакт с таким именем уже существует.",true);
   }else{
    setContactNameStatus("");
