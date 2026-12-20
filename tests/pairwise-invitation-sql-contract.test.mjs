@@ -17,6 +17,7 @@ assert.doesNotMatch(normalized,/device_registrations/);
 assert.match(integration,/pairwise_invitation_replay_was_not_rejected/);
 
 const reverseBootstrap=await readFile(new URL("../supabase/migrations/20261220200000_pairwise_reverse_push_bootstrap_message_v1.sql",import.meta.url),"utf8");
+const reverseDirectionFix=await readFile(new URL("../supabase/migrations/20261220201000_correct_reverse_push_sender_surrogate.sql",import.meta.url),"utf8");
 const reverseNormalized=reverseBootstrap.toLowerCase().replace(/\s+/g," ");
 assert.match(reverseNormalized,/push_bootstrap_ciphertext text/);
 assert.match(reverseNormalized,/submit_pairwise_message_with_push_bootstrap_v1/);
@@ -25,5 +26,7 @@ assert.match(reverseNormalized,/grant execute on function public\.submit_pairwis
 assert.match(reverseNormalized,/grant execute on function public\.consume_pairwise_push_bootstrap_v1\(uuid,bigint\) to service_role/);
 assert.match(reverseNormalized,/has_push_bootstrap boolean/);
 assert.doesNotMatch(reverseNormalized,/device_registrations/);
+assert.match(reverseDirectionFix,/private\.derive_pairwise_surrogate_v1\(v_sender,p_recipient_id\)/);
+assert.match(reverseDirectionFix,/sender_surrogate_for_recipient text/);
 
 console.log("pairwise invitation and reverse push bootstrap SQL contracts passed");
