@@ -89,7 +89,7 @@ export async function loadMyPairwiseContacts(supabase) {
   if(error)throw error;
   if(!Array.isArray(data))fail("invalid_pairwise_contact_list");
   return Object.freeze(data.map(row=>{
-    if(!row||!SURROGATE_RE.test(row.contact_surrogate)||!SURROGATE_RE.test(row.conversation_context)||
+    if(!row||!SURROGATE_RE.test(row.contact_surrogate)||
       typeof row.local_is_canonical_a!=="boolean") {
       fail("invalid_pairwise_contact_record");
     }
