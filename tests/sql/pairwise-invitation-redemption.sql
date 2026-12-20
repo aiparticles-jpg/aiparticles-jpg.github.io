@@ -25,7 +25,7 @@ begin
       where user_a=v_existing.user_a and user_b=v_existing.user_b;
     v_token:=translate(rtrim(encode(extensions.gen_random_bytes(32),'base64'),'='),'+/','-_');
     v_hash:=extensions.digest(convert_to(v_token,'UTF8'),'sha256');
-    v_payload:=jsonb_build_object('test_marker','existing-pair');
+    v_payload:=jsonb_build_object('push_subscription_ciphertext','ciphertext-marker','test_marker','existing-pair');
     insert into private.pairwise_invitation_bindings(token_hash,owner_id,invitation_payload)
     values(v_hash,v_owner,v_payload);
 
