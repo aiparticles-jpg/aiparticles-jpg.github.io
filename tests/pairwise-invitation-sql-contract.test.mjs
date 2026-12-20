@@ -43,12 +43,12 @@ assert.match(bootstrapConsumeFix,/m\.push_bootstrap_ciphertext is not null/);
 console.log("pairwise invitation and reverse push bootstrap SQL contracts passed");
 
 const ephemeralRedemption=await readFile(new URL("../supabase/migrations/20261220210000_pairwise_invitation_ephemeral_redemption_v1.sql",import.meta.url),"utf8");
-const ephemeralNormalized=ephemeralRedemption.toLowerCase().replace(/\\s+/g," ");
-assert.match(ephemeralNormalized,/delete from private\\.pairwise_invitation_bindings/);
+const ephemeralNormalized=ephemeralRedemption.toLowerCase().replace(/\s+/g," ");
+assert.match(ephemeralNormalized,/delete from private\.pairwise_invitation_bindings/);
 assert.match(ephemeralNormalized,/drop column redeemer_id/);
 assert.match(ephemeralNormalized,/drop column redeemed_at/);
-assert.match(ephemeralNormalized,/insert into private\\.pairwise_contacts\\(user_a,user_b,invitation_key_hash\\)/);
-assert.match(ephemeralNormalized,/l\\.invitation_key_hash/);
+assert.match(ephemeralNormalized,/insert into private\.pairwise_contacts\(user_a,user_b,invitation_key_hash\)/);
+assert.match(ephemeralNormalized,/l\.invitation_key_hash/);
 assert.doesNotMatch(ephemeralNormalized,/create table[^;]*redeemer_id/);
-assert.doesNotMatch(ephemeralNormalized,/redeemer_id\\s+uuid\\s+(not null|null)/);
-assert.match(ephemeralNormalized,/grant execute on function public\\.redeem_pairwise_invitation_for_service_v1\\(text,uuid\\) to service_role/);
+assert.doesNotMatch(ephemeralNormalized,/redeemer_id\s+uuid\s+(not null|null)/);
+assert.match(ephemeralNormalized,/grant execute on function public\.redeem_pairwise_invitation_for_service_v1\(text,uuid\) to service_role/);
