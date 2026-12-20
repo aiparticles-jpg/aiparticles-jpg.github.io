@@ -5,7 +5,7 @@ import {
   addPairwiseConversationEvent, updatePairwiseConversationDeliveryStatus,
   savePairwiseInboxQuarantine, getPairwiseCallState, setPairwiseCallState, savePairwisePushPermission
 } from "./local-store.js?v=49";
-import { fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=5";
+import { fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=6";
 import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=4";
 import { reducePairwiseCallSignal } from "./pairwise-call-domain-v2.mjs?v=2";
 import { createInboxRecoveryRetryScheduler } from "./supabase-inbox-recovery-retry.mjs";
@@ -150,17 +150,11 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
   advanceIncomingSequence: advancePairwiseIncomingSequence,
   persistConversationEvent: addPairwiseConversationEvent,
   updateDelivery: updatePairwiseConversationDeliveryStatus,
-  handlePushBootstrap: async ({ contact, row }) => {
-    const { data, error } = await client.functions.invoke("consume-pairwise-push-bootstrap", {
-      body: { message_id: String(row.message_id) },
-      headers: { Authorization: "Bearer " + accessToken }
-    });
-    if (error) throw error;
-    if (data?.ok !== true) throw new Error(data?.error || "push_bootstrap_consume_failed");
-    if (typeof data.permission_ciphertext === "string" && data.permission_ciphertext) {
-      await savePairwisePushPermission(contact.contact_surrogate, data.permission_ciphertext);
-      broadcast("PAIRWISE_PUSH_PERMISSION_UPDATED", { contactSurrogate: contact.contact_surrogate });
-    }
+  handlePushPermission: async ({ contact, row }) => {
+    const permissionCiphertext = row.push_permission_ciphertext;
+    if (typeof permissionCiphertext !== "string" || !permissionCiphertext) return;
+    await savePairwisePushPermission(contact.contact_surrogate, permissionCiphertext);
+    broadcast("PAIRWISE_PUSH_PERMISSION_UPDATED", { contactSurrogate: contact.contact_surrogate });
   },
   handleCallMessage: async ({ contact, row, message }) => {
     const createdAt = Date.parse(row.created_at);
