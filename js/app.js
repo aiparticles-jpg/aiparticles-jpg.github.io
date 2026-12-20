@@ -2236,8 +2236,7 @@ async function publishPairwiseTypedMessageInWorker(contact,messageType,body){
  return new Promise((resolve,reject)=>{
   const timeout=setTimeout(()=>{sharedInboxPublishRequests.delete(requestId);reject(new Error("SharedWorker не ответил на отправку pairwise-сообщения."));},30000);
   sharedInboxPublishRequests.set(requestId,{resolve,reject,timeout});
-  try{const pushBootstrapSubscriptionId=typeof contact.permission_ciphertext==="string"&&contact.permission_ciphertext?null:await getOptionalOneSignalSubscriptionId();sharedInboxPort.postMessage({type:"PUBLISH_PAIRWISE_OUTBOUND_MESSAGE",requestId,contactSurrogate:contact.contact_surrogate,localUserId:state.supabaseUserId,messageType,body,pushBootstrapSubscriptionId});}
-  catch(error){clearTimeout(timeout);sharedInboxPublishRequests.delete(requestId);reject(error);}
+  void (async()=>{try{const pushBootstrapSubscriptionId=typeof contact.permission_ciphertext==="string"&&contact.permission_ciphertext?null:await getOptionalOneSignalSubscriptionId();sharedInboxPort.postMessage({type:"PUBLISH_PAIRWISE_OUTBOUND_MESSAGE",requestId,contactSurrogate:contact.contact_surrogate,localUserId:state.supabaseUserId,messageType,body,pushBootstrapSubscriptionId});}catch(error){clearTimeout(timeout);sharedInboxPublishRequests.delete(requestId);reject(error);}})();
  }).then(result=>{
   if(messageType==="call_offer"){
    void sendPairwisePush(contact,"incoming_call",body?.call_id||state.pairwiseCall?.callId,Date.now()+45_000)
