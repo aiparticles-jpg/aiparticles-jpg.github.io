@@ -84,8 +84,8 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
             await deps.writeCursor(cursor);
             continue;
           }
-          if (row.has_push_bootstrap === true && typeof deps.handlePushBootstrap === "function") {
-            await deps.handlePushBootstrap({ contact, row, message });
+          if (typeof row.push_permission_ciphertext === "string" && typeof deps.handlePushPermission === "function") {
+            await deps.handlePushPermission({ contact, row, message });
           }
           if (message.type === "text") {
             const text = typeof message.body.text === "string" ? message.body.text.trim() : "";
