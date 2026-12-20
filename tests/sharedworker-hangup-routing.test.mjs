@@ -36,7 +36,7 @@ test("bootstrap cache-busts the current pairwise app module", () => {
 
 test("index cache-busts bootstrap after its app import changes", () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  assert.ok(html.includes("bootstrap.js?v=42"));
+  assert.ok(html.includes("bootstrap.js?v=44"));
   assert.ok(!html.includes("bootstrap.js?v=31"));
 });
 
@@ -45,4 +45,14 @@ test("normal startup enables multiple pairwise tabs when SharedWorker and Web Lo
   assert.match(bootstrap, /const sharedMultiTabSupported = typeof SharedWorker === "function" && !!navigator\.locks\?\.request/);
   assert.match(bootstrap, /if \(testMultiTab \|\| sharedMultiTabSupported\)/);
   assert.match(bootstrap, /if \(!navigator\.locks\?\.request\)/);
+});
+
+test("pairwise contact import distinguishes identity from a duplicate local name", () => {
+  assert.match(app, /derivePairwiseContactSurrogate\(invitation\.invitation_id,contact\.local_is_canonical_a\)/);
+  assert.match(app, /function normalizeContactName\(value\)[\s\S]*?normalize\("NFC"\)[\s\S]*?toLocaleLowerCase\("ru-RU"\)/);
+  assert.match(app, /Этот контакт уже существует под именем/);
+  assert.match(app, /Контакт с таким именем уже существует\./);
+  assert.match(app, /pairwiseNameConflict\)return/);
+  assert.match(app, /Обновить, не меняя имя/);
+  assert.match(app, /savePairwiseContact\(record\)/);
 });
