@@ -736,3 +736,16 @@ End-to-end completion checkpoint (2026-12-20): the production pairwise push rece
 - Updated the SQL integration test and JavaScript contract test to assert invitation-row deletion, replay rejection, contact hash retention, and absence of redeemer metadata. The live SQL integration test ran successfully and rolled back its temporary contact/invitation writes.
 - Migration filenames are aligned with the live Supabase migration history: `20261220161745_pairwise_invitation_ephemeral_redemption_v1` and `20261220161945_remove_obsolete_pairwise_invitation_v2_wrappers`.
 - Live Supabase verification: the binding table has exactly four columns listed above; the contact-linked Realtime trigger is attached to `private.pairwise_contacts`; the old v2 wrappers are absent. Existing anonymous Auth identities remain intact.
+
+## 72. Final push-permission architecture — current source of truth (2026-12-20)
+
+This section supersedes the earlier device-registration, recurring issuance, and separate bootstrap endpoint checkpoints (sections 63–70) wherever they differ.
+
+- The active Supabase Edge Function set for this flow is exactly: `create-pairwise-invitation`, `redeem-pairwise-invitation`, and `submit-pairwise-message`.
+- Invitation creation does not require device registration or notification permission. The creator's own OneSignal Subscription ID is optional. If supplied, the Edge Function encrypts it and stores the ciphertext only on the one-time invitation binding.
+- Successful redemption atomically consumes and deletes the invitation ciphertext. The redemption Edge Function decrypts it in the trusted server environment and returns the redeemer's opaque Render push capability. The invitation binding does not retain a redeemer ID.
+- The reverse capability is carried by the first ordinary pairwise message. The submit Edge Function encrypts the sender's own Subscription ID and attaches the opaque `push_permission_ciphertext` as metadata inside the existing JSONB `payload`. No separate bootstrap endpoint, bootstrap column, consume RPC, or bootstrap marker is used.
+- The E2EE envelope remains client-encrypted and client-decrypted. Supabase and Render may decrypt the separate push-routing ciphertext; browsers cannot.
+- Browsers persist only opaque permission ciphertext locally. Render decrypts it when handling `/v2/push`. No device-registration directory or persistent push-permission table exists.
+- `issue-push-permissions`, `consume-pairwise-push-bootstrap`, and `submit-pairwise-push-bootstrap` are retired HTTP 410 endpoints with no source files or active call sites in the repository. Their Supabase registry entries remain pending physical deletion.
+- Do not reintroduce a standalone permission issuance/consumption flow or a second storage channel for reverse-direction permission metadata.
