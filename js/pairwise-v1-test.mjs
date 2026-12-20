@@ -14,7 +14,7 @@ import {
   parsePairwiseInvitationPackage,
   issuePairwisePushPermissions,
   loadMyPairwiseContacts,
-} from "./pairwise-identity-client.mjs?v=2";
+} from "./pairwise-identity-client.mjs?v=3";
 import {
   decodePairwiseInvitationInput,
   encodePairwiseInvitationUrl,
@@ -187,7 +187,7 @@ async function renderContacts() {
     remove.addEventListener("click", async () => {
       await deletePairwiseContact(contact.contact_surrogate);
       await renderContacts();
-      setStatus("Локальная запись удалена. Серверное направленное разрешение не отзывалось.");
+      setStatus("Локальная запись удалена. Локальная копия разрешения удалена вместе с контактом.");
     });
     row.append(title, meta, send, remove);
     host.append(row);
