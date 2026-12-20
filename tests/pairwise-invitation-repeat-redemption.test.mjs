@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { resolveRedeemedPairwiseContact } from "../js/pairwise-invitation-flow-v2.mjs?v=9";
-import { derivePairwiseContactSurrogate, inspectPairwiseInvitation } from "../js/pairwise-identity-client.mjs?v=9";
+import { resolveRedeemedPairwiseContact } from "../js/pairwise-invitation-flow-v2.mjs?v=10";
+import { derivePairwiseContactSurrogate, inspectPairwiseInvitation } from "../js/pairwise-identity-client.mjs?v=10";
 
 const invitation = id => ({ version: "2026-12-17", invitation_id: id });
 const permission = suffix => "v1." + "A".repeat(16) + "." + suffix.repeat(22);
