@@ -550,5 +550,5 @@ Regression coverage:
 - The processor regression test starts at recipient cursor 0 and confirms that a first row with recipient_seq 1 and sender_seq 144 is processed when the prior incoming sender sequence is 143. It also confirms that replaying an already-processed row advances the recipient cursor without duplicating the conversation event.
 - Final GitHub Actions regression run passed: 297/297 Node tests and Chromium UI scenarios passed. Run: https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50691876645
 - Browser module syntax workflow passed: https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50691876687
-- GitHub Pages deployment run 2061 is still in progress at checkpoint update: https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50691876715
+- GitHub Pages deployment completed successfully: run 2061 — https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50691876715
 - Still required after deployment: reopen the app on both Android devices and verify that Firefox catches up from cursor 0 to 1 and Chrome catches up from 0 to 106, then verify newly sent text and the refreshed directional push permissions. No real-device post-fix result has been claimed yet.
