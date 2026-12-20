@@ -194,7 +194,7 @@ test("Page runtime no longer implements legacy UUID Inbox recovery", () => {
   ]) {
     assert.equal(app.includes(legacy), false, "legacy page runtime residue: " + legacy);
   }
-  assert.match(app, /sharedworker-inbox-runtime\.js\?v=69/);
+  assert.match(app, /sharedworker-inbox-runtime\.js\?v=70/);
   assert.match(app, /PAIRWISE_OUTBOUND_MESSAGE_RESULT/);
 });
 
@@ -242,7 +242,7 @@ test("pairwise SharedWorker stores reverse push permission from the message payl
 test("pairwise SharedWorker leaves the cursor uncommitted if reverse push permission persistence fails", async () => {
   const rows = [{
     message_id: "82", recipient_seq: "1", sender_surrogate: surrogate, sender_seq: "1",
-    has_push_bootstrap: true,
+    push_permission_ciphertext: "v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA",
     message: { type: "text", seq: "1", body: { message_id: "m-bootstrap-fail", text: "hello" } }, created_at: stamp
   }];
   let cursor = "0", incoming = "0";
