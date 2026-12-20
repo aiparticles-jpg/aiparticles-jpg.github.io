@@ -1,7 +1,8 @@
 import {
   parsePairwiseInvitationPackage,
   redeemPairwiseInvitation,
-  loadMyPairwiseContacts
+  loadMyPairwiseContacts,
+  derivePairwiseContactSurrogate
 } from "./pairwise-identity-client.mjs?v=9";
 
 const SURROGATE_RE = /^[0-9a-f]{64}$/;
