@@ -38,7 +38,8 @@ Deno.serve(async req => {
     if(keyError||typeof key!=="string"||!/^[0-9a-f]{64}$/i.test(key)) return json({ok:false,error:"push_key_unavailable"},503);
     ciphertext=await seal(key,subscriptionId,"voicelink:invitation-subscription:v1");
   }
-  const invitationPayload=ciphertext?{push_subscription_ciphertext:ciphertext}:{};\n  const {data:invitationId,error}=await admin.rpc("create_pairwise_invitation_with_payload_v1",{p_owner_id:user.id,p_invitation_payload:invitationPayload});
+  const invitationPayload=ciphertext?{push_subscription_ciphertext:ciphertext}:{};
+  const {data:invitationId,error}=await admin.rpc("create_pairwise_invitation_with_payload_v1",{p_owner_id:user.id,p_invitation_payload:invitationPayload});
   if(error||typeof invitationId!=="string") return json({ok:false,error:"invitation_creation_failed"},500);
   return json({ok:true,invitation_id:invitationId});
 });
