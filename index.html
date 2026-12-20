@@ -100,6 +100,7 @@
           <div class="contact-name-section">
             <label class="field-label" for="contact-name">Как назвать контакт в вашем списке?</label>
             <input id="contact-name" type="text" maxlength="40" autocomplete="off" placeholder="Например, Иван">
+            <p id="contact-name-status" class="hint hidden" role="status" aria-live="polite"></p>
           </div>
           <div id="response-display-name-section" class="response-display-name-section hidden">
             <label class="field-label" for="response-display-name">Как вас увидит собеседник? (необязательно)</label>
@@ -110,7 +111,8 @@
               <span>Сохранить как имя в вашем профиле</span>
             </label>
           </div>
-          <button id="import-contact" class="button button-primary" type="button"><svg class="import-contact-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20v-1.2A5.8 5.8 0 0 1 8.8 13h.4a5.8 5.8 0 0 1 5.8 5.8V20M19 8v6m-3-3h6"/></svg><span>Добавить контакт</span></button>
+          <button id="import-contact" class="button button-primary" type="button"><svg class="import-contact-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20v-1.2A5.8 5.8 0 0 1 8.8 13h.4a5.8 5.8 0 0 1 5.8 5.8V20M19 8v6m-3-3h6"/></svg><span>Сохранить</span></button>
+          <button id="update-contact-keep-name" class="button button-secondary hidden" type="button">Обновить, не меняя имя</button>
           <p class="hint">После добавления вы сможете начать общаться.</p>
         </div>
       </div>
@@ -412,6 +414,6 @@
     })();
   </script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script type="module" src="./js/bootstrap.js?v=42"></script>
+  <script type="module" src="./js/bootstrap.js?v=43"></script>
 </body>
 </html>
