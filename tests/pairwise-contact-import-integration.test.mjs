@@ -184,7 +184,7 @@ test("contact import screen exposes the agreed controls and wires real input/but
   assert.ok(app.includes('els.contactName.addEventListener("input",()=>{void refreshContactNameState()});'));
   assert.ok(app.includes('els.importContact.addEventListener("click",importContactFromInput);'));
   assert.ok(app.includes('$("update-contact-keep-name").addEventListener("click",()=>importContactFromInput({keepExistingName:true}));'));
-  assert.ok(app.includes('els.importContact.addEventListener("click",importContactFromInput);'));
+  assert.ok(app.includes("els.importContact.disabled=importingContact||!hasInvitation||!name||pairwiseNameConflict"));
   assert.ok(app.includes('keepNameButton.classList.toggle("hidden",!different)'));
 });
 
