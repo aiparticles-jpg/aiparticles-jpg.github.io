@@ -336,6 +336,7 @@ $("redeem-invite").addEventListener("click", async () => {
     setStatus("Принимаю pairwise-приглашение…");
     await ensureIdentity();
     const invitation = parseInvitationInput($("invite-input").value);
+    createdInvitation = invitation;
     const contact = await resolveRedeemedPairwiseContact(
       supabase,
       invitation,
