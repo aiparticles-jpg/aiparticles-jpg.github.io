@@ -14,7 +14,7 @@ Deno.serve(async req=>{
  if(userError||!user||user.is_anonymous!==true)return json({ok:false,error:"anonymous_authentication_required"},401);
  let body:any;try{body=await req.json()}catch{return json({ok:false,error:"invalid_json"},400)}
  if(!surrogate.test(body?.contact_surrogate)||!surrogate.test(body?.conversation_context)||
-   !Number.isSafeInteger(body?.sender_seq)||body.sender_seq<1||
+   (typeof body?.sender_seq!=="string"||!/^[1-9][0-9]{0,19}$/.test(body.sender_seq))||
    !body?.payload||typeof body.payload!=="object"||body.payload.v!==2||
    typeof body.subscription_id!=="string"||!uuid.test(body.subscription_id))return json({ok:false,error:"invalid_push_bootstrap_message"},400);
  const admin=createClient(url,service,{auth:{persistSession:false}});
