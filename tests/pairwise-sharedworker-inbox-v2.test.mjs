@@ -4,8 +4,7 @@ import { readFileSync } from "node:fs";
 import { createPairwiseSharedWorkerInboxProcessor } from "../js/pairwise-sharedworker-inbox-v2.mjs";
 
 const surrogate = "a".repeat(64);
-const context = "b".repeat(64);
-const contact = { contact_surrogate: surrogate, conversation_context: context };
+const contact = { contact_surrogate: surrogate };
 const stamp = "2026-12-19T10:00:00.000Z";
 
 function fixture(rows) {
@@ -34,9 +33,9 @@ function fixture(rows) {
 
 test("pairwise SharedWorker persists incoming text and delivery receipts before advancing durable cursor", async () => {
   const rows = [
-    { recipient_seq: "1", sender_surrogate: surrogate, conversation_context: context, sender_seq: "1",
+    { recipient_seq: "1", sender_surrogate: surrogate, sender_seq: "1",
       message: { type: "text", seq: "1", body: { message_id: "m1", text: "hello" } }, created_at: stamp },
-    { recipient_seq: "2", sender_surrogate: surrogate, conversation_context: context, sender_seq: "2",
+    { recipient_seq: "2", sender_surrogate: surrogate, sender_seq: "2",
       message: { type: "delivered", seq: "2", body: { message_id: "out1" } }, created_at: stamp }
   ];
   const f = fixture(rows);
@@ -53,7 +52,7 @@ test("pairwise SharedWorker persists incoming text and delivery receipts before 
 
 test("pairwise SharedWorker quarantines sender gaps without advancing recipient cursor", async () => {
   const rows = [{
-    recipient_seq: "1", sender_surrogate: surrogate, conversation_context: context, sender_seq: "2",
+    recipient_seq: "1", sender_surrogate: surrogate, sender_seq: "2",
     message: { type: "text", seq: "2", body: { message_id: "m2", text: "gap" } }, created_at: stamp
   }];
   const f = fixture(rows);
@@ -65,7 +64,7 @@ test("pairwise SharedWorker quarantines sender gaps without advancing recipient 
 
 test("pairwise SharedWorker does not silently consume unsupported signaling types", async () => {
   const rows = [{
-    recipient_seq: "1", sender_surrogate: surrogate, conversation_context: context, sender_seq: "1",
+    recipient_seq: "1", sender_surrogate: surrogate, sender_seq: "1",
     message: { type: "hello", seq: "1", body: {} }, created_at: stamp
   }];
   const f = fixture(rows);
@@ -78,7 +77,7 @@ test("pairwise SharedWorker does not silently consume unsupported signaling type
 
 test("pairwise call messages are acknowledged only after the durable call handler succeeds", async () => {
   const rows = [{
-    recipient_seq: "1", sender_surrogate: surrogate, conversation_context: context, sender_seq: "1",
+    recipient_seq: "1", sender_surrogate: surrogate, sender_seq: "1",
     message: { type: "call_offer", seq: "1", body: { call_id: "call-1" } }, created_at: stamp
   }];
   let cursor = "0", incoming = "0", handled = 0;
@@ -107,7 +106,7 @@ test("pairwise call messages are acknowledged only after the durable call handle
 
 test("pairwise call handler failure leaves both durable sequence cursors unchanged", async () => {
   const rows = [{
-    recipient_seq: "1", sender_surrogate: surrogate, conversation_context: context, sender_seq: "1",
+    recipient_seq: "1", sender_surrogate: surrogate, sender_seq: "1",
     message: { type: "call_offer", seq: "1", body: { call_id: "call-1" } }, created_at: stamp
   }];
   let cursor = "0", incoming = "0";
@@ -216,7 +215,7 @@ test("active call UI has no UUID secure-signaling fallback", () => {
 
 test("pairwise SharedWorker consumes a reverse push bootstrap before committing the Inbox cursor", async () => {
   const rows = [{
-    message_id: "81", recipient_seq: "1", sender_surrogate: surrogate, conversation_context: context, sender_seq: "1",
+    message_id: "81", recipient_seq: "1", sender_surrogate: surrogate, sender_seq: "1",
     has_push_bootstrap: true,
     message: { type: "text", seq: "1", body: { message_id: "m-bootstrap", text: "hello" } }, created_at: stamp
   }];
@@ -241,7 +240,7 @@ test("pairwise SharedWorker consumes a reverse push bootstrap before committing 
 
 test("pairwise SharedWorker leaves the cursor uncommitted if reverse push bootstrap processing fails", async () => {
   const rows = [{
-    message_id: "82", recipient_seq: "1", sender_surrogate: surrogate, conversation_context: context, sender_seq: "1",
+    message_id: "82", recipient_seq: "1", sender_surrogate: surrogate, sender_seq: "1",
     has_push_bootstrap: true,
     message: { type: "text", seq: "1", body: { message_id: "m-bootstrap-fail", text: "hello" } }, created_at: stamp
   }];
