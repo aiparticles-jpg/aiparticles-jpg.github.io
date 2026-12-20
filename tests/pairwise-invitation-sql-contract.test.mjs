@@ -48,6 +48,14 @@ assert.match(payloadCleanupNormalized,/drop function if exists public\.submit_pa
 assert.match(payloadCleanupNormalized,/drop column if exists push_bootstrap_ciphertext/);
 assert.match(payloadCleanupNormalized,/returns table\(message_id bigint,recipient_seq bigint,sender_surrogate text,sender_seq bigint,payload jsonb,created_at timestamptz\)/);
 assert.doesNotMatch(payloadCleanupNormalized,/has_push_bootstrap boolean/);
+const pushTargetResolver=await readFile(new URL("../supabase/migrations/20261220214000_add_service_pairwise_push_target_resolver.sql",import.meta.url),"utf8");
+assert.match(pushTargetResolver,/resolve_pairwise_push_permission_target_v1/);
+assert.match(pushTargetResolver,/private\.resolve_pairwise_contact_v1/);
+assert.match(pushTargetResolver,/grant execute on function public\.resolve_pairwise_push_permission_target_v1\(uuid,text\) to service_role/);
+assert.match(pushTargetResolver,/revoke all on function public\.resolve_pairwise_push_permission_target_v1\(uuid,text\) from public,anon,authenticated/);
+const retryPayload=await readFile(new URL("../supabase/migrations/20261220213000_idempotent_pairwise_push_permission_payload.sql",import.meta.url),"utf8");
+assert.match(retryPayload,/v_existing\.payload - 'push_permission_ciphertext'/);
+assert.match(retryPayload,/jsonb_build_object\('push_permission_ciphertext'/);
 console.log("pairwise invitation and payload-based reverse push SQL contracts passed");
 
 const ephemeralRedemption=await readFile(new URL("../supabase/migrations/20261220161745_pairwise_invitation_ephemeral_redemption_v1.sql",import.meta.url),"utf8");
