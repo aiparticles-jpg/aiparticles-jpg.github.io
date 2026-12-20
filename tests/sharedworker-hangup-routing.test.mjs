@@ -6,6 +6,8 @@ const runtime = readFileSync(new URL("../js/sharedworker-inbox-runtime.js", impo
 const processor = readFileSync(new URL("../js/pairwise-sharedworker-inbox-v2.mjs", import.meta.url), "utf8");
 const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
 const callDomain = readFileSync(new URL("../js/pairwise-call-domain-v2.mjs", import.meta.url), "utf8");
+const contactNameDomain = readFileSync(new URL("../js/pairwise-contact-name-domain.mjs", import.meta.url), "utf8");
+const localStore = readFileSync(new URL("../js/local-store.js", import.meta.url), "utf8");
 
 test("pairwise call domain accepts the complete v2 call control vocabulary", () => {
   for (const type of ["call_offer", "call_answer", "call_reject", "call_cancel", "call_ice", "call_hangup"]) {
@@ -47,13 +49,17 @@ test("normal startup enables multiple pairwise tabs when SharedWorker and Web Lo
   assert.match(bootstrap, /if \(!navigator\.locks\?\.request\)/);
 });
 
-test("pairwise contact import distinguishes identity from a duplicate local name", () => {
+test("pairwise contact import uses stable identity, normalized names, and fail-closed validation", () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   assert.match(html, /Обновить, не меняя имя/);
-  assert.match(app, /derivePairwiseContactSurrogate\(invitation\.invitation_id,contact\.local_is_canonical_a\)/);
-  assert.match(app, /function normalizeContactName\(value\)[\s\S]*?normalize\("NFC"\)[\s\S]*?toLocaleLowerCase\("ru-RU"\)/);
+  assert.match(app, /resolvePairwiseContactNameState\(\{invitation,contacts,name,deriveSurrogate:derivePairwiseContactSurrogate\}\)/);
+  assert.match(app, /choosePairwiseContactDisplayName\(\{requestedName:name,existingContact:existing,keepExistingName\}\)/);
+  assert.match(app, /hasPairwiseContactNameConflict\(latestContacts,name\)/);
+  assert.match(app, /pairwiseNameConflict=true;[\s\S]*?Не удалось проверить имя контакта/);
+  assert.match(contactNameDomain, /normalize\("NFC"\)/);
+  assert.match(contactNameDomain, /toLocaleLowerCase\("ru-RU"\)/);
   assert.match(app, /Этот контакт уже существует под именем/);
   assert.match(app, /Контакт с таким именем уже существует\./);
-  assert.match(app, /pairwiseNameConflict\)return/);
-  assert.match(app, /savePairwiseContact\(record\)/);
+  assert.match(localStore, /record\.push_bootstrap_sent_at = existing\.push_bootstrap_sent_at/);
+  assert.match(localStore, /existing\?\.last_interaction_at/);
 });
