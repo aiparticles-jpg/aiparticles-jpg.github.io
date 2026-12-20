@@ -33,7 +33,8 @@ begin
 end;
 $f$;
 revoke all on function public.create_pairwise_invitation_with_push_v1(uuid,text) from public,anon,authenticated;
-grant execute on function public.create_pairwise_invitation_with_push_v1(text) to service_role;
+grant execute on function public.create_pairwise_invitation_with_push_v1(uuid,text) to service_role;
+drop function if exists public.create_pairwise_invitation_with_push_v1(text);
 
 create or replace function public.redeem_pairwise_invitation_for_service_v1(p_invitation_id text,p_redeemer_id uuid)
 returns table(owner_id uuid,redeemer_id uuid,contact_surrogate text,conversation_context text,invitation_key_hash text,owner_subscription_ciphertext text)
