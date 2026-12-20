@@ -879,7 +879,9 @@ export async function deletePairwiseOutboxMessage(messageId) {
 export async function getPairwiseInboxCursor() {
   const tx = await openTransaction("pairwise_meta", "readonly");
   const done = transactionDone(tx);
-  const record = await requestValue(tx.objectStore("pairwise_meta").get("inbox_cursor"));
+  // Pairwise v2 recipient_seq is a different sequence space from the retired
+  // UUID Inbox. Never inherit the legacy cursor when the pairwise link is migrated.
+  const record = await requestValue(tx.objectStore("pairwise_meta").get("pairwise_v2_inbox_cursor"));
   await done;
   return validatePairwiseSequence(record?.recipient_seq ?? "0");
 }
@@ -889,12 +891,13 @@ export async function setPairwiseInboxCursor(value) {
   const tx = await openTransaction("pairwise_meta", "readwrite");
   const done = transactionDone(tx);
   const store = tx.objectStore("pairwise_meta");
-  const existing = await requestValue(store.get("inbox_cursor"));
+  const key = "pairwise_v2_inbox_cursor";
+  const existing = await requestValue(store.get(key));
   if (BigInt(cursor) < BigInt(existing?.recipient_seq ?? "0")) {
     tx.abort(); try { await done; } catch {}
     throw new Error("Pairwise Inbox cursor cannot move backwards.");
   }
-  store.put({ key: "inbox_cursor", recipient_seq: cursor, updated_at: Date.now() });
+  store.put({ key, recipient_seq: cursor, updated_at: Date.now() });
   await done;
   return cursor;
 }
@@ -1443,16 +1446,8 @@ export async function migrateLegacyDataToPairwise({ localUserId, mappings }) {
     report.quarantined++;
   }
 
-  const inboxCursor = metaByKey.get("supabase_inbox_cursor:" + localUserId.toLowerCase());
-  if (inboxCursor) {
-    const currentCursor = String(existingMetaByKey.get("inbox_cursor")?.recipient_seq ?? "0");
-    const legacyCursor = String(inboxCursor.recipient_seq ?? "0");
-    targetMeta.put({
-      key: "inbox_cursor",
-      recipient_seq: (BigInt(legacyCursor) > BigInt(currentCursor) ? legacyCursor : currentCursor),
-      updated_at: Date.now()
-    });
-  }
+  // The retired UUID Inbox cursor is intentionally not migrated: pairwise v2
+  // has its own recipient_seq domain, which starts independently at zero.
 
   const pendingPrefix = "supabase_pending_call_cancel:" + localUserId.toLowerCase() + ":";
   for (const item of metaRecords) {
