@@ -31,7 +31,7 @@ try{
  await page.locator("#update-contact-keep-name").click();await waitClosed();s=await state();assert.equal(s.contacts.length,1);assert.equal(s.contacts[0].display_name,"Дамир");
  // 3. New identity + free name.
  await setup({contacts:[other],name:"Новый контакт",redeemedContact:redeemed});
- s=await state();assert.equal(s.statusHidden,true);assert.equal(s.label,"Сохранить");assert.equal(s.disabled,false);
+ s=await state();assert.equal(s.statusHidden,true);assert.equal(s.label,"Добавить");assert.equal(s.disabled,false);
  await page.locator("#import-contact").click();await waitClosed();s=await state();assert.equal(s.contacts.length,2);assert.equal(s.contacts[1].display_name,"Новый контакт");assert.equal(s.redemptionCalls,1);
  // 4. New identity + occupied name, then edit to free name.
  await setup({contacts:[other],name:" АЛИНА ",redeemedContact:redeemed});
