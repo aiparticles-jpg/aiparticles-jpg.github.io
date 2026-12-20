@@ -40,6 +40,13 @@ Deno.serve(async req=>{
  const invitationId=body?.invitation_id;
  if(typeof invitationId!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(invitationId))return json({ok:false,error:"invalid_invitation_id"},400);
  const admin=createClient(url,service,{auth:{persistSession:false}});
+ if(body?.preview===true){
+  const {data:contactSurrogate,error:previewError}=await admin.rpc("inspect_pairwise_invitation_for_service_v1",{p_invitation_id:invitationId,p_redeemer_id:user.id});
+  if(previewError)return json({ok:false,error:"invitation_preview_failed"},409);
+  if(contactSurrogate!==null&&contactSurrogate!==undefined&&
+    (typeof contactSurrogate!=="string"||!/^[0-9a-f]{64}$/.test(contactSurrogate)))return json({ok:false,error:"invalid_invitation_preview"},500);
+  return json({ok:true,contact_surrogate:contactSurrogate||null});
+ }
  const {data:rows,error}=await admin.rpc("redeem_pairwise_invitation_for_service_v2",{p_invitation_id:invitationId,p_redeemer_id:user.id});
  const row=Array.isArray(rows)?rows[0]:rows;
  if(error||!row)return json({ok:false,error:"invitation_invalid_or_already_used"},409);
