@@ -503,10 +503,10 @@ The contact add/update flow now has a dedicated CI workflow:
 - `.github/workflows/pairwise-contact-import-tests.yml`
 - `tests/pairwise-contact-name-domain.test.mjs`: domain rules (identity-first matching, name normalization, conflict checks).
 - `tests/pairwise-contact-import-integration.test.mjs`: executes the actual `refreshContactNameState`, `importContactFromInput`, and `saveImportedPairwiseContact` functions extracted from `js/app.js` with controlled store/backend dependencies; verifies fail-closed lookup errors and credential forwarding.
-- `tests/contact-import-ui.browser.mjs`: Chromium interactions against the actual contact screen markup and actual app handler functions. It covers same contact/same name, rename, keep existing name, new/free name, new/occupied name then editing to a free name, a collision introduced between redemption and save, and name lookup failure.
+- `tests/contact-import-ui.browser.mjs`: Chromium interactions against the actual contact screen markup using a dedicated harness with mocked store/redemption dependencies. It covers same contact/same name, rename, keep existing name, new/free name, new/occupied name then editing to a free name, a collision introduced between redemption and save, and name lookup failure. Actual app handler functions are separately extracted and tested in `pairwise-contact-import-integration.test.mjs`.
 
-Successful CI run: https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50685077039
-Result: all 277 repository Node tests passed; Chromium UI interaction scenarios passed; app JavaScript syntax checks passed.
+Latest successful CI run: https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50689552797
+Result: all 290 repository Node tests passed; Chromium UI interaction scenarios passed; app JavaScript syntax checks passed.
 
 Test boundary: the browser scenario harness uses controlled/mock local-store and redemption dependencies. It exercises real DOM controls and app handler code, but does not perform a live Supabase redemption, a real IndexedDB persistence cycle, or a manual Firefox Android run. Those remain separate validation layers and must not be described as covered by this CI result.
 
@@ -527,5 +527,5 @@ Regression coverage:
 - `tests/pairwise-invitation-repeat-redemption.test.mjs`: existing-pair re-import preserves E2EE secret/role, refreshes permission, preserves permission when no new subscription is present, verifies new-pair behavior, fails closed on role mismatch, and covers non-consuming preview.
 - `tests/pairwise-contact-import-integration.test.mjs`: app passes the local contact snapshot into redemption resolution, recognizes the stable contact returned by preview, and excludes that contact from its final duplicate-name check.
 - `tests/sql/pairwise-invitation-redemption.sql`: transactional SQL integration test covers preview non-consumption, stable-surrogate reuse, payload return, one-time invitation deletion/replay rejection, and unchanged new-pair creation. The test was executed against the live Supabase project and completed successfully; its test rows were rolled back.
-- GitHub Actions regression workflow was triggered for the changes; final status is pending until the run completes. The separate browser module syntax workflow had an older run fail because its static assertion expected the previous two-argument name-conflict call; that assertion and workflow path triggers were updated afterward. A new CI run is still required to confirm the corrected assertion and full suite.
+- GitHub Actions regression workflow completed successfully: 290/290 Node tests passed and the Chromium UI scenarios passed. The separate browser module syntax workflow also completed successfully. GitHub Pages deployment run 2015 completed successfully after the frontend changes.
 - Not yet tested: manual Firefox Android re-import, live cross-device push delivery using the refreshed permission, and an actual end-to-end redemption using two real devices.
