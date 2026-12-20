@@ -14,7 +14,6 @@ import {
   parsePairwiseInvitationPackage,
   issuePairwisePushPermissions,
   loadMyPairwiseContacts,
-  loadMyPairwisePushPermissions
 } from "./pairwise-identity-client.mjs?v=2";
 import {
   decodePairwiseInvitationInput,
@@ -25,7 +24,8 @@ import {
   savePairwiseContact,
   getPairwiseContact,
   listPairwiseContacts,
-  deletePairwiseContact
+  deletePairwiseContact,
+  savePairwisePushPermission
 } from "./local-store.js?v=43";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=2";
 
@@ -144,22 +144,20 @@ async function refreshPairwiseContacts() {
       invitation_key_hash: row.invitation_key_hash
     }, "refresh");
   }
-  const permissions = await loadMyPairwisePushPermissions(supabase);
-  for (const item of permissions) {
-    const existing = await getPairwiseContact(item.contact_surrogate);
-    if (existing) await saveTestPairwiseContact({
-      contact_surrogate: existing.contact_surrogate,
-      conversation_context: existing.conversation_context,
-      display_name: existing.display_name,
-      permission_ciphertext: item.permission_ciphertext,
-      shared_secret: existing.shared_secret,
-      local_is_canonical_a: existing.local_is_canonical_a,
-      invitation_key_hash: existing.invitation_key_hash
-    }, "permission");
+  let issued = 0;
+  for (const contact of await listPairwiseContacts()) {
+    if (contact.permission_ciphertext) continue;
+    try {
+      const permission_ciphertext = await issuePairwisePushPermissions(supabase, contact.contact_surrogate);
+      await savePairwisePushPermission(contact.contact_surrogate, permission_ciphertext);
+      issued++;
+    } catch (error) {
+      setStatus("Контакт " + contact.display_name + ": push-разрешение пока не получено (" +
+        (error?.message || String(error)) + ").");
+    }
   }
   await renderContacts();
-  setStatus("Обновлено: " + remoteContacts.length + " pairwise-контактов, " +
-    permissions.length + " направленных push-разрешений.");
+  setStatus("Обновлено локально: " + remoteContacts.length + " pairwise-контактов; новых push-разрешений получено: " + issued + ".");
 }
 
 async function renderContacts() {
@@ -321,11 +319,12 @@ $("redeem-invite").addEventListener("click", async () => {
       invitation.display_name
     );
     await savePairwiseContact(contact);
-    setStatus("Приглашение принято. Выпускаю два направленных push-разрешения…");
-    await issuePairwisePushPermissions(supabase, contact.contact_surrogate);
+    setStatus("Приглашение принято. Получаю разрешение для этого устройства…");
+    const permission_ciphertext = await issuePairwisePushPermissions(supabase, contact.contact_surrogate);
+    await savePairwisePushPermission(contact.contact_surrogate, permission_ciphertext);
     await refreshPairwiseContacts();
     history.replaceState({}, "", location.pathname);
-    setStatus("Приглашение принято; оба направления push-разрешений сохранены. Surrogate …" +
+    setStatus("Приглашение принято; разрешение этого устройства сохранено в IndexedDB. Surrogate …" +
       contact.contact_surrogate.slice(-8) + ".");
   } catch (error) { showError(error); }
 });
