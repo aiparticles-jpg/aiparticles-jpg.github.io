@@ -1,5 +1,7 @@
 # Voicelink — Architecture Decisions
 
+> **Historical baseline — superseded for the active pairwise protocol (2026-12-20).** This document records earlier UUID/contact-package/ntfy architecture decisions and is retained as historical context. Do not use its contact-package, raw Subscription ID exchange, or UUID-routing sections as current implementation guidance. The current architecture is documented in [the invitation and push-routing redesign](docs/plans/INVITATION-PACKAGE-REDESIGN.md) and [the active pairwise protocol migration](docs/plans/PAIRWISE-ACTIVE-PROTOCOL-MIGRATION.md). Current push capabilities are stored only in each browser's IndexedDB; there is no server-side `private.push_permissions` table.
+
 This document records decisions explicitly agreed during project discussions. It is a living architecture log, not a claim that every item has already been implemented.
 
 Repository: `aiparticles-jpg/aiparticles-jpg.github.io`  
