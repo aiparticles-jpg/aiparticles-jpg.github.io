@@ -3,12 +3,12 @@ import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
 import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=32";
 import { getCurrentSignalingIdentity } from "./local-identity.js?v=3";
 import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, getMyInvitation, clearMyInvitation, getIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, getSupabaseSequenceState, getSupabaseInboxCursor, listSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity, getPairwiseContact, listPairwiseContacts, savePairwiseContact, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState, migrateLegacyDataToPairwise } from "./local-store.js?v=43";
-import { createPairwiseInvitation, hashPairwiseInvitationId, issuePairwisePushPermissions } from "./pairwise-identity-client.mjs?v=4";
+import { createPairwiseInvitation, hashPairwiseInvitationId } from "./pairwise-identity-client.mjs?v=5";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=2";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveCreatedPairwiseContact, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=3";
 import { isSupabaseContactActive } from "./supabase-contact-migration.mjs?v=1";
 import { loginOneSignalUser, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics } from "./onesignal.js?v=9";
-import { getSupabaseIdentity, getSupabaseClient, registerOneSignalDevice, submitSupabaseDiagnosticSnapshot } from "./supabase-client.js?v=18";
+import { getSupabaseIdentity, getSupabaseClient, submitSupabaseDiagnosticSnapshot } from "./supabase-client.js?v=19";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { createConversationRepositoryClient } from "./conversation-repository-client.mjs?v=1";
 import { mapLegacyPairwiseContacts } from "./pairwise-identity-client.mjs?v=3";
@@ -221,9 +221,7 @@ function handleAppVersionTabActivation(){
   if(!isVoiceLinkCallActive())window.location.reload();
   return;
  }
- if(state.supabaseUserId){
-  void refreshPairwisePushPermissions().catch(error=>debug("[pairwise push] Не удалось обновить разрешения при активации вкладки: "+(error.message||String(error))));
- }
+ /* Push capabilities are exchanged once during invitation redemption / first-message bootstrap. */
  void checkPublishedAppVersion();
 }
 function startAppVersionWatcher(){
@@ -1297,9 +1295,7 @@ async function reconcileMyPairwiseInvitationContact(){
   }
   await savePairwiseContact(contact);
   const peerId=pairwiseUiPeerId(contact.contact_surrogate);
-  try{await issuePairwisePushPermissionsForContact(contact);}
-  catch(error){debug("[pairwise push] Контакт создан после погашения приглашения; выдача push-разрешений отложена: "+(error.message||String(error)));}
-  await refreshContactOptions(peerId);
+   await refreshContactOptions(peerId);
   if(pairwiseInvitationReconcileTimer){clearTimeout(pairwiseInvitationReconcileTimer);pairwiseInvitationReconcileTimer=null;}
   sharedInboxPort?.postMessage({type:"RECOVER"});
   debug("[pairwise invitation] Получатель погасил приглашение; локальный контакт создан по направленному surrogate "+contact.contact_surrogate.slice(0,12)+"…");
@@ -1662,9 +1658,7 @@ async function importContactFromInput(){
   if((await listPairwiseContacts()).some(contact=>contact.invitation_key_hash===keyHash))throw Error("Контакт по этому приглашению уже добавлен.");
   const contact=await resolveRedeemedPairwiseContact(getSupabaseClient(),invitation,name);
   await savePairwiseContact(contact);
-  try{await issuePairwisePushPermissionsForContact(contact);}
-  catch(error){debug("[pairwise push] Контакт добавлен, но выдача push-разрешений не завершилась: "+(error.message||String(error)));}
-  const peerId=pairwiseUiPeerId(contact.contact_surrogate);
+   const peerId=pairwiseUiPeerId(contact.contact_surrogate);
   await refreshContactOptions(peerId);
   els.contactPackage.value="";updatePasteContactButton();els.contactName.value="";
   closeAddContactScreen();clearError();
@@ -2216,61 +2210,9 @@ async function resolvePairwiseUiContact(peerKey){
  if(!contact||typeof contact.shared_secret!=="string"||typeof contact.local_is_canonical_a!=="boolean")return null;
  return contact;
 }
-let pairwisePushRefreshPromise=null;
-let pairwisePushDeviceRegistrationKey="";
-async function ensurePairwisePushDeviceRegistered(){
- if(!state.supabaseUserId)return false;
- const diagnostics=await getOneSignalPushDiagnostics();
- if(diagnostics.permission!=="granted"||!diagnostics.idAvailable)return false;
- const subscriptionId=await getOptionalOneSignalSubscriptionId();
- if(!subscriptionId)return false;
- const registrationKey=state.supabaseUserId+":"+subscriptionId;
- if(pairwisePushDeviceRegistrationKey===registrationKey)return true;
- await registerOneSignalDevice(subscriptionId);
- pairwisePushDeviceRegistrationKey=registrationKey;
- return true;
-}
-async function refreshPairwisePushPermissions(){
- if(!state.supabaseUserId)return 0;
- if(pairwisePushRefreshPromise)return pairwisePushRefreshPromise;
- const attempt=(async()=>{
-  if(!await ensurePairwisePushDeviceRegistered())return 0;
-  const contacts=await listPairwiseContacts();
-  let issued=0;
-  for(const contact of contacts){
-   if(contact.permission_ciphertext)continue;
-   try{
-    await issuePairwisePushPermissionsForContact(contact);
-    issued++;
-   }catch(error){
-    debug("[pairwise push] Не удалось получить локальное разрешение для "+contact.contact_surrogate.slice(0,12)+"…: "+(error.message||String(error)));
-   }
-  }
-  if(issued)debug("[pairwise push] Получено и сохранено локально направленных разрешений: "+issued+".");
-  return issued;
- })();
- pairwisePushRefreshPromise=attempt;
- try{return await attempt;}finally{if(pairwisePushRefreshPromise===attempt)pairwisePushRefreshPromise=null;}
-}
-async function issuePairwisePushPermissionsForContact(contact){
- if(!contact?.contact_surrogate)return false;
- if(contact.permission_ciphertext)return true;
- if(!await ensurePairwisePushDeviceRegistered()){
-  debug("[pairwise push] Устройство не зарегистрировано для push; выдача разрешения отложена.");
-  return false;
- }
- const permissionCiphertext=await issuePairwisePushPermissions(getSupabaseClient(),contact.contact_surrogate);
- await savePairwisePushPermission(contact.contact_surrogate,permissionCiphertext);
- debug("[pairwise push] Зашифрованное разрешение получено и сохранено только в IndexedDB для "+contact.contact_surrogate.slice(0,12)+"…");
- return true;
-}
 async function sendPairwisePush(contact,event,callId,expiresAt){
  if(!contact?.contact_surrogate||!state.supabaseUserId)return false;
- let permission=contact.permission_ciphertext;
- if(typeof permission!=="string"||!permission){
-  await refreshPairwisePushPermissions();
-  permission=(await getPairwiseContact(contact.contact_surrogate))?.permission_ciphertext;
- }
+ const permission=contact.permission_ciphertext;
  if(typeof permission!=="string"||!permission){
   debug("[pairwise push] Нет направленного разрешения для "+contact.contact_surrogate.slice(0,12)+"…; push не отправлен.");
   return false;
@@ -2858,19 +2800,6 @@ async function initializeApp(){
    debug("OneSignal Web Push SDK и серверная идентичность Supabase связаны через OneSignal.login.");
    
    const pushDiagnostics=await getOneSignalPushDiagnostics();
-   if(pushDiagnostics.permission==="granted"&&pushDiagnostics.idAvailable){
-    const subscriptionId=await getOptionalOneSignalSubscriptionId();
-    if(subscriptionId){
-     try{
-      const registration=await registerOneSignalDevice(subscriptionId);
-      pairwisePushDeviceRegistrationKey=state.supabaseUserId+":"+subscriptionId;
-      debug("[OneSignal registration] verified and stored; expires_at="+new Date(registration.expires_at).toISOString()+".");
-      await refreshPairwisePushPermissions();
-     }catch(error){
-      debug("[OneSignal registration] not completed: "+(error.message||String(error)));
-     }
-    }
-   }
    debug("[OneSignal subscription] permission="+pushDiagnostics.permission+
     "; supported="+pushDiagnostics.supported+
     "; optedIn="+(pushDiagnostics.optedIn===null?"unknown":pushDiagnostics.optedIn)+
