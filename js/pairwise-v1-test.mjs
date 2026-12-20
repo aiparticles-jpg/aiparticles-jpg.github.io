@@ -111,8 +111,8 @@ async function ensureIdentity() {
 }
 
 async function ensurePushReady(requestPermission = false) {
-  await ensureIdentity();
   const subscriptionId = requestPermission ? await enableOneSignalPush() : await getOptionalOneSignalSubscriptionId();
+  await ensureIdentity();
   if (!subscriptionId) {
     const diagnostics = await getOneSignalPushDiagnostics();
     throw new Error("Нет активной OneSignal-подписки. Разрешение: " + diagnostics.permission + ".");
