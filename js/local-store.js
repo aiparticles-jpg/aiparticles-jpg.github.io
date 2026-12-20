@@ -490,6 +490,19 @@ export async function touchPairwiseContactActivity(contactSurrogate, timestamp =
   return contact;
 }
 
+export async function markPairwisePushBootstrapSent(contactSurrogate) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  const tx = await openTransaction("pairwise_contacts", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_contacts");
+  const existing = await requestValue(store.get(contact));
+  if (!existing) { tx.abort(); try { await done; } catch {} return null; }
+  const updated = { ...existing, push_bootstrap_sent_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+  store.put(updated);
+  await done;
+  return updated;
+}
+
 export async function savePairwisePushPermission(contactSurrogate, permissionCiphertext) {
   if (typeof contactSurrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(contactSurrogate) ||
       typeof permissionCiphertext !== "string" || !PAIRWISE_PERMISSION_RE.test(permissionCiphertext)) {
