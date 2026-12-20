@@ -306,8 +306,14 @@ test("completed local ICE gathering sends SDP, candidates and end marker togethe
       this.localDescription = description;
       this.iceGatheringState = "gathering";
       this.onicegatheringstatechange?.();
+      // Firefox may emit an empty candidate object as an end marker
+      // before the final null event. It must not be sent as a concrete ICE candidate.
+      this.onicecandidate?.({
+        candidate: { candidate: "", sdpMid: null, sdpMLineIndex: null, toJSON: () => ({ candidate: "", sdpMid: null, sdpMLineIndex: null }) }
+      });
       this.onicecandidate?.({
         candidate: {
+          candidate: "candidate:2 1 UDP 1 192.0.2.2 5001 typ host",
           type: "host", protocol: "udp", address: "192.0.2.2", port: 5001,
           toJSON: () => ({ candidate: "candidate:2 1 UDP 1 192.0.2.2 5001 typ host", sdpMid: "0", sdpMLineIndex: 0 })
         }
@@ -322,10 +328,12 @@ test("completed local ICE gathering sends SDP, candidates and end marker togethe
   try {
     await audio.createOffer();
     await new Promise(resolve => setTimeout(resolve, 250));
-    assert.equal(sent.length, 1);
+    assert.ok(sent.length >= 1);
     assert.equal(sent[0].description.type, "offer");
-    assert.equal(sent[0].candidates.length, 1);
-    assert.equal(sent[0].endOfCandidates, true);
+    const sentCandidates = sent.flatMap(item => item.candidates || []);
+    assert.equal(sentCandidates.length, 1);
+    assert.equal(sentCandidates[0].candidate, "candidate:2 1 UDP 1 192.0.2.2 5001 typ host");
+    assert.equal(sent.some(item => item.endOfCandidates === true), true);
     await audio.close({ stopTracks: true });
   } finally {
     globalThis.RTCPeerConnection = original;

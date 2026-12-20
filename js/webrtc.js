@@ -682,6 +682,13 @@ export class WebRtcAudio {
     pc.onicecandidate=event=>{
       if(!isCurrent())return;
       if(event.candidate){
+        // Some browsers emit an empty RTCIceCandidate as an end-of-candidates
+        // marker before the final null event. It is not a concrete candidate
+        // and must never enter the pairwise ICE message validator.
+        if(typeof event.candidate.candidate!=="string"||!event.candidate.candidate.trim()){
+          this.onState("PC["+this.pcDiagnosticId+"] ICE empty end-of-candidates marker ignored; waiting for gathering completion.");
+          return;
+        }
         this.lastIceCandidateAt=Date.now();this.localCandidateCount++;
         const batch=this.iceBatching;
         if(batch&&!batch.stopped){
