@@ -1,7 +1,7 @@
 import { WebRtcAudio } from "./webrtc.js?v=47";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
 import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=33";
-import { getCurrentSignalingIdentity } from "./local-identity.js?v=3";
+import { getCurrentSignalingIdentity } from "./local-identity.js?v=4";
 import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, getMyInvitation, clearMyInvitation, getIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, getSupabaseSequenceState, getSupabaseInboxCursor, listSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity, getPairwiseContact, listPairwiseContacts, savePairwiseContact, saveIssuedPairwiseInvitation, listIssuedPairwiseInvitations, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState, migrateLegacyDataToPairwise } from "./local-store.js?v=51";
 import { createPairwiseInvitation, inspectPairwiseInvitation } from "./pairwise-identity-client.mjs?v=10";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=2";
