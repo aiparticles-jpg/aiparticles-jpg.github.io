@@ -70,6 +70,7 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
     local_is_canonical_a: contact.local_is_canonical_a,
     shared_secret: invitation.invitation_id,
     invitation_key_hash: contact.invitation_key_hash,
+    ...(redemption.permission_ciphertext ? { permission_ciphertext: redemption.permission_ciphertext } : {}),
     ...(typeof displayName === "string" && displayName ? { display_name: displayName } : {})
   });
 }
