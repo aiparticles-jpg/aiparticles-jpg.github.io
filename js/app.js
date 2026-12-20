@@ -2,8 +2,8 @@ import { WebRtcAudio } from "./webrtc.js?v=47";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
 import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=32";
 import { getCurrentSignalingIdentity } from "./local-identity.js?v=3";
-import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, getMyInvitation, clearMyInvitation, getIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, getSupabaseSequenceState, getSupabaseInboxCursor, listSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity, getPairwiseContact, listPairwiseContacts, savePairwiseContact, touchPairwiseContactActivity, deletePairwiseContact, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState, migrateLegacyDataToPairwise } from "./local-store.js?v=43";
-import { createPairwiseInvitation, hashPairwiseInvitationId, issuePairwisePushPermissions, loadMyPairwisePushPermissions } from "./pairwise-identity-client.mjs?v=2";
+import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, getMyInvitation, clearMyInvitation, getIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, getSupabaseSequenceState, getSupabaseInboxCursor, listSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity, getPairwiseContact, listPairwiseContacts, savePairwiseContact, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState, migrateLegacyDataToPairwise } from "./local-store.js?v=43";
+import { createPairwiseInvitation, hashPairwiseInvitationId, issuePairwisePushPermissions } from "./pairwise-identity-client.mjs?v=2";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=2";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveCreatedPairwiseContact, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=3";
 import { isSupabaseContactActive } from "./supabase-contact-migration.mjs?v=1";
@@ -2234,37 +2234,34 @@ async function refreshPairwisePushPermissions(){
  if(!state.supabaseUserId)return 0;
  if(pairwisePushRefreshPromise)return pairwisePushRefreshPromise;
  const attempt=(async()=>{
-  const permissions=await loadMyPairwisePushPermissions(getSupabaseClient());
-  let stored=0;
-  for(const item of permissions){
-   const contact=await getPairwiseContact(item.contact_surrogate);
-   if(!contact)continue;
-   await savePairwiseContact({
-    contact_surrogate:contact.contact_surrogate,
-    conversation_context:contact.conversation_context,
-    display_name:contact.display_name,
-    permission_ciphertext:item.permission_ciphertext,
-    shared_secret:contact.shared_secret,
-    local_is_canonical_a:contact.local_is_canonical_a,
-    invitation_key_hash:contact.invitation_key_hash
-   });
-   stored++;
+  if(!await ensurePairwisePushDeviceRegistered())return 0;
+  const contacts=await listPairwiseContacts();
+  let issued=0;
+  for(const contact of contacts){
+   if(contact.permission_ciphertext)continue;
+   try{
+    await issuePairwisePushPermissionsForContact(contact);
+    issued++;
+   }catch(error){
+    debug("[pairwise push] Не удалось получить локальное разрешение для "+contact.contact_surrogate.slice(0,12)+"…: "+(error.message||String(error)));
+   }
   }
-  if(stored)debug("[pairwise push] Загружено направленных разрешений: "+stored+".");
-  return stored;
+  if(issued)debug("[pairwise push] Получено и сохранено локально направленных разрешений: "+issued+".");
+  return issued;
  })();
  pairwisePushRefreshPromise=attempt;
  try{return await attempt;}finally{if(pairwisePushRefreshPromise===attempt)pairwisePushRefreshPromise=null;}
 }
 async function issuePairwisePushPermissionsForContact(contact){
  if(!contact?.contact_surrogate)return false;
+ if(contact.permission_ciphertext)return true;
  if(!await ensurePairwisePushDeviceRegistered()){
-  debug("[pairwise push] Устройство не зарегистрировано для push; выдача разрешений отложена.");
+  debug("[pairwise push] Устройство не зарегистрировано для push; выдача разрешения отложена.");
   return false;
  }
- await issuePairwisePushPermissions(getSupabaseClient(),contact.contact_surrogate);
- await refreshPairwisePushPermissions();
- debug("[pairwise push] Сервер сохранил оба направленных разрешения для контакта "+contact.contact_surrogate.slice(0,12)+"…");
+ const permissionCiphertext=await issuePairwisePushPermissions(getSupabaseClient(),contact.contact_surrogate);
+ await savePairwisePushPermission(contact.contact_surrogate,permissionCiphertext);
+ debug("[pairwise push] Зашифрованное разрешение получено и сохранено только в IndexedDB для "+contact.contact_surrogate.slice(0,12)+"…");
  return true;
 }
 async function sendPairwisePush(contact,event,callId,expiresAt){
