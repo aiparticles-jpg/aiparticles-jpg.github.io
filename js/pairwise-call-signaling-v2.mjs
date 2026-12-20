@@ -4,6 +4,20 @@ const OFFER_TTL_MS = 45_000;
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const CALL_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+function normalizeCandidate(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value) ||
+      typeof value.candidate !== "string" || !value.candidate.trim() ||
+      value.candidate.length > 4096) {
+    throw new TypeError("Invalid pairwise ICE candidate: candidate string is missing, empty, or too long.");
+  }
+  const sdpMid = typeof value.sdpMid === "string" && value.sdpMid.length <= 128
+    ? value.sdpMid : null;
+  const sdpMLineIndex = Number.isInteger(value.sdpMLineIndex) &&
+    value.sdpMLineIndex >= 0 && value.sdpMLineIndex <= 255
+    ? value.sdpMLineIndex : null;
+  return { candidate: value.candidate, sdpMid, sdpMLineIndex };
+}
+
 /**
  * Adapts WebRtcAudio's SDP/ICE batches to encrypted pairwise v2 Inbox messages.
  * The caller supplies a Worker-backed publish(type, body) function; no peer
@@ -49,12 +63,12 @@ export function createPairwiseCallSignalingTransport({ callId, video = false, pu
     const candidates = Array.isArray(payload.candidates) ? payload.candidates : [];
     for (const candidate of candidates) {
       await send("call_ice", {
-        call_id: callId, expires_at: now() + SESSION_TTL_MS, candidate
+        call_id: callId, expires_at: now() + SESSION_TTL_MS, candidate: normalizeCandidate(candidate)
       });
     }
     if (payload.candidate) {
       await send("call_ice", {
-        call_id: callId, expires_at: now() + SESSION_TTL_MS, candidate: payload.candidate
+        call_id: callId, expires_at: now() + SESSION_TTL_MS, candidate: normalizeCandidate(payload.candidate)
       });
     }
     // End-of-candidates is intentionally not signaled: the current v2
