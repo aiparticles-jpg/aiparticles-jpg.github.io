@@ -1530,7 +1530,6 @@ async function saveSelectedContactName(){
    if(!contact)throw Error("Pairwise-контакт не найден в локальной адресной книге.");
    await savePairwiseContact({
     contact_surrogate:contact.contact_surrogate,
-    conversation_context:contact.conversation_context,
     display_name:name,
     permission_ciphertext:contact.permission_ciphertext,
     shared_secret:contact.shared_secret,
