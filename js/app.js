@@ -1685,7 +1685,7 @@ async function importContactFromInput({keepExistingName=false}={}){
   }
   let contact=pendingRedeemedPairwiseContact;
   if(!contact){
-   contact=await resolveRedeemedPairwiseContact(getSupabaseClient(),invitation,name);
+   contact=await resolveRedeemedPairwiseContact(getSupabaseClient(),invitation,name,contacts);
    pendingRedeemedPairwiseContact=contact;
   }
   const latestContacts=await listPairwiseContacts();
