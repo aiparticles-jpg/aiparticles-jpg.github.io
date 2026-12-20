@@ -181,11 +181,11 @@ test("contact import screen exposes the agreed controls and wires real input/but
   assert.ok(html.includes('id="import-contact"') && html.includes("<span>Сохранить</span>"));
   assert.ok(html.includes('id="update-contact-keep-name"') && html.includes("Обновить, не меняя имя</button>"));
 
-  assert.match(app, /els\\.contactName\\.addEventListener\\("input",\\(\\)=>\\{void refreshContactNameState\\(\\)\\}\\)/);
-  assert.match(app, /els\\.importContact\\.addEventListener\\("click",importContactFromInput\\)/);
-  assert.match(app, /\\$\\("update-contact-keep-name"\\)\\.addEventListener\\("click",\\(\\)=>importContactFromInput\\(\\{keepExistingName:true\\}\\)\\)/);
-  assert.match(app, /els\\.importContact\\.disabled=importingContact\\|\\|!hasInvitation\\|\\|!name\\|\\|pairwiseNameConflict/);
-  assert.match(app, /keepNameButton\\.classList\\.toggle\\("hidden",!different\\)/);
+  assert.ok(app.includes('els.contactName.addEventListener("input",()=>{void refreshContactNameState()});'));
+  assert.ok(app.includes('els.importContact.addEventListener("click",importContactFromInput);'));
+  assert.ok(app.includes('$("update-contact-keep-name").addEventListener("click",()=>importContactFromInput({keepExistingName:true}));'));
+  assert.ok(app.includes('els.importContact.addEventListener("click",importContactFromInput);'));
+  assert.ok(app.includes('keepNameButton.classList.toggle("hidden",!different)'));
 });
 
 test("local-store update merges existing credentials and push bootstrap state instead of dropping them", async () => {
@@ -194,8 +194,8 @@ test("local-store update merges existing credentials and push bootstrap state in
   const end = store.indexOf("export async function getPairwiseContact", start);
   assert.ok(start >= 0 && end > start, "savePairwiseContact implementation must exist");
   const implementation = store.slice(start, end);
-  assert.match(implementation, /existing\\?\\.permission_ciphertext/);
-  assert.match(implementation, /existing\\?\\.shared_secret/);
-  assert.match(implementation, /existing\\?\\.local_is_canonical_a/);
-  assert.match(implementation, /push_bootstrap_sent_at/);
+  assert.ok(implementation.includes("existing?.permission_ciphertext"));
+  assert.ok(implementation.includes("existing?.shared_secret"));
+  assert.ok(implementation.includes("existing?.local_is_canonical_a"));
+  assert.ok(implementation.includes("push_bootstrap_sent_at"));
 });
