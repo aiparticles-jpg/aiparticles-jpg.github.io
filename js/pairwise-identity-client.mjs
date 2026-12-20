@@ -177,26 +177,10 @@ export async function issuePairwisePushPermissions(supabase, contactSurrogate) {
     body: { contact_surrogate: contactSurrogate }
   });
   if (error) throw error;
-  if (!data || data.ok !== true || data.stored !== true) {
+  if (!data || data.ok !== true ||
+      typeof data.permission_ciphertext !== "string" ||
+      !PERMISSION_RE.test(data.permission_ciphertext)) {
     fail("push_permission_issuance_failed");
   }
-  return Object.freeze({ ok: true, stored: true });
-}
-
-export async function loadMyPairwisePushPermissions(supabase) {
-  if (!supabase || typeof supabase.rpc !== "function") fail("supabase_client_required");
-  const { data, error } = await supabase.rpc("get_my_push_permissions_v1");
-  if (error) throw error;
-  if (!Array.isArray(data)) fail("invalid_push_permission_list");
-  return Object.freeze(data.map(row => {
-    if (!row || !SURROGATE_RE.test(row.contact_surrogate) ||
-        typeof row.permission_ciphertext !== "string" ||
-        !PERMISSION_RE.test(row.permission_ciphertext)) {
-      fail("invalid_push_permission_record");
-    }
-    return Object.freeze({
-      contact_surrogate: row.contact_surrogate,
-      permission_ciphertext: row.permission_ciphertext
-    });
-  }));
+  return data.permission_ciphertext;
 }
