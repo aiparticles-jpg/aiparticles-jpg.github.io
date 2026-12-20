@@ -44,7 +44,8 @@ Deno.serve(async req=>{
  const row=Array.isArray(rows)?rows[0]:rows;
  if(error||!row)return json({ok:false,error:"invitation_invalid_or_already_used"},409);
  let permissionCiphertext:string|null=null;
- const ownerSubscriptionCiphertext=row.invitation_payload?.push_subscription_ciphertext??null;\n if(ownerSubscriptionCiphertext){
+ const ownerSubscriptionCiphertext=row.invitation_payload?.push_subscription_ciphertext??null;
+ if(ownerSubscriptionCiphertext){
   try{
    const {data:key,error:keyError}=await admin.rpc("get_push_permission_key_for_service_v1");
    if(keyError||typeof key!=="string"||!/^[0-9a-f]{64}$/i.test(key))return json({ok:false,error:"push_key_unavailable"},503);
