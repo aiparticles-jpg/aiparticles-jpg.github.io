@@ -179,7 +179,7 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
       await savePairwiseInboxQuarantine({
         contactSurrogate: row.sender_surrogate,
         recipientSeq: row.recipient_seq,
-        payload: { sender_seq: row.sender_seq, conversation_context: row.conversation_context, payload: row.payload, created_at: row.created_at },
+        payload: { sender_seq: row.sender_seq, payload: row.payload, created_at: row.created_at },
         reason: "invalid_pairwise_call_message:" + String(error?.message || error).slice(0, 100)
       });
       return;
