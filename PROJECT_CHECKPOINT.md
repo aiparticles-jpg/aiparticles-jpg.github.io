@@ -495,3 +495,17 @@ Implemented in the main add-contact screen:
 - Existing-contact re-import deliberately avoids calling the redemption endpoint: the invitation-derived surrogate proves it is the same local pairwise contact, while redemption would be rejected by the backend's existing-pair guard. The local contact record is updated in place.
 
 Files: `index.html`, `js/app.js`, `js/bootstrap.js`.
+
+
+## Pairwise contact import regression coverage (2026-12-21)
+
+The contact add/update flow now has a dedicated CI workflow:
+- `.github/workflows/pairwise-contact-import-tests.yml`
+- `tests/pairwise-contact-name-domain.test.mjs`: domain rules (identity-first matching, name normalization, conflict checks).
+- `tests/pairwise-contact-import-integration.test.mjs`: executes the actual `refreshContactNameState`, `importContactFromInput`, and `saveImportedPairwiseContact` functions extracted from `js/app.js` with controlled store/backend dependencies; verifies fail-closed lookup errors and credential forwarding.
+- `tests/contact-import-ui.browser.mjs`: Chromium interactions against the actual contact screen markup and actual app handler functions. It covers same contact/same name, rename, keep existing name, new/free name, new/occupied name then editing to a free name, a collision introduced between redemption and save, and name lookup failure.
+
+Successful CI run: https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50685077039
+Result: all 277 repository Node tests passed; Chromium UI interaction scenarios passed; app JavaScript syntax checks passed.
+
+Test boundary: the browser scenario harness uses controlled/mock local-store and redemption dependencies. It exercises real DOM controls and app handler code, but does not perform a live Supabase redemption, a real IndexedDB persistence cycle, or a manual Firefox Android run. Those remain separate validation layers and must not be described as covered by this CI result.
