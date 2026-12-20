@@ -13,6 +13,7 @@ import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { createConversationRepositoryClient } from "./conversation-repository-client.mjs?v=1";
 import { mapLegacyPairwiseContacts, derivePairwiseContactSurrogate } from "./pairwise-identity-client.mjs?v=9";
 import { createPairwiseCallSignalingTransport } from "./pairwise-call-signaling-v2.mjs?v=2";
+import { normalizePairwiseContactName, resolvePairwiseContactNameState, choosePairwiseContactDisplayName, hasPairwiseContactNameConflict } from "./pairwise-contact-name-domain.mjs?v=1";
 import { acquirePairwiseCallTabLock } from "./pairwise-call-lock-v2.mjs?v=2";
 import { createPairwiseOutgoingCallState } from "./pairwise-call-domain-v2.mjs?v=2";
 
@@ -1594,9 +1595,7 @@ let pairwiseNameConflict=false;
 let pendingRedeemedPairwiseContact=null;
 let contactNameLookupRevision=0;
 
-function normalizeContactName(value){
- return String(value??"").normalize("NFC").trim().toLocaleLowerCase("ru-RU");
-}
+const normalizeContactName=normalizePairwiseContactName;
 function setContactNameStatus(message="",isWarning=false){
  els.contactNameStatus.textContent=message;
  els.contactNameStatus.classList.toggle("hidden",!message);
@@ -1626,19 +1625,10 @@ async function refreshContactNameState(){
  }
  try{
   const contacts=await listPairwiseContacts();
-  let existing=null;
-  for(const contact of contacts){
-   if(typeof contact?.contact_surrogate!=="string"||typeof contact.local_is_canonical_a!=="boolean")continue;
-   const expected=await derivePairwiseContactSurrogate(invitation.invitation_id,contact.local_is_canonical_a);
-   if(expected===contact.contact_surrogate){existing=contact;break;}
-  }
+  const state=await resolvePairwiseContactNameState({invitation,contacts,name,deriveSurrogate:derivePairwiseContactSurrogate});
   if(revision!==contactNameLookupRevision||invitation!==currentPairwiseInvitation)return;
-  matchingPairwiseContact=existing;
-  const normalized=normalizeContactName(name);
-  const duplicate=existing?null:contacts.find(contact=>
-   normalizeContactName(contact?.display_name||"")===normalized&&normalized
-  );
-  pairwiseNameConflict=!!duplicate;
+  matchingPairwiseContact=state.existingContact;
+  pairwiseNameConflict=state.nameConflict;
   if(existing){
    const currentName=existing.display_name||"Контакт";
    setContactNameStatus("Этот контакт уже существует под именем «"+currentName+"».");
@@ -1650,8 +1640,8 @@ async function refreshContactNameState(){
   updateImportContactButton();
  }catch(error){
   if(revision!==contactNameLookupRevision)return;
-  matchingPairwiseContact=null;pairwiseNameConflict=false;
-  setContactNameStatus("");
+  matchingPairwiseContact=null;pairwiseNameConflict=true;
+  setContactNameStatus("Не удалось проверить имя контакта. Повторите проверку.",true);
   updateImportContactButton();
   debug("Не удалось проверить совпадение имени контакта: "+(error.message||String(error)));
  }
@@ -1689,7 +1679,7 @@ async function importContactFromInput({keepExistingName=false}={}){
    if(expected===contact.contact_surrogate){existing=contact;break;}
   }
   if(existing){
-   const displayName=keepExistingName||normalizeContactName(name)===normalizeContactName(existing.display_name||"")?(existing.display_name||name):name;
+   const displayName=choosePairwiseContactDisplayName({requestedName:name,existingContact:existing,keepExistingName});
    await saveImportedPairwiseContact(existing,displayName);
    return;
   }
@@ -1699,8 +1689,7 @@ async function importContactFromInput({keepExistingName=false}={}){
    pendingRedeemedPairwiseContact=contact;
   }
   const latestContacts=await listPairwiseContacts();
-  const normalized=normalizeContactName(name);
-  const duplicate=latestContacts.find(item=>normalizeContactName(item?.display_name||"")===normalized&&normalized);
+  const duplicate=hasPairwiseContactNameConflict(latestContacts,name);
   if(duplicate){
    pairwiseNameConflict=true;
    matchingPairwiseContact=null;
