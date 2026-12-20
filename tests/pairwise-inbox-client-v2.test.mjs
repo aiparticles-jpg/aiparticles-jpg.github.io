@@ -16,7 +16,6 @@ const contactA = {
 };
 const contactB = {
   contact_surrogate: "c".repeat(64),
-  conversation_context: context,
   local_is_canonical_a: false,
   shared_secret: secret
 };
