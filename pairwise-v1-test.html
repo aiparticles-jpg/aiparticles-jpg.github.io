@@ -50,13 +50,13 @@
     <strong>Принять приглашение</strong>
     <label for="invite-input">Вставьте ссылку или JSON-пакет приглашения</label>
     <textarea id="invite-input" placeholder="https://…/pairwise-v1-test.html#contact=…"></textarea>
-    <button id="redeem-invite">Принять и выдать push-разрешения</button>
+    <button id="redeem-invite">Принять приглашение и получить разрешение</button>
   </section>
 
   <section>
     <strong>Pairwise-контакты на этом устройстве</strong>
-    <p class="muted">«Обновить» восстанавливает локальные записи и постоянные push-разрешения с сервера. «Удалить локально» не отзывает разрешение на сервере.</p>
-    <button id="refresh-contacts" class="secondary">Обновить контакты и разрешения</button>
+    <p class="muted">«Обновить» синхронизирует контакты и получает недостающие разрешения. Зашифрованное разрешение хранится только в IndexedDB этого браузера. Удаление контакта удаляет и локальную копию разрешения; серверной копии для восстановления нет.</p>
+    <button id="refresh-contacts" class="secondary">Обновить контакты и получить недостающие разрешения</button>
     <div id="contacts" style="margin-top:12px">Пока нет локальных pairwise-контактов.</div>
   </section>
 
