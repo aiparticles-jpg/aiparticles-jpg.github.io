@@ -44,6 +44,8 @@ begin
   from auth.users u1
   join auth.users u2 on u1.id<>u2.id
   where u1.is_anonymous is true and u2.is_anonymous is true
+    and not exists(select 1 from private.pairwise_contacts l
+      where l.user_a=least(u1.id,u2.id) and l.user_b=greatest(u1.id,u2.id))
   order by u1.created_at,u2.created_at
   limit 1;
 
