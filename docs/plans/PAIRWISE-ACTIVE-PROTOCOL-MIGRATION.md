@@ -2,7 +2,7 @@
 
 **Branch:** pairwise-active-protocol-v1  
 **Baseline:** main at 29b2bc94a0d699ed6b0f6fe1321692314f875583  
-**Status (2026-12-20):** the active app has pairwise v2 invitations, native pairwise contacts, chat routing, SharedWorker Inbox processing, pairwise call signaling/UI, and pairwise push-sender integration. Pairwise database schema is live and the legacy UUID database schema cleanup has been applied. Push permission ciphertext is browser-local only: the live `private.push_permissions` table and its read/store RPCs have been removed. The latest local-only client/Edge Function changes are committed; fresh two-browser E2E and final Pages publication must be checked separately.
+**Status (2026-12-20):** the active app has pairwise v2 invitations, native pairwise contacts, chat routing, SharedWorker Inbox processing, pairwise call signaling/UI, and pairwise push-sender integration. Pairwise database schema is live and legacy UUID database cleanup has been applied. Push permissions are exchanged in two directions without a device registry or permanent server-side permission store: creator-to-redeemer during invitation redemption, and redeemer-to-creator in the first ordinary pairwise message payload. Exactly three Edge Functions remain in the active flow: `create-pairwise-invitation`, `redeem-pairwise-invitation`, and `submit-pairwise-message`. Retired bootstrap/issuance endpoints return HTTP 410 and have no active repository call sites; registry deletion remains pending. E2EE message content is still client-encrypted/client-decrypted, while the trusted Edge Functions and Render can decrypt only the separate push-routing ciphertext.
 
 ## 1. Current implementation and verification boundary
 
