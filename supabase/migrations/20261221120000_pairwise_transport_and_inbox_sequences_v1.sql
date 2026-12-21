@@ -89,6 +89,7 @@ begin
     raise exception 'invalid_pairwise_push_permission' using errcode = '22023';
   end if;
   select * into v_pair from private.resolve_pairwise_contact_v1(v_sender_id, p_contact_surrogate);
+  perform pg_advisory_xact_lock(hashtextextended(v_sender_id::text || '|' || v_pair.peer_id::text, 0));
 
   select m.message_id, m.inbox_seq, m.created_at, m.payload into v_existing
   from private.pairwise_inbox_messages m
