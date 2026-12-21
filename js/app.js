@@ -1383,7 +1383,7 @@ async function startSupabaseInbox(){
    });
    sharedInboxPort=sharedInboxWorker.port;
    sharedInboxTransportActive=true;
-   sharedInboxPort.onmessage=async event=>{
+   sharedInboxPort.addEventListener("message",async event=>{
     const message=event.data||{};
     if(message.type==="PAIRWISE_OUTBOUND_MESSAGE_RESULT"){
      const pending=sharedInboxPublishRequests.get(message.requestId);
@@ -1423,7 +1423,7 @@ async function startSupabaseInbox(){
     }else if(message.type==="STATUS"){
      debug("[SharedWorker Inbox] status="+JSON.stringify(message.snapshot||{}));
     }
-   };
+   });
    sharedInboxPort.start();
    sharedInboxAuthSubscription=authClient.auth.onAuthStateChange((eventName,session)=>{
     if(session?.user?.id?.toLowerCase()===state.supabaseUserId.toLowerCase()&&session.access_token){
