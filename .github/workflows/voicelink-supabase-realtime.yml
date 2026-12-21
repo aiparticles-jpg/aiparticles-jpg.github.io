@@ -3,14 +3,12 @@ name: VoiceLink Supabase private Broadcast test
 on:
   push:
     paths:
-      - "backend/scripts/test-supabase-flow.js"
-      - "backend/scripts/test-supabase-realtime.js"
+      - "backend/scripts/test-pairwise-private-broadcast.mjs"
       - "backend/scripts/test-supabase-envelope.mjs"
       - "backend/scripts/inspect-supabase-state.js"
       - "js/supabase-protocol.mjs"
       - "backend/scripts/apply-supabase-realtime-migration.js"
       - "backend/scripts/apply-supabase-message-timestamp-migration.js"
-      - "backend/scripts/apply-supabase-recipient-sequence-migration.js"
       - "backend/package.json"
       - "supabase/migrations/**"
       - ".github/workflows/voicelink-supabase-realtime.yml"
@@ -56,14 +54,5 @@ jobs:
           test -n "$SUPABASE_DB_URL" || (echo "Missing GitHub Actions secret: SUPABASE_DB_URL" && exit 1)
           node scripts/test-supabase-envelope.mjs
           node scripts/apply-supabase-realtime-migration.js
-          node scripts/apply-supabase-recipient-sequence-migration.js
-          node scripts/test-supabase-flow.js
-          node scripts/test-supabase-realtime.js
+          node scripts/test-pairwise-private-broadcast.mjs
 
-      - name: Verify redeemed Firefox invitation and inbox (read-only)
-        working-directory: backend
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-          SUPABASE_DIAG_OWNER_ID: "67a312fc-d135-40f6-9b6c-b958c373e86b"
-        run: node scripts/inspect-supabase-state.js
