@@ -232,6 +232,7 @@ async function connect(port, id, token) {
     });
   }
   await client.realtime.setAuth();
+  send(port, "WORKER_DEBUG", { message: "[SharedWorker] CONNECT auth accepted." });
   if (!ports.has(port)) throw new Error("SharedWorker port закрыт во время CONNECT.");
   if (!channel) {
     channel = client.channel("inbox:" + userId, { config: { private: true } })
@@ -270,7 +271,9 @@ async function connect(port, id, token) {
         }
       });
   }
+  send(port, "WORKER_DEBUG", { message: "[SharedWorker] CONNECT reading durable Inbox cursor." });
   const cursor = await getPairwiseInboxCursor();
+  send(port, "WORKER_DEBUG", { message: "[SharedWorker] CONNECT durable Inbox cursor loaded." });
   // Auth can emit INITIAL_SESSION/TOKEN_REFRESHED immediately after the page
   // posts CONNECT, while this async handshake is still awaiting IndexedDB.
   // Apply every queued token before making the port eligible.
@@ -323,6 +326,7 @@ function handlePortMessage(port, message) {
     return;
   }
   if (data.type === "CONNECT") {
+    send(port, "WORKER_DEBUG", { message: "[SharedWorker] CONNECT request received." });
     // Serialize CONNECT handshakes: setAuth is client-wide, not port-local.
     const attempt = connectTail.then(() => connect(port, data.userId, data.accessToken));
     connectTail = attempt.catch(() => {});
