@@ -1,4 +1,4 @@
-name: Pairwise IndexedDB v9 transport migration tests
+name: Pairwise IndexedDB v10 transport migration tests
 
 on:
   push:
@@ -37,7 +37,7 @@ jobs:
           done
           cat /tmp/voicelink-http.log
           exit 1
-      - name: Test v7 to v9 migration and transport state isolation
+      - name: Test v7 to v10 migration and transport state isolation
         env:
           VOICELINK_BASE_URL: http://127.0.0.1:4173/
         run: node tests/pairwise-local-store-browser.mjs
