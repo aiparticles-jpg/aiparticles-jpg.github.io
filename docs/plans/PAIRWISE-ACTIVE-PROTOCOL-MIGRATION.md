@@ -1,8 +1,8 @@
 # VoiceLink — active app pairwise protocol migration
 
-**Branch:** pairwise-active-protocol-v1  
+**Branch:** main  
 **Baseline:** main at 29b2bc94a0d699ed6b0f6fe1321692314f875583  
-**Status (2026-12-20):** the active app has pairwise v2 invitations, native pairwise contacts, chat routing, SharedWorker Inbox processing, pairwise call signaling/UI, and pairwise push-sender integration. Pairwise database schema is live and legacy UUID database cleanup has been applied. Push permissions are exchanged in two directions without a device registry or permanent server-side permission store: creator-to-redeemer during invitation redemption, and redeemer-to-creator in the first ordinary pairwise message payload. Exactly three Edge Functions remain in the active flow: `create-pairwise-invitation`, `redeem-pairwise-invitation`, and `submit-pairwise-message`. Retired bootstrap/issuance endpoints return HTTP 410 and have no active repository call sites; registry deletion remains pending. E2EE message content is still client-encrypted/client-decrypted, while the trusted Edge Functions and Render can decrypt only the separate push-routing ciphertext.
+**Status (2026-12-22):** the active pairwise v2 app and Supabase schema are deployed. The live `20261221224616_pairwise_random_64bit_contact_surrogates_v1` migration replaces invitation-derived contact aliases with two independent random 64-bit directional aliases (16 lowercase hex characters), removes `private.pairwise_contacts.created_at`, and resets all existing server-side pair rows. IndexedDB schema v11 clears old local contact, conversation, call-history, outbox, sequence, and pending-Inbox data while retaining issued invitation secrets. All active client, SharedWorker, Edge Function, Render, and Service Worker validators use the 16-hex alias format. The live SQL integration test, complete 307-test repository suite, browser UI scenarios, syntax workflow, GitHub Pages deployment, and two-browser push-receipt E2E have passed. The E2E verifies invitation redemption, first-message reverse push bootstrap, bidirectional push delivery, local-delete suppression, and stable alias restoration. Exactly three Edge Functions remain in the active flow: `create-pairwise-invitation`, `redeem-pairwise-invitation`, and `submit-pairwise-message`. Push permissions are exchanged without a device registry or permanent server-side permission store. E2EE message content remains client-encrypted/client-decrypted; trusted Edge Functions and Render decrypt only the separate push-routing ciphertext.
 
 ## 1. Current implementation and verification boundary
 
@@ -772,3 +772,24 @@ This section supersedes the earlier device-registration, recurring issuance, and
 - Reset all existing pairwise contact rows. This intentionally invalidates old contact aliases and requires users to add those contacts again. Supabase Auth identities remain unchanged; existing Inbox messages were absent at reset time.
 - IndexedDB schema v11 clears local contact, conversation, call-history, outbox, sequence, and pending-Inbox stores. Issued invitation records are retained for secret recovery on newly established pairs.
 - E2EE message encryption is unchanged: clients encrypt/decrypt, and Supabase transports ciphertext.
+
+
+## 75. End-to-end alignment for random 64-bit aliases (2026-12-22)
+
+The first live two-browser run exposed stale 256-bit alias validators that had not been included in the initial schema/client cutover. They were corrected before declaring the migration complete:
+
+- `js/pairwise-inbox-client-v2.mjs` now accepts only 16-character lowercase hexadecimal contact aliases.
+- `js/pairwise-sharedworker-inbox-v2.mjs` and the SharedWorker sender-head diagnostics use the same 16-character format.
+- `supabase/functions/submit-pairwise-message/index.ts` validates the 16-character alias before resolving and submitting an encrypted Inbox message; the updated Edge Function is active.
+- The SharedWorker, Inbox client, and E2E page cache keys were bumped so deployed clients do not reuse the old 64-character validators.
+- Backend push-permission validation and the Service Worker already used the 16-character format and were checked against the same contract.
+
+Verification after these corrections:
+
+- Live Supabase schema inspection confirms `private.pairwise_contacts` contains only `user_a`, `user_b`, the two directional surrogate columns, and `invitation_key_hash`; `created_at` is absent. The reset left zero pair rows and zero pairwise Inbox messages.
+- The transactional SQL integration test passed against live Supabase. It checked random 16-hex directional aliases, independent directional values, SHA-256 invitation hash retention, one-time invitation deletion, and stable aliases on repeat invitation redemption; its test writes were rolled back.
+- The full repository regression workflow passed: 307 tests, including the contact-import browser scenarios.
+- Browser module syntax validation and GitHub Pages deployment passed.
+- The real two-browser push-receipt E2E passed. Both anonymous sessions created/redeemed a pair, exchanged the reverse push bootstrap through the first ordinary message, delivered pushes in both directions, verified local-delete suppression, and restored the same alias and permission after refresh.
+
+No old contact rows or old local contact records are migrated. Users must add contacts again; this is the explicitly accepted reset boundary.
