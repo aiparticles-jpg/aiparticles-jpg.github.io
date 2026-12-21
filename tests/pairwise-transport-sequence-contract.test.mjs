@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = path => readFile(new URL("../" + path, import.meta.url), "utf8");
-const [migration, store, client, processor, envelope, edge, runtime] = await Promise.all([
+const [migration, projectionMigration, store, client, processor, envelope, edge, runtime] = await Promise.all([
   read("supabase/migrations/20261221122535_pairwise_transport_and_inbox_sequences_v1.sql"),
+  read("supabase/migrations/20261221123451_pairwise_inbox_surrogate_projection_v1.sql"),
   read("js/local-store.js"),
   read("js/pairwise-inbox-client-v2.mjs"),
   read("js/pairwise-sharedworker-inbox-v2.mjs"),
@@ -27,6 +28,16 @@ test("server accepts an arbitrary uint24 first sender sequence and then only las
   assert.match(migration, /p_sender_seq > 16777215/);
   assert.match(migration, /excluded\.last_sender_seq = counters\.last_sender_seq \+ 1/);
   assert.match(migration, /pg_advisory_xact_lock/);
+});
+
+test("recipient-view sender surrogate is projected from current pairwise_contacts, without storing conversation context", () => {
+  assert.match(projectionMigration, /from private\.pairwise_contacts p/);
+  assert.match(projectionMigration, /p\.user_a_surrogate_for_b/);
+  assert.match(projectionMigration, /p\.user_b_surrogate_for_a/);
+  assert.match(projectionMigration, /join private\.pairwise_contacts p/);
+  assert.match(projectionMigration, /drop function public\.fetch_pairwise_inbox_v1\(bigint, integer\)/);
+  assert.doesNotMatch(projectionMigration, /conversation_context|new\.sender_surrogate|m\.sender_surrogate/);
+  assert.match(projectionMigration, /sender_surrogate', v_sender_surrogate/);
 });
 
 test("server Inbox uses one random uint24 origin per recipient and increments globally", () => {
