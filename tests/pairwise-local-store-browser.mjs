@@ -65,7 +65,7 @@ try {
     };
     const legacyDb = await requestResult(legacyOpen);
     const localUserId = "22222222-2222-4222-8222-222222222222";
-    const seedTx = legacyDb.transaction(["contacts", "conversation", "history", "meta", "supabase_outbox", "supabase_inbox_quarantine", "pairwise_quarantine", "pairwise_outbox", "pairwise_transport_sequence", "pairwise_inbox_pending", "pairwise_meta"], "readwrite");
+    const seedTx = legacyDb.transaction(["contacts", "conversation", "history", "meta", "supabase_outbox", "supabase_inbox_quarantine", "pairwise_quarantine", "pairwise_outbox", "pairwise_sequence", "pairwise_transport_sequence", "pairwise_inbox_pending", "pairwise_meta"], "readwrite");
     seedTx.objectStore("contacts").put({
       user_id: legacyUserId,
       invitation_id: legacyInvitationId,
@@ -125,6 +125,9 @@ try {
     seedTx.objectStore("pairwise_transport_sequence").put({
       contact_surrogate: "a".repeat(64), outgoing_sender_seq: "12345", incoming_sender_seq: "54321"
     });
+    seedTx.objectStore("pairwise_sequence").put({
+      contact_surrogate: "d".repeat(64), outgoing: "12", incoming: "9", updated_at: Date.now()
+    });
     seedTx.objectStore("pairwise_inbox_pending").put({
       id: "4", contact_surrogate: "a".repeat(64), sender_seq: "54321", inbox_seq: "4",
       transport_accepted: true, message: { type: "text", seq: "1", body: { text: "old pending" } }
@@ -147,6 +150,7 @@ try {
 
     const store = await import("/js/local-store.js?pairwise-v8-test=1");
     const migrationSurrogate = "d".repeat(64);
+    const internalStateAtUpgrade = await store.getPairwiseSequenceState(migrationSurrogate);
     const localCursorAfterCutover = await store.getPairwiseInboxCursor();
     const localTransportAfterCutover = await store.getPairwiseTransportSequenceState("a".repeat(64));
     const pendingAfterCutover = await store.listPairwiseInboxPending("a".repeat(64));
@@ -388,6 +392,8 @@ try {
         localTransportAfterCutover.outgoing_sender_seq === null &&
         localTransportAfterCutover.incoming_sender_seq === null && pendingAfterCutover.length === 0,
       oldOutboxCutoverReset: reencryptableOutboxReset && blockedOutboxReset,
+      internalSequencePreservedAtUpgrade: internalStateAtUpgrade.outgoing === "12" &&
+        internalStateAtUpgrade.incoming === "9",
       internalSequencePreserved: migrationInnerStateAfterCutover.outgoing === "15" &&
         migrationInnerStateAfterCutover.incoming === "10",
       oldQuarantineSequenceMigrated,
@@ -448,6 +454,7 @@ try {
     pairwiseOutboxPersisted: true,
     localCutoverReset: true,
     oldOutboxCutoverReset: true,
+    internalSequencePreservedAtUpgrade: true,
     internalSequencePreserved: true,
     oldQuarantineSequenceMigrated: true,
     pairwiseTransportPersisted: true,
