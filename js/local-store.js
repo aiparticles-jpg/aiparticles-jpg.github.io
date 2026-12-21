@@ -861,6 +861,47 @@ export async function enqueuePairwiseOutboxMessage(contactSurrogate, type, body,
   return queued;
 }
 
+/** Assign a transport number to an older preparing Outbox item that still
+ * has plaintext body. The number and Outbox update commit atomically. */
+export async function ensurePairwiseOutboxTransportSequence(messageId) {
+  if (typeof messageId !== "string" || !messageId) throw new TypeError("A pairwise Outbox message ID is required.");
+  const tx = await openTransaction(["pairwise_outbox", "pairwise_transport_sequence"], "readwrite");
+  const done = transactionDone(tx);
+  const outbox = tx.objectStore("pairwise_outbox");
+  const transport = tx.objectStore("pairwise_transport_sequence");
+  let result = null;
+  const messageRequest = outbox.get(messageId);
+  messageRequest.onsuccess = () => {
+    const record = messageRequest.result;
+    if (!record) { tx.abort(); return; }
+    if (record.sender_seq != null) { result = record; return; }
+    if (record.status !== "preparing" || !record.body || typeof record.body !== "object") {
+      record.status = "legacy_requires_reencrypt";
+      record.updated_at = Date.now();
+      outbox.put(record);
+      result = record;
+      return;
+    }
+    const stateRequest = transport.get(record.contact_surrogate);
+    stateRequest.onsuccess = () => {
+      const state = stateRequest.result || { contact_surrogate: record.contact_surrogate };
+      const senderSeq = state.outgoing_sender_seq == null ? randomPairwiseUint24()
+        : (BigInt(validatePairwiseSequence(state.outgoing_sender_seq, true)) + 1n).toString();
+      if (BigInt(senderSeq) > 9223372036854775807n) { tx.abort(); return; }
+      state.outgoing_sender_seq = senderSeq;
+      state.updated_at = Date.now();
+      transport.put(state);
+      record.sender_seq = senderSeq;
+      record.updated_at = Date.now();
+      outbox.put(record);
+      result = record;
+    };
+  };
+  await done;
+  if (!result) throw new Error("Could not assign a transport sequence to the pairwise Outbox item.");
+  return result;
+}
+
 export async function listPairwiseOutboxMessages(contactSurrogate) {
   const contact = validatePairwiseSurrogate(contactSurrogate);
   const tx = await openTransaction("pairwise_outbox", "readonly");
