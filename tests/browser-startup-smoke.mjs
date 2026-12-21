@@ -133,7 +133,10 @@ try {
       startupFailureVisible: !!document.querySelector("#vl-startup-failure") &&
         getComputedStyle(document.querySelector("#vl-startup-failure")).display !== "none",
       startupFailureText: document.querySelector("#vl-startup-failure")?.textContent?.slice(0, 1200) || "",
-      bodyText: document.body?.innerText?.slice(0, 1800) || ""
+      bodyText: document.body?.innerText?.slice(0, 1800) || "",
+      debugLog: document.querySelector("#debug-log")?.textContent || null,
+      serviceWorkerStatus: document.querySelector("#service-worker-status")?.textContent || null,
+      supabaseStatus: document.querySelector("#supabase-status")?.textContent || null
     }));
     throw new Error("VoiceLink startup did not complete: " + JSON.stringify({
       diagnostics, pageErrors, timeout: error.message
@@ -158,7 +161,10 @@ try {
       workerError: window.__voiceLinkSharedWorkerError,
       workerMessages: window.__voiceLinkSharedWorkerMessages,
       workerOutgoing: window.__voiceLinkSharedWorkerOutgoing,
-      bodyText: document.body?.innerText?.slice(0, 1600) || ""
+      bodyText: document.body?.innerText?.slice(0, 1600) || "",
+      debugLog: document.querySelector("#debug-log")?.textContent || null,
+      serviceWorkerStatus: document.querySelector("#service-worker-status")?.textContent || null,
+      supabaseStatus: document.querySelector("#supabase-status")?.textContent || null
     }));
     throw new Error("SharedWorker handshake did not complete: " + JSON.stringify({
       diagnostics, pageErrors, timeout: error.message
