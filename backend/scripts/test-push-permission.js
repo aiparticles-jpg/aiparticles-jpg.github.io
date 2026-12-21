@@ -11,7 +11,7 @@ const key = crypto.randomBytes(32);
 const keyHex = key.toString("hex");
 const sender = "11111111-1111-4111-8111-111111111111";
 const recipientSubscription = "22222222-2222-4222-8222-222222222222";
-const senderSurrogate = "a".repeat(64);
+const senderSurrogate = "a".repeat(16);
 
 function encrypt(payload, iv = crypto.randomBytes(12)) {
   const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
