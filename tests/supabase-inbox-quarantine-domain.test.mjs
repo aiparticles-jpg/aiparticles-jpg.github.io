@@ -53,5 +53,5 @@ test("page creates the current pairwise v2 SharedWorker runtime", () => {
   assert.match(runtime, /pairwise-inbox-client-v2\.mjs\?v=20/);
   assert.match(runtime, /pairwise-sharedworker-inbox-v2.mjs\?v=10/);
   assert.match(runtime, /supabase-inbox-recovery-retry\.mjs/);
-  assert.match(runtime, /const DB_VERSION = 10/);
+  assert.match(runtime, /const DB_VERSION = 11/);
 });
