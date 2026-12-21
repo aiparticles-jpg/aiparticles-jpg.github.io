@@ -87,6 +87,10 @@ try {
     window.__voiceLinkSharedWorkerError = null;
     window.__voiceLinkSharedWorkerMessages = [];
     function TrackedSharedWorker(...args) {
+      const requestedUrl = new URL(args[0], window.location.href);
+      if (!requestedUrl.pathname.endsWith("/js/sharedworker-inbox-runtime.js")) {
+        return new NativeSharedWorker(...args);
+      }
       const workerUrl = new URL("/tests/sharedworker-inbox-runtime.startup.generated.mjs", window.location.href).href;
       const nativeWorker = new NativeSharedWorker(workerUrl, args[1] || { name: "voicelink-inbox-runtime-v1", type: "module" });
       window.__voiceLinkSharedWorkerCreated = true;
