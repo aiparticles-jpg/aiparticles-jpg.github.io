@@ -1,0 +1,80 @@
+const encoder = new TextEncoder();
+const SECRET_RE = /^[A-Za-z0-9_-]{43}$/;
+
+function validSecret(value) {
+  if (typeof value !== "string" || !SECRET_RE.test(value)) return false;
+  try {
+    const binary = atob(value.replaceAll("-", "+").replaceAll("_", "/") + "=".repeat((4 - value.length % 4) % 4));
+    return binary.length === 32;
+  } catch { return false; }
+}
+
+/** Full SHA-256 fingerprint; context is a public purpose/direction label, never secret material. */
+export async function fingerprintKeyMaterial(secret, context = "shared-secret") {
+  if (!validSecret(secret)) throw new TypeError("Key material is not a valid 256-bit Base64URL secret.");
+  if (typeof context !== "string" || !context || context.length > 160) throw new TypeError("Invalid key fingerprint context.");
+  const digest = new Uint8Array(await crypto.subtle.digest(
+    "SHA-256", encoder.encode("voicelink-key-fingerprint-v1|" + context + "|" + secret)
+  ));
+  return [...digest].map(byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function addCandidate(entries, { source, slot, secret, contactRef = null, context = "shared-secret" }) {
+  if (secret === undefined || secret === null || secret === "") {
+    entries.push({ source, slot, contact_ref: contactRef, status: "missing" });
+    return;
+  }
+  if (!validSecret(secret)) {
+    entries.push({ source, slot, contact_ref: contactRef, status: "invalid_format" });
+    return;
+  }
+  entries.push({ source, slot, contact_ref: contactRef, status: "present", secret, context });
+}
+
+/** Build an inventory from the existing stores without returning secret bytes to the caller. */
+export async function collectKeyInventory({ pairwiseContacts = [], legacyContacts = [], issuedInvitations = [] } = {}) {
+  const candidates = [];
+  for (const contact of pairwiseContacts) {
+    const ref = typeof contact?.contact_surrogate === "string" ? contact.contact_surrogate : "unknown";
+    addCandidate(candidates, { source: "pairwise_contacts", slot: "shared_secret", secret: contact?.shared_secret, contactRef: ref });
+  }
+  for (const contact of legacyContacts) {
+    const ref = typeof contact?.user_id === "string" ? "legacy:" + contact.user_id.slice(0, 8) : "legacy:unknown";
+    const slots = [
+      ["shared_secret", contact?.shared_secret],
+      ["invitation_id", contact?.invitation_id],
+      ["pending_secret", contact?.pending_secret],
+      ["previous_secret", contact?.previous_secret]
+    ];
+    for (const [slot, secret] of slots) if (secret !== undefined && secret !== null) {
+      addCandidate(candidates, { source: "legacy_contacts", slot, secret, contactRef: ref });
+    }
+    if (Array.isArray(contact?.historical_secrets)) {
+      contact.historical_secrets.forEach((item, index) => addCandidate(candidates, {
+        source: "legacy_contacts", slot: "historical_secret_" + index, secret: item?.secret, contactRef: ref
+      }));
+    }
+  }
+  for (const invitation of issuedInvitations) {
+    if (invitation?.kind === "pairwise") {
+      addCandidate(candidates, { source: "issued_invitations", slot: "pairwise_invitation_id",
+        secret: invitation.invitation_id, contactRef: "issued:" + String(invitation.id || "").slice(0, 24) });
+    } else if (invitation?.secret !== undefined && invitation?.secret !== null) {
+      addCandidate(candidates, { source: "issued_invitations", slot: "legacy_invitation_secret",
+        secret: invitation.secret, contactRef: "issued:" + String(invitation.id || "").slice(0, 24) });
+    }
+  }
+  const result = [];
+  for (const item of candidates) {
+    if (item.status !== "present") { result.push(item); continue; }
+    try {
+      const fingerprint = await fingerprintKeyMaterial(item.secret, item.context);
+      result.push({ source: item.source, slot: item.slot, contact_ref: item.contact_ref,
+        status: "present", fingerprint });
+    } catch (error) {
+      result.push({ source: item.source, slot: item.slot, contact_ref: item.contact_ref,
+        status: "fingerprint_error", error_name: String(error?.name || "Error").slice(0, 40) });
+    }
+  }
+  return result;
+}
