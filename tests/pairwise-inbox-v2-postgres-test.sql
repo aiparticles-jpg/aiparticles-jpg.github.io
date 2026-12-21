@@ -136,7 +136,7 @@ values (
 );
 
 \ir ../supabase/migrations/20261218234034_pairwise_inbox_v2.sql
-\ir ../supabase/migrations/20261221120000_pairwise_transport_and_inbox_sequences_v1.sql
+\ir ../supabase/migrations/20261221122535_pairwise_transport_and_inbox_sequences_v1.sql
 
 alter table realtime.messages enable row level security;
 grant usage on schema realtime to authenticated;
