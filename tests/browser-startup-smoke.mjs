@@ -75,6 +75,17 @@ try {
       })
     });
   });
+  // The smoke test uses a deliberately unsigned synthetic JWT. Keep all database
+  // RPCs isolated too; only the page/SharedWorker startup handshake is under test.
+  await page.route("https://lcmccpecmtnqknthtijl.supabase.co/rest/v1/rpc/**", async route => {
+    const url = new URL(route.request().url());
+    const name = url.pathname.split("/").pop();
+    if (name === "get_pairwise_contacts_v2") {
+      await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+      return;
+    }
+    await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+  });
   await page.route("https://lcmccpecmtnqknthtijl.supabase.co/realtime/**", route => route.abort());
 
   await page.addInitScript(() => {
