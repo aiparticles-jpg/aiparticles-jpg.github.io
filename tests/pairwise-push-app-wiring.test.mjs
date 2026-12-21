@@ -109,7 +109,7 @@ test("reverse push permission travels in the first pairwise message payload with
  assert.match(migration,/drop column if exists push_bootstrap_ciphertext/);
  assert.match(redeem,/allowed_sender_user_id:user\.id/);
  assert.match(redeem,/get_pairwise_invitation_payload_for_service_v1/);
- assert.match(redeem,/sender_surrogate_for_recipient:expectedRedeemerSurrogate/);
- assert.match(redeem,/p_expected_redeemer_surrogate_for_owner:expectedRedeemerSurrogate/);
- assert.match(redeem,/permission_ciphertext:permissionCiphertext/);
+ assert.match(redeem,/sender_surrogate_for_recipient:row\.redeemer_surrogate_for_owner/);
+ assert.doesNotMatch(redeem,/p_expected_redeemer_surrogate_for_owner/);
+ assert.match(redeem,/permission_ciphertext:permissionCiphertext/);\n assert.match(redeem,/redeem_pairwise_invitation_for_service_v2/);
 });
