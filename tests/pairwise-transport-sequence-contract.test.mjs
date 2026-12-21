@@ -44,6 +44,8 @@ test("outgoing transport sender_seq is persisted separately from inner message.s
   assert.match(client, /seq: queued\.sequence/);
   assert.doesNotMatch(client, /decimal\(queued\.sequence, "sender sequence"/);
   assert.match(client, /ensurePairwiseOutboxTransportSequence/);
+  assert.match(client, /return queueAndSubmitPairwiseMessageV2\(/);
+  assert.doesNotMatch(client, /allocatePairwiseOutgoingTransportSequence/);
 });
 
 test("incoming transport acceptance and pending Inbox persistence are independent from inner sequence", () => {
