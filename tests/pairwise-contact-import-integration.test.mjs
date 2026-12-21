@@ -95,6 +95,7 @@ function makeImportContext({ contacts, latestContacts = contacts, redeemedContac
     els: { contactName: { value: name }, contactPackage: { value: "https://example.test/#contact=payload" }, qrStatus: {} },
     getCurrentSignalingIdentity: async () => ({}),
     decodePairwiseInvitationInput: () => invitation,
+    saveIssuedPairwiseInvitation: async id => { ui.savedInvitations = [...(ui.savedInvitations || []), id]; },
     listPairwiseContacts: async () => {
       ui.listCalls = (ui.listCalls || 0) + 1;
       return ui.listCalls === 1 ? contacts : latestContacts;
@@ -147,6 +148,7 @@ test("actual app import function redeems and saves a new contact when its name i
   assert.equal(ui.saved.length, 1);
   assert.equal(ui.saved[0].contact, newContact);
   assert.equal(ui.saved[0].displayName, "Новый контакт");
+  assert.deepEqual(ui.savedInvitations, ["new-invite"]);
 });
 
 test("actual app passes its local contact snapshot to redemption resolution", async () => {
