@@ -152,7 +152,9 @@ declare
   v_a uuid := '11111111-1111-4111-8111-111111111111';
   v_b uuid := '22222222-2222-4222-8222-222222222222';
   v_c uuid := '33333333-3333-4333-8333-333333333333';
+  v_d uuid := '44444444-4444-4444-8444-444444444444';
   v_a_surrogate text;
+  v_d_surrogate text;
   v_b_surrogate text;
   v_a_context text;
   v_b_context text;
@@ -323,6 +325,30 @@ begin
     raise exception 'first recipient Inbox sequence is not a random uint24';
   end if;
 
+  -- A fresh direction must reject an initial value outside uint24 without
+  -- creating a sender counter or consuming an Inbox sequence.
+  insert into auth.users(id) values (v_d);
+  insert into public.links(user_a, user_b) values (least(v_a, v_d), greatest(v_a, v_d));
+  v_d_surrogate := private.derive_pairwise_surrogate_v1(v_a, v_d);
+  begin
+    perform public.submit_pairwise_message_v1(
+      v_d_surrogate, 16777216,
+      jsonb_build_object('v', 2, 'data', 'invalid-initial-origin')
+    );
+    raise exception 'expected invalid initial sender origin was not raised';
+  exception when sqlstate '22023' then
+    null;
+  end;
+  if exists (
+    select 1 from private.pairwise_sender_counters
+    where sender_id = v_a and recipient_id = v_d
+  ) or exists (
+    select 1 from private.pairwise_inbox_messages
+    where sender_id = v_a and recipient_id = v_d
+  ) then
+    raise exception 'invalid initial sender origin consumed transport state';
+  end if;
+
   perform set_config('request.jwt.claim.sub', v_b::text, true);
   perform set_config('request.jwt.claims', jsonb_build_object('sub', v_b, 'is_anonymous', true)::text, true);
 
@@ -402,6 +428,17 @@ begin
     jsonb_build_object('v', 2, 'data', 'b-to-a-1')
   );
 
+  -- After a uint24 origin at the upper boundary, the stream continues at
+  -- 16,777,216; only the initial value is constrained to uint24.
+  select * into v_second
+  from public.submit_pairwise_message_v1(
+    v_b_surrogate, 16777216,
+    jsonb_build_object('v', 2, 'data', 'b-to-a-2')
+  );
+  if v_second.inbox_seq <> v_reverse.inbox_seq + 1 then
+    raise exception 'reverse sender stream or recipient Inbox sequence did not increment';
+  end if;
+
   perform set_config('request.jwt.claim.sub', v_a::text, true);
   perform set_config('request.jwt.claims', jsonb_build_object('sub', v_a, 'is_anonymous', true)::text, true);
 
@@ -413,6 +450,12 @@ begin
   if v_inbox.sender_surrogate <> v_a_surrogate
      or v_inbox.sender_seq <> 16777215 then
     raise exception 'A did not receive B sender stream with its independent random origin';
+  end if;
+  select last_sender_seq into v_cursor
+  from public.get_pairwise_sender_heads_v1()
+  where sender_surrogate = v_a_surrogate;
+  if v_cursor <> 16777216 then
+    raise exception 'sender sequence did not continue beyond its uint24 random origin';
   end if;
 
   -- The migration must not retain any legacy sequence columns or compatibility path.
