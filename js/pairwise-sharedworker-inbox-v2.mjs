@@ -85,6 +85,7 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
     }
     running = true;
     let processed = 0;
+    let pendingGap = false;
     try {
       do {
         requested = false;
@@ -132,6 +133,7 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
             }
           }
           const accepted = await deps.listPending(contact.contact_surrogate);
+          if (accepted.some(item => item.transport_accepted !== true)) pendingGap = true;
           for (const row of accepted.filter(item => item.transport_accepted === true)
             .sort((a, b) => BigInt(a.sender_seq) < BigInt(b.sender_seq) ? -1 : BigInt(a.sender_seq) > BigInt(b.sender_seq) ? 1 : 0)) {
             if (await processAccepted(contact, row)) processed++;
@@ -140,7 +142,7 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
         if (rows.length < 500) break;
         requested = true;
       } while (requested);
-      return { status: "ok", processed, cursor: await deps.readCursor() };
+      return { status: pendingGap ? "pending_gap" : "ok", processed, cursor: await deps.readCursor() };
     } finally {
       running = false;
     }
