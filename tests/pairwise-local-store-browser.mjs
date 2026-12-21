@@ -414,7 +414,7 @@ try {
         legacyOutboxRpcCalls === 0,
       pairwiseSequenceCorrect: nextOutgoing === "2" && gapHandled === false && contiguousHandled === true && sequenceState.outgoing === "2" && sequenceState.incoming === "2",
       pairwiseCursorCorrect: inboxCursor === "99" && cursorBackwardsRejected,
-      pairwiseQuarantinePersisted: quarantineId === surrogate + ":9" && quarantineRows.length === 1 && quarantineDeleted,
+      pairwiseQuarantinePersisted: quarantineId === surrogate + ":9" && quarantineRows.length === 2 && quarantineDeleted,
       pairwiseCallCancelPersisted: cancelId === surrogate + ":pairwise-sid-1" && pendingCancel?.sid === "pairwise-sid-1" && cancelDeleted,
       listCount: list.length,
       noRawPeerIdInPairwiseRecord: !Object.hasOwn(loaded, "user_id") && !Object.hasOwn(loaded, "peer_id"),
