@@ -164,7 +164,8 @@ test("actual app passes its local contact snapshot to redemption resolution", as
     permission_ciphertext: "new-permission"
   };
   const contacts = [existing];
-  const { context, ui } = makeImportContext({ contacts, redeemedContact: redeemed });
+  const { context, ui } = makeImportContext({ contacts, redeemedContact: redeemed,
+    invitation: { invitation_id: "repeat-invite" } });
   await runInContext(importSource, context, "importContactFromInput()");
   assert.equal(ui.redemptionCalls, 1);
   assert.equal(ui.resolutionLocalContacts, contacts);
