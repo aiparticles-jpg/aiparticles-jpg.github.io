@@ -29,7 +29,7 @@ function decodeBase64Url(value) {
 }
 
 function decryptPushPermission(token, keyHex) {
-  if (typeof keyHex !== "string" || !/^[0-9a-f]{16}$/i.test(keyHex)) {
+  if (typeof keyHex !== "string" || !/^[0-9a-f]{64}$/i.test(keyHex)) {
     throw new Error("push_permission_key_unavailable");
   }
   if (typeof token !== "string" || token.length > 4096) {
