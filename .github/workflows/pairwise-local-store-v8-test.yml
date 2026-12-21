@@ -8,7 +8,7 @@ on:
       - 'js/local-store.js'
       - 'tests/pairwise-local-store-browser.mjs'
       - 'tests/pairwise-local-store-harness.html'
-      - '.github/workflows/pairwise-local-store-v9-test.yml'
+      - '.github/workflows/pairwise-local-store-v8-test.yml'
 
 permissions:
   contents: read
