@@ -19,6 +19,22 @@ export async function fingerprintKeyMaterial(secret, context = "shared-secret") 
   return [...digest].map(byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
+/** Fingerprint the actual HKDF-derived AES-GCM key bytes used by Pairwise envelope v2. */
+export async function fingerprintPairwiseDerivedKey(secret, direction) {
+  if (!validSecret(secret)) throw new TypeError("Key material is not a valid 256-bit Base64URL secret.");
+  if (direction !== "a-to-b" && direction !== "b-to-a") throw new TypeError("Invalid Pairwise key direction.");
+  const binary = atob(secret.replaceAll("-", "+").replaceAll("_", "/") + "=".repeat((4 - secret.length % 4) % 4));
+  const raw = Uint8Array.from(binary, character => character.charCodeAt(0));
+  const material = await crypto.subtle.importKey("raw", raw, "HKDF", false, ["deriveBits"]);
+  const salt = await crypto.subtle.digest("SHA-256", encoder.encode("voicelink-pairwise-envelope-v2"));
+  const bits = await crypto.subtle.deriveBits({
+    name: "HKDF", hash: "SHA-256", salt,
+    info: encoder.encode("voicelink-pairwise-envelope-v2|" + direction)
+  }, material, 256);
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bits));
+  return [...digest].map(byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
 function addCandidate(entries, { source, slot, secret, contactRef = null, context = "shared-secret" }) {
   if (secret === undefined || secret === null || secret === "") {
     entries.push({ source, slot, contact_ref: contactRef, status: "missing" });
