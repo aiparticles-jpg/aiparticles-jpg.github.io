@@ -31,3 +31,7 @@ Added a safe SHA-256 key inventory and restored key fingerprints to the Pairwise
 ## Verification status
 
 Source changes and tests have been committed to the default branch. CI and Pages deployment still need to complete; real-device key inventory and fingerprint comparison have not yet been verified. Do not clear IndexedDB, delete contacts, or recreate invitations for this test.
+
+## Follow-up CI correction
+
+The first syntax/regression workflow attempt exposed one stale test assertion expecting SharedWorker runtime cache version 72. The runtime was correctly bumped to 73; the assertion in `tests/pairwise-sharedworker-inbox-v2.test.mjs` has now been updated to 73. A new workflow run for the final assertion update is being checked. Earlier intermediate workflow runs were cancelled/failed while sequential commits were still landing and are not treated as final verification.
