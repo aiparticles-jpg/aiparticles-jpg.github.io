@@ -12,6 +12,13 @@ drop index if exists private.pairwise_inbox_recipient_cursor_idx;
 drop index if exists private.pairwise_inbox_cursor_idx;
 
 alter table private.pairwise_inbox_messages rename column recipient_seq to inbox_seq;
+alter table private.pairwise_inbox_messages
+  drop constraint if exists pairwise_inbox_messages_sender_seq_check,
+  drop constraint if exists pairwise_inbox_messages_recipient_seq_check,
+  drop constraint if exists pairwise_inbox_messages_inbox_seq_check;
+alter table private.pairwise_inbox_messages
+  add constraint pairwise_inbox_sender_seq_nonnegative check (sender_seq >= 0),
+  add constraint pairwise_inbox_inbox_seq_nonnegative check (inbox_seq >= 0);
 alter table private.pairwise_recipient_counters rename to pairwise_inbox_counters;
 alter table private.pairwise_inbox_counters rename column last_seq to last_inbox_seq;
 
