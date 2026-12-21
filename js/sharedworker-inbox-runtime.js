@@ -154,7 +154,7 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
   },
   onCallUpdated: (contactSurrogate, kind) => broadcast("PAIRWISE_CONVERSATION_UPDATED", { contactSurrogate, kind }),
   quarantine: (row, reason) => savePairwiseInboxQuarantine({
-    contactSurrogate: row.sender_surrogate, recipientSeq: row.inbox_seq,
+    contactSurrogate: row.sender_surrogate, inboxSeq: row.inbox_seq,
     payload: { sender_seq: row.sender_seq, conversation_context: row.conversation_context, payload: row.payload, created_at: row.created_at },
     reason
   }),
