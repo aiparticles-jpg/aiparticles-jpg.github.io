@@ -47,7 +47,9 @@ try {
   });
   const page = await context.newPage();
   const pageErrors = [];
+  const consoleMessages = [];
   page.on("pageerror", error => pageErrors.push(error.stack || error.message));
+  page.on("console", message => consoleMessages.push(message.text()));
 
   // Keep CI deterministic and avoid creating disposable anonymous users in production.
   await page.route("https://lcmccpecmtnqknthtijl.supabase.co/auth/v1/signup**", async route => {
@@ -133,7 +135,7 @@ try {
       supabaseStatus: document.querySelector("#supabase-status")?.textContent || null
     }));
     throw new Error("VoiceLink startup did not complete: " + JSON.stringify({
-      diagnostics, pageErrors, timeout: error.message
+      diagnostics, pageErrors, consoleMessages, timeout: error.message
     }));
   }
 
