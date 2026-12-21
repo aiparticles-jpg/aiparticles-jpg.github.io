@@ -48,7 +48,7 @@ function addCandidate(entries, { source, slot, secret, contactRef = null, contex
 }
 
 /** Build an inventory from the existing stores without returning secret bytes to the caller. */
-export async function collectKeyInventory({ pairwiseContacts = [], legacyContacts = [], issuedInvitations = [] } = {}) {
+export async function collectKeyInventory({ pairwiseContacts = [], legacyContacts = [], issuedInvitations = [], legacyLocalStorageEntries = [] } = {}) {
   const candidates = [];
   for (const contact of pairwiseContacts) {
     const ref = typeof contact?.contact_surrogate === "string" ? contact.contact_surrogate : "unknown";
@@ -80,6 +80,30 @@ export async function collectKeyInventory({ pairwiseContacts = [], legacyContact
       addCandidate(candidates, { source: "issued_invitations", slot: "legacy_invitation_secret",
         secret: invitation.secret, contactRef: "issued:" + String(invitation.id || "").slice(0, 24) });
     }
+  }
+  for (let index = 0; index < legacyLocalStorageEntries.length; index++) {
+    const entry = legacyLocalStorageEntries[index];
+    let parsed = entry?.value;
+    try { parsed = JSON.parse(entry?.value); } catch {}
+    const found = [];
+    const visit = (value, path = "value", seen = new WeakSet()) => {
+      if (typeof value === "string") {
+        if (validSecret(value)) found.push({ path, secret: value });
+        return;
+      }
+      if (!value || typeof value !== "object" || seen.has(value)) return;
+      seen.add(value);
+      if (Array.isArray(value)) value.forEach((item, child) => visit(item, path + "[" + child + "]", seen));
+      else for (const [key, child] of Object.entries(value)) visit(child, path + "." + key, seen);
+      seen.delete(value);
+    };
+    visit(parsed);
+    if (!found.length) candidates.push({ source: "legacy_local_storage", slot: "entry_" + index,
+      contact_ref: "legacy_local_storage", status: "no_key_material" });
+    for (const item of found) addCandidate(candidates, {
+      source: "legacy_local_storage", slot: "entry_" + index + item.path,
+      secret: item.secret, contactRef: "legacy_local_storage"
+    });
   }
   const result = [];
   for (const item of candidates) {
