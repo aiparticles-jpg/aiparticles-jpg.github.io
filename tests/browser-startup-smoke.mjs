@@ -83,6 +83,7 @@ try {
     window.__voiceLinkSharedWorkerReady = false;
     window.__voiceLinkSharedWorkerStatus = null;
     window.__voiceLinkSharedWorkerError = null;
+    window.__voiceLinkSharedWorkerMessages = [];
     function TrackedSharedWorker(...args) {
       const workerUrl = new URL("/tests/sharedworker-inbox-runtime.startup.generated.mjs", window.location.href).href;
       const worker = new NativeSharedWorker(workerUrl, args[1] || { name: "voicelink-inbox-runtime-v1", type: "module" });
@@ -94,6 +95,9 @@ try {
           window.__voiceLinkSharedWorkerReady = true;
         } else if (event.data?.type === "WORKER_ERROR") {
           window.__voiceLinkSharedWorkerError = event.data.message || "worker reported an error";
+        } else if (event.data?.type === "WORKER_DEBUG") {
+          window.__voiceLinkSharedWorkerMessages.push(event.data.message || "worker debug");
+
         } else if (event.data?.type === "CONNECTED") {
           window.__voiceLinkSharedWorkerConnected = true;
           // Exercise the actual page-to-Worker request/response path after handshake.
@@ -145,6 +149,7 @@ try {
       connected: window.__voiceLinkSharedWorkerConnected,
       status: window.__voiceLinkSharedWorkerStatus,
       workerError: window.__voiceLinkSharedWorkerError,
+      workerMessages: window.__voiceLinkSharedWorkerMessages,
       bodyText: document.body?.innerText?.slice(0, 1600) || ""
     }));
     throw new Error("SharedWorker handshake did not complete: " + JSON.stringify({
