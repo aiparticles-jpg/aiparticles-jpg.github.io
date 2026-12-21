@@ -1017,9 +1017,10 @@ export async function persistPairwiseInboxPending(row) {
   const contact = validatePairwiseSurrogate(row?.sender_surrogate);
   const inboxSeq = validatePairwiseSequence(row?.inbox_seq, true);
   const senderSeq = validatePairwiseSequence(row?.sender_seq, true);
-  if (!row || row.message_id == null || !row.message || typeof row.message !== "object" ||
+  if (!row || row.message_id == null || !row.payload || typeof row.payload !== "object" ||
+      Array.isArray(row.payload) || row.payload.v !== 2 || typeof row.payload.data !== "string" ||
       !Number.isFinite(Date.parse(row.created_at))) {
-    throw new TypeError("A complete decrypted pairwise Inbox row is required.");
+    throw new TypeError("A complete encrypted pairwise Inbox row is required.");
   }
   const tx = await openTransaction("pairwise_inbox_pending", "readwrite");
   const done = transactionDone(tx);
