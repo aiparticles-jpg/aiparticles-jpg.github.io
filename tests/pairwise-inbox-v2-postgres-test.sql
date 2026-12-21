@@ -137,6 +137,12 @@ values (
 
 \ir ../supabase/migrations/20261218234034_pairwise_inbox_v2.sql
 
+-- Match the deployed pairwise-only schema: the inbox does not persist either
+-- conversation_context or sender_surrogate; the latter is projected from pairs.
+alter table private.pairwise_inbox_messages
+  drop column sender_surrogate,
+  drop column conversation_context;
+
 -- Mirror the current production contact-pair table. The Inbox stores only
 -- Auth routing IDs; recipient-view surrogates are projected from this table.
 create table private.pairwise_contacts (
@@ -474,7 +480,7 @@ begin
   if exists (
     select 1 from information_schema.columns
     where table_schema = 'private' and table_name = 'pairwise_inbox_messages'
-      and column_name in ('recipient_seq', 'legacy_sender_seq', 'transport_v')
+      and column_name in ('recipient_seq', 'legacy_sender_seq', 'transport_v', 'sender_surrogate', 'conversation_context')
   ) then
     raise exception 'legacy transport sequence columns remain after clean cutover';
   end if;
