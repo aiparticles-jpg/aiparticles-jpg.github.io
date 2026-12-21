@@ -63,16 +63,16 @@ test("legacy UUID Inbox cursor is not copied into pairwise metadata", () => {
 });
 
 test("local and SharedWorker IndexedDB versions and cache-bust chain match", () => {
-  assert.match(storeSource, /const DB_VERSION = 9/);
+  assert.match(storeSource, /const DB_VERSION = 10/);
   assert.match(storeSource, /pairwise_transport_sequence/);
   assert.match(storeSource, /pairwise_inbox_pending/);
-  assert.match(runtime, /const DB_VERSION = 9/);
-  assert.match(runtime, /local-store\.js\?v=52/);
-  assert.match(runtime, /pairwise-inbox-client-v2\.mjs\?v=11/);
-  assert.match(runtime, /pairwise-sharedworker-inbox-v2\.mjs\?v=5/);
+  assert.match(runtime, /const DB_VERSION = 10/);
+  assert.match(runtime, /local-store\.js\?v=53/);
+  assert.match(runtime, /pairwise-inbox-client-v2\.mjs\?v=12/);
+  assert.match(runtime, /pairwise-sharedworker-inbox-v2\.mjs\?v=6/);
   assert.match(runtime, /runPairwiseSenderHeadDiagnostics/);
-  assert.match(app, /sharedworker-inbox-runtime\.js\?v=76/);
-  assert.match(app, /local-store\.js\?v=52/);
-  assert.match(bootstrap, /app\.js\?v=398/);
-  assert.match(html, /bootstrap\.js\?v=54/);
+  assert.match(app, /sharedworker-inbox-runtime\.js\?v=77/);
+  assert.match(app, /local-store\.js\?v=53/);
+  assert.match(bootstrap, /app\.js\?v=399/);
+  assert.match(html, /bootstrap\.js\?v=55/);
 });
