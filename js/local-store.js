@@ -486,7 +486,7 @@ export async function migrateContactsToSupabaseIdentity(currentUserId) {
   };
 }
 
-const PAIRWISE_SURROGATE_RE = /^[0-9a-f]{64}$/;
+const PAIRWISE_SURROGATE_RE = /^[0-9a-f]{16}$/;
 const PAIRWISE_PERMISSION_RE = /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}$/;
 const PAIRWISE_SECRET_RE = /^[A-Za-z0-9_-]{43}$/;
 
@@ -495,7 +495,7 @@ export async function savePairwiseContact(contact) {
   const allowedKeys = new Set(["contact_surrogate", "display_name", "permission_ciphertext", "shared_secret", "local_is_canonical_a"]);
   if (Object.keys(contact).some(key => !allowedKeys.has(key)) ||
       typeof contact.contact_surrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(contact.contact_surrogate)) {
-    throw new TypeError("A pairwise contact requires a 256-bit contact surrogate.");
+    throw new TypeError("A pairwise contact requires a 64-bit contact surrogate.");
   }
   if (contact.display_name !== undefined && contact.display_name !== null &&
       (typeof contact.display_name !== "string" || contact.display_name.length > 40 ||
