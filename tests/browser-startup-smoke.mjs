@@ -162,7 +162,7 @@ try {
       supabaseStatus: document.querySelector("#supabase-status")?.textContent || null
     }));
     throw new Error("SharedWorker handshake did not complete: " + JSON.stringify({
-      diagnostics, pageErrors, timeout: error.message
+      diagnostics, pageErrors, consoleMessages, timeout: error.message
     }));
   }
   assert.equal(await page.evaluate(() => window.__voiceLinkSharedWorkerCreated), true,
