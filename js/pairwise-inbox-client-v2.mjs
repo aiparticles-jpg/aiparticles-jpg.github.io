@@ -69,7 +69,7 @@ async function submitEnvelope(supabase, contact, senderSeq, envelope, pushBootst
   }
   return Object.freeze({
     message_id: String(row.message_id),
-    inbox_seq: decimal(row.inbox_seq, "Inbox sequence"),
+    inbox_seq: decimal(row.inbox_seq, "Inbox sequence", true),
     created_at: row.created_at
   });
 }
@@ -200,7 +200,7 @@ export async function fetchPairwiseInboxV2(supabase, contacts, afterInboxSeq = "
          !/^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}$/.test(permissionCiphertext))) {
       throw new Error("Malformed encrypted pairwise push permission.");
     }
-    const senderSeq = decimal(row.sender_seq, "sender sequence");
+    const senderSeq = decimal(row.sender_seq, "sender sequence", true);
     let message;
     try {
       message = await decryptPairwiseEnvelopeV2({
