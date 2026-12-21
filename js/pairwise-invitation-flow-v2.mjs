@@ -2,10 +2,10 @@ import {
   parsePairwiseInvitationPackage,
   redeemPairwiseInvitation,
   loadMyPairwiseContacts,
-  derivePairwiseContactSurrogate
-} from "./pairwise-identity-client.mjs?v=10";
+  derivePairwiseInvitationKeyHash
+} from "./pairwise-identity-client.mjs?v=11";
 
-const SURROGATE_RE = /^[0-9a-f]{64}$/;
+const SURROGATE_RE = /^[0-9a-f]{16}$/;
 
 function fail(message) {
   throw new Error(message);
@@ -54,8 +54,8 @@ export async function restoreIssuedPairwiseContactSecrets(supabase, issuedInvita
     for (const item of issuedInvitations) {
       const invitationId = typeof item === "string" ? item : item?.invitation_id;
       if (typeof invitationId !== "string") continue;
-      const expected = await derivePairwiseContactSurrogate(invitationId, contact.local_is_canonical_a);
-      if (expected === contact.contact_surrogate) matches.push(invitationId);
+      const expectedHash = await derivePairwiseInvitationKeyHash(invitationId);
+      if (expectedHash === contact.invitation_key_hash) matches.push(invitationId);
     }
     if (matches.length === 1) restored.push(Object.freeze({
       contact_surrogate: contact.contact_surrogate,
@@ -82,7 +82,8 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
 
   const serverContact = serverMatches[0];
   if (!SURROGATE_RE.test(serverContact.contact_surrogate) ||
-      typeof serverContact.local_is_canonical_a !== "boolean") {
+      typeof serverContact.local_is_canonical_a !== "boolean" ||
+      !/^[0-9a-f]{64}$/.test(serverContact.invitation_key_hash)) {
     fail("invalid_resolved_pairwise_contact");
   }
 
@@ -110,10 +111,8 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
     });
   }
 
-  const expected = await derivePairwiseContactSurrogate(
-    invitation.invitation_id, serverContact.local_is_canonical_a
-  );
-  if (expected !== redemption.contact_surrogate) {
+  const expectedHash = await derivePairwiseInvitationKeyHash(invitation.invitation_id);
+  if (expectedHash !== serverContact.invitation_key_hash) {
     // The server recognized an existing pair, but the initial local snapshot
     // may be stale (for example, another tab saved it during redemption).
     // Defer secret resolution to the caller's post-redemption local re-read.
