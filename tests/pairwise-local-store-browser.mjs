@@ -58,18 +58,18 @@ try{
   const counts=Object.fromEntries(names.map((n,i)=>[n,countValues[i]]));
   await readDone;const version=migrated.version;migrated.close();
 
-  const contact=await store.savePairwiseContact({contact_surrogate:"0123456789abcdef",display_name:"Новый контакт",shared_secret:"N".repeat(43)});
-  const loaded=await store.getPairwiseContact("0123456789abcdef");
+  const contact=await store.savePairwiseContact({contact_surrogate:"0123456789abcdef",display_name:"Новый контакт",shared_secret:"N".repeat(43),invitation_key_hash:"b".repeat(64)});
+  const loaded=await store.getPairwiseContact("0123456789abcdef");\n  const listed=(await store.listPairwiseContacts())[0];
   let oldAliasRejected=false;
   try{await store.savePairwiseContact({contact_surrogate:"a".repeat(64),shared_secret:"S".repeat(43)});}catch{oldAliasRejected=true;}
-  return {version,counts,contact:contact.contact_surrogate,loaded:loaded?.display_name,oldAliasRejected};
+  return {version,counts,contact:contact.contact_surrogate,loaded:loaded?.display_name,oldAliasRejected,invitationHash:listed?.invitation_key_hash};
  });
  assert.equal(result.version,11);
  for(const name of ["contacts","history","conversation","supabase_outbox","supabase_inbox_quarantine","pairwise_contacts","pairwise_conversation","pairwise_call_history","pairwise_outbox","pairwise_sequence","pairwise_transport_sequence","pairwise_inbox_pending","pairwise_quarantine","pairwise_pending_call_cancel","pairwise_meta"])assert.equal(result.counts[name],0,name+" should be cleared");
  assert.equal(result.counts.invitations,1,"issued invitation secrets are retained");
  assert.equal(result.contact,"0123456789abcdef");
  assert.equal(result.loaded,"Новый контакт");
- assert.equal(result.oldAliasRejected,true);
+ assert.equal(result.oldAliasRejected,true);\n assert.equal(result.invitationHash,"b".repeat(64));
  console.log("pairwise IndexedDB v11 contact reset and 64-bit alias tests passed");
  await context.close();
 }finally{await browser.close();}
