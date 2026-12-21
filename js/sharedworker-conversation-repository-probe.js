@@ -1,5 +1,5 @@
 import { createSupabaseConversationRepository } from "./supabase-conversation-repository.mjs?v=1";
-import { addConversationEvent, listConversationEvents, updateConversationMessageDeliveryStatus } from "./local-store.js?v=56";
+import { addConversationEvent, listConversationEvents, updateConversationMessageDeliveryStatus } from "./local-store.js?v=57";
 
 const INSTANCE_ID=crypto.randomUUID();
 const DB_NAME="voicelink-local";
