@@ -1016,7 +1016,6 @@ export async function listPairwiseInboxPending(contactSurrogate) {
   const rows = await requestValue(tx.objectStore("pairwise_inbox_pending").index("contact_surrogate").getAll(contact));
   await done;
   return (Array.isArray(rows) ? rows : [])
-    .filter(row => row.transport_accepted === true)
     .sort((a, b) => BigInt(a.sender_seq) < BigInt(b.sender_seq) ? -1 : BigInt(a.sender_seq) > BigInt(b.sender_seq) ? 1 : 0);
 }
 
