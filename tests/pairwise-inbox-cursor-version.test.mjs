@@ -63,10 +63,10 @@ test("legacy UUID Inbox cursor is not copied into pairwise metadata", () => {
 });
 
 test("local and SharedWorker IndexedDB versions and cache-bust chain match", () => {
-  assert.match(storeSource, /const DB_VERSION = 10/);
+  assert.match(storeSource, /const DB_VERSION = 11/);
   assert.match(storeSource, /pairwise_transport_sequence/);
   assert.match(storeSource, /pairwise_inbox_pending/);
-  assert.match(runtime, /const DB_VERSION = 10/);
+  assert.match(runtime, /const DB_VERSION = 11/);
   assert.match(runtime, /local-store\.js\?v=58/);
   assert.match(runtime, /pairwise-inbox-client-v2\.mjs\?v=20/);
   assert.match(runtime, /pairwise-sharedworker-inbox-v2\.mjs\?v=10/);
