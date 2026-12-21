@@ -1363,7 +1363,8 @@ function scheduleSupabaseInboxRecovery(){
 
 
 async function startSupabaseInbox(){
- console.info("[VL_START] startSupabaseInbox invoked", { identity: !!state.supabaseUserId, port: !!sharedInboxPort });
+ window.__voiceLinkInboxStart = { called: true, identity: !!state.supabaseUserId, port: !!sharedInboxPort };
+ console.log("[VL_START] startSupabaseInbox invoked", window.__voiceLinkInboxStart);
  if(!state.supabaseUserId){setServiceStatus(els.supabaseStatus,"Нет идентичности");return}
  if(sharedInboxPort)return;
  setServiceStatus(els.supabaseStatus,"Подключаемся…");
@@ -1382,7 +1383,8 @@ async function startSupabaseInbox(){
    sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=87",{
     name:"voicelink-pairwise-inbox-v2",type:"module"
    });
-   console.info("[VL_START] SharedWorker constructor returned");
+   window.__voiceLinkInboxStart.workerConstructed = true;
+   console.log("[VL_START] SharedWorker constructor returned");
    sharedInboxPort=sharedInboxWorker.port;
    sharedInboxTransportActive=true;
    sharedInboxPort.addEventListener("message",async event=>{
@@ -1427,9 +1429,11 @@ async function startSupabaseInbox(){
     }
    });
    sharedInboxPort.start();
-   console.info("[VL_START] sending CONNECT", { port: !!sharedInboxPort, identity: !!state.supabaseUserId, token: !!data.session.access_token });
+   window.__voiceLinkInboxStart.connectSent = true;
+   console.log("[VL_START] sending CONNECT", { port: !!sharedInboxPort, identity: !!state.supabaseUserId, token: !!data.session.access_token });
    sharedInboxPort.postMessage({type:"CONNECT",userId:state.supabaseUserId,accessToken:data.session.access_token});
-   console.info("[VL_START] CONNECT postMessage returned");
+   window.__voiceLinkInboxStart.connectPosted = true;
+   console.log("[VL_START] CONNECT postMessage returned");
    sharedInboxAuthSubscription=authClient.auth.onAuthStateChange((eventName,session)=>{
     if(session?.user?.id?.toLowerCase()===state.supabaseUserId.toLowerCase()&&session.access_token){
      sharedInboxPort?.postMessage({type:"SESSION_UPDATE",accessToken:session.access_token});
