@@ -93,7 +93,7 @@ const VL_APP_EVENTS=new Set([
  "call_ended"
 ]);
 function vlIsPairwiseSurrogate(value){
- return typeof value==="string"&&/^[0-9a-f]{64}$/.test(value);
+ return typeof value==="string"&&/^[0-9a-f]{16}$/.test(value);
 }
 
 function vlOpenPushDb(){
