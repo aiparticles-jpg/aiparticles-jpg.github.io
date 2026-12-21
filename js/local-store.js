@@ -15,8 +15,9 @@ function openDatabase() {
   openingPromise = new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
 
-    request.onupgradeneeded = () => {
+    request.onupgradeneeded = event => {
       const db = request.result;
+      const oldVersion = event.oldVersion;
       if (!db.objectStoreNames.contains("meta")) {
         db.createObjectStore("meta", { keyPath: "key" });
       }
@@ -106,6 +107,33 @@ function openDatabase() {
       }
       if (!db.objectStoreNames.contains("pairwise_meta")) {
         db.createObjectStore("pairwise_meta", { keyPath: "key" });
+      }
+
+      // Version 10 is the coordinated transport cutover. The server migration
+      // deletes test Inbox rows and counters, so local transport cursors and
+      // pending Inbox rows must restart in the new sequence domain as well.
+      // Conversation sequence/history, contacts, identities and keys remain intact.
+      if (oldVersion < 10) {
+        request.transaction.objectStore("pairwise_transport_sequence").clear();
+        request.transaction.objectStore("pairwise_inbox_pending").clear();
+        request.transaction.objectStore("pairwise_meta").delete("pairwise_v3_inbox_cursor");
+
+        const outboxCursor = request.transaction.objectStore("pairwise_outbox").openCursor();
+        outboxCursor.onsuccess = () => {
+          const cursor = outboxCursor.result;
+          if (!cursor) return;
+          const record = cursor.value;
+          if (record.sender_seq !== undefined || record.payload !== undefined) {
+            const canReencrypt = !!record.body && typeof record.body === "object" && !Array.isArray(record.body);
+            delete record.sender_seq;
+            delete record.payload;
+            delete record.key_metadata;
+            record.status = canReencrypt ? "preparing" : "legacy_requires_reencrypt";
+            record.updated_at = Date.now();
+            cursor.update(record);
+          }
+          cursor.continue();
+        };
       }
     };
 
