@@ -91,10 +91,17 @@ try {
       window.__voiceLinkSharedWorkerCreated = true;
       nativeWorker.addEventListener("error", event => { window.__voiceLinkSharedWorkerError = event.message || "worker error"; });
       const trackedPort = nativeWorker.port;
-      const nativePortPostMessage = MessagePort.prototype.postMessage;
-      MessagePort.prototype.postMessage = function(message, ...transfer) {
-        if (this === trackedPort) window.__voiceLinkSharedWorkerOutgoing.push(message?.type || "unknown");
-        return nativePortPostMessage.call(this, message, ...transfer);
+      const workerPort = {
+        postMessage(message, ...transfer) {
+          window.__voiceLinkSharedWorkerOutgoing.push(message?.type || "unknown");
+          return trackedPort.postMessage(message, ...transfer);
+        },
+        addEventListener(...args) { return trackedPort.addEventListener(...args); },
+        removeEventListener(...args) { return trackedPort.removeEventListener(...args); },
+        start() { return trackedPort.start(); },
+        close() { return trackedPort.close(); },
+        set onmessage(handler) { trackedPort.onmessage = handler; },
+        get onmessage() { return trackedPort.onmessage; }
       };
       trackedPort.addEventListener("messageerror", () => { window.__voiceLinkSharedWorkerError = "port messageerror"; });
       trackedPort.addEventListener("message", event => {
@@ -113,7 +120,7 @@ try {
           window.__voiceLinkSharedWorkerStatus = event.data.snapshot || null;
         }
       });
-      return { port: trackedPort, nativeWorker };
+      return { port: workerPort, nativeWorker };
     }
     TrackedSharedWorker.prototype = NativeSharedWorker.prototype;
     Object.setPrototypeOf(TrackedSharedWorker, NativeSharedWorker);
