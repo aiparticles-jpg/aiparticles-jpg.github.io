@@ -53,6 +53,12 @@ test("incoming transport acceptance and pending Inbox persistence are independen
   assert.match(store, /deleteIndex\("recipient_seq"\)/);
   assert.match(store, /createIndex\("inbox_seq", "inbox_seq"\)/);
   assert.match(store, /record\.inbox_seq = record\.recipient_seq/);
+  assert.match(store, /if \(oldVersion < 10\)/);
+  assert.match(store, /objectStore\("pairwise_transport_sequence"\)\.clear\(\)/);
+  assert.match(store, /objectStore\("pairwise_inbox_pending"\)\.clear\(\)/);
+  assert.match(store, /delete\("pairwise_v3_inbox_cursor"\)/);
+  assert.match(store, /record\.status = canReencrypt \? "preparing" : "legacy_requires_reencrypt"/);
+  assert.doesNotMatch(store, /objectStore\("pairwise_sequence"\)\.clear\(\)/);
   assert.match(store, /incoming_sender_seq/);
   assert.match(processor, /persistPending\(row\)/);
   assert.match(processor, /acceptTransportRow\(contact\.contact_surrogate/);
