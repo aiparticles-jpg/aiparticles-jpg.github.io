@@ -11,20 +11,20 @@ import {
 import {
   createPairwiseInvitation,
   parsePairwiseInvitationPackage
-} from "./pairwise-identity-client.mjs?v=6";
+} from "./pairwise-identity-client.mjs?v=11";
 import {
   decodePairwiseInvitationInput,
   encodePairwiseInvitationUrl,
   resolveRedeemedPairwiseContact,
   restoreIssuedPairwiseContactSecrets
-} from "./pairwise-invitation-flow-v2.mjs?v=5";
+} from "./pairwise-invitation-flow-v2.mjs?v=11";
 import {
   savePairwiseContact,
   getPairwiseContact,
   listPairwiseContacts,
   deletePairwiseContact,
   savePairwisePushPermission
-} from "./local-store.js?v=58";
+} from "./local-store.js?v=59";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=2";
 import { fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2 } from "./pairwise-inbox-client-v2.mjs?v=20";
 
