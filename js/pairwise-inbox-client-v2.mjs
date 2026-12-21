@@ -1,6 +1,5 @@
 import {
   enqueuePairwiseOutboxMessage,
-  allocatePairwiseOutgoingTransportSequence,
   ensurePairwiseOutboxTransportSequence,
   savePairwiseOutboxEnvelope,
   deletePairwiseOutboxMessage,
@@ -78,15 +77,14 @@ async function submitEnvelope(supabase, contact, senderSeq, envelope, pushBootst
 
 /** Encrypt and submit through the surrogate-only server RPC (non-durable convenience path). */
 export async function submitPairwiseMessageV2(supabase, contactInput, message) {
-  validateRpcClient(supabase);
-  const contact = validateContact(contactInput);
-  const senderSeq = decimal(await allocatePairwiseOutgoingTransportSequence(contact.contact_surrogate), "sender sequence", true);
-  const envelope = await encryptPairwiseEnvelopeV2({
-    sharedSecret: contact.shared_secret,
-    localIsCanonicalA: contact.local_is_canonical_a,
-    message
-  });
-  return submitEnvelope(supabase, contact, senderSeq, envelope);
+  if (!message || typeof message !== "object" || typeof message.type !== "string" ||
+      !message.body || typeof message.body !== "object" || Array.isArray(message.body)) {
+    throw new TypeError("A pairwise message body is required.");
+  }
+  const dedupeKey = typeof message.body.message_id === "string" ? message.body.message_id : null;
+  return queueAndSubmitPairwiseMessageV2(
+    supabase, contactInput, message.type, message.body, dedupeKey
+  );
 }
 
 /** Persist plaintext, encrypt once, persist the stable envelope, then submit. */
