@@ -163,7 +163,10 @@ try {
       bodyText: document.body?.innerText?.slice(0, 1600) || "",
       debugLog: document.querySelector("#debug-log")?.textContent || null,
       serviceWorkerStatus: document.querySelector("#service-worker-status")?.textContent || null,
-      supabaseStatus: document.querySelector("#supabase-status")?.textContent || null
+      supabaseStatus: document.querySelector("#supabase-status")?.textContent || null,
+      inboxStart: window.__voiceLinkInboxStart || null,
+      initReachedInbox: window.__voiceLinkInitReachedInbox || false,
+      appScripts: performance.getEntriesByType("resource").map(item => item.name).filter(name => /app\.js|bootstrap\.js/.test(name))
     }));
     throw new Error("SharedWorker handshake did not complete: " + JSON.stringify({
       diagnostics, pageErrors, consoleMessages, timeout: error.message
