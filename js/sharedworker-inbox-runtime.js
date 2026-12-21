@@ -7,7 +7,7 @@ import {
   addPairwiseConversationEvent, updatePairwiseConversationDeliveryStatus,
   savePairwiseInboxQuarantine, getPairwiseCallState, setPairwiseCallState, savePairwisePushPermission
 } from "./local-store.js?v=57";
-import { fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=17";
+import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=17";
 import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=6";
 import { reducePairwiseCallSignal } from "./pairwise-call-domain-v2.mjs?v=2";
 import { createInboxRecoveryRetryScheduler } from "./supabase-inbox-recovery-retry.mjs";
@@ -101,6 +101,7 @@ function scheduleRecoveryRetry() {
 }
 const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
   fetchInbox: (contacts, cursor, limit) => fetchPairwiseInboxV2(client, contacts, cursor, limit),
+  decryptMessage: decryptPairwiseInboxRowV2,
   listContacts: listPairwiseContacts,
   readCursor: getPairwiseInboxCursor,
   writeCursor: setPairwiseInboxCursor,
@@ -120,25 +121,14 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
   handleCallMessage: async ({ contact, row, message }) => {
     const createdAt = Date.parse(row.created_at);
     const now = Number.isFinite(createdAt) ? createdAt : Date.now();
-    let transition;
-    try {
-      transition = reducePairwiseCallSignal({
-        state: await getPairwiseCallState(contact.contact_surrogate),
-        type: message.type,
-        body: message.body,
-        direction: "incoming",
-        localIsCanonicalA: contact.local_is_canonical_a,
-        now
-      });
-    } catch (error) {
-      await savePairwiseInboxQuarantine({
-        contactSurrogate: row.sender_surrogate,
-        inboxSeq: row.inbox_seq,
-        payload: { sender_seq: row.sender_seq, payload: row.payload, created_at: row.created_at },
-        reason: "invalid_pairwise_call_message:" + String(error?.message || error).slice(0, 100)
-      });
-      return;
-    }
+    const transition = reducePairwiseCallSignal({
+      state: await getPairwiseCallState(contact.contact_surrogate),
+      type: message.type,
+      body: message.body,
+      direction: "incoming",
+      localIsCanonicalA: contact.local_is_canonical_a,
+      now
+    });
     if (transition.state && !["ignore", "duplicate", "duplicate_ice", "busy"].includes(transition.action)) {
       await setPairwiseCallState(contact.contact_surrogate, transition.state);
     }
