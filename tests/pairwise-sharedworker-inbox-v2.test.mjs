@@ -76,6 +76,23 @@ test("first random Inbox and sender sequence may both be zero", async () => {
   assert.equal(f.events.length, 1);
 });
 
+test("Inbox record sequence cannot use the -1 cursor sentinel", async () => {
+  const f = fixture([row(-1, a, 0, 1)]);
+  await assert.rejects(f.processor.drain(), /Invalid pairwise sequence/);
+  assert.equal(f.cursor, "-1");
+  assert.equal(f.pending.size, 0);
+});
+
+test("malformed sender sequence is quarantined without blocking global Inbox recovery", async () => {
+  const f = fixture([row(0, a, -1, 1)]);
+  const result = await f.processor.drain();
+  assert.equal(result.status, "ok");
+  assert.equal(f.cursor, "0");
+  assert.equal(f.transport.has(a), false);
+  assert.equal(f.pending.size, 0);
+  assert.equal(f.quarantine[0].reason, "invalid_sender_sequence");
+});
+
 test("first Inbox sequence must be a uint24 origin", async () => {
   const f = fixture([row(16777216, a, 0, 1)]);
   const result = await f.processor.drain();
