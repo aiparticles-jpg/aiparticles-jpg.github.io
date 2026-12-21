@@ -18,7 +18,7 @@ test("repeat redemption preserves the original shared secret and updates push pe
  const newId="N".repeat(43),oldSecret="O".repeat(43),surrogate=alias(1),next=permission("D");
  const supabase=makeSupabase({surrogate,role:true,invitationKeyHash:await derivePairwiseInvitationKeyHash(oldSecret),permissionCiphertext:next});
  const result=await resolveRedeemedPairwiseContact(supabase,invitation(newId),"Новое имя",[{contact_surrogate:surrogate,local_is_canonical_a:true,shared_secret:oldSecret,permission_ciphertext:permission("C")}]);
- assert.equal(result.contact_surrogate,surrogate);assert.equal(result.shared_secret,oldSecret);assert.equal(result.permission_ciphertext,next);
+ assert.equal(result.contact_surrogate,surrogate);assert.equal(result.invitation_key_hash,await derivePairwiseInvitationKeyHash(oldSecret));assert.equal(result.shared_secret,oldSecret);assert.equal(result.permission_ciphertext,next);
 });
 test("repeat redemption without a new subscription preserves the old push permission",async()=>{
  const secret="S".repeat(43),surrogate=alias(2),old=permission("E");
@@ -30,12 +30,12 @@ test("first redemption accepts a random server alias and invitation ID as shared
  const id="Q".repeat(43),surrogate=alias(3),next=permission("F");
  const supabase=makeSupabase({surrogate,role:false,invitationKeyHash:await derivePairwiseInvitationKeyHash(id),permissionCiphertext:next});
  const result=await resolveRedeemedPairwiseContact(supabase,invitation(id),"Новый контакт",[]);
- assert.equal(result.contact_surrogate,surrogate);assert.equal(result.shared_secret,id);assert.equal(result.permission_ciphertext,next);
+ assert.equal(result.contact_surrogate,surrogate);assert.equal(result.invitation_key_hash,await derivePairwiseInvitationKeyHash(id));assert.equal(result.shared_secret,id);assert.equal(result.permission_ciphertext,next);
 });
 test("repeat redemption defers secret recovery when the local contact snapshot is stale",async()=>{
  const supabase=makeSupabase({surrogate:alias(4),role:true,invitationKeyHash:await derivePairwiseInvitationKeyHash("Y".repeat(43))});
  const result=await resolveRedeemedPairwiseContact(supabase,invitation("X".repeat(43)),"Контакт",[]);
- assert.equal(Object.hasOwn(result,"shared_secret"),false);
+ assert.equal(Object.hasOwn(result,"shared_secret"),false);assert.equal(result.invitation_key_hash,await derivePairwiseInvitationKeyHash("Y".repeat(43)));
 });
 test("role mismatch in an existing local pair fails closed",async()=>{
  const supabase=makeSupabase({surrogate:alias(5),role:true});
