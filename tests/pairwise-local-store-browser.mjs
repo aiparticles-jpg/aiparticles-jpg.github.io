@@ -130,7 +130,7 @@ try {
     });
     seedTx.objectStore("pairwise_inbox_pending").put({
       id: "4", contact_surrogate: "b".repeat(64), sender_seq: "54321", inbox_seq: "4",
-      transport_accepted: true, message: { type: "text", seq: "1", body: { text: "old pending" } }
+      transport_accepted: true, payload: { v: 2, data: "old-encrypted-pending" }
     });
     seedTx.objectStore("pairwise_meta").put({
       key: "pairwise_v3_inbox_cursor", inbox_seq: "999"
@@ -238,10 +238,11 @@ try {
     const pendingInboxId = await store.persistPairwiseInboxPending({
       message_id: "pending-zero", inbox_seq: "0", sender_surrogate: surrogate,
       sender_seq: "0", created_at: new Date().toISOString(),
-      message: { type: "text", seq: "1", body: { message_id: "pending-zero", text: "zero origin" } }
+      payload: { v: 2, data: "B".repeat(40) }
     });
     const pendingTransportStatus = await store.acceptPairwiseInboxTransportRow(surrogate, "0", "0");
     const pendingInboxRows = await store.listPairwiseInboxPending(surrogate);
+    const pendingRawEncrypted = pendingInboxRows.length === 1 && pendingInboxRows[0].payload?.data === "B".repeat(40) && pendingInboxRows[0].message === undefined;
     const pendingInboxDeleted = await store.deletePairwiseInboxPending("0");
     const transportState = await store.getPairwiseTransportSequenceState(surrogate);
     const encryptedOutbox = await store.savePairwiseOutboxEnvelope(
