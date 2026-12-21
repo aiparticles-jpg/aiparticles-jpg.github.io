@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 
 const read = path => readFile(new URL("../" + path, import.meta.url), "utf8");
 const [migration, store, client, processor, envelope, edge, runtime] = await Promise.all([
-  read("supabase/migrations/20261221120000_pairwise_transport_and_inbox_sequences_v1.sql"),
+  read("supabase/migrations/20261221122535_pairwise_transport_and_inbox_sequences_v1.sql"),
   read("js/local-store.js"),
   read("js/pairwise-inbox-client-v2.mjs"),
   read("js/pairwise-sharedworker-inbox-v2.mjs"),
