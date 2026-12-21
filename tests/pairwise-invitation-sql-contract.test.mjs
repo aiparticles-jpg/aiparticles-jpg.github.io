@@ -77,3 +77,15 @@ assert.match(ephemeralNormalized,/grant execute on function public\.redeem_pairw
 const retiredInvitationWrappers=await readFile(new URL("../supabase/migrations/20261220161945_remove_obsolete_pairwise_invitation_v2_wrappers.sql",import.meta.url),"utf8");
 assert.ok(retiredInvitationWrappers.includes("drop function if exists public.redeem_pairwise_invitation_v2(text);"));
 assert.ok(retiredInvitationWrappers.includes("drop function if exists public.create_pairwise_invitation_v2();"));
+
+const randomSurrogateMigration=await readFile(new URL("../supabase/migrations/20261221224616_pairwise_random_64bit_contact_surrogates_v1.sql",import.meta.url),"utf8");
+const randomNormalized=randomSurrogateMigration.toLowerCase().replace(/\s+/g," ");
+assert.match(randomNormalized,/delete from private\.pairwise_contacts/);
+assert.match(randomNormalized,/drop column if exists created_at/);
+assert.match(randomNormalized,/add column invitation_key_hash text not null/);
+assert.match(randomNormalized,/gen_random_bytes\(8\)/);
+assert.match(randomNormalized,/encode\(v_hash,'hex'\)/);
+assert.match(randomNormalized,/\[0-9a-f\]\{16\}/);
+assert.match(randomNormalized,/\[0-9a-f\]\{64\}/);
+assert.doesNotMatch(randomNormalized,/voicelink:pairwise-contact:v1/);
+console.log("random 64-bit pairwise contact surrogate migration contract passed");
