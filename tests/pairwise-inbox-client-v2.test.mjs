@@ -33,6 +33,22 @@ test("pairwise Inbox fetch persists raw envelopes and defers decryption from tra
   assert.doesNotMatch(JSON.stringify(inbox[0]), /A to B|m-a1/);
 });
 
+test("Inbox rows reject the -1 cursor sentinel as a record sequence", async () => {
+  const envelope = { v: 2, data: "A".repeat(40) };
+  await assert.rejects(fetchPairwiseInboxV2({
+    async rpc() { return { data: [{
+      message_id: "1", inbox_seq: "-1", sender_surrogate: contact.contact_surrogate,
+      sender_seq: "0", payload: envelope, created_at: stamp
+    }], error: null }; }
+  }, [contact]), /Inbox sequence/);
+  await assert.rejects(fetchPairwiseInboxV2({
+    async rpc() { return { data: [{
+      message_id: "1", inbox_seq: "0", sender_surrogate: contact.contact_surrogate,
+      sender_seq: "-1", payload: envelope, created_at: stamp
+    }], error: null }; }
+  }, [contact]), /sender sequence/);
+});
+
 test("pairwise Inbox returns unknown senders for processor quarantine and rejects unordered Inbox rows", async () => {
   const message = { type: "text", seq: "1", body: { text: "test", message_id: "m" } };
   const envelope = await encryptPairwiseEnvelopeV2({
