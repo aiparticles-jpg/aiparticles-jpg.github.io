@@ -84,12 +84,18 @@ try {
     window.__voiceLinkSharedWorkerStatus = null;
     window.__voiceLinkSharedWorkerError = null;
     window.__voiceLinkSharedWorkerMessages = [];
+    window.__voiceLinkSharedWorkerOutgoing = [];
     function TrackedSharedWorker(...args) {
       const workerUrl = new URL("/tests/sharedworker-inbox-runtime.startup.generated.mjs", window.location.href).href;
       const nativeWorker = new NativeSharedWorker(workerUrl, args[1] || { name: "voicelink-inbox-runtime-v1", type: "module" });
       window.__voiceLinkSharedWorkerCreated = true;
       nativeWorker.addEventListener("error", event => { window.__voiceLinkSharedWorkerError = event.message || "worker error"; });
       const trackedPort = nativeWorker.port;
+      const nativePostMessage = trackedPort.postMessage.bind(trackedPort);
+      trackedPort.postMessage = (message, ...transfer) => {
+        window.__voiceLinkSharedWorkerOutgoing.push(message?.type || "unknown");
+        return nativePostMessage(message, ...transfer);
+      };
       trackedPort.addEventListener("messageerror", () => { window.__voiceLinkSharedWorkerError = "port messageerror"; });
       trackedPort.addEventListener("message", event => {
         if (event.data?.type === "READY") {
@@ -151,6 +157,7 @@ try {
       status: window.__voiceLinkSharedWorkerStatus,
       workerError: window.__voiceLinkSharedWorkerError,
       workerMessages: window.__voiceLinkSharedWorkerMessages,
+      workerOutgoing: window.__voiceLinkSharedWorkerOutgoing,
       bodyText: document.body?.innerText?.slice(0, 1600) || ""
     }));
     throw new Error("SharedWorker handshake did not complete: " + JSON.stringify({
