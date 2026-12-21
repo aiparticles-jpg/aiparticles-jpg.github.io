@@ -52,9 +52,11 @@ try{
   const store=await import("/js/local-store.js?pairwise-random-surrogate-v11=1");
   const migrated=await req(indexedDB.open(name));
   const read=migrated.transaction(names,"readonly");
-  const counts={};
-  for(const n of names)counts[n]=await req(read.objectStore(n).count());
-  await txDone(read);const version=migrated.version;migrated.close();
+  const readDone=txDone(read);
+  const countRequests=Object.fromEntries(names.map(n=>[n,req(read.objectStore(n).count())]));
+  const countValues=await Promise.all(Object.values(countRequests));
+  const counts=Object.fromEntries(names.map((n,i)=>[n,countValues[i]]));
+  await readDone;const version=migrated.version;migrated.close();
 
   const contact=await store.savePairwiseContact({contact_surrogate:"0123456789abcdef",display_name:"Новый контакт",shared_secret:"N".repeat(43)});
   const loaded=await store.getPairwiseContact("0123456789abcdef");
