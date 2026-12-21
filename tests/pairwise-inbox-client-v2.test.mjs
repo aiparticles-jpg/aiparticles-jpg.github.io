@@ -6,7 +6,7 @@ import { encryptPairwiseEnvelopeV2 } from "../js/pairwise-envelope-v2.mjs";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 const secret = "A".repeat(43);
-const contact = { contact_surrogate: "c".repeat(64), local_is_canonical_a: false, shared_secret: secret };
+const contact = { contact_surrogate: "c".repeat(16), local_is_canonical_a: false, shared_secret: secret };
 const stamp = "2026-12-21T10:00:00.000Z";
 
 test("pairwise Inbox fetch persists raw envelopes and defers decryption from transport sequencing", async () => {
@@ -54,7 +54,7 @@ test("pairwise Inbox returns unknown senders for processor quarantine and reject
   const envelope = await encryptPairwiseEnvelopeV2({
     sharedSecret: secret, localIsCanonicalA: true, message
   });
-  const unknown = { ...contact, contact_surrogate: "d".repeat(64) };
+  const unknown = { ...contact, contact_surrogate: "d".repeat(16) };
   const unknownRows = await fetchPairwiseInboxV2({
     async rpc() { return { data: [{
       message_id: "1", inbox_seq: "1", sender_surrogate: contact.contact_surrogate,
