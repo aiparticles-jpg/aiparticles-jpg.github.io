@@ -51,7 +51,8 @@ function fixture(rows, options = {}) {
     handlePushPermission: async () => {
       if (failOnce) { failOnce = false; throw new Error("permission store unavailable"); }
     },
-    handleCallMessage: async () => {}
+    handleCallMessage: async () => {},
+    ...(options.decryptMessage ? { decryptMessage: options.decryptMessage } : {})
   });
   return {
     processor, events, deliveries, quarantine, pending, transport, inner,
@@ -96,11 +97,13 @@ test("transport is durably accepted before inner processing and survives process
     ...row(0, a, 7000000, 1),
     push_permission_ciphertext: "v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA"
   }], { failOnce: true });
-  await assert.rejects(f.processor.drain(), /permission store unavailable/);
+  const first = await f.processor.drain();
+  assert.equal(first.processed, 0);
   assert.equal(f.cursor, "0");
   assert.equal(f.transport.get(a), "7000000");
   assert.equal(f.inner.has(a), false);
   assert.equal(f.pending.get("0").transport_accepted, true);
+  assert.equal(f.pending.has("0"), true);
   const result = await f.processor.drain();
   assert.equal(result.processed, 1);
   assert.equal(f.transport.get(a), "7000000");
@@ -127,29 +130,67 @@ test("inner processing uses message.seq and not sender_seq", async () => {
   assert.equal(f.transport.get(a), "12000001");
 });
 
+test("decryption failure leaves raw encrypted row pending after transport acceptance", async () => {
+  let failDecrypt = true;
+  const rawRow = {
+    message_id: "encrypted-1", inbox_seq: "0", sender_surrogate: a, sender_seq: "16700000",
+    payload: { v: 2, data: "encrypted-envelope" }, created_at: stamp
+  };
+  const f = fixture([rawRow], {
+    decryptMessage: async () => {
+      if (failDecrypt) throw Object.assign(new Error("AES-GCM OperationError"), { code: "pairwise_inbox_decrypt_failed" });
+      return { type: "text", seq: "1", body: { message_id: "decrypted-1", text: "restored" } };
+    }
+  });
+  const first = await f.processor.drain();
+  assert.equal(first.processed, 0);
+  assert.equal(f.cursor, "0");
+  assert.equal(f.transport.get(a), "16700000");
+  assert.equal(f.inner.has(a), false);
+  assert.equal(f.pending.get("0").transport_accepted, true);
+  assert.equal(f.quarantine.length, 1);
+  assert.match(f.quarantine[0].reason, /pairwise_inbox_decrypt_failed/);
+
+  failDecrypt = false;
+  const second = await f.processor.drain();
+  assert.equal(second.processed, 1);
+  assert.equal(f.inner.get(a), "1");
+  assert.equal(f.pending.size, 0);
+});
+
 test("call handler failure leaves the accepted transport row durable for retry", async () => {
   const callRow = { message_id: "call", inbox_seq: "0", sender_surrogate: a, sender_seq: "100",
     message: { type: "call_offer", seq: "1", body: { call_id: "call-1" } }, created_at: stamp };
-  const f = fixture([callRow]);
-  // Replace call handler with a failing handler through a second processor fixture.
+  let pending = false, cursor = "-1", accepted = false;
+  const quarantined = [];
   const deps = {
     fetchInbox: async (_contacts, after) => [callRow].filter(r => BigInt(r.inbox_seq) > BigInt(after)),
-    listContacts: async () => [contacts[0]], readCursor: async () => "-1", writeCursor: async () => {},
-    persistPending: async () => {}, acceptTransportRow: async () => "accepted",
-    listPending: async () => [{ ...callRow, transport_accepted: true }],
-    deletePending: async () => {}, advanceIncomingSequence: async () => true,
-    persistConversationEvent: async () => {}, updateDelivery: async () => {}, quarantine: async () => {},
+    listContacts: async () => [contacts[0]],
+    readCursor: async () => cursor,
+    writeCursor: async value => { cursor = value; },
+    persistPending: async () => { pending = true; },
+    acceptTransportRow: async () => { accepted = true; return "accepted"; },
+    listPending: async () => pending ? [{ ...callRow, transport_accepted: true }] : [],
+    deletePending: async () => { pending = false; },
+    advanceIncomingSequence: async () => true,
+    persistConversationEvent: async () => {},
+    updateDelivery: async () => {},
+    quarantine: async (row, reason) => { quarantined.push({ row, reason }); },
     handleCallMessage: async () => { throw new Error("call state write failed"); }
   };
   const processor = createPairwiseSharedWorkerInboxProcessor(deps);
-  await assert.rejects(processor.drain(), /call state write failed/);
-  assert.equal(f.transport.has(a), false);
+  const result = await processor.drain();
+  assert.equal(result.processed, 0);
+  assert.equal(cursor, "0");
+  assert.equal(accepted, true);
+  assert.equal(pending, true);
+  assert.match(quarantined[0].reason, /call state write failed/);
 });
-
 test("runtime schema and recovery use the same pairwise transport engine", () => {
   const runtime = readFileSync(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
   assert.match(runtime, /const DB_VERSION = 10/);
   assert.match(runtime, /persistPending: persistPairwiseInboxPending/);
+  assert.match(runtime, /decryptMessage: decryptPairwiseInboxRowV2/);
   assert.match(runtime, /acceptTransportRow: acceptPairwiseInboxTransportRow/);
   assert.match(runtime, /listPending: listPairwiseInboxPending/);
   assert.match(runtime, /getPairwiseSenderHeads|runPairwiseSenderHeadDiagnostics/);
