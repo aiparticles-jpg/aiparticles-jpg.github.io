@@ -131,6 +131,14 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
             await deps.writeCursor(cursor);
             continue;
           }
+          try {
+            sequence(row.sender_seq, true);
+          } catch {
+            await deps.quarantine(row, "invalid_sender_sequence");
+            cursor = inboxSeq;
+            await deps.writeCursor(cursor);
+            continue;
+          }
           const contact = bySurrogate.get(row.sender_surrogate);
           if (!contact) {
             await deps.quarantine(row, "unknown_contact");
