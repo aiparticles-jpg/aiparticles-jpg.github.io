@@ -6,9 +6,9 @@ import {
   acceptPairwiseInboxTransportRow, listPairwiseInboxPending, deletePairwiseInboxPending,
   addPairwiseConversationEvent, updatePairwiseConversationDeliveryStatus,
   savePairwiseInboxQuarantine, getPairwiseCallState, setPairwiseCallState, savePairwisePushPermission
-} from "./local-store.js?v=52";
-import { fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=11";
-import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=5";
+} from "./local-store.js?v=53";
+import { fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=12";
+import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=6";
 import { reducePairwiseCallSignal } from "./pairwise-call-domain-v2.mjs?v=2";
 import { createInboxRecoveryRetryScheduler } from "./supabase-inbox-recovery-retry.mjs";
 
@@ -16,7 +16,7 @@ const INSTANCE_ID = crypto.randomUUID();
 const SUPABASE_URL = "https://lcmccpecmtnqknthtijl.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_GEu1s4k6b44_2km0_9w1gw_3RuiN_S9";
 const DB_NAME = "voicelink-local";
-const DB_VERSION = 9;
+const DB_VERSION = 10;
 const AUTH_KEY = "voicelink-supabase-auth-v1";
 const ports = new Set();
 const pendingSessionUpdates = new Map();
@@ -133,7 +133,7 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
     } catch (error) {
       await savePairwiseInboxQuarantine({
         contactSurrogate: row.sender_surrogate,
-        recipientSeq: row.inbox_seq,
+        inboxSeq: row.inbox_seq,
         payload: { sender_seq: row.sender_seq, payload: row.payload, created_at: row.created_at },
         reason: "invalid_pairwise_call_message:" + String(error?.message || error).slice(0, 100)
       });
