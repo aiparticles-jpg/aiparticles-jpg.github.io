@@ -101,7 +101,7 @@ test("incoming transport acceptance and pending Inbox persistence are independen
   assert.match(processor, /acceptTransportRow\(contact\.contact_surrogate/);
   assert.match(processor, /advanceIncomingSequence\(contact\.contact_surrogate, innerSeq\)/);
   assert.doesNotMatch(processor, /readIncomingSequence|senderSeq\) !== BigInt\(previous/);
-  assert.match(runtime, /const DB_VERSION = 10/);
+  assert.match(runtime, /const DB_VERSION = 11/);
 });
 
 test("new AES-GCM AAD excludes both internal and transport sequence metadata", () => {
