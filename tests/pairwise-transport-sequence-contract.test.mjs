@@ -45,6 +45,15 @@ test("outgoing transport sender_seq is persisted separately from inner message.s
   assert.doesNotMatch(client, /decimal\(queued\.sequence, "sender sequence"/);
   assert.match(client, /ensurePairwiseOutboxTransportSequence/);
   assert.match(client, /return queueAndSubmitPairwiseMessageV2\(/);
+  assert.match(client, /export async function decryptPairwiseInboxRowV2/);
+  const fetchStart = client.indexOf("export async function fetchPairwiseInboxV2");
+  const fetchBody = client.slice(fetchStart);
+  assert.doesNotMatch(fetchBody, /decryptPairwiseEnvelopeV2/);
+  assert.match(fetchBody, /payload: Object\.freeze/);
+  assert.match(processor, /deps\.decryptMessage\(contact, row\)/);
+  assert.match(processor, /persistPending\(row\)/);
+  assert.match(processor, /transport row and both transport cursors are already durable/);
+  assert.match(runtime, /decryptMessage: decryptPairwiseInboxRowV2/);
   assert.doesNotMatch(client, /allocatePairwiseOutgoingTransportSequence/);
 });
 
