@@ -89,8 +89,10 @@ try {
       const worker = new NativeSharedWorker(workerUrl, args[1] || { name: "voicelink-inbox-runtime-v1", type: "module" });
       window.__voiceLinkSharedWorkerCreated = true;
       worker.addEventListener("error", event => { window.__voiceLinkSharedWorkerError = event.message || "worker error"; });
-      worker.port.addEventListener("messageerror", () => { window.__voiceLinkSharedWorkerError = "port messageerror"; });
-      worker.port.addEventListener("message", event => {
+      const trackedPort = worker.port;
+      try { Object.defineProperty(worker, "port", { configurable: true, value: trackedPort }); } catch {}
+      trackedPort.addEventListener("messageerror", () => { window.__voiceLinkSharedWorkerError = "port messageerror"; });
+      trackedPort.addEventListener("message", event => {
         if (event.data?.type === "READY") {
           window.__voiceLinkSharedWorkerReady = true;
         } else if (event.data?.type === "WORKER_ERROR") {
