@@ -119,7 +119,7 @@ async function ensurePushReady(requestPermission = false) {
     const diagnostics = await getOneSignalPushDiagnostics();
     throw new Error("Нет активной OneSignal-подписки. Разрешение: " + diagnostics.permission + ".");
   }
-  const workerStatus = await waitForPushWorkerBuild("2026-12-19-push-receipt-journal-2");
+  const workerStatus = await waitForPushWorkerBuild("2026-12-22-random-contact-alias-3");
   $("device").textContent = "Push готов · Subscription ID остаётся локальным до одноразового обмена. Service Worker " + workerStatus.workerBuild + ".";
   return { identity, subscriptionId };
 }
