@@ -10,7 +10,9 @@ import {
 } from "./onesignal.js?v=9";
 import {
   createPairwiseInvitation,
-  parsePairwiseInvitationPackage
+  parsePairwiseInvitationPackage,
+  derivePairwiseInvitationKeyHash,
+  loadMyPairwiseContacts
 } from "./pairwise-identity-client.mjs?v=11";
 import {
   decodePairwiseInvitationInput,
@@ -334,7 +336,13 @@ $("redeem-invite").addEventListener("click", async () => {
       invitation.display_name
     );
     await saveIssuedPairwiseInvitation(invitation.invitation_id);
-    await savePairwiseContact(contact);
+    if (!contact.shared_secret) {
+      const expectedHash = await derivePairwiseInvitationKeyHash(invitation.invitation_id);
+      const serverContacts = await loadMyPairwiseContacts(supabase);
+      const serverContact = serverContacts.find(item => item.contact_surrogate === contact.contact_surrogate);
+      throw new Error("pairwise_invitation_key_hash_mismatch:" + expectedHash + ":" + (serverContact?.invitation_key_hash || "missing"));
+    }
+    await saveTestPairwiseContact(contact, "redeemed-contact");
     setStatus("Приглашение принято. Направленное разрешение отправителя сохранено; обратное будет получено через первое pairwise-сообщение.");
     await refreshPairwiseContacts();
     history.replaceState({}, "", location.pathname);
