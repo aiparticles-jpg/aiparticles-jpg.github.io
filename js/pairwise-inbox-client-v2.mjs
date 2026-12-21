@@ -1,6 +1,7 @@
 import {
   enqueuePairwiseOutboxMessage,
   allocatePairwiseOutgoingTransportSequence,
+  ensurePairwiseOutboxTransportSequence,
   savePairwiseOutboxEnvelope,
   deletePairwiseOutboxMessage,
   listPairwiseOutboxMessages,
@@ -114,6 +115,12 @@ export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queu
     throw new TypeError("A matching pairwise outbox item is required.");
   }
   let queued = queuedInput;
+  if (queued.sender_seq == null) {
+    if (queued.status !== "preparing" || !queued.body || typeof queued.body !== "object") {
+      throw new Error("pairwise_outbox_requires_reencrypt");
+    }
+    queued = await ensurePairwiseOutboxTransportSequence(queued.id);
+  }
   const senderSeq = decimal(queued.sender_seq, "sender sequence", true);
   let envelope = queued.payload;
   if (queued.status === "preparing" && queued.body && typeof queued.body === "object") {
@@ -145,7 +152,8 @@ export async function retryPairwiseOutboxMessagesV2(supabase, contactInput) {
   const records = await listPairwiseOutboxMessages(contact.contact_surrogate);
   const results = [];
   for (const record of records) {
-    if (record.status === "legacy_requires_reencrypt") {
+    if (record.status === "legacy_requires_reencrypt" ||
+        (record.sender_seq == null && !(record.status === "preparing" && record.body && typeof record.body === "object"))) {
       results.push({ id: record.id, status: "blocked", reason: "legacy_requires_reencrypt" });
       continue;
     }
