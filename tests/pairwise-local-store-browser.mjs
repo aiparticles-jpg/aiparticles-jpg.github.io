@@ -264,7 +264,7 @@ try {
     const db = await requestResult(indexedDB.open(dbName));
     const dbVersion = db.version;
     const pairwiseStoreExists = db.objectStoreNames.contains("pairwise_contacts");
-    const v9StoresExist = ["pairwise_conversation","pairwise_call_history","pairwise_outbox","pairwise_sequence","pairwise_transport_sequence","pairwise_inbox_pending","pairwise_quarantine","pairwise_pending_call_cancel","pairwise_meta"].every(name => db.objectStoreNames.contains(name));
+    const v10StoresExist = ["pairwise_conversation","pairwise_call_history","pairwise_outbox","pairwise_sequence","pairwise_transport_sequence","pairwise_inbox_pending","pairwise_quarantine","pairwise_pending_call_cancel","pairwise_meta"].every(name => db.objectStoreNames.contains(name));
     const readTx = db.transaction(["contacts", "conversation", "pairwise_contacts", "pairwise_conversation", "pairwise_call_history", "pairwise_outbox", "pairwise_sequence", "pairwise_transport_sequence", "pairwise_inbox_pending", "pairwise_quarantine", "pairwise_pending_call_cancel", "pairwise_meta"], "readonly");
     const readDone = transactionResult(readTx);
     const legacyContact = await requestResult(readTx.objectStore("contacts").get(legacyUserId));
@@ -299,7 +299,7 @@ try {
     return {
       dbVersion,
       pairwiseStoreExists,
-      v9StoresExist,
+      v10StoresExist,
       migration,
       migrationRepeat,
       migrationAfterV2Progress,
@@ -352,9 +352,9 @@ try {
   });
 
   assert.deepEqual(result, {
-    dbVersion: 9,
+    dbVersion: 10,
     pairwiseStoreExists: true,
-    v9StoresExist: true,
+    v10StoresExist: true,
     migration: { linked_contacts: 1, unresolved_contacts: 1, conversations: 1, call_history: 1, outbox_requiring_reencrypt: 1, quarantined: 1, pending_call_cancels: 1, skipped_unmapped_records: 1 },
     migrationRepeat: { linked_contacts: 1, unresolved_contacts: 1, conversations: 0, call_history: 0, outbox_requiring_reencrypt: 0, quarantined: 0, pending_call_cancels: 0, skipped_unmapped_records: 1 },
     migrationAfterV2Progress: { linked_contacts: 1, unresolved_contacts: 1, conversations: 0, call_history: 0, outbox_requiring_reencrypt: 0, quarantined: 0, pending_call_cancels: 0, skipped_unmapped_records: 1 },
@@ -394,7 +394,7 @@ try {
     legacyContactUnaffected: true
   });
 
-  console.log("pairwise IndexedDB v7-to-v9 additive migration, per-contact transport sequence and durable Inbox queue tests passed");
+  console.log("pairwise IndexedDB v7-to-v10 additive migration, per-contact transport sequence and durable Inbox queue tests passed");
   await context.close();
 } finally {
   await browser.close();
