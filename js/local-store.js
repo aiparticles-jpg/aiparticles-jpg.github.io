@@ -1647,7 +1647,7 @@ export async function migrateLegacyDataToPairwise({ localUserId, mappings }) {
     targetQuarantine.put({
       id: quarantineId,
       contact_surrogate: mapping.contact_surrogate,
-      recipient_seq: String(item.recipient_seq),
+      inbox_seq: String(item.recipient_seq),
       record: safeRecord,
       reason: item.reason,
       key_fingerprints: Array.isArray(item.key_fingerprints) ? item.key_fingerprints : [],
@@ -1660,7 +1660,7 @@ export async function migrateLegacyDataToPairwise({ localUserId, mappings }) {
   }
 
   // The retired UUID Inbox cursor is intentionally not migrated: pairwise v2
-  // has its own recipient_seq domain, which starts independently at zero.
+  // has its own inbox_seq domain, which starts independently at a random uint24 origin.
 
   const pendingPrefix = "supabase_pending_call_cancel:" + localUserId.toLowerCase() + ":";
   for (const item of metaRecords) {
