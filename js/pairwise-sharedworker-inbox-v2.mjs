@@ -22,14 +22,32 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
   let running = false;
   let requested = false;
 
+  const processingFailureReason = error => {
+    const code = String(error?.code || error?.name || "processing_error")
+      .replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 48) || "processing_error";
+    const detail = String(error?.message || "").replace(/[\\r\\n\\t]/g, " ").slice(0, 220);
+    return code + (detail ? ":" + detail : "");
+  };
+
   async function processAccepted(contact, row) {
-    const message = row.message;
     const inboxSeq = sequence(row.inbox_seq, true);
     const senderSeq = sequence(row.sender_seq, true);
     const quarantine = async reason => {
       await deps.quarantine(row, reason);
       await deps.deletePending(inboxSeq);
     };
+    let message = row.message;
+    if (!message && typeof deps.decryptMessage === "function") {
+      try {
+        message = await deps.decryptMessage(contact, row);
+      } catch (error) {
+        // The transport row and both transport cursors are already durable.
+        // Keep the encrypted pending row for a later retry; never roll back
+        // transport acceptance because decryption or inner processing failed.
+        await deps.quarantine(row, processingFailureReason(error));
+        return false;
+      }
+    }
     if (!message || typeof message !== "object" || Array.isArray(message) ||
         typeof message.type !== "string" || !message.body || typeof message.body !== "object" ||
         Array.isArray(message.body)) {
@@ -136,7 +154,13 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
           if (accepted.some(item => item.transport_accepted !== true)) pendingGap = true;
           for (const row of accepted.filter(item => item.transport_accepted === true)
             .sort((a, b) => BigInt(a.sender_seq) < BigInt(b.sender_seq) ? -1 : BigInt(a.sender_seq) > BigInt(b.sender_seq) ? 1 : 0)) {
-            if (await processAccepted(contact, row)) processed++;
+            try {
+              if (await processAccepted(contact, row)) processed++;
+            } catch (error) {
+              // Keep the durable pending row. A storage/processor failure must
+              // not rewind the already-accepted transport sequence or Inbox cursor.
+              await deps.quarantine(row, processingFailureReason(error));
+            }
           }
         }
         if (rows.length < 500) break;
