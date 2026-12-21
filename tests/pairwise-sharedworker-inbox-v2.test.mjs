@@ -109,12 +109,13 @@ test("transport is durably accepted before inner processing and survives process
 });
 
 test("sender gap stays in durable pending queue without blocking global Inbox cursor", async () => {
-  const f = fixture([row(0, a, 20, 1), row(1, b, 0, 1)]);
+  const f = fixture([row(0, a, 20, 1), row(1, a, 22, 2), row(2, b, 0, 1)]);
   await f.processor.drain();
-  assert.equal(f.cursor, "1");
-  assert.equal(f.transport.has(a), false);
+  assert.equal(f.cursor, "2");
+  assert.equal(f.transport.get(a), "20");
   assert.equal(f.transport.get(b), "0");
-  assert.equal(f.pending.has("0"), true);
+  assert.equal(f.pending.has("1"), true);
+  assert.equal(f.inner.get(a), "1");
   assert.equal(f.inner.get(b), "1");
 });
 
