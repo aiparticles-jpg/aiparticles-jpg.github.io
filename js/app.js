@@ -10,6 +10,7 @@ import { isSupabaseContactActive } from "./supabase-contact-migration.mjs?v=1";
 import { loginOneSignalUser, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics } from "./onesignal.js?v=9";
 import { getSupabaseIdentity, getSupabaseClient, submitSupabaseDiagnosticSnapshot } from "./supabase-client.js?v=20";
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
+import { collectKeyInventory } from "./key-diagnostics.mjs?v=1";
 import { createConversationRepositoryClient } from "./conversation-repository-client.mjs?v=2";
 import { mapLegacyPairwiseContacts, derivePairwiseContactSurrogate } from "./pairwise-identity-client.mjs?v=10";
 import { createPairwiseCallSignalingTransport } from "./pairwise-call-signaling-v2.mjs?v=2";
@@ -1377,7 +1378,7 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=72",{
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=73",{
     name:"voicelink-pairwise-inbox-v2",type:"module"
    });
    sharedInboxPort=sharedInboxWorker.port;
@@ -2844,6 +2845,30 @@ async function initializeApp(){
   const restoredPairwiseContacts=await restoreIssuedPairwiseContactSecrets(getSupabaseClient(),issuedPairwiseInvitations);
   for(const contact of restoredPairwiseContacts)await savePairwiseContact(contact);
   debug("[pairwise invitations] восстановлено локальных общих секретов: "+restoredPairwiseContacts.length+".");
+  try{
+   const [pairwiseKeyContacts,legacyKeyContacts,issuedKeyRecords]=await Promise.all([
+    listPairwiseContacts(),listContacts(),listIssuedInvitations()
+   ]);
+   const keyInventory=await collectKeyInventory({
+    pairwiseContacts:pairwiseKeyContacts,legacyContacts:legacyKeyContacts,issuedInvitations:issuedKeyRecords
+   });
+   debug("[key diagnostics] inventory started; pairwise_contacts="+pairwiseKeyContacts.length+
+    "; legacy_contacts="+legacyKeyContacts.length+"; issued_invitations="+issuedKeyRecords.length+
+    "; key_records="+keyInventory.length+".");
+   for(const item of keyInventory){
+    debug("[key diagnostics] source="+item.source+"; slot="+item.slot+
+     "; contact_ref="+String(item.contact_ref||"none")+
+     "; status="+item.status+
+     (item.fingerprint?"; sha256="+item.fingerprint:"")+
+     (item.error_name?"; error="+item.error_name:"")+".");
+   }
+   const present=keyInventory.filter(item=>item.status==="present").length;
+   const missing=keyInventory.filter(item=>item.status==="missing").length;
+   const invalid=keyInventory.filter(item=>item.status==="invalid_format"||item.status==="fingerprint_error").length;
+   debug("[key diagnostics] inventory complete; present="+present+"; missing="+missing+"; invalid="+invalid+".");
+  }catch(error){
+   debug("[key diagnostics] inventory failed; "+String(error?.name||"Error")+": "+String(error?.message||error).slice(0,180));
+  }
   debug("[pairwise migration] локальные контакты: всего="+pairwiseMigration.total+"; перенесено="+pairwiseMigration.linked+"; требуют нового приглашения="+pairwiseMigration.unresolved.length+".");
   if(pairwiseMigration.unresolved.length)debug("[pairwise migration] Старые записи сохранены в локальном хранилище, но v1 больше не используется; требуется повторное приглашение для "+pairwiseMigration.unresolved.length+" контактов.");
   try{await startSupabaseInbox()}catch(error){throw new Error("Не удалось запустить Supabase Inbox v2: "+(error.message||String(error)))}
