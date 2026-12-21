@@ -86,5 +86,5 @@ Deno.serve(async req=>{
    permissionCiphertext=await seal(key,permission,"voicelink:push-permission:v1");
   }catch(error){console.error("invitation_push_permission_seal_failed",error);return json({ok:false,error:"invitation_push_bootstrap_failed"},500)}
  }
- return json({ok:true,contact_surrogate:row.contact_surrogate,permission_ciphertext});
+ return json({ok:true,contact_surrogate:row.contact_surrogate,permission_ciphertext:permissionCiphertext});
 });
