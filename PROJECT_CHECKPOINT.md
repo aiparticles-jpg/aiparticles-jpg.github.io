@@ -582,7 +582,7 @@ Regression coverage:
 ### Branch and verification
 
 - Working branch: `pairwise-per-contact-transport-v1`.
-- SQL migration: `supabase/migrations/20261221120000_pairwise_transport_and_inbox_sequences_v1.sql`.
+- SQL migration: `supabase/migrations/20261221122535_pairwise_transport_and_inbox_sequences_v1.sql`.
 - The SQL migration deletes only test Inbox messages and old recipient counters, renames `recipient_seq` to `inbox_seq`, and creates per-direction sender counters. It has **not** been applied to production.
 - Edge Function response metadata was updated to return `inbox_seq`. Frontend and Edge Function have not been deployed to production.
 - IndexedDB v9→v10 browser migration test passed, including reset of transport cursors/pending rows, re-encryptable vs blocked Outbox handling, quarantine field rename, and preservation of internal sequence state. Run: https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50778577374
