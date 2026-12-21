@@ -136,6 +136,9 @@ test("pairwise Inbox decryption failures identify the exact row without exposing
     assert.equal(error.sender_surrogate, contactB.contact_surrogate);
     assert.match(error.message, /recipient_seq=17 sender_seq=144 message_id=message-42/);
     assert.match(error.message, /error_name=OperationError/);
+    assert.match(error.message, /key_sha256=[0-9a-f]{64}/);
+    assert.match(error.message, /derived_key_sha256=[0-9a-f]{64}/);
+    assert.match(error.message, /direction=(a-to-b|b-to-a)/);
     assert.doesNotMatch(error.message, /shared_secret|AAAAAAAA/);
     return true;
   });
