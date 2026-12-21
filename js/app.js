@@ -1363,8 +1363,6 @@ function scheduleSupabaseInboxRecovery(){
 
 
 async function startSupabaseInbox(){
- window.__voiceLinkInboxStart = { called: true, identity: !!state.supabaseUserId, port: !!sharedInboxPort };
- console.log("[VL_START] startSupabaseInbox invoked", window.__voiceLinkInboxStart);
  if(!state.supabaseUserId){setServiceStatus(els.supabaseStatus,"Нет идентичности");return}
  if(sharedInboxPort)return;
  setServiceStatus(els.supabaseStatus,"Подключаемся…");
@@ -1383,8 +1381,6 @@ async function startSupabaseInbox(){
    sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=87",{
     name:"voicelink-pairwise-inbox-v2",type:"module"
    });
-   window.__voiceLinkInboxStart.workerConstructed = true;
-   console.log("[VL_START] SharedWorker constructor returned");
    sharedInboxPort=sharedInboxWorker.port;
    sharedInboxTransportActive=true;
    sharedInboxPort.addEventListener("message",async event=>{
@@ -1429,11 +1425,7 @@ async function startSupabaseInbox(){
     }
    });
    sharedInboxPort.start();
-   window.__voiceLinkInboxStart.connectSent = true;
-   console.log("[VL_START] sending CONNECT", { port: !!sharedInboxPort, identity: !!state.supabaseUserId, token: !!data.session.access_token });
    sharedInboxPort.postMessage({type:"CONNECT",userId:state.supabaseUserId,accessToken:data.session.access_token});
-   window.__voiceLinkInboxStart.connectPosted = true;
-   console.log("[VL_START] CONNECT postMessage returned");
    sharedInboxAuthSubscription=authClient.auth.onAuthStateChange((eventName,session)=>{
     if(session?.user?.id?.toLowerCase()===state.supabaseUserId.toLowerCase()&&session.access_token){
      sharedInboxPort?.postMessage({type:"SESSION_UPDATE",accessToken:session.access_token});
@@ -2885,8 +2877,6 @@ async function initializeApp(){
   }
   debug("[pairwise migration] локальные контакты: всего="+pairwiseMigration.total+"; перенесено="+pairwiseMigration.linked+"; требуют нового приглашения="+pairwiseMigration.unresolved.length+".");
   if(pairwiseMigration.unresolved.length)debug("[pairwise migration] Старые записи сохранены в локальном хранилище, но v1 больше не используется; требуется повторное приглашение для "+pairwiseMigration.unresolved.length+" контактов.");
-  window.__voiceLinkInitReachedInbox = true;
-  console.log("[VL_INIT] reached SharedWorker Inbox startup");
   try{await startSupabaseInbox()}catch(error){throw new Error("Не удалось запустить Supabase Inbox v2: "+(error.message||String(error)))}
 
   const requestedChat=new URLSearchParams(window.location.search).get("openChat");
