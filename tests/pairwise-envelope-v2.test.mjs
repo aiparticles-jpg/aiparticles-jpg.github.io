@@ -25,7 +25,6 @@ test("pairwise v2 decrypts A-to-B and B-to-A using complementary canonical roles
   assert.deepEqual(await decryptPairwiseEnvelopeV2({
     sharedSecret: secret,
     localIsCanonicalA: false,
-    senderSeq: "41",
     envelope: aToB
   }), message);
 
@@ -38,12 +37,11 @@ test("pairwise v2 decrypts A-to-B and B-to-A using complementary canonical roles
   assert.deepEqual(await decryptPairwiseEnvelopeV2({
     sharedSecret: secret,
     localIsCanonicalA: true,
-    senderSeq: "42",
     envelope: bToA
   }), bMessage);
 });
 
-test("pairwise v2 rejects wrong key, role and sender sequence", async () => {
+test("pairwise v2 rejects wrong key and role; decryption does not require transport metadata", async () => {
   const envelope = await encryptPairwiseEnvelopeV2({
     sharedSecret: secret,
     localIsCanonicalA: true,
@@ -51,16 +49,17 @@ test("pairwise v2 rejects wrong key, role and sender sequence", async () => {
   });
   await assert.rejects(decryptPairwiseEnvelopeV2({
     sharedSecret: "C".repeat(43),
-    localIsCanonicalA: false, senderSeq: "41", envelope
+    localIsCanonicalA: false, envelope
   }));
   await assert.rejects(decryptPairwiseEnvelopeV2({
     sharedSecret: secret,
-    localIsCanonicalA: true, senderSeq: "41", envelope
+    localIsCanonicalA: true, envelope
   }));
-  await assert.rejects(decryptPairwiseEnvelopeV2({
+  assert.deepEqual(await decryptPairwiseEnvelopeV2({
     sharedSecret: secret,
-    localIsCanonicalA: false, senderSeq: "43", envelope
-  }));
+    localIsCanonicalA: false,
+    envelope
+  }), message);
 });
 
 test("pairwise v2 enforces a strict envelope and message schema", async () => {
@@ -71,7 +70,7 @@ test("pairwise v2 enforces a strict envelope and message schema", async () => {
   }));
   await assert.rejects(decryptPairwiseEnvelopeV2({
     sharedSecret: secret,
-    localIsCanonicalA: false, senderSeq: "41",
+    localIsCanonicalA: false,
     envelope: { v: 2, data: "AA", sender_id: "11111111-1111-4111-8111-111111111111" }
   }));
   await assert.rejects(encryptPairwiseEnvelopeV2({
