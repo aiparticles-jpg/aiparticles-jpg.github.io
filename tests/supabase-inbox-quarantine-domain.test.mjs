@@ -49,9 +49,9 @@ test("SharedWorker wires retry to durable pairwise Inbox and outbox recovery", (
 });
 
 test("page creates the current pairwise v2 SharedWorker runtime", () => {
-  assert.match(app, /sharedworker-inbox-runtime\.js\?v=75/);
-  assert.match(runtime, /pairwise-inbox-client-v2\.mjs\?v=8/);
-  assert.match(runtime, /pairwise-sharedworker-inbox-v2\.mjs\?v=4/);
+  assert.match(app, /sharedworker-inbox-runtime\.js\?v=76/);
+  assert.match(runtime, /pairwise-inbox-client-v2\.mjs\?v=11/);
+  assert.match(runtime, /pairwise-sharedworker-inbox-v2\.mjs\?v=5/);
   assert.match(runtime, /supabase-inbox-recovery-retry\.mjs/);
-  assert.match(runtime, /const DB_VERSION = 8/);
+  assert.match(runtime, /const DB_VERSION = 9/);
 });
