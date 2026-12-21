@@ -1,16 +1,17 @@
 import {
   enqueuePairwiseOutboxMessage,
+  ensurePairwiseOutboxTransportSequence,
   savePairwiseOutboxEnvelope,
   deletePairwiseOutboxMessage,
   listPairwiseOutboxMessages,
   addPairwiseConversationEvent,
   updatePairwiseConversationDeliveryStatus,
   markPairwisePushBootstrapSent
-} from "./local-store.js?v=51";
+} from "./local-store.js?v=58";
 import {
   encryptPairwiseEnvelopeV2,
   decryptPairwiseEnvelopeV2
-} from "./pairwise-envelope-v2.mjs";
+} from "./pairwise-envelope-v2.mjs?v=3";
 import { fingerprintKeyMaterial, fingerprintPairwiseDerivedKey } from "./key-diagnostics.mjs?v=2";
 
 const SURROGATE_RE = /^[0-9a-f]{64}$/;
@@ -29,9 +30,10 @@ function validateRpcClient(supabase) {
     throw new TypeError("A Supabase RPC client is required.");
   }
 }
-function decimal(value, label, allowZero = false) {
+function decimal(value, label, allowZero = false, allowMinusOne = false) {
   const text = String(value);
-  const pattern = allowZero ? /^(0|[1-9][0-9]{0,19})$/ : /^[1-9][0-9]{0,19}$/;
+  const pattern = allowMinusOne ? /^(-1|0|[1-9][0-9]{0,19})$/
+    : allowZero ? /^(0|[1-9][0-9]{0,19})$/ : /^[1-9][0-9]{0,19}$/;
   if (!pattern.test(text)) throw new TypeError("Invalid " + label + ".");
   return text;
 }
@@ -53,7 +55,7 @@ async function submitEnvelope(supabase, contact, senderSeq, envelope, pushBootst
       headers: { Authorization: "Bearer " + pushBootstrap.accessToken }
     }));
     if (!error && data?.ok !== true) throw new Error(data?.error || "pairwise_message_submit_failed");
-    if (!error) data = { message_id: data.message_id, recipient_seq: data.recipient_seq, created_at: data.created_at };
+    if (!error) data = { message_id: data.message_id, inbox_seq: data.inbox_seq, created_at: data.created_at };
   } else {
     ({ data, error } = await supabase.rpc("submit_pairwise_message_v1", {
       p_contact_surrogate: contact.contact_surrogate,
@@ -63,28 +65,27 @@ async function submitEnvelope(supabase, contact, senderSeq, envelope, pushBootst
   }
   if (error) throw error;
   const row = Array.isArray(data) ? data[0] : data;
-  if (!row || row.message_id == null || row.recipient_seq == null ||
+  if (!row || row.message_id == null || row.inbox_seq == null ||
       typeof row.created_at !== "string" || Number.isNaN(Date.parse(row.created_at))) {
     throw new Error("Invalid pairwise submit acknowledgement.");
   }
   return Object.freeze({
     message_id: String(row.message_id),
-    recipient_seq: decimal(row.recipient_seq, "recipient sequence"),
+    inbox_seq: decimal(row.inbox_seq, "Inbox sequence", true),
     created_at: row.created_at
   });
 }
 
 /** Encrypt and submit through the surrogate-only server RPC (non-durable convenience path). */
 export async function submitPairwiseMessageV2(supabase, contactInput, message) {
-  validateRpcClient(supabase);
-  const contact = validateContact(contactInput);
-  const senderSeq = decimal(message?.seq, "sender sequence");
-  const envelope = await encryptPairwiseEnvelopeV2({
-    sharedSecret: contact.shared_secret,
-    localIsCanonicalA: contact.local_is_canonical_a,
-    message
-  });
-  return submitEnvelope(supabase, contact, senderSeq, envelope);
+  if (!message || typeof message !== "object" || typeof message.type !== "string" ||
+      !message.body || typeof message.body !== "object" || Array.isArray(message.body)) {
+    throw new TypeError("A pairwise message body is required.");
+  }
+  const dedupeKey = typeof message.body.message_id === "string" ? message.body.message_id : null;
+  return queueAndSubmitPairwiseMessageV2(
+    supabase, contactInput, message.type, message.body, dedupeKey
+  );
 }
 
 /** Persist plaintext, encrypt once, persist the stable envelope, then submit. */
@@ -113,10 +114,16 @@ export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queu
     throw new TypeError("A matching pairwise outbox item is required.");
   }
   let queued = queuedInput;
-  const senderSeq = decimal(queued.sequence, "sender sequence");
+  if (queued.sender_seq == null) {
+    if (queued.status !== "preparing" || !queued.body || typeof queued.body !== "object") {
+      throw new Error("pairwise_outbox_requires_reencrypt");
+    }
+    queued = await ensurePairwiseOutboxTransportSequence(queued.id);
+  }
+  const senderSeq = decimal(queued.sender_seq, "sender sequence", true);
   let envelope = queued.payload;
   if (queued.status === "preparing" && queued.body && typeof queued.body === "object") {
-    const message = { type: queued.type, seq: senderSeq, body: queued.body };
+    const message = { type: queued.type, seq: queued.sequence, body: queued.body };
     envelope = await encryptPairwiseEnvelopeV2({
       sharedSecret: contact.shared_secret,
       localIsCanonicalA: contact.local_is_canonical_a,
@@ -144,7 +151,8 @@ export async function retryPairwiseOutboxMessagesV2(supabase, contactInput) {
   const records = await listPairwiseOutboxMessages(contact.contact_surrogate);
   const results = [];
   for (const record of records) {
-    if (record.status === "legacy_requires_reencrypt") {
+    if (record.status === "legacy_requires_reencrypt" ||
+        (record.sender_seq == null && !(record.status === "preparing" && record.body && typeof record.body === "object"))) {
       results.push({ id: record.id, status: "blocked", reason: "legacy_requires_reencrypt" });
       continue;
     }
@@ -159,10 +167,63 @@ export async function retryPairwiseOutboxMessagesV2(supabase, contactInput) {
 }
 
 /** Fetch and decrypt sanitized v2 Inbox rows using recipient-view surrogates. */
-export async function fetchPairwiseInboxV2(supabase, contacts, afterRecipientSeq = "0", limit = 500) {
+export async function decryptPairwiseInboxRowV2(contactInput, row) {
+  const contact = validateContact(contactInput);
+  if (!row || row.sender_surrogate !== contact.contact_surrogate) {
+    throw new TypeError("Pairwise Inbox row does not belong to this contact.");
+  }
+  const inboxSeq = decimal(row.inbox_seq, "Inbox sequence", true);
+  const senderSeq = decimal(row.sender_seq, "sender sequence", true);
+  const payload = row.payload;
+  if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
+      payload.v !== 2 || typeof payload.data !== "string") {
+    throw new TypeError("Malformed encrypted pairwise Inbox payload.");
+  }
+  try {
+    return await decryptPairwiseEnvelopeV2({
+      sharedSecret: contact.shared_secret,
+      localIsCanonicalA: contact.local_is_canonical_a,
+      envelope: { v: payload.v, data: payload.data }
+    });
+  } catch (cause) {
+    const errorName = String(cause?.name || "Error").replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 40) || "Error";
+    const errorMessage = String(cause?.message || "").replace(/[\r\n\t]/g, " ").slice(0, 120);
+    const direction = contact.local_is_canonical_a ? "b-to-a" : "a-to-b";
+    let keyFingerprint = "unavailable";
+    let derivedKeyFingerprint = "unavailable";
+    try { keyFingerprint = await fingerprintKeyMaterial(contact.shared_secret, "shared-secret"); } catch {}
+    try { derivedKeyFingerprint = await fingerprintPairwiseDerivedKey(contact.shared_secret, direction); } catch {}
+    const diagnostic = [
+      "pairwise_inbox_decrypt_failed",
+      "key_sha256=" + keyFingerprint,
+      "derived_key_sha256=" + derivedKeyFingerprint,
+      "direction=" + direction,
+      "inbox_seq=" + inboxSeq,
+      "sender_seq=" + senderSeq,
+      "message_id=" + String(row.message_id).slice(0, 32),
+      "sender_surrogate=" + row.sender_surrogate,
+      "envelope_v=" + String(payload.v),
+      "data_length=" + payload.data.length,
+      "contact_role=" + (contact.local_is_canonical_a ? "canonical_a" : "canonical_b"),
+      "error_name=" + errorName,
+      "error_message=" + (errorMessage || "unavailable")
+    ].join(" ");
+    const failure = new Error(diagnostic);
+    failure.name = "PairwiseInboxDecryptError";
+    failure.code = "pairwise_inbox_decrypt_failed";
+    failure.inbox_seq = inboxSeq;
+    failure.sender_seq = senderSeq;
+    failure.message_id = String(row.message_id);
+    failure.sender_surrogate = row.sender_surrogate;
+    failure.cause_name = errorName;
+    throw failure;
+  }
+}
+
+export async function fetchPairwiseInboxV2(supabase, contacts, afterInboxSeq = "-1", limit = 500) {
   validateRpcClient(supabase);
   if (!Array.isArray(contacts)) throw new TypeError("Pairwise contacts must be an array.");
-  const cursor = decimal(afterRecipientSeq, "recipient cursor", true);
+  const cursor = decimal(afterInboxSeq, "Inbox cursor", true, true);
   if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw new TypeError("Invalid pairwise Inbox page size.");
   const bySurrogate = new Map();
   for (const item of contacts) {
@@ -171,7 +232,7 @@ export async function fetchPairwiseInboxV2(supabase, contacts, afterRecipientSeq
     bySurrogate.set(contact.contact_surrogate, contact);
   }
   const { data, error } = await supabase.rpc("fetch_pairwise_inbox_v1", {
-    p_after_recipient_seq: cursor,
+    p_after_inbox_seq: cursor,
     p_limit: limit
   });
   if (error) throw error;
@@ -179,16 +240,13 @@ export async function fetchPairwiseInboxV2(supabase, contacts, afterRecipientSeq
   const result = [];
   let previous = BigInt(cursor);
   for (const row of data) {
-    if (!row || row.message_id == null ||
-        !SURROGATE_RE.test(row.sender_surrogate)) {
+    if (!row || row.message_id == null || !SURROGATE_RE.test(row.sender_surrogate)) {
       throw new Error("Malformed pairwise Inbox row.");
     }
-    const recipientSeq = decimal(row.recipient_seq, "recipient sequence");
-    const seqBig = BigInt(recipientSeq);
+    const inboxSeq = decimal(row.inbox_seq, "Inbox sequence", true);
+    const seqBig = BigInt(inboxSeq);
     if (seqBig <= previous) throw new Error("Pairwise Inbox rows are not strictly ordered.");
     previous = seqBig;
-    const contact = bySurrogate.get(row.sender_surrogate);
-    if (!contact) throw new Error("pairwise_inbox_contact_not_found");
     if (!row.payload || typeof row.payload !== "object" || Array.isArray(row.payload) ||
         row.payload.v !== 2 || typeof row.payload.data !== "string" ||
         Object.keys(row.payload).some(key => !["v", "data", "push_permission_ciphertext"].includes(key))) {
@@ -200,57 +258,19 @@ export async function fetchPairwiseInboxV2(supabase, contacts, afterRecipientSeq
          !/^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}$/.test(permissionCiphertext))) {
       throw new Error("Malformed encrypted pairwise push permission.");
     }
-    const senderSeq = decimal(row.sender_seq, "sender sequence");
-    let message;
-    try {
-      message = await decryptPairwiseEnvelopeV2({
-        sharedSecret: contact.shared_secret,
-        localIsCanonicalA: contact.local_is_canonical_a,
-        senderSeq,
-        envelope: { v: row.payload.v, data: row.payload.data }
-      });
-    } catch (cause) {
-      // Keep recovery failures actionable without ever logging ciphertext, keys, or plaintext.
-      const errorName = String(cause?.name || "Error").replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 40) || "Error";
-      const errorMessage = String(cause?.message || "").replace(/[\r\n\t]/g, " ").slice(0, 120);
-      const direction = contact.local_is_canonical_a ? "b-to-a" : "a-to-b";
-      let keyFingerprint = "unavailable";
-      let derivedKeyFingerprint = "unavailable";
-      try { keyFingerprint = await fingerprintKeyMaterial(contact.shared_secret, "shared-secret"); } catch {}
-      try { derivedKeyFingerprint = await fingerprintPairwiseDerivedKey(contact.shared_secret, direction); } catch {}
-      const diagnostic = [
-        "pairwise_inbox_decrypt_failed",
-        "key_sha256=" + keyFingerprint,
-        "derived_key_sha256=" + derivedKeyFingerprint,
-        "direction=" + direction,
-        "recipient_seq=" + recipientSeq,
-        "sender_seq=" + senderSeq,
-        "message_id=" + String(row.message_id).slice(0, 32),
-        "sender_surrogate=" + row.sender_surrogate,
-        "envelope_v=" + String(row.payload.v),
-        "data_length=" + row.payload.data.length,
-        "contact_role=" + (contact.local_is_canonical_a ? "canonical_a" : "canonical_b"),
-        "error_name=" + errorName,
-        "error_message=" + (errorMessage || "unavailable")
-      ].join(" ");
-      const failure = new Error(diagnostic);
-      failure.name = "PairwiseInboxDecryptError";
-      failure.code = "pairwise_inbox_decrypt_failed";
-      failure.recipient_seq = recipientSeq;
-      failure.sender_seq = senderSeq;
-      failure.message_id = String(row.message_id);
-      failure.sender_surrogate = row.sender_surrogate;
-      failure.cause_name = errorName;
-      throw failure;
-    }
+    const senderSeq = decimal(row.sender_seq, "sender sequence", true);
     result.push(Object.freeze({
       message_id: String(row.message_id),
-      recipient_seq: recipientSeq,
+      inbox_seq: inboxSeq,
       sender_surrogate: row.sender_surrogate,
-      sender_seq: String(row.sender_seq),
+      sender_seq: senderSeq,
       created_at: row.created_at,
-      ...(permissionCiphertext ? { push_permission_ciphertext: permissionCiphertext } : {}),
-      message
+      payload: Object.freeze({
+        v: row.payload.v,
+        data: row.payload.data,
+        ...(permissionCiphertext ? { push_permission_ciphertext: permissionCiphertext } : {})
+      }),
+      ...(permissionCiphertext ? { push_permission_ciphertext: permissionCiphertext } : {})
     }));
   }
   return Object.freeze(result);

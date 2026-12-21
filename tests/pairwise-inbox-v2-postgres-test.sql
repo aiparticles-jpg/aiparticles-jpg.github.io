@@ -136,6 +136,7 @@ values (
 );
 
 \ir ../supabase/migrations/20261218234034_pairwise_inbox_v2.sql
+\ir ../supabase/migrations/20261221122535_pairwise_transport_and_inbox_sequences_v1.sql
 
 alter table realtime.messages enable row level security;
 grant usage on schema realtime to authenticated;
@@ -151,7 +152,9 @@ declare
   v_a uuid := '11111111-1111-4111-8111-111111111111';
   v_b uuid := '22222222-2222-4222-8222-222222222222';
   v_c uuid := '33333333-3333-4333-8333-333333333333';
+  v_d uuid := '44444444-4444-4444-8444-444444444444';
   v_a_surrogate text;
+  v_d_surrogate text;
   v_b_surrogate text;
   v_a_context text;
   v_b_context text;
@@ -269,74 +272,117 @@ begin
     raise exception 'unlinked legacy contact was not returned as a non-identifying unresolved mapping';
   end if;
 
+  -- A->B begins with the lowest valid random sender origin (zero).
   select * into v_first
   from public.submit_pairwise_message_v1(
-    v_a_surrogate,
-    v_a_context,
-    1,
-    jsonb_build_object('version', 2, 'ciphertext', 'a-to-b-1', 'nonce', 'n1')
+    v_a_surrogate, 0,
+    jsonb_build_object('v', 2, 'data', 'a-to-b-1')
   );
 
   select * into v_duplicate
   from public.submit_pairwise_message_v1(
-    v_a_surrogate,
-    v_a_context,
-    1,
-    jsonb_build_object('version', 2, 'ciphertext', 'a-to-b-1', 'nonce', 'n1')
+    v_a_surrogate, 0,
+    jsonb_build_object('v', 2, 'data', 'a-to-b-1')
   );
 
   if v_first.message_id <> v_duplicate.message_id
-     or v_first.recipient_seq <> v_duplicate.recipient_seq then
-    raise exception 'exact retry did not return the original row';
+     or v_first.inbox_seq <> v_duplicate.inbox_seq then
+    raise exception 'exact retry did not return the original Inbox row';
   end if;
 
   begin
     perform public.submit_pairwise_message_v1(
-      v_a_surrogate,
-      v_a_context,
-      1,
-      jsonb_build_object('version', 2, 'ciphertext', 'different-payload', 'nonce', 'n1')
+      v_a_surrogate, 0,
+      jsonb_build_object('v', 2, 'data', 'different-payload')
     );
     raise exception 'expected idempotency conflict was not raised';
   exception when sqlstate '23505' then
     null;
   end;
 
+  -- A retry with a gap must fail without consuming the next sequence.
+  begin
+    perform public.submit_pairwise_message_v1(
+      v_a_surrogate, 2,
+      jsonb_build_object('v', 2, 'data', 'a-to-b-gap')
+    );
+    raise exception 'expected sender sequence gap was not raised';
+  exception when sqlstate '22023' then
+    null;
+  end;
+
   select * into v_second
   from public.submit_pairwise_message_v1(
-    v_a_surrogate,
-    v_a_context,
-    2,
-    jsonb_build_object('version', 2, 'ciphertext', 'a-to-b-2', 'nonce', 'n2')
+    v_a_surrogate, 1,
+    jsonb_build_object('v', 2, 'data', 'a-to-b-2')
   );
 
-  if v_second.recipient_seq <> v_first.recipient_seq + 1 then
-    raise exception 'duplicate retry consumed a recipient sequence';
+  if v_second.inbox_seq <> v_first.inbox_seq + 1 then
+    raise exception 'duplicate retry consumed an Inbox sequence or Inbox counter is not contiguous';
+  end if;
+
+  if v_first.inbox_seq < 0 or v_first.inbox_seq > 16777215 then
+    raise exception 'first recipient Inbox sequence is not a random uint24';
+  end if;
+
+  -- A fresh direction must reject an initial value outside uint24 without
+  -- creating a sender counter or consuming an Inbox sequence.
+  insert into auth.users(id) values (v_d);
+  insert into public.links(user_a, user_b) values (least(v_a, v_d), greatest(v_a, v_d));
+  v_d_surrogate := private.derive_pairwise_surrogate_v1(v_a, v_d);
+  begin
+    perform public.submit_pairwise_message_v1(
+      v_d_surrogate, 16777216,
+      jsonb_build_object('v', 2, 'data', 'invalid-initial-origin')
+    );
+    raise exception 'expected invalid initial sender origin was not raised';
+  exception when sqlstate '22023' then
+    null;
+  end;
+  if exists (
+    select 1 from private.pairwise_sender_counters
+    where sender_id = v_a and recipient_id = v_d
+  ) or exists (
+    select 1 from private.pairwise_inbox_messages
+    where sender_id = v_a and recipient_id = v_d
+  ) then
+    raise exception 'invalid initial sender origin consumed transport state';
   end if;
 
   perform set_config('request.jwt.claim.sub', v_b::text, true);
   perform set_config('request.jwt.claims', jsonb_build_object('sub', v_b, 'is_anonymous', true)::text, true);
-  select count(*), min(recipient_seq), max(recipient_seq)
-    into v_count, v_min_seq, v_max_seq
-  from public.fetch_pairwise_inbox_v1(0, 50);
 
-  if v_count <> 2 or v_min_seq <> 1 or v_max_seq <> 2 then
-    raise exception 'B durable inbox pagination/sequence is incorrect';
+  select count(*), min(inbox_seq), max(inbox_seq)
+    into v_count, v_min_seq, v_max_seq
+  from public.fetch_pairwise_inbox_v1(-1, 50);
+
+  if v_count <> 2 or v_max_seq <> v_min_seq + 1 then
+    raise exception 'B Inbox pagination/sequence is incorrect';
   end if;
 
   select * into v_inbox
-  from public.fetch_pairwise_inbox_v1(0, 50)
-  order by recipient_seq
+  from public.fetch_pairwise_inbox_v1(-1, 50)
+  order by inbox_seq
   limit 1;
 
   if v_inbox.sender_surrogate <> v_b_surrogate
-     or v_inbox.conversation_context <> v_b_context then
-    raise exception 'B did not receive its own view of sender identity';
+     or v_inbox.conversation_context <> v_b_context
+     or v_inbox.sender_seq <> 0 then
+    raise exception 'B did not receive its own sender identity or zero-based sender sequence';
   end if;
 
-  v_cursor := public.get_pairwise_inbox_cursor_v1();
-  if v_cursor <> 2 then
-    raise exception 'B cursor did not match its recipient counter';
+  select max(inbox_seq) into v_cursor
+  from private.pairwise_inbox_messages
+  where recipient_id = v_b;
+  if v_cursor <> v_max_seq then
+    raise exception 'B Inbox high-water mark does not match its rows';
+  end if;
+
+  select last_sender_seq into v_cursor
+  from public.get_pairwise_sender_heads_v1()
+  where sender_surrogate = v_b_surrogate;
+  if v_cursor <> 1 then
+    raise exception 'B sender-head diagnostic did not report the per-direction high-water mark';
   end if;
 
   select count(*) into v_count
@@ -359,8 +405,10 @@ begin
       raise exception 'Realtime payload contains a raw UUID';
     end if;
     if (v_broadcast.payload #> '{record}') ? 'sender_id'
-       or (v_broadcast.payload #> '{record}') ? 'recipient_id' then
-      raise exception 'Realtime record contains private UUID columns';
+       or (v_broadcast.payload #> '{record}') ? 'recipient_id'
+       or (v_broadcast.payload #> '{record}') ? 'legacy_sender_seq'
+       or (v_broadcast.payload #> '{record}') ? 'recipient_seq' then
+      raise exception 'Realtime record contains private UUID or legacy sequence fields';
     end if;
   end loop;
 
@@ -369,46 +417,69 @@ begin
     raise exception 'private inbox table is directly readable by a client role';
   end if;
 
-  perform set_config('request.jwt.claim.sub', v_b::text, true);
-  perform set_config('request.jwt.claims', jsonb_build_object('sub', v_b, 'is_anonymous', true)::text, true);
+  -- Reverse direction has its own independent random origin at the upper uint24 boundary.
   select contact_surrogate, conversation_context
     into v_b_surrogate, v_b_context
   from public.get_pairwise_contacts_v2();
 
   select * into v_reverse
   from public.submit_pairwise_message_v1(
-    v_b_surrogate,
-    v_b_context,
-    1,
-    jsonb_build_object('version', 2, 'ciphertext', 'b-to-a-1', 'nonce', 'n3')
+    v_b_surrogate, 16777215,
+    jsonb_build_object('v', 2, 'data', 'b-to-a-1')
   );
+
+  -- After a uint24 origin at the upper boundary, the stream continues at
+  -- 16,777,216; only the initial value is constrained to uint24.
+  select * into v_second
+  from public.submit_pairwise_message_v1(
+    v_b_surrogate, 16777216,
+    jsonb_build_object('v', 2, 'data', 'b-to-a-2')
+  );
+  if v_second.inbox_seq <> v_reverse.inbox_seq + 1 then
+    raise exception 'reverse sender stream or recipient Inbox sequence did not increment';
+  end if;
 
   perform set_config('request.jwt.claim.sub', v_a::text, true);
   perform set_config('request.jwt.claims', jsonb_build_object('sub', v_a, 'is_anonymous', true)::text, true);
+
   select * into v_inbox
-  from public.fetch_pairwise_inbox_v1(0, 50)
-  order by recipient_seq
+  from public.fetch_pairwise_inbox_v1(-1, 50)
+  order by inbox_seq
   limit 1;
 
-  if v_inbox.sender_surrogate <> v_a_surrogate then
-    raise exception 'A did not receive its own view of B identity';
+  if v_inbox.sender_surrogate <> v_a_surrogate
+     or v_inbox.sender_seq <> 16777215 then
+    raise exception 'A did not receive B sender stream with its independent random origin';
+  end if;
+  select last_sender_seq into v_cursor
+  from public.get_pairwise_sender_heads_v1()
+  where sender_surrogate = v_a_surrogate;
+  if v_cursor <> 16777216 then
+    raise exception 'sender sequence did not continue beyond its uint24 random origin';
+  end if;
+
+  -- The migration must not retain any legacy sequence columns or compatibility path.
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'private' and table_name = 'pairwise_inbox_messages'
+      and column_name in ('recipient_seq', 'legacy_sender_seq', 'transport_v')
+  ) then
+    raise exception 'legacy transport sequence columns remain after clean cutover';
   end if;
 
   begin
     perform set_config('request.jwt.claim.sub', v_c::text, true);
     perform set_config('request.jwt.claims', jsonb_build_object('sub', v_c, 'is_anonymous', true)::text, true);
     perform public.submit_pairwise_message_v1(
-      v_a_surrogate,
-      v_a_context,
-      1,
-      jsonb_build_object('version', 2, 'ciphertext', 'unauthorized', 'nonce', 'n4')
+      v_a_surrogate, 0,
+      jsonb_build_object('v', 2, 'data', 'unauthorized')
     );
     raise exception 'unlinked C unexpectedly sent a pairwise message';
   exception when sqlstate 'P0002' then
     null;
   end;
 
-  raise notice 'PASS: pairwise inbox v2 schema, role mapping, legacy mapping, idempotency, durable cursor, sanitized private Broadcast, and both directions.';
+  raise notice 'PASS: pairwise transport sequence cutover, random directional origins, atomic idempotency, Inbox recovery sequence, sanitized private Broadcast, and both directions.';
 end;
 $tests$;
 

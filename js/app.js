@@ -2,7 +2,7 @@ import { WebRtcAudio } from "./webrtc.js?v=47";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
 import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=33";
 import { getCurrentSignalingIdentity } from "./local-identity.js?v=4";
-import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, getMyInvitation, clearMyInvitation, getIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, getSupabaseSequenceState, getPairwiseInboxCursor, listSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity, getPairwiseContact, listPairwiseContacts, savePairwiseContact, saveIssuedPairwiseInvitation, listIssuedPairwiseInvitations, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState, migrateLegacyDataToPairwise } from "./local-store.js?v=51";
+import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, getMyInvitation, clearMyInvitation, getIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, getSupabaseSequenceState, getPairwiseInboxCursor, listSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity, getPairwiseContact, listPairwiseContacts, savePairwiseContact, saveIssuedPairwiseInvitation, listIssuedPairwiseInvitations, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState, migrateLegacyDataToPairwise } from "./local-store.js?v=58";
 import { createPairwiseInvitation, inspectPairwiseInvitation } from "./pairwise-identity-client.mjs?v=10";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=2";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact, restoreIssuedPairwiseContactSecrets } from "./pairwise-invitation-flow-v2.mjs?v=10";
@@ -1378,12 +1378,12 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=75",{
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=87",{
     name:"voicelink-pairwise-inbox-v2",type:"module"
    });
    sharedInboxPort=sharedInboxWorker.port;
    sharedInboxTransportActive=true;
-   sharedInboxPort.onmessage=async event=>{
+   sharedInboxPort.addEventListener("message",async event=>{
     const message=event.data||{};
     if(message.type==="PAIRWISE_OUTBOUND_MESSAGE_RESULT"){
      const pending=sharedInboxPublishRequests.get(message.requestId);
@@ -1404,7 +1404,7 @@ async function startSupabaseInbox(){
       }).catch(error=>debug("[pairwise chat] Не удалось обработать обновление истории: "+(error.message||String(error))));
      }
     }else if(message.type==="READY"){
-     sharedInboxPort.postMessage({type:"CONNECT",userId:state.supabaseUserId,accessToken:data.session.access_token});
+     debug("[SharedWorker Inbox] runtime ready.");
     }else if(message.type==="CONNECTED"){
      debug("[SharedWorker Inbox] pairwise v2 общий транспорт подключён; instance="+message.instanceId+"; cursor="+String(message.cursor||"0")+".");
     }else if(message.type==="SESSION_UPDATE_RESULT"){
@@ -1423,8 +1423,9 @@ async function startSupabaseInbox(){
     }else if(message.type==="STATUS"){
      debug("[SharedWorker Inbox] status="+JSON.stringify(message.snapshot||{}));
     }
-   };
+   });
    sharedInboxPort.start();
+   sharedInboxPort.postMessage({type:"CONNECT",userId:state.supabaseUserId,accessToken:data.session.access_token});
    sharedInboxAuthSubscription=authClient.auth.onAuthStateChange((eventName,session)=>{
     if(session?.user?.id?.toLowerCase()===state.supabaseUserId.toLowerCase()&&session.access_token){
      sharedInboxPort?.postMessage({type:"SESSION_UPDATE",accessToken:session.access_token});
@@ -2916,6 +2917,7 @@ async function initializeApp(){
    }catch(error){debug("Не удалось подтвердить обработку фоновых push: "+(error.message||String(error)));}
   });
  }catch(error){
+  console.error("[VL_INIT_ERROR]", error?.stack || error);
   showError("Не удалось инициализировать приложение: "+(error.message||String(error)));
   setStatus("Ошибка локального хранилища","Проверьте поддержку IndexedDB и Web Crypto.","error");
   document.documentElement.dataset.voicelinkBooted="true";

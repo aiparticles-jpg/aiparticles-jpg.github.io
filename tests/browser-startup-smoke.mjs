@@ -47,7 +47,9 @@ try {
   });
   const page = await context.newPage();
   const pageErrors = [];
+  const consoleMessages = [];
   page.on("pageerror", error => pageErrors.push(error.stack || error.message));
+  page.on("console", message => consoleMessages.push(message.text()));
 
   // Keep CI deterministic and avoid creating disposable anonymous users in production.
   await page.route("https://lcmccpecmtnqknthtijl.supabase.co/auth/v1/signup**", async route => {
@@ -73,6 +75,17 @@ try {
       })
     });
   });
+  // The smoke test uses a deliberately unsigned synthetic JWT. Keep all database
+  // RPCs isolated too; only the page/SharedWorker startup handshake is under test.
+  await page.route("https://lcmccpecmtnqknthtijl.supabase.co/rest/v1/rpc/**", async route => {
+    const url = new URL(route.request().url());
+    const name = url.pathname.split("/").pop();
+    if (name === "get_pairwise_contacts_v2") {
+      await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+      return;
+    }
+    await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+  });
   await page.route("https://lcmccpecmtnqknthtijl.supabase.co/realtime/**", route => route.abort());
 
   await page.addInitScript(() => {
@@ -80,24 +93,38 @@ try {
     if (typeof NativeSharedWorker !== "function") return;
     window.__voiceLinkSharedWorkerCreated = false;
     window.__voiceLinkSharedWorkerConnected = false;
+    window.__voiceLinkSharedWorkerReady = false;
     window.__voiceLinkSharedWorkerStatus = null;
     window.__voiceLinkSharedWorkerError = null;
+    window.__voiceLinkSharedWorkerMessages = [];
     function TrackedSharedWorker(...args) {
+      const requestedUrl = new URL(args[0], window.location.href);
+      if (!requestedUrl.pathname.endsWith("/js/sharedworker-inbox-runtime.js")) {
+        return new NativeSharedWorker(...args);
+      }
       const workerUrl = new URL("/tests/sharedworker-inbox-runtime.startup.generated.mjs", window.location.href).href;
-      const worker = new NativeSharedWorker(workerUrl, args[1] || { name: "voicelink-inbox-runtime-v1", type: "module" });
+      const nativeWorker = new NativeSharedWorker(workerUrl, args[1] || { name: "voicelink-inbox-runtime-v1", type: "module" });
       window.__voiceLinkSharedWorkerCreated = true;
-      worker.addEventListener("error", event => { window.__voiceLinkSharedWorkerError = event.message || "worker error"; });
-      worker.port.addEventListener("messageerror", () => { window.__voiceLinkSharedWorkerError = "port messageerror"; });
-      worker.port.addEventListener("message", event => {
-        if (event.data?.type === "CONNECTED") {
+      nativeWorker.addEventListener("error", event => { window.__voiceLinkSharedWorkerError = event.message || "worker error"; });
+      const trackedPort = nativeWorker.port;
+      trackedPort.addEventListener("messageerror", () => { window.__voiceLinkSharedWorkerError = "port messageerror"; });
+      trackedPort.addEventListener("message", event => {
+        if (event.data?.type === "READY") {
+          window.__voiceLinkSharedWorkerReady = true;
+        } else if (event.data?.type === "WORKER_ERROR") {
+          window.__voiceLinkSharedWorkerError = event.data.message || "worker reported an error";
+        } else if (event.data?.type === "WORKER_DEBUG") {
+          window.__voiceLinkSharedWorkerMessages.push(event.data.message || "worker debug");
+
+        } else if (event.data?.type === "CONNECTED") {
           window.__voiceLinkSharedWorkerConnected = true;
           // Exercise the actual page-to-Worker request/response path after handshake.
-          worker.port.postMessage({ type: "STATUS" });
+          trackedPort.postMessage({ type: "STATUS" });
         } else if (event.data?.type === "STATUS") {
           window.__voiceLinkSharedWorkerStatus = event.data.snapshot || null;
         }
       });
-      return worker;
+      return { port: trackedPort, nativeWorker };
     }
     TrackedSharedWorker.prototype = NativeSharedWorker.prototype;
     Object.setPrototypeOf(TrackedSharedWorker, NativeSharedWorker);
@@ -117,10 +144,13 @@ try {
       startupFailureVisible: !!document.querySelector("#vl-startup-failure") &&
         getComputedStyle(document.querySelector("#vl-startup-failure")).display !== "none",
       startupFailureText: document.querySelector("#vl-startup-failure")?.textContent?.slice(0, 1200) || "",
-      bodyText: document.body?.innerText?.slice(0, 1800) || ""
+      bodyText: document.body?.innerText?.slice(0, 1800) || "",
+      debugLog: document.querySelector("#debug-log")?.textContent || null,
+      serviceWorkerStatus: document.querySelector("#service-worker-status")?.textContent || null,
+      supabaseStatus: document.querySelector("#supabase-status")?.textContent || null
     }));
     throw new Error("VoiceLink startup did not complete: " + JSON.stringify({
-      diagnostics, pageErrors, timeout: error.message
+      diagnostics, pageErrors, consoleMessages, timeout: error.message
     }));
   }
 
@@ -136,13 +166,19 @@ try {
   } catch (error) {
     const diagnostics = await page.evaluate(() => ({
       created: window.__voiceLinkSharedWorkerCreated,
+      ready: window.__voiceLinkSharedWorkerReady,
       connected: window.__voiceLinkSharedWorkerConnected,
       status: window.__voiceLinkSharedWorkerStatus,
       workerError: window.__voiceLinkSharedWorkerError,
-      bodyText: document.body?.innerText?.slice(0, 1600) || ""
+      workerMessages: window.__voiceLinkSharedWorkerMessages,
+      bodyText: document.body?.innerText?.slice(0, 1600) || "",
+      debugLog: document.querySelector("#debug-log")?.textContent || null,
+      serviceWorkerStatus: document.querySelector("#service-worker-status")?.textContent || null,
+      supabaseStatus: document.querySelector("#supabase-status")?.textContent || null,
+      appScripts: performance.getEntriesByType("resource").map(item => item.name).filter(name => /app\.js|bootstrap\.js/.test(name))
     }));
     throw new Error("SharedWorker handshake did not complete: " + JSON.stringify({
-      diagnostics, pageErrors, timeout: error.message
+      diagnostics, pageErrors, consoleMessages, timeout: error.message
     }));
   }
   assert.equal(await page.evaluate(() => window.__voiceLinkSharedWorkerCreated), true,

@@ -20,7 +20,7 @@ Deno.serve(async req=>{
  const {data:{user},error:userError}=await userClient.auth.getUser();
  if(userError||!user||user.is_anonymous!==true)return json({ok:false,error:"anonymous_authentication_required"},401);
  let body:any;try{body=await req.json()}catch{return json({ok:false,error:"invalid_json"},400)}
- if(!surrogate.test(body?.contact_surrogate)||typeof body?.sender_seq!=="string"||!/^[1-9][0-9]{0,19}$/.test(body.sender_seq)||
+ if(!surrogate.test(body?.contact_surrogate)||typeof body?.sender_seq!=="string"||!/^(0|[1-9][0-9]{0,18})$/.test(body.sender_seq)||BigInt(body.sender_seq)>9223372036854775807n||
   !body?.payload||typeof body.payload!=="object"||Array.isArray(body.payload)||body.payload.v!==2||typeof body.payload.data!=="string"||
   Object.keys(body.payload).sort().join(",")!=="data,v"||typeof body.subscription_id!=="string"||!uuid.test(body.subscription_id) )return json({ok:false,error:"invalid_pairwise_message"},400);
  const admin=createClient(url,service,{auth:{persistSession:false}});
@@ -40,5 +40,5 @@ Deno.serve(async req=>{
  const {data:rows,error}=await userClient.rpc("submit_pairwise_message_v1",{p_contact_surrogate:body.contact_surrogate,p_sender_seq:body.sender_seq,p_payload:payload});
  const row=Array.isArray(rows)?rows[0]:rows;
  if(error||!row)return json({ok:false,error:"pairwise_message_submit_failed"},409);
- return json({ok:true,message_id:String(row.message_id),recipient_seq:String(row.recipient_seq),created_at:row.created_at});
+ return json({ok:true,message_id:String(row.message_id),inbox_seq:String(row.inbox_seq),created_at:row.created_at});
 });

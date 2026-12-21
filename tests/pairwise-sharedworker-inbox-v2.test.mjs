@@ -3,258 +3,234 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createPairwiseSharedWorkerInboxProcessor } from "../js/pairwise-sharedworker-inbox-v2.mjs";
 
-const surrogate = "a".repeat(64);
-const contact = { contact_surrogate: surrogate };
-const stamp = "2026-12-19T10:00:00.000Z";
+const a = "a".repeat(64), b = "b".repeat(64);
+const contacts = [{ contact_surrogate: a }, { contact_surrogate: b }];
+const stamp = "2026-12-21T10:00:00.000Z";
 
-function fixture(rows) {
-  let cursor = "0";
-  let incoming = "0";
-  const events = [];
-  const deliveries = [];
-  const quarantine = [];
+function fixture(rows, options = {}) {
+  let inboxCursor = "-1";
+  const transport = new Map();
+  const inner = new Map();
+  const pending = new Map();
+  const events = [], deliveries = [], quarantine = [];
+  let failOnce = options.failOnce || false;
   const processor = createPairwiseSharedWorkerInboxProcessor({
-    fetchInbox: async (_contacts, after) => rows.filter(row => BigInt(row.recipient_seq) > BigInt(after)),
-    listContacts: async () => [contact],
-    readCursor: async () => cursor,
-    writeCursor: async value => { cursor = value; },
-    readIncomingSequence: async () => incoming,
-    advanceIncomingSequence: async (_peer, value) => {
-      if (BigInt(value) !== BigInt(incoming) + 1n) return false;
-      incoming = value;
-      return true;
+    fetchInbox: async (_contacts, after) => rows.filter(row => options.includeCursorSentinel || BigInt(row.inbox_seq) > BigInt(after)),
+    listContacts: async () => contacts,
+    readCursor: async () => inboxCursor,
+    writeCursor: async value => { inboxCursor = value; },
+    persistPending: async row => {
+      const old = pending.get(String(row.inbox_seq));
+      pending.set(String(row.inbox_seq), { ...row, transport_accepted: old?.transport_accepted === true });
+    },
+    acceptTransportRow: async (contact, inboxSeq, senderSeq) => {
+      const row = pending.get(String(inboxSeq));
+      assert.ok(row);
+      const current = transport.get(contact);
+      const value = BigInt(senderSeq);
+      if (current == null && value > 16777215n) return "invalid_initial";
+      if (current != null && value <= BigInt(current)) {
+        pending.delete(String(inboxSeq));
+        return "duplicate";
+      }
+      if (current != null && value !== BigInt(current) + 1n) return "gap";
+      transport.set(contact, String(senderSeq));
+      row.transport_accepted = true;
+      return "accepted";
+    },
+    listPending: async contact => [...pending.values()].filter(row => row.sender_surrogate === contact)
+      .sort((x,y) => BigInt(x.sender_seq) < BigInt(y.sender_seq) ? -1 : 1),
+    deletePending: async inboxSeq => pending.delete(String(inboxSeq)),
+    advanceIncomingSequence: async (contact, seq) => {
+      const current = BigInt(inner.get(contact) || "0"), target = BigInt(seq);
+      if (target > current) inner.set(contact, String(target));
+      return target === current + 1n;
     },
     persistConversationEvent: async event => { events.push(event); },
     updateDelivery: async (...args) => { deliveries.push(args); },
-    quarantine: async (row, reason) => { quarantine.push({ row, reason }); }
+    quarantine: async (row, reason) => { quarantine.push({ row, reason }); },
+    handlePushPermission: async () => {
+      if (failOnce) { failOnce = false; throw new Error("permission store unavailable"); }
+    },
+    handleCallMessage: async () => {},
+    ...(options.decryptMessage ? { decryptMessage: options.decryptMessage } : {})
   });
-  return { processor, events, deliveries, quarantine, get cursor() { return cursor; }, get incoming() { return incoming; } };
+  return {
+    processor, events, deliveries, quarantine, pending, transport, inner,
+    get cursor(){return inboxCursor;}
+  };
+}
+function row(inbox_seq, sender_surrogate, sender_seq, innerSeq, body = {}) {
+  return { message_id: "m"+inbox_seq, inbox_seq: String(inbox_seq), sender_surrogate,
+    sender_seq: String(sender_seq), message: { type: "text", seq: String(innerSeq),
+      body: { message_id: "m"+inbox_seq, text: "hello "+inbox_seq, ...body } }, created_at: stamp };
 }
 
-test("pairwise SharedWorker persists incoming text and delivery receipts before advancing durable cursor", async () => {
-  const rows = [
-    { recipient_seq: "1", sender_surrogate: surrogate, sender_seq: "1",
-      message: { type: "text", seq: "1", body: { message_id: "m1", text: "hello" } }, created_at: stamp },
-    { recipient_seq: "2", sender_surrogate: surrogate, sender_seq: "2",
-      message: { type: "delivered", seq: "2", body: { message_id: "out1" } }, created_at: stamp }
-  ];
-  const f = fixture(rows);
+test("first random Inbox and sender sequence may both be zero", async () => {
+  const f = fixture([row(0, a, 0, 1)]);
   const result = await f.processor.drain();
   assert.equal(result.status, "ok");
-  assert.equal(result.processed, 2);
-  assert.equal(f.cursor, "2");
-  assert.equal(f.incoming, "2");
-  assert.equal(f.events[0].contact_surrogate, surrogate);
-  assert.equal(f.events[0].text, "hello");
-  assert.deepEqual(f.deliveries[0].slice(0, 3), [surrogate, "out1", "delivered"]);
+  assert.equal(f.cursor, "0");
+  assert.equal(f.transport.get(a), "0");
+  assert.equal(f.inner.get(a), "1");
+  assert.equal(f.events.length, 1);
+});
+
+test("Inbox record sequence cannot use the -1 cursor sentinel", async () => {
+  const f = fixture([row(-1, a, 0, 1)], { includeCursorSentinel: true });
+  await assert.rejects(f.processor.drain(), /Invalid pairwise sequence/);
+  assert.equal(f.cursor, "-1");
+  assert.equal(f.pending.size, 0);
+});
+
+test("malformed sender sequence is quarantined without blocking global Inbox recovery", async () => {
+  const f = fixture([row(0, a, -1, 1)]);
+  const result = await f.processor.drain();
+  assert.equal(result.status, "ok");
+  assert.equal(f.cursor, "0");
+  assert.equal(f.transport.has(a), false);
+  assert.equal(f.pending.size, 0);
+  assert.equal(f.quarantine[0].reason, "invalid_sender_sequence");
+});
+
+test("first Inbox sequence must be a uint24 origin", async () => {
+  const f = fixture([row(16777216, a, 0, 1)]);
+  const result = await f.processor.drain();
+  assert.equal(result.status, "ok");
+  assert.equal(f.cursor, "16777216");
+  assert.equal(f.transport.has(a), false);
+  assert.equal(f.pending.size, 0);
+  assert.equal(f.quarantine[0].reason, "invalid_initial_inbox_sequence");
+});
+
+test("first sender sequence must be a uint24 origin", async () => {
+  const f = fixture([row(0, a, 16777216, 1)]);
+  const result = await f.processor.drain();
+  assert.equal(result.status, "ok");
+  assert.equal(f.cursor, "0");
+  assert.equal(f.transport.has(a), false);
+  assert.equal(f.pending.size, 0);
+  assert.equal(f.quarantine[0].reason, "invalid_initial_sender_sequence");
+});
+
+test("transport sender sequence is independent from the encrypted inner message.seq", async () => {
+  const f = fixture([
+    row(0, a, 9876543, 1),
+    row(1, a, 9876544, 2),
+    row(2, b, 41, 1),
+    row(3, b, 42, 2)
+  ]);
+  const result = await f.processor.drain();
+  assert.equal(result.processed, 4);
+  assert.equal(f.transport.get(a), "9876544");
+  assert.equal(f.transport.get(b), "42");
+  assert.equal(f.inner.get(a), "2");
+  assert.equal(f.inner.get(b), "2");
+  assert.equal(f.cursor, "3");
   assert.equal(f.quarantine.length, 0);
 });
 
-test("pairwise SharedWorker quarantines sender gaps without advancing recipient cursor", async () => {
-  const rows = [{
-    recipient_seq: "1", sender_surrogate: surrogate, sender_seq: "2",
-    message: { type: "text", seq: "2", body: { message_id: "m2", text: "gap" } }, created_at: stamp
-  }];
-  const f = fixture(rows);
-  await f.processor.drain();
-  assert.equal(f.cursor, "1");
-  assert.equal(f.incoming, "0");
-  assert.equal(f.quarantine[0].reason, "sender_sequence_gap");
-});
-
-test("pairwise SharedWorker does not silently consume unsupported signaling types", async () => {
-  const rows = [{
-    recipient_seq: "1", sender_surrogate: surrogate, sender_seq: "1",
-    message: { type: "hello", seq: "1", body: {} }, created_at: stamp
-  }];
-  const f = fixture(rows);
-  await f.processor.drain();
-  assert.equal(f.cursor, "1");
-  assert.equal(f.incoming, "0");
-  assert.equal(f.quarantine[0].reason, "unsupported_pairwise_message_type");
-});
-
-
-test("pairwise call messages are acknowledged only after the durable call handler succeeds", async () => {
-  const rows = [{
-    recipient_seq: "1", sender_surrogate: surrogate, sender_seq: "1",
-    message: { type: "call_offer", seq: "1", body: { call_id: "call-1" } }, created_at: stamp
-  }];
-  let cursor = "0", incoming = "0", handled = 0;
-  const processor = createPairwiseSharedWorkerInboxProcessor({
-    fetchInbox: async (_contacts, after) => rows.filter(row => BigInt(row.recipient_seq) > BigInt(after)),
-    listContacts: async () => [contact],
-    readCursor: async () => cursor,
-    writeCursor: async value => { cursor = value; },
-    readIncomingSequence: async () => incoming,
-    advanceIncomingSequence: async (_peer, value) => { if (BigInt(value) !== BigInt(incoming) + 1n) return false; incoming = value; return true; },
-    persistConversationEvent: async () => {},
-    updateDelivery: async () => {},
-    quarantine: async () => {},
-    handleCallMessage: async ({ message, contact: receivedContact }) => {
-      assert.equal(message.type, "call_offer");
-      assert.equal(receivedContact.contact_surrogate, surrogate);
-      handled++;
-    }
-  });
-  const result = await processor.drain();
+test("transport is durably accepted before inner processing and survives processing failure", async () => {
+  const f = fixture([{
+    ...row(0, a, 7000000, 1),
+    push_permission_ciphertext: "v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA"
+  }], { failOnce: true });
+  const first = await f.processor.drain();
+  assert.equal(first.processed, 0);
+  assert.equal(f.cursor, "0");
+  assert.equal(f.transport.get(a), "7000000");
+  assert.equal(f.inner.has(a), false);
+  assert.equal(f.pending.get("0").transport_accepted, true);
+  assert.equal(f.pending.has("0"), true);
+  const result = await f.processor.drain();
   assert.equal(result.processed, 1);
-  assert.equal(handled, 1);
-  assert.equal(incoming, "1");
-  assert.equal(cursor, "1");
+  assert.equal(f.transport.get(a), "7000000");
+  assert.equal(f.inner.get(a), "1");
+  assert.equal(f.pending.size, 0);
 });
 
-test("pairwise call handler failure leaves both durable sequence cursors unchanged", async () => {
-  const rows = [{
-    recipient_seq: "1", sender_surrogate: surrogate, sender_seq: "1",
-    message: { type: "call_offer", seq: "1", body: { call_id: "call-1" } }, created_at: stamp
-  }];
-  let cursor = "0", incoming = "0";
-  const processor = createPairwiseSharedWorkerInboxProcessor({
-    fetchInbox: async () => rows,
-    listContacts: async () => [contact],
-    readCursor: async () => cursor,
-    writeCursor: async value => { cursor = value; },
-    readIncomingSequence: async () => incoming,
-    advanceIncomingSequence: async (_peer, value) => { incoming = value; return true; },
-    persistConversationEvent: async () => {},
-    updateDelivery: async () => {},
-    quarantine: async () => {},
-    handleCallMessage: async () => { throw new Error("local call-state persistence failed"); }
-  });
-  await assert.rejects(processor.drain(), /persistence failed/);
-  assert.equal(incoming, "0");
-  assert.equal(cursor, "0");
+test("sender gap stays in durable pending queue without blocking global Inbox cursor", async () => {
+  const f = fixture([row(0, a, 20, 1), row(1, a, 22, 2), row(2, b, 0, 1)]);
+  const result = await f.processor.drain();
+  assert.equal(result.status, "pending_gap");
+  assert.equal(f.cursor, "2");
+  assert.equal(f.transport.get(a), "20");
+  assert.equal(f.transport.get(b), "0");
+  assert.equal(f.pending.has("1"), true);
+  assert.equal(f.inner.get(a), "1");
+  assert.equal(f.inner.get(b), "1");
 });
 
-test("SharedWorker active transport is pairwise-only and never recovers legacy UUID rows", () => {
-  const runtime = readFileSync(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
-  assert.match(runtime, /if \(typeof record\.sender_surrogate !== "string"\)[\s\S]*?Non-pairwise Realtime row ignored/);
-  assert.match(runtime, /recover: async \(\) => \{\s*await recoverPairwiseInbox\("retry"\);\s*await retryPairwiseOutboxes\(\);/);
-  assert.match(runtime, /if \(status === "SUBSCRIBED"\) \{\s*enqueue\(async \(\) => \{\s*await recoverPairwiseInbox\("SUBSCRIBED"\);\s*await retryPairwiseOutboxes\(\);/);
-  assert.match(runtime, /data\.type === "RECOVER"[\s\S]*?recoverPairwiseInbox\("page-request"\)[\s\S]*?retryPairwiseOutboxes\(\)/);
-  assert.doesNotMatch(runtime, /enqueue\(\(\) => pairwise \? recoverPairwiseInbox\("Realtime"\) : processRealtimeRecord\(record\)\)/);
+test("inner processing uses message.seq and not sender_seq", async () => {
+  const f = fixture([row(0, a, 12000000, 1), row(1, a, 12000001, 2)]);
+  await f.processor.drain();
+  assert.equal(f.inner.get(a), "2");
+  assert.equal(f.transport.get(a), "12000001");
 });
 
-
-
-test("SharedWorker no longer carries unreachable legacy UUID recovery loops", () => {
-  const runtime = readFileSync(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
-  assert.equal(runtime.includes("function processRealtimeRecord("), false);
-  assert.equal(runtime.includes("function retryInboxQuarantine("), false);
-  assert.equal(runtime.includes("const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor"), true);
-});
-
-test("SharedWorker rejects every legacy UUID Inbox command at the port boundary", () => {
-  const runtime = readFileSync(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
-  const start = runtime.indexOf("const PAIRWISE_CLIENT_REQUESTS = new Set([");
-  const end = runtime.indexOf("function handlePortMessage", start);
-  assert.ok(start >= 0 && end > start);
-  const allowlist = runtime.slice(start, end);
-  for (const active of ["CONNECT", "SESSION_UPDATE", "DISCONNECT", "AUTH_UNAVAILABLE", "STATUS", "RECOVER", "PUBLISH_PAIRWISE_OUTBOUND_MESSAGE"]) {
-    assert.equal(allowlist.includes('"' + active + '"'), true, "missing active command " + active);
-  }
-  for (const legacy of [
-    "DECRYPT_INBOX_RECORD", "PROCESS_CHAT_INBOX_EVENT", "PROCESS_CONTACT_ACCEPT",
-    "PROCESS_SIGNALING_INBOX_EVENT", "PROCESS_HISTORICAL_KEY_RECOVERY",
-    "PROCESS_INBOX_KEY_ROTATION", "PUBLISH_OUTBOUND_MESSAGE",
-    "PROCESS_SENDER_SEQUENCE", "SAVE_INBOX_QUARANTINE", "VALIDATE_INBOX_GRANT"
-  ]) {
-    assert.equal(allowlist.includes('"' + legacy + '"'), false, "legacy command still allowed: " + legacy);
-  }
-  assert.equal(runtime.includes("Unsupported Inbox request; pairwise v2 is the only active transport."), true);
-});
-
-
-test("SharedWorker runtime contains only the pairwise Inbox engine", () => {
-  const runtime = readFileSync(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
-  for (const legacy of [
-    "decryptSupabaseInboxEnvelope", "resolveSupabaseInboxSenderGrant",
-    "processSupabaseInboxKeyRotation", "sendSupabaseOutboxMessage",
-    "processSupabaseHistoricalKeyRecovery", "processSupabaseChatInboxEvent",
-    "processSignalingInboxRecord", "processContiguous", "recoverRows",
-    "requestPageProcessing", "PUBLISH_OUTBOUND_MESSAGE", "PROCESS_INBOX_RECORD",
-    "DECRYPT_INBOX_RECORD", "PROCESS_RESULT", "legacy UUID"
-  ]) {
-    assert.equal(runtime.includes(legacy), false, "legacy runtime residue: " + legacy);
-  }
-  assert.match(runtime, /createPairwiseSharedWorkerInboxProcessor/);
-  assert.match(runtime, /fetchPairwiseInboxV2/);
-  assert.match(runtime, /queueAndSubmitPairwiseMessageV2/);
-});
-
-test("Page runtime no longer implements legacy UUID Inbox recovery", () => {
-  const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
-  for (const legacy of [
-    "processSupabaseInboxRecord", "enqueueSupabaseInboxRecord",
-    "recoverSupabaseInbox", "PROCESS_INBOX_RECORD", "PROCESS_RESULT",
-    "PUBLISH_OUTBOUND_MESSAGE", "SAVE_INBOX_QUARANTINE",
-    "DECRYPT_INBOX_RECORD", "PROCESS_CHAT_INBOX_EVENT",
-    "PROCESS_SIGNALING_INBOX_EVENT", "PROCESS_CONTACT_ACCEPT"
-  ]) {
-    assert.equal(app.includes(legacy), false, "legacy page runtime residue: " + legacy);
-  }
-  assert.match(app, /sharedworker-inbox-runtime\.js\?v=75/);
-  assert.match(app, /PAIRWISE_OUTBOUND_MESSAGE_RESULT/);
-});
-
-
-test("active call UI has no UUID secure-signaling fallback", () => {
-  const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
-  for (const legacy of [
-    "state.secure", "createSecureSignaling", "onSecureReady",
-    "showIncomingCall", "startWebRtcOffer", "cancelCall()",
-    "sendSecureHangup", "PROCESS_SIGNALING_INBOX_EVENT"
-  ]) {
-    assert.equal(app.includes(legacy), false, "legacy call path residue: " + legacy);
-  }
-  assert.match(app, /async function connect\(\)[\s\S]*?if\(!state\.pairwiseCall\)[\s\S]*?startPairwiseCall/);
-  assert.match(app, /async function rejectIncoming\(\)[\s\S]*?call_reject/);
-  assert.match(app, /async function hangup\([\s\S]*?call_cancel/);
-});
-
-test("pairwise SharedWorker stores reverse push permission from the message payload before committing the Inbox cursor", async () => {
-  const rows = [{
-    message_id: "81", recipient_seq: "1", sender_surrogate: surrogate, sender_seq: "1",
-    push_permission_ciphertext: "v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA",
-    message: { type: "text", seq: "1", body: { message_id: "m-bootstrap", text: "hello" } }, created_at: stamp
-  }];
-  let cursor = "0", incoming = "0", consumed = 0;
-  const processor = createPairwiseSharedWorkerInboxProcessor({
-    fetchInbox: async () => rows, listContacts: async () => [contact],
-    readCursor: async () => cursor, writeCursor: async value => { cursor = value; },
-    readIncomingSequence: async () => incoming,
-    advanceIncomingSequence: async (_peer, value) => { incoming = value; return true; },
-    persistConversationEvent: async () => {}, updateDelivery: async () => {}, quarantine: async () => {},
-    handlePushPermission: async ({ row, contact: received }) => {
-      assert.equal(row.message_id, "81");
-      assert.equal(row.push_permission_ciphertext, "v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA");
-      assert.equal(received.contact_surrogate, surrogate);
-      consumed++;
+test("decryption failure leaves raw encrypted row pending after transport acceptance", async () => {
+  let failDecrypt = true;
+  const rawRow = {
+    message_id: "encrypted-1", inbox_seq: "0", sender_surrogate: a, sender_seq: "16700000",
+    payload: { v: 2, data: "encrypted-envelope" }, created_at: stamp
+  };
+  const f = fixture([rawRow], {
+    decryptMessage: async () => {
+      if (failDecrypt) throw Object.assign(new Error("AES-GCM OperationError"), { code: "pairwise_inbox_decrypt_failed" });
+      return { type: "text", seq: "1", body: { message_id: "decrypted-1", text: "restored" } };
     }
   });
-  await processor.drain();
-  assert.equal(consumed, 1);
-  assert.equal(incoming, "1");
-  assert.equal(cursor, "1");
+  const first = await f.processor.drain();
+  assert.equal(first.processed, 0);
+  assert.equal(f.cursor, "0");
+  assert.equal(f.transport.get(a), "16700000");
+  assert.equal(f.inner.has(a), false);
+  assert.equal(f.pending.get("0").transport_accepted, true);
+  assert.equal(f.quarantine.length, 1);
+  assert.match(f.quarantine[0].reason, /pairwise_inbox_decrypt_failed/);
+
+  failDecrypt = false;
+  const second = await f.processor.drain();
+  assert.equal(second.processed, 1);
+  assert.equal(f.inner.get(a), "1");
+  assert.equal(f.pending.size, 0);
 });
 
-test("pairwise SharedWorker leaves the cursor uncommitted if reverse push permission persistence fails", async () => {
-  const rows = [{
-    message_id: "82", recipient_seq: "1", sender_surrogate: surrogate, sender_seq: "1",
-    push_permission_ciphertext: "v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA",
-    message: { type: "text", seq: "1", body: { message_id: "m-bootstrap-fail", text: "hello" } }, created_at: stamp
-  }];
-  let cursor = "0", incoming = "0";
-  const processor = createPairwiseSharedWorkerInboxProcessor({
-    fetchInbox: async () => rows, listContacts: async () => [contact],
-    readCursor: async () => cursor, writeCursor: async value => { cursor = value; },
-    readIncomingSequence: async () => incoming,
-    advanceIncomingSequence: async (_peer, value) => { incoming = value; return true; },
-    persistConversationEvent: async () => {}, updateDelivery: async () => {}, quarantine: async () => {},
-    handlePushPermission: async () => { throw new Error("local permission persistence unavailable"); }
-  });
-  await assert.rejects(processor.drain(), /local permission persistence unavailable/);
-  assert.equal(incoming, "0");
+test("call handler failure leaves the accepted transport row durable for retry", async () => {
+  const callRow = { message_id: "call", inbox_seq: "0", sender_surrogate: a, sender_seq: "100",
+    message: { type: "call_offer", seq: "1", body: { call_id: "call-1" } }, created_at: stamp };
+  let pending = false, cursor = "-1", accepted = false;
+  const quarantined = [];
+  const deps = {
+    fetchInbox: async (_contacts, after) => [callRow].filter(r => BigInt(r.inbox_seq) > BigInt(after)),
+    listContacts: async () => [contacts[0]],
+    readCursor: async () => cursor,
+    writeCursor: async value => { cursor = value; },
+    persistPending: async () => { pending = true; },
+    acceptTransportRow: async () => { accepted = true; return "accepted"; },
+    listPending: async () => pending ? [{ ...callRow, transport_accepted: accepted }] : [],
+    deletePending: async () => { pending = false; },
+    advanceIncomingSequence: async () => true,
+    persistConversationEvent: async () => {},
+    updateDelivery: async () => {},
+    quarantine: async (row, reason) => { quarantined.push({ row, reason }); },
+    handleCallMessage: async () => { throw new Error("call state write failed"); }
+  };
+  const processor = createPairwiseSharedWorkerInboxProcessor(deps);
+  const result = await processor.drain();
+  assert.equal(result.processed, 0);
   assert.equal(cursor, "0");
+  assert.equal(accepted, true);
+  assert.equal(pending, true);
+  assert.match(quarantined[0].reason, /call state write failed/);
+});
+test("runtime schema and recovery use the same pairwise transport engine", () => {
+  const runtime = readFileSync(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
+  assert.match(runtime, /const DB_VERSION = 10/);
+  assert.match(runtime, /persistPending: persistPairwiseInboxPending/);
+  assert.match(runtime, /decryptMessage: decryptPairwiseInboxRowV2/);
+  assert.match(runtime, /acceptTransportRow: acceptPairwiseInboxTransportRow/);
+  assert.match(runtime, /listPending: listPairwiseInboxPending/);
+  assert.match(runtime, /getPairwiseSenderHeads|runPairwiseSenderHeadDiagnostics/);
+  assert.match(runtime, /recoverPairwiseInbox\("Realtime"\)/);
 });

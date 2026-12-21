@@ -1,9 +1,9 @@
-name: Pairwise IndexedDB v8 migration tests
+name: Pairwise IndexedDB v10 transport migration tests
 
 on:
   push:
     branches:
-      - pairwise-active-protocol-v1
+      - pairwise-per-contact-transport-v1
     paths:
       - 'js/local-store.js'
       - 'tests/pairwise-local-store-browser.mjs'
@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: pairwise-active-protocol-v1
+          ref: pairwise-per-contact-transport-v1
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -37,7 +37,7 @@ jobs:
           done
           cat /tmp/voicelink-http.log
           exit 1
-      - name: Test v7 to v8 migration and UUID isolation
+      - name: Test v9 to v10 migration and transport state isolation
         env:
           VOICELINK_BASE_URL: http://127.0.0.1:4173/
         run: node tests/pairwise-local-store-browser.mjs

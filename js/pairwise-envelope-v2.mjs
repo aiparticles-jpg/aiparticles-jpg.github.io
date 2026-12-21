@@ -87,12 +87,11 @@ async function deriveKey(secretBytes, direction) {
     info: encoder.encode("voicelink-pairwise-envelope-v2|" + direction)
   }, material, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 }
-function associatedData(direction, sequence) {
+function associatedData(direction) {
   return encoder.encode([
     "voicelink-pairwise-envelope",
     "version=2",
-    "direction=" + direction,
-    "sender_seq=" + sequence
+    "direction=" + direction
   ].join("|"));
 }
 
@@ -110,7 +109,7 @@ export async function encryptPairwiseEnvelopeV2({ sharedSecret, localIsCanonical
   const ciphertext = new Uint8Array(await crypto.subtle.encrypt({
     name: "AES-GCM",
     iv,
-    additionalData: associatedData(direction, valid.seq),
+    additionalData: associatedData(direction),
     tagLength: 128
   }, key, encoder.encode(JSON.stringify(valid))));
   const framed = new Uint8Array(iv.length + ciphertext.length);
@@ -121,11 +120,10 @@ export async function encryptPairwiseEnvelopeV2({ sharedSecret, localIsCanonical
 
 /** Decrypt using the receiver's complementary role and server-returned row metadata. */
 export async function decryptPairwiseEnvelopeV2({
-  sharedSecret, localIsCanonicalA, senderSeq, envelope
+  sharedSecret, localIsCanonicalA, envelope
 }) {
   requireCrypto();
   const secretBytes = validateSecret(sharedSecret);
-  const sequence = validateSequence(String(senderSeq));
   const direction = directionForReceiver(localIsCanonicalA);
   if (!envelope || typeof envelope !== "object" || Array.isArray(envelope) ||
       Object.keys(envelope).sort().join(",") !== "data,v" ||
@@ -138,10 +136,8 @@ export async function decryptPairwiseEnvelopeV2({
   const plaintext = await crypto.subtle.decrypt({
     name: "AES-GCM",
     iv: framed.slice(0, 12),
-    additionalData: associatedData(direction, sequence),
+    additionalData: associatedData(direction),
     tagLength: 128
   }, key, framed.slice(12));
-  const message = validateMessage(JSON.parse(decoder.decode(plaintext)));
-  if (message.seq !== sequence) throw new Error("Pairwise envelope sequence does not match its authenticated row.");
-  return message;
+  return validateMessage(JSON.parse(decoder.decode(plaintext)));
 }

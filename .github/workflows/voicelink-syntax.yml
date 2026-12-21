@@ -138,6 +138,7 @@ jobs:
           node --test tests/pairwise-inbox-client-v2.test.mjs
           node --check js/pairwise-sharedworker-inbox-v2.mjs
           node --test tests/pairwise-sharedworker-inbox-v2.test.mjs
+          node --test tests/pairwise-transport-sequence-contract.test.mjs
           node --check js/pairwise-call-domain-v2.mjs
           node --test tests/pairwise-call-domain-v2.test.mjs
           node --check js/pairwise-call-signaling-v2.mjs

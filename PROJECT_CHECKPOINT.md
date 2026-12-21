@@ -552,3 +552,42 @@ Regression coverage:
 - Browser module syntax workflow passed: https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50691876687
 - GitHub Pages deployment completed successfully: run 2061 — https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50691876715
 - Still required after deployment: reopen the app on both Android devices and verify that Firefox catches up from cursor 0 to 1 and Chrome catches up from 0 to 106, then verify newly sent text and the refreshed directional push permissions. No real-device post-fix result has been claimed yet.
+
+## Pairwise transport and Inbox clean cutover — 2026-12-21
+
+### Final protocol
+
+- User approved a clean cutover: current server Inbox rows are test data and may be deleted. No legacy sequence field or legacy decrypt path is retained.
+- `sender_seq` is the transport sequence for one sender→recipient direction. `recipient_seq` is renamed to `inbox_seq` and remains the recipient-wide Inbox pagination/recovery cursor.
+- Every direction starts with a sender-generated cryptographically random uint24 in the inclusive range 0…16,777,215. The first value is stored durably with the Outbox reservation; retries reuse the same `sender_seq` and the same saved ciphertext. Every later value is exactly the previous value + 1.
+- The server validates the first uint24 value only when no counter exists for that sender→recipient pair. Sender counter update, Inbox insert, and recipient Inbox counter update are one transaction. Idempotent retries do not advance counters.
+- Each recipient's first `inbox_seq` is one server-generated random uint24; all subsequent Inbox entries for that recipient increment globally by one, regardless of sender.
+- The internal encrypted `message.seq` remains inside E2EE plaintext and remains owned by the existing internal processing logic. It is not used as `sender_seq` and is excluded from AES-GCM AAD. AAD contains protocol/version/direction only.
+- All public send paths now go through the durable Outbox. The standalone non-durable transport allocator was removed.
+
+### Client cutover and recovery
+
+- IndexedDB schema is now version 10. Upgrade from v9 performs the coordinated local cutover:
+  - clears per-contact transport cursors and pending Inbox rows;
+  - deletes `pairwise_v3_inbox_cursor` so recovery restarts at `-1` and cannot skip a random first `inbox_seq` of zero;
+  - re-encrypts old Outbox entries only when their original local message body is still present, assigning a fresh random transport origin on retry;
+  - marks envelope-only Outbox entries `legacy_requires_reencrypt` and never sends or decrypts their old ciphertext;
+  - renames local quarantine metadata from `recipient_seq` to `inbox_seq`.
+- Existing internal `pairwise_sequence` records are preserved. Contacts, identities, E2EE keys, local conversation history, and call history are not cleared.
+- Incoming rows are durably written to a local pending-Inbox store before advancing the global Inbox cursor. Each contact has a separate incoming transport cursor. Transport acceptance is independent of the decrypted internal message sequence and of later conversation processing.
+- Realtime notifications and Inbox recovery feed the same receive path. A per-contact sender gap leaves the row pending and schedules retry without blocking other contacts or rolling back the global Inbox cursor.
+- Startup diagnostics compare every contact's local incoming transport cursor with the server sender head. Mismatches are diagnostic only; no automatic cursor reset or repair occurs.
+- The server migration exposes `get_pairwise_sender_heads_v1` for this comparison. It returns sequence heads only, not keys, ciphertext, or plaintext.
+
+### Branch and verification
+
+- Working branch: `pairwise-per-contact-transport-v1`.
+- SQL migration: `supabase/migrations/20261221122535_pairwise_transport_and_inbox_sequences_v1.sql`.
+- The SQL migration deletes only test Inbox messages and old recipient counters, renames `recipient_seq` to `inbox_seq`, and creates per-direction sender counters. It has **not** been applied to production.
+- Edge Function response metadata was updated to return `inbox_seq`. Frontend and Edge Function have not been deployed to production.
+- IndexedDB v9→v10 browser migration test passed, including reset of transport cursors/pending rows, re-encryptable vs blocked Outbox handling, quarantine field rename, and preservation of internal sequence state. Run: https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50778577374
+- Full Pairwise contact import regression suite passed. Run: https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50779067630
+- Browser module syntax check passed. Run: https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50779067876
+- Chromium SharedWorker startup smoke test is still running as of this checkpoint: https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50779067622
+- PostgreSQL migration/sequence contract test passed earlier: https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50774064017
+- No production migration, Pages deployment, Edge Function deployment, or real-device verification has been performed for this cutover.
