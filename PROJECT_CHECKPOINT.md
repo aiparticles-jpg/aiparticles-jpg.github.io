@@ -586,7 +586,7 @@ Regression coverage:
 - The SQL migration deletes only test Inbox messages and old recipient counters, renames `recipient_seq` to `inbox_seq`, and creates per-direction sender counters. It has **not** been applied to production.
 - Edge Function response metadata was updated to return `inbox_seq`. Frontend and Edge Function have not been deployed to production.
 - IndexedDB v9→v10 browser migration test passed, including reset of transport cursors/pending rows, re-encryptable vs blocked Outbox handling, quarantine field rename, and preservation of internal sequence state. Run: https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50778577374
-- Full Pairwise contact import regression suite passed. Run: https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50779067876
+- Full Pairwise contact import regression suite passed. Run: https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50779067630
 - Browser module syntax check passed. Run: https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50779067876
 - Chromium SharedWorker startup smoke test is still running as of this checkpoint: https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50779067622
 - PostgreSQL migration/sequence contract test passed earlier: https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50774064017
