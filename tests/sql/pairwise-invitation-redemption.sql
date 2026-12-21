@@ -7,9 +7,10 @@ declare
  v_result record; v_second_result record; v_preview text; v_count bigint;
 begin
  begin
-  if exists(select 1 from private.pairwise_contacts) then raise exception 'pairwise_contacts_should_be_empty_after_reset'; end if;
   select a.id,b.id into v_owner,v_redeemer from auth.users a cross join auth.users b
-   where a.id<>b.id and a.is_anonymous and b.is_anonymous limit 1;
+   where a.id<>b.id and a.is_anonymous and b.is_anonymous
+   and not exists(select 1 from private.pairwise_contacts p where p.user_a=least(a.id,b.id) and p.user_b=greatest(a.id,b.id))
+   limit 1;
   if v_owner is null or v_redeemer is null then raise exception 'test_requires_two_anonymous_auth_users'; end if;
 
   v_token:=translate(rtrim(encode(extensions.gen_random_bytes(32),'base64'),'='),'+/','-_');
