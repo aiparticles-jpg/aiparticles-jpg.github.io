@@ -1,7 +1,7 @@
 import { partitionContactsForSupabaseMigration } from "./supabase-contact-migration.mjs";
 import { isActiveInvitationGrant, resolveActiveInvitationGrant as resolveActiveInvitationGrantRecord } from "./supabase-grant-validation.mjs";
 const DB_NAME = "voicelink-local";
-const DB_VERSION = 10;
+const DB_VERSION = 11;
 const HISTORY_LIMIT = 10;
 const USER_ID_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const INVITATION_ID_RE = /^(?:[A-Za-z0-9_-]{43}|[0-9a-f-]{36})$/i;
@@ -113,6 +113,20 @@ function openDatabase() {
       // deletes test Inbox rows and counters, so local transport cursors and
       // pending Inbox rows must restart in the new sequence domain as well.
       // Conversation sequence/history, contacts, identities and keys remain intact.
+      // Version 11 intentionally resets local contact identity and contact data.
+      // Issued invitation records are preserved so owners can recover the original
+      // E2EE secret by matching its SHA-256 hash with the server's pair record.
+      if (oldVersion < 11) {
+        for (const name of [
+          "contacts", "history", "conversation", "supabase_outbox", "supabase_inbox_quarantine",
+          "pairwise_contacts", "pairwise_conversation", "pairwise_call_history", "pairwise_outbox",
+          "pairwise_sequence", "pairwise_transport_sequence", "pairwise_inbox_pending",
+          "pairwise_quarantine", "pairwise_pending_call_cancel", "pairwise_meta"
+        ]) {
+          if (db.objectStoreNames.contains(name)) request.transaction.objectStore(name).clear();
+        }
+      }
+
       if (oldVersion < 10) {
         request.transaction.objectStore("pairwise_transport_sequence").clear();
         request.transaction.objectStore("pairwise_inbox_pending").clear();
