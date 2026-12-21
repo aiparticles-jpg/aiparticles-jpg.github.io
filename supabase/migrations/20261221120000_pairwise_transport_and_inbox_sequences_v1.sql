@@ -57,6 +57,7 @@ $function$;
 revoke all on function private.broadcast_pairwise_inbox_message_v1() from public, anon, authenticated;
 
 drop function if exists public.submit_pairwise_message_v1(text, bigint, jsonb);
+drop function if exists public.submit_pairwise_message_v1(text, text, bigint, jsonb);
 drop function if exists public.fetch_pairwise_inbox_v1(bigint, integer);
 drop function if exists public.get_pairwise_inbox_cursor_v1();
 drop function if exists public.get_pairwise_sender_heads_v1();
