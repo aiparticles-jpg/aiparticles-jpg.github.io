@@ -91,10 +91,10 @@ try {
       window.__voiceLinkSharedWorkerCreated = true;
       nativeWorker.addEventListener("error", event => { window.__voiceLinkSharedWorkerError = event.message || "worker error"; });
       const trackedPort = nativeWorker.port;
-      const nativePostMessage = trackedPort.postMessage.bind(trackedPort);
-      trackedPort.postMessage = (message, ...transfer) => {
-        window.__voiceLinkSharedWorkerOutgoing.push(message?.type || "unknown");
-        return nativePostMessage(message, ...transfer);
+      const nativePortPostMessage = MessagePort.prototype.postMessage;
+      MessagePort.prototype.postMessage = function(message, ...transfer) {
+        if (this === trackedPort) window.__voiceLinkSharedWorkerOutgoing.push(message?.type || "unknown");
+        return nativePortPostMessage.call(this, message, ...transfer);
       };
       trackedPort.addEventListener("messageerror", () => { window.__voiceLinkSharedWorkerError = "port messageerror"; });
       trackedPort.addEventListener("message", event => {
