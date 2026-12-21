@@ -71,7 +71,7 @@ begin
   if coalesce(auth.jwt()->>'is_anonymous', 'false') <> 'true' then
     raise exception 'anonymous_user_required' using errcode = '42501';
   end if;
-  if p_sender_seq is null or p_sender_seq < 0 or p_sender_seq > 18446744073709551615 then
+  if p_sender_seq is null or p_sender_seq < 0 or p_sender_seq > 9223372036854775807 then
     raise exception 'invalid_sender_sequence' using errcode = '22023';
   end if;
   if p_payload is null or jsonb_typeof(p_payload) <> 'object' or octet_length(p_payload::text) > 65536
@@ -111,7 +111,7 @@ begin
   values(v_sender_id, v_pair.peer_id, p_sender_seq)
   on conflict(sender_id, recipient_id) do update
     set last_sender_seq = excluded.last_sender_seq
-    where counters.last_sender_seq < 18446744073709551615
+    where counters.last_sender_seq < 9223372036854775807
       and excluded.last_sender_seq = counters.last_sender_seq + 1
   returning last_sender_seq into v_counter;
   if v_counter is null then raise exception 'pairwise_sender_sequence_gap' using errcode = '22023'; end if;
