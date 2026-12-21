@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createPairwiseSharedWorkerInboxProcessor } from "../js/pairwise-sharedworker-inbox-v2.mjs";
 
-const a = "a".repeat(64), b = "b".repeat(64);
+const a = "a".repeat(16), b = "b".repeat(16);
 const contacts = [{ contact_surrogate: a }, { contact_surrogate: b }];
 const stamp = "2026-12-21T10:00:00.000Z";
 
