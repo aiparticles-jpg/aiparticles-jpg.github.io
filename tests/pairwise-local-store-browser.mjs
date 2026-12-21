@@ -25,11 +25,29 @@ try {
       tx.onerror = () => reject(tx.error || new Error("seed transaction failed"));
     });
 
-    const legacyOpen = indexedDB.open(dbName, 7);
+    const legacyOpen = indexedDB.open(dbName, 9);
     legacyOpen.onupgradeneeded = () => {
       const db = legacyOpen.result;
       db.createObjectStore("meta", { keyPath: "key" });
-      db.createObjectStore("pairwise_contacts", { keyPath: "contact_surrogate" });
+      const pairwiseContacts = db.createObjectStore("pairwise_contacts", { keyPath: "contact_surrogate" });
+      pairwiseContacts.createIndex("updated_at", "updated_at");
+      const pairwiseConversation = db.createObjectStore("pairwise_conversation", { keyPath: "id" });
+      pairwiseConversation.createIndex("contact_surrogate", "contact_surrogate");
+      pairwiseConversation.createIndex("created_at", "created_at");
+      const pairwiseCalls = db.createObjectStore("pairwise_call_history", { keyPath: "id" });
+      pairwiseCalls.createIndex("contact_surrogate", "contact_surrogate");
+      pairwiseCalls.createIndex("created_at", "created_at");
+      const pairwiseOutbox = db.createObjectStore("pairwise_outbox", { keyPath: "id" });
+      pairwiseOutbox.createIndex("contact_surrogate", "contact_surrogate");
+      pairwiseOutbox.createIndex("status", "status");
+      db.createObjectStore("pairwise_sequence", { keyPath: "contact_surrogate" });
+      const pairwiseQuarantine = db.createObjectStore("pairwise_quarantine", { keyPath: "id" });
+      pairwiseQuarantine.createIndex("contact_surrogate", "contact_surrogate");
+      pairwiseQuarantine.createIndex("recipient_seq", "recipient_seq");
+      const pairwisePendingCancel = db.createObjectStore("pairwise_pending_call_cancel", { keyPath: "id" });
+      pairwisePendingCancel.createIndex("contact_surrogate", "contact_surrogate");
+      pairwisePendingCancel.createIndex("valid_until", "valid_until");
+      db.createObjectStore("pairwise_meta", { keyPath: "key" });
       db.createObjectStore("contacts", { keyPath: "user_id" });
       const history = db.createObjectStore("history", { keyPath: "id" });
       history.createIndex("created_at", "created_at");
@@ -44,7 +62,7 @@ try {
     };
     const legacyDb = await requestResult(legacyOpen);
     const localUserId = "22222222-2222-4222-8222-222222222222";
-    const seedTx = legacyDb.transaction(["contacts", "conversation", "history", "meta", "supabase_outbox", "supabase_inbox_quarantine"], "readwrite");
+    const seedTx = legacyDb.transaction(["contacts", "conversation", "history", "meta", "supabase_outbox", "supabase_inbox_quarantine", "pairwise_quarantine"], "readwrite");
     seedTx.objectStore("contacts").put({
       user_id: legacyUserId,
       invitation_id: legacyInvitationId,
@@ -95,6 +113,11 @@ try {
       recipient_seq: "4", record: { sender_id: legacyUserId, recipient_id: localUserId,
         recipient_seq: "4", payload: { v: 1, data: "ciphertext" } },
       reason: "test", key_fingerprints: [], first_seen_at: Date.now(), updated_at: Date.now(), attempts: 1
+    });
+    seedTx.objectStore("pairwise_quarantine").put({
+      id: "a".repeat(64) + ":4", contact_surrogate: "a".repeat(64), recipient_seq: "4",
+      payload: { v: 2, data: "old-test-row" }, reason: "old-test", first_seen_at: Date.now(),
+      updated_at: Date.now(), attempts: 1
     });
     await transactionResult(seedTx);
     legacyDb.close();
@@ -193,10 +216,13 @@ try {
     try { await store.setPairwiseInboxCursor("98"); } catch { cursorBackwardsRejected = true; }
 
     const quarantineId = await store.savePairwiseInboxQuarantine({
-      contactSurrogate: surrogate, recipientSeq: "9",
+      contactSurrogate: surrogate, inboxSeq: "9",
       payload: { v: 2, data: "B".repeat(40) }, reason: "test"
     });
     const quarantineRows = await store.listPairwiseInboxQuarantine(surrogate);
+    const oldQuarantineSequenceMigrated = quarantineRows.some(item =>
+      item.inbox_seq === "4" && !Object.hasOwn(item, "recipient_seq")
+    );
     const quarantineDeleted = await store.deletePairwiseInboxQuarantine(surrogate, "9");
     const cancelId = await store.savePairwisePendingCallCancel({
       contactSurrogate: surrogate, sid: "pairwise-sid-1",
@@ -322,6 +348,7 @@ try {
       pairwiseEventPersisted: pairwiseEvents.length === 1 && pairwiseEvents[0].delivery_status === "delivered" && deliveryUpdated,
       pairwiseCallHistoryPersisted: pairwiseHistory.some(item => item.id === "pairwise-call-1"),
       pairwiseOutboxPersisted: encryptedOutbox.status === "pending" && encryptedOutbox.payload.v === 2 && outboxRows.length === 1 && outboxRows[0].status === "pending" && outboxDeleted,
+      oldQuarantineSequenceMigrated,
       pairwiseTransportPersisted: queuedSenderSeqValid && queued.sender_seq === transportState.outgoing_sender_seq &&
         pendingInboxId === "0" && pendingTransportStatus === "accepted" && pendingInboxRows.length === 1 &&
         pendingInboxRows[0].transport_accepted === true && pendingInboxDeleted && transportState.incoming_sender_seq === "0",
@@ -377,6 +404,7 @@ try {
     pairwiseEventPersisted: true,
     pairwiseCallHistoryPersisted: true,
     pairwiseOutboxPersisted: true,
+    oldQuarantineSequenceMigrated: true,
     pairwiseTransportPersisted: true,
     pairwiseOutboxRetryStable: true,
     migratedV2OutboxPreserved: true,
@@ -394,7 +422,7 @@ try {
     legacyContactUnaffected: true
   });
 
-  console.log("pairwise IndexedDB v7-to-v10 additive migration, per-contact transport sequence and durable Inbox queue tests passed");
+  console.log("pairwise IndexedDB v9-to-v10 additive migration, per-contact transport sequence and durable Inbox queue tests passed");
   await context.close();
 } finally {
   await browser.close();
