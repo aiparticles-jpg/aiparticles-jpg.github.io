@@ -999,28 +999,6 @@ export async function deletePairwiseOutboxMessage(messageId) {
   return exists !== undefined;
 }
 
-/** Allocate a standalone outgoing transport number for the non-Outbox API. */
-export async function allocatePairwiseOutgoingTransportSequence(contactSurrogate) {
-  const contact = validatePairwiseSurrogate(contactSurrogate);
-  const tx = await openTransaction("pairwise_transport_sequence", "readwrite");
-  const done = transactionDone(tx);
-  const store = tx.objectStore("pairwise_transport_sequence");
-  let allocated = null;
-  const request = store.get(contact);
-  request.onsuccess = () => {
-    const state = request.result || { contact_surrogate: contact };
-    allocated = state.outgoing_sender_seq == null ? randomPairwiseUint24()
-      : (BigInt(validatePairwiseSequence(state.outgoing_sender_seq, true)) + 1n).toString();
-    if (BigInt(allocated) > 9223372036854775807n) { tx.abort(); return; }
-    state.outgoing_sender_seq = allocated;
-    state.updated_at = Date.now();
-    store.put(state);
-  };
-  await done;
-  if (allocated === null) throw new Error("Could not allocate pairwise transport sender sequence.");
-  return allocated;
-}
-
 /** Read directional transport cursors; these are independent of message.seq. */
 export async function getPairwiseTransportSequenceState(contactSurrogate) {
   const contact = validatePairwiseSurrogate(contactSurrogate);
