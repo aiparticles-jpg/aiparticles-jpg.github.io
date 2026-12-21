@@ -196,6 +196,7 @@ async function runPairwiseSenderHeadDiagnostics() {
 async function recoverPairwiseInbox(source = "recovery") {
   if (!client || !userId || !accessToken) return { status: "not_ready", processed: 0 };
   const result = await pairwiseInboxProcessor.drain();
+  if (result.status === "pending_gap") scheduleRecoveryRetry();
   if (result.status === "ok" && result.processed) {
     broadcast("PAIRWISE_RECOVERY_DONE", { source, processed: result.processed, cursor: result.cursor });
   }
