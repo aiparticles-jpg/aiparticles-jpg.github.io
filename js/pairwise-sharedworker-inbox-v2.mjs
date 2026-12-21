@@ -36,6 +36,9 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
       await quarantine("invalid_pairwise_message");
       return false;
     }
+    let innerSeq;
+    try { innerSeq = sequence(message.seq, false); }
+    catch { await quarantine("invalid_internal_message_sequence"); return false; }
     if (typeof row.push_permission_ciphertext === "string" && typeof deps.handlePushPermission === "function") {
       await deps.handlePushPermission({ contact, row, message });
     }
@@ -70,7 +73,6 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
 
     // Internal message.seq remains owned by the existing conversation logic.
     // It is never compared with or substituted for the transport sender_seq.
-    const innerSeq = sequence(message.seq, false);
     await deps.advanceIncomingSequence(contact.contact_surrogate, innerSeq);
     await deps.deletePending(inboxSeq);
     return true;
