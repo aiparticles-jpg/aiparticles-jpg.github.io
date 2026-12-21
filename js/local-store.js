@@ -1080,7 +1080,7 @@ export async function setPairwiseCallState(contactSurrogate, value) {
 
 export async function savePairwiseInboxQuarantine({ contactSurrogate, recipientSeq, payload, reason }) {
   const contact = validatePairwiseSurrogate(contactSurrogate);
-  const sequence = validatePairwiseSequence(recipientSeq, false);
+  const sequence = validatePairwiseSequence(recipientSeq, true);
   if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
       typeof reason !== "string" || !reason.trim()) {
     throw new TypeError("A pairwise encrypted Inbox row and quarantine reason are required.");
