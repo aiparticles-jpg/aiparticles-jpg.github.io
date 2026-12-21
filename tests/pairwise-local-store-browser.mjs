@@ -41,6 +41,9 @@ try {
       pairwiseOutbox.createIndex("contact_surrogate", "contact_surrogate");
       pairwiseOutbox.createIndex("status", "status");
       db.createObjectStore("pairwise_sequence", { keyPath: "contact_surrogate" });
+      db.createObjectStore("pairwise_transport_sequence", { keyPath: "contact_surrogate" });
+      const pairwiseInboxPending = db.createObjectStore("pairwise_inbox_pending", { keyPath: "id" });
+      pairwiseInboxPending.createIndex("contact_surrogate", "contact_surrogate");
       const pairwiseQuarantine = db.createObjectStore("pairwise_quarantine", { keyPath: "id" });
       pairwiseQuarantine.createIndex("contact_surrogate", "contact_surrogate");
       pairwiseQuarantine.createIndex("recipient_seq", "recipient_seq");
@@ -62,7 +65,7 @@ try {
     };
     const legacyDb = await requestResult(legacyOpen);
     const localUserId = "22222222-2222-4222-8222-222222222222";
-    const seedTx = legacyDb.transaction(["contacts", "conversation", "history", "meta", "supabase_outbox", "supabase_inbox_quarantine", "pairwise_quarantine"], "readwrite");
+    const seedTx = legacyDb.transaction(["contacts", "conversation", "history", "meta", "supabase_outbox", "supabase_inbox_quarantine", "pairwise_quarantine", "pairwise_outbox", "pairwise_transport_sequence", "pairwise_inbox_pending", "pairwise_meta"], "readwrite");
     seedTx.objectStore("contacts").put({
       user_id: legacyUserId,
       invitation_id: legacyInvitationId,
@@ -119,11 +122,43 @@ try {
       payload: { v: 2, data: "old-test-row" }, reason: "old-test", first_seen_at: Date.now(),
       updated_at: Date.now(), attempts: 1
     });
+    seedTx.objectStore("pairwise_transport_sequence").put({
+      contact_surrogate: "a".repeat(64), outgoing_sender_seq: "12345", incoming_sender_seq: "54321"
+    });
+    seedTx.objectStore("pairwise_inbox_pending").put({
+      id: "4", contact_surrogate: "a".repeat(64), sender_seq: "54321", inbox_seq: "4",
+      transport_accepted: true, message: { type: "text", seq: "1", body: { text: "old pending" } }
+    });
+    seedTx.objectStore("pairwise_meta").put({
+      key: "pairwise_v3_inbox_cursor", inbox_seq: "999"
+    });
+    seedTx.objectStore("pairwise_outbox").put({
+      id: "a".repeat(64) + ":1", contact_surrogate: "a".repeat(64), sequence: "1",
+      sender_seq: "12345", payload: { v: 2, data: "old-envelope" },
+      body: { text: "re-encrypt from local body" }, type: "text", status: "pending"
+    });
+    seedTx.objectStore("pairwise_outbox").put({
+      id: "a".repeat(64) + ":2", contact_surrogate: "a".repeat(64), sequence: "2",
+      sender_seq: "12346", payload: { v: 2, data: "old-envelope-no-body" },
+      type: "text", status: "pending"
+    });
     await transactionResult(seedTx);
     legacyDb.close();
 
     const store = await import("/js/local-store.js?pairwise-v8-test=1");
     const migrationSurrogate = "d".repeat(64);
+    const localCursorAfterCutover = await store.getPairwiseInboxCursor();
+    const localTransportAfterCutover = await store.getPairwiseTransportSequenceState("a".repeat(64));
+    const pendingAfterCutover = await store.listPairwiseInboxPending("a".repeat(64));
+    const outboxAfterCutover = await store.listPairwiseOutboxMessages("a".repeat(64));
+    const reencryptableOutboxReset = outboxAfterCutover.some(item =>
+      item.id === "a".repeat(64) + ":1" && item.status === "preparing" &&
+      item.body?.text === "re-encrypt from local body" && item.sender_seq === undefined && item.payload === undefined
+    );
+    const blockedOutboxReset = outboxAfterCutover.some(item =>
+      item.id === "a".repeat(64) + ":2" && item.status === "legacy_requires_reencrypt" &&
+      item.sender_seq === undefined && item.payload === undefined
+    );
     const migrationContext = "e".repeat(64);
     const migration = await store.migrateLegacyDataToPairwise({
       localUserId,
@@ -146,6 +181,7 @@ try {
     await store.advancePairwiseIncomingSequence(migrationSurrogate, "10");
     await store.setPairwiseInboxCursor("99");
     await store.updatePairwiseConversationDeliveryStatus(migrationSurrogate, "legacy-event-1", "delivered");
+    const migrationInnerStateAfterCutover = await store.getPairwiseSequenceState(migrationSurrogate);
     const migrationAfterV2Progress = await store.migrateLegacyDataToPairwise({
       localUserId,
       mappings: [{ legacy_user_id: legacyUserId, is_linked: true,
@@ -348,6 +384,12 @@ try {
       pairwiseEventPersisted: pairwiseEvents.length === 1 && pairwiseEvents[0].delivery_status === "delivered" && deliveryUpdated,
       pairwiseCallHistoryPersisted: pairwiseHistory.some(item => item.id === "pairwise-call-1"),
       pairwiseOutboxPersisted: encryptedOutbox.status === "pending" && encryptedOutbox.payload.v === 2 && outboxRows.length === 1 && outboxRows[0].status === "pending" && outboxDeleted,
+      localCutoverReset: localCursorAfterCutover === "-1" &&
+        localTransportAfterCutover.outgoing_sender_seq === null &&
+        localTransportAfterCutover.incoming_sender_seq === null && pendingAfterCutover.length === 0,
+      oldOutboxCutoverReset: reencryptableOutboxReset && blockedOutboxReset,
+      internalSequencePreserved: migrationInnerStateAfterCutover.outgoing === "15" &&
+        migrationInnerStateAfterCutover.incoming === "10",
       oldQuarantineSequenceMigrated,
       pairwiseTransportPersisted: queuedSenderSeqValid && queued.sender_seq === transportState.outgoing_sender_seq &&
         pendingInboxId === "0" && pendingTransportStatus === "accepted" && pendingInboxRows.length === 1 &&
@@ -404,6 +446,9 @@ try {
     pairwiseEventPersisted: true,
     pairwiseCallHistoryPersisted: true,
     pairwiseOutboxPersisted: true,
+    localCutoverReset: true,
+    oldOutboxCutoverReset: true,
+    internalSequencePreserved: true,
     oldQuarantineSequenceMigrated: true,
     pairwiseTransportPersisted: true,
     pairwiseOutboxRetryStable: true,
