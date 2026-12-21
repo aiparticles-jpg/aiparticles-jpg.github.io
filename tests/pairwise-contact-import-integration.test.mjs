@@ -36,7 +36,7 @@ function makeRefreshContext({ contacts, state, invitation = { invitation_id: "in
       if (state instanceof Error) throw state;
       return state;
     },
-    derivePairwiseContactSurrogate: async () => "surrogate",
+    derivePairwiseInvitationKeyHash: async () => "hash:invite",
     setContactNameStatus: (message, error = false) => { ui.status = message; ui.error = error; },
     updateImportContactButton: () => { ui.buttonUpdates++; },
     debug: message => ui.debug.push(message)
@@ -99,7 +99,7 @@ function makeImportContext({ contacts, latestContacts = contacts, redeemedContac
       ui.listCalls = (ui.listCalls || 0) + 1;
       return ui.listCalls === 1 ? contacts : latestContacts;
     },
-    derivePairwiseContactSurrogate: async (_id, role) => role ? "existing-surrogate" : "new-surrogate",
+    derivePairwiseInvitationKeyHash: async id => "hash:" + id,
     choosePairwiseContactDisplayName: ({ requestedName, existingContact, keepExistingName }) =>
       keepExistingName ? existingContact.display_name : requestedName,
     resolveRedeemedPairwiseContact: async (...args) => { ui.redemptionCalls++; ui.resolutionLocalContacts = args[3]; return redeemedContact; },
@@ -116,6 +116,7 @@ function makeImportContext({ contacts, latestContacts = contacts, redeemedContac
 test("actual app import function updates the same contact instead of redeeming again", async () => {
   const existing = {
     contact_surrogate: "existing-surrogate",
+    invitation_key_hash: "hash:own-invite",
     display_name: "Дамир",
     local_is_canonical_a: true,
     shared_secret: "A".repeat(43),
@@ -130,7 +131,7 @@ test("actual app import function updates the same contact instead of redeeming a
 });
 
 test("actual app import function supports keep-existing-name action", async () => {
-  const existing = { contact_surrogate: "existing-surrogate", display_name: "Дамир", local_is_canonical_a: true };
+  const existing = { contact_surrogate: "existing-surrogate", invitation_key_hash: "hash:own-invite", display_name: "Дамир", local_is_canonical_a: true };
   const { context, ui } = makeImportContext({ contacts: [existing], redeemedContact: null, invitation: { invitation_id: "own-invite" }, name: "Новое имя" });
   await runInContext(importSource, context, "importContactFromInput({keepExistingName:true})");
   assert.equal(ui.saved.length, 1);
@@ -151,6 +152,7 @@ test("actual app import function redeems and saves a new contact when its name i
 test("actual app passes its local contact snapshot to redemption resolution", async () => {
   const existing = {
     contact_surrogate: "stable-existing-surrogate",
+    invitation_key_hash: "hash:new-invite",
     local_is_canonical_a: false,
     shared_secret: "S".repeat(43),
     permission_ciphertext: "old-permission"
@@ -193,6 +195,7 @@ test("actual app excludes the resolved existing contact from the final name-coll
 test("actual app rebases a redeemed pair on the latest local E2EE secret before saving", async () => {
   const existing = {
     contact_surrogate: "stable-existing-surrogate",
+    invitation_key_hash: "hash:new-invite",
     local_is_canonical_a: true,
     shared_secret: "O".repeat(43),
     permission_ciphertext: "old-permission",
@@ -248,10 +251,11 @@ test("actual app import function refuses a name occupied after redemption and ke
 
 test("actual app save helper forwards existing contact credentials and role to the local store", async () => {
   const contact = {
-    contact_surrogate: "a".repeat(64),
+    contact_surrogate: "a".repeat(16),
     permission_ciphertext: "encrypted-permission",
     shared_secret: "B".repeat(43),
-    local_is_canonical_a: true
+    local_is_canonical_a: true,
+    invitation_key_hash: "a".repeat(64)
   };
   const ui = { savedRecord: null };
   const context = {
@@ -276,7 +280,7 @@ test("actual app save helper forwards existing contact credentials and role to t
   await runInContext(saveSource, context, 'saveImportedPairwiseContact(contact, "Новое имя")');
   assert.deepEqual(
     Object.keys(ui.savedRecord).sort(),
-    ["contact_surrogate", "display_name", "local_is_canonical_a", "permission_ciphertext", "shared_secret"].sort()
+    ["contact_surrogate", "display_name", "local_is_canonical_a", "permission_ciphertext", "shared_secret", "invitation_key_hash"].sort()
   );
   assert.equal(ui.savedRecord.permission_ciphertext, "encrypted-permission");
   assert.equal(ui.savedRecord.shared_secret, "B".repeat(43));
@@ -306,5 +310,6 @@ test("local-store update merges existing credentials and push bootstrap state in
   assert.ok(implementation.includes("existing?.permission_ciphertext"));
   assert.ok(implementation.includes("existing?.shared_secret"));
   assert.ok(implementation.includes("existing?.local_is_canonical_a"));
+  assert.ok(implementation.includes("existing?.invitation_key_hash"));
   assert.ok(implementation.includes("push_bootstrap_sent_at"));
 });
