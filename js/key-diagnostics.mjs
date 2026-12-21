@@ -42,6 +42,7 @@ export async function collectKeyInventory({ pairwiseContacts = [], legacyContact
     const ref = typeof contact?.user_id === "string" ? "legacy:" + contact.user_id.slice(0, 8) : "legacy:unknown";
     const slots = [
       ["shared_secret", contact?.shared_secret],
+      ["secret", contact?.secret],
       ["invitation_id", contact?.invitation_id],
       ["pending_secret", contact?.pending_secret],
       ["previous_secret", contact?.previous_secret]
