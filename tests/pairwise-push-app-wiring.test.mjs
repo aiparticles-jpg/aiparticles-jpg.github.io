@@ -69,7 +69,7 @@ test("Pairwise push E2E page uses v2 invitation, permission and receipt APIs", a
  const worker=await readFile(new URL("../OneSignalSDKWorker.js",import.meta.url),"utf8");
  assert.match(harness,/restoreIssuedPairwiseContactSecrets/);
  assert.match(harness,/resolveRedeemedPairwiseContact/);
- assert.match(harness,/pairwise-invitation-flow-v2\.mjs\?v=5/);
+ assert.match(harness,/pairwise-invitation-flow-v2\.mjs\?v=11/);
  assert.match(harness,/pairwise-inbox-client-v2\.mjs\?v=20/);
  assert.match(harness,/sendPairwisePushEvent/);
  assert.match(harness,/queueAndSubmitPairwiseMessageV2/);
@@ -79,8 +79,8 @@ test("Pairwise push E2E page uses v2 invitation, permission and receipt APIs", a
  assert.match(harness,/waitForPushWorkerBuild\("2026-12-19-push-receipt-journal-2"\)/);
  assert.match(worker,/workerBuild:"2026-12-19-push-receipt-journal-2"/);
  assert.doesNotMatch(harness,/createIssuedInvitation|VL_PUSH_TEST_RECEIVED|VL_SET_PUSH_RECEIVER_TEST|registerOneSignalDevice|issuePairwisePushPermissions/);
- assert.match(page,/pairwise-v1-test\.mjs\?v=35/);
- assert.match(harness,/local-store\.js\?v=58/);
+ assert.match(page,/pairwise-v1-test\.mjs\?v=36/);
+ assert.match(harness,/local-store\.js\?v=59/);
  assert.match(page,/#contact=…/);
  assert.match(e2e,/parsedInvite\.hash\.slice\(1\)/);
 });
@@ -111,6 +111,6 @@ test("reverse push permission travels in the first pairwise message payload with
  assert.match(redeem,/get_pairwise_invitation_payload_for_service_v1/);
  assert.match(redeem,/sender_surrogate_for_recipient:row\.redeemer_surrogate_for_owner/);
  assert.doesNotMatch(redeem,/p_expected_redeemer_surrogate_for_owner/);
- assert.match(redeem,/permission_ciphertext:permissionCiphertext/);
+ assert.match(redeem,/permission_ciphertext/);\n assert.match(redeem,/return json\(\{ok:true,contact_surrogate:row\.contact_surrogate,permission_ciphertext\}\)/);
  assert.match(redeem,/redeem_pairwise_invitation_for_service_v2/);
 });
