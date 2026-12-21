@@ -226,7 +226,7 @@ test("call handler failure leaves the accepted transport row durable for retry",
 });
 test("runtime schema and recovery use the same pairwise transport engine", () => {
   const runtime = readFileSync(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
-  assert.match(runtime, /const DB_VERSION = 10/);
+  assert.match(runtime, /const DB_VERSION = 11/);
   assert.match(runtime, /persistPending: persistPairwiseInboxPending/);
   assert.match(runtime, /decryptMessage: decryptPairwiseInboxRowV2/);
   assert.match(runtime, /acceptTransportRow: acceptPairwiseInboxTransportRow/);
