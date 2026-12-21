@@ -39,6 +39,8 @@ test("server Inbox uses one random uint24 origin per recipient and increments gl
 test("outgoing transport sender_seq is persisted separately from inner message.seq", () => {
   assert.match(store, /pairwise_transport_sequence/);
   assert.match(store, /outgoing_sender_seq/);
+  assert.match(store, /current === null && target > 16777215n/);
+  assert.match(store, /result = "invalid_initial"/);
   assert.match(store, /sender_seq: senderSeq/);
   assert.match(client, /decimal\(queued\.sender_seq, "sender sequence", true\)/);
   assert.match(client, /seq: queued\.sequence/);
