@@ -115,3 +115,17 @@ test("reverse push permission travels in the first pairwise message payload with
  assert.match(redeem,/return json\(\{ok:true,contact_surrogate:row\.contact_surrogate,permission_ciphertext:permissionCiphertext\}\)/);
  assert.match(redeem,/redeem_pairwise_invitation_for_service_v2/);
 });
+
+test("64-bit random contact aliases are validated consistently across Inbox and push delivery", async () => {
+ const inbox=await readFile(new URL("../js/pairwise-inbox-client-v2.mjs",import.meta.url),"utf8");
+ const processor=await readFile(new URL("../js/pairwise-sharedworker-inbox-v2.mjs",import.meta.url),"utf8");
+ const runtime=await readFile(new URL("../js/sharedworker-inbox-runtime.js",import.meta.url),"utf8");
+ const submit=await readFile(new URL("../supabase/functions/submit-pairwise-message/index.ts",import.meta.url),"utf8");
+ assert.match(inbox,/SURROGATE_RE = \/\^\[0-9a-f\]\{16\}\$\//);
+ assert.match(processor,/SURROGATE_RE = \/\^\[0-9a-f\]\{16\}\$\//);
+ assert.match(runtime,/\^\[0-9a-f\]\{16\}\$\/.test\(head\.sender_surrogate\)/);
+ assert.match(submit,/surrogate=\/\^\[0-9a-f\]\{16\}\$\//);
+ assert.doesNotMatch(inbox,/SURROGATE_RE = \/\^\[0-9a-f\]\{64\}\$\//);
+ assert.doesNotMatch(processor,/SURROGATE_RE = \/\^\[0-9a-f\]\{64\}\$\//);
+ assert.doesNotMatch(submit,/surrogate=\/\^\[0-9a-f\]\{64\}\$\//);
+});
