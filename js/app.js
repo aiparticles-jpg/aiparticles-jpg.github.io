@@ -12,7 +12,7 @@ import { getSupabaseIdentity, getSupabaseClient, submitSupabaseDiagnosticSnapsho
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { collectKeyInventory } from "./key-diagnostics.mjs?v=2";
 import { createConversationRepositoryClient } from "./conversation-repository-client.mjs?v=2";
-import { mapLegacyPairwiseContacts, derivePairwiseContactSurrogate } from "./pairwise-identity-client.mjs?v=10";
+import { mapLegacyPairwiseContacts, derivePairwiseInvitationKeyHash } from "./pairwise-identity-client.mjs?v=11";
 import { createPairwiseCallSignalingTransport } from "./pairwise-call-signaling-v2.mjs?v=2";
 import { normalizePairwiseContactName, resolvePairwiseContactNameState, choosePairwiseContactDisplayName, hasPairwiseContactNameConflict } from "./pairwise-contact-name-domain.mjs?v=1";
 import { acquirePairwiseCallTabLock } from "./pairwise-call-lock-v2.mjs?v=2";
@@ -1639,7 +1639,7 @@ async function refreshContactNameState(){
  }
  try{
   const contacts=await listPairwiseContacts();
-  let state=await resolvePairwiseContactNameState({invitation,contacts,name,deriveSurrogate:derivePairwiseContactSurrogate});
+  let state=await resolvePairwiseContactNameState({invitation,contacts,name,deriveInvitationKeyHash:derivePairwiseInvitationKeyHash});
   if(!state.existingContact&&state.nameConflict){
    const targetSurrogate=await inspectPairwiseInvitation(getSupabaseClient(),invitation);
    if(targetSurrogate){
@@ -1697,8 +1697,8 @@ async function importContactFromInput({keepExistingName=false}={}){
   let existing=null;
   for(const contact of contacts){
    if(typeof contact?.contact_surrogate!=="string"||typeof contact.local_is_canonical_a!=="boolean")continue;
-   const expected=await derivePairwiseContactSurrogate(invitation.invitation_id,contact.local_is_canonical_a);
-   if(expected===contact.contact_surrogate){existing=contact;break;}
+   const expectedHash=await derivePairwiseInvitationKeyHash(invitation.invitation_id);
+   if(expectedHash===contact.invitation_key_hash){existing=contact;break;}
   }
   if(existing){
    const displayName=choosePairwiseContactDisplayName({requestedName:name,existingContact:existing,keepExistingName});
@@ -2598,7 +2598,7 @@ function openContactScreen(item,preserveSelection=false,{returnTo="main"}={}){
  els.contactScreenBack.focus();
 }
 async function openChatFromNotification(senderId){
- if(typeof senderId==="string"&&/^[0-9a-f]{64}$/.test(senderId))senderId=pairwiseUiPeerId(senderId);
+ if(typeof senderId==="string"&&/^[0-9a-f]{16}$/.test(senderId))senderId=pairwiseUiPeerId(senderId);
  if(!isPairwiseUiPeer(senderId))return false;
  let item=Array.from(els.contactList.querySelectorAll(".contact-list-item[data-peer]")).find(node=>node.dataset.peer===senderId);
  if(!item){
