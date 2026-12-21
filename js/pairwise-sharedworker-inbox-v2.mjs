@@ -5,27 +5,76 @@ const SEQUENCE_RE = /^(-1|0|[1-9][0-9]{0,19})$/;
 function sequence(value, allowZero = false) {
   const text = String(value);
   if (!(allowZero ? SEQUENCE_RE : /^[1-9][0-9]{0,19}$/).test(text)) {
-    throw new TypeError("Invalid pairwise Inbox sequence.");
+    throw new TypeError("Invalid pairwise sequence.");
   }
   return text;
 }
 
-/**
- * SharedWorker-owned pairwise Inbox drain. The durable server RPC is the
- * source of truth; Realtime only wakes this processor. All persistence and
- * sequence/cursor commits are injected so the ordering contract is testable.
- */
 export function createPairwiseSharedWorkerInboxProcessor(deps) {
   const required = [
     "fetchInbox", "listContacts", "readCursor", "writeCursor",
-    "readIncomingSequence", "advanceIncomingSequence",
-    "persistConversationEvent", "updateDelivery", "quarantine"
+    "persistPending", "acceptTransportRow", "listPending", "deletePending",
+    "advanceIncomingSequence", "persistConversationEvent", "updateDelivery", "quarantine"
   ];
   for (const name of required) {
     if (typeof deps?.[name] !== "function") throw new TypeError("Missing pairwise Inbox dependency: " + name);
   }
   let running = false;
   let requested = false;
+
+  async function processAccepted(contact, row) {
+    const message = row.message;
+    const inboxSeq = sequence(row.inbox_seq, true);
+    const senderSeq = sequence(row.sender_seq, true);
+    const quarantine = async reason => {
+      await deps.quarantine(row, reason);
+      await deps.deletePending(inboxSeq);
+    };
+    if (!message || typeof message !== "object" || Array.isArray(message) ||
+        typeof message.type !== "string" || !message.body || typeof message.body !== "object" ||
+        Array.isArray(message.body)) {
+      await quarantine("invalid_pairwise_message");
+      return false;
+    }
+    if (typeof row.push_permission_ciphertext === "string" && typeof deps.handlePushPermission === "function") {
+      await deps.handlePushPermission({ contact, row, message });
+    }
+    if (message.type === "text") {
+      const text = typeof message.body.text === "string" ? message.body.text.trim() : "";
+      const id = typeof message.body.message_id === "string" ? message.body.message_id : "";
+      if (!id || !text || text.length > 2000) {
+        await quarantine("invalid_pairwise_text");
+        return false;
+      }
+      await deps.persistConversationEvent({
+        id, contact_surrogate: contact.contact_surrogate, type: "text",
+        direction: "incoming", text,
+        created_at: new Date(row.created_at).toISOString()
+      });
+      deps.onConversationUpdated?.(contact.contact_surrogate, "message");
+    } else if (message.type === "delivered") {
+      const id = typeof message.body.message_id === "string" ? message.body.message_id : "";
+      if (!id) {
+        await quarantine("invalid_pairwise_delivery_receipt");
+        return false;
+      }
+      await deps.updateDelivery(contact.contact_surrogate, id, "delivered", row.created_at);
+      deps.onConversationUpdated?.(contact.contact_surrogate, "delivery");
+    } else if (PAIRWISE_CALL_TYPES.has(message.type) && typeof deps.handleCallMessage === "function") {
+      await deps.handleCallMessage({ contact, row, message, senderSeq, inboxSeq });
+      deps.onCallUpdated?.(contact.contact_surrogate, message.type, message.body.call_id);
+    } else {
+      await quarantine("unsupported_pairwise_message_type");
+      return false;
+    }
+
+    // Internal message.seq remains owned by the existing conversation logic.
+    // It is never compared with or substituted for the transport sender_seq.
+    const innerSeq = sequence(message.seq, false);
+    await deps.advanceIncomingSequence(contact.contact_surrogate, innerSeq);
+    await deps.deletePending(inboxSeq);
+    return true;
+  }
 
   async function drain() {
     if (running) {
@@ -50,86 +99,41 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
         let cursor = sequence(await deps.readCursor(), true);
         const rows = await deps.fetchInbox(contacts, cursor, 500);
         for (const row of rows) {
-          const recipientSeq = sequence(row?.inbox_seq, true);
-          if (BigInt(recipientSeq) <= BigInt(cursor)) continue;
-          if (cursor !== "-1" && BigInt(recipientSeq) !== BigInt(cursor) + 1n) {
+          const inboxSeq = sequence(row?.inbox_seq, true);
+          if (BigInt(inboxSeq) <= BigInt(cursor)) continue;
+          if (cursor !== "-1" && BigInt(inboxSeq) !== BigInt(cursor) + 1n) {
             throw new Error("pairwise_inbox_inbox_sequence_gap");
           }
           const contact = bySurrogate.get(row.sender_surrogate);
           if (!contact) {
             await deps.quarantine(row, "unknown_contact");
-            cursor = recipientSeq;
-            await deps.writeCursor(cursor);
-            continue;
-          }
-          const message = row.message;
-          const senderSeq = sequence(row.sender_seq, true);
-          const previous = sequence(await deps.readIncomingSequence(contact.contact_surrogate), true);
-          if (BigInt(senderSeq) <= BigInt(previous)) {
-            cursor = recipientSeq;
-            await deps.writeCursor(cursor);
-            continue;
-          }
-          if (BigInt(senderSeq) !== BigInt(previous) + 1n) {
-            await deps.quarantine(row, "sender_sequence_gap");
-            cursor = recipientSeq;
-            await deps.writeCursor(cursor);
-            continue;
-          }
-          if (!message || typeof message !== "object" || Array.isArray(message) ||
-              typeof message.type !== "string" || !message.body || typeof message.body !== "object" ||
-              Array.isArray(message.body)) {
-            await deps.quarantine(row, "invalid_pairwise_message");
-            cursor = recipientSeq;
-            await deps.writeCursor(cursor);
-            continue;
-          }
-          if (typeof row.push_permission_ciphertext === "string" && typeof deps.handlePushPermission === "function") {
-            await deps.handlePushPermission({ contact, row, message });
-          }
-          if (message.type === "text") {
-            const text = typeof message.body.text === "string" ? message.body.text.trim() : "";
-            const id = typeof message.body.message_id === "string" ? message.body.message_id : "";
-            if (!id || !text || text.length > 2000) {
-              await deps.quarantine(row, "invalid_pairwise_text");
-              cursor = recipientSeq;
-              await deps.writeCursor(cursor);
-              continue;
-            }
-            await deps.persistConversationEvent({
-              id, contact_surrogate: contact.contact_surrogate, type: "text",
-              direction: "incoming", text,
-              created_at: new Date(row.created_at).toISOString()
-            });
-            deps.onConversationUpdated?.(contact.contact_surrogate, "message");
-          } else if (message.type === "delivered") {
-            const id = typeof message.body.message_id === "string" ? message.body.message_id : "";
-            if (!id) {
-              await deps.quarantine(row, "invalid_pairwise_delivery_receipt");
-              cursor = recipientSeq;
-              await deps.writeCursor(cursor);
-              continue;
-            }
-            await deps.updateDelivery(contact.contact_surrogate, id, "delivered", row.created_at);
-            deps.onConversationUpdated?.(contact.contact_surrogate, "delivery");
-          } else if (PAIRWISE_CALL_TYPES.has(message.type) && typeof deps.handleCallMessage === "function") {
-            // The injected handler must durably commit the state transition before
-            // this sender sequence and recipient cursor can advance.
-            await deps.handleCallMessage({
-              contact, row, message, senderSeq, recipientSeq
-            });
-            deps.onCallUpdated?.(contact.contact_surrogate, message.type, message.body.call_id);
           } else {
-            await deps.quarantine(row, "unsupported_pairwise_message_type");
-            cursor = recipientSeq;
-            await deps.writeCursor(cursor);
-            continue;
+            // Persist the complete decrypted row first. A crash before cursor
+            // commit merely causes an idempotent replay from the server.
+            await deps.persistPending(row);
           }
-          const advanced = await deps.advanceIncomingSequence(contact.contact_surrogate, senderSeq);
-          if (!advanced) throw new Error("pairwise_sender_sequence_commit_failed");
-          cursor = recipientSeq;
+          cursor = inboxSeq;
           await deps.writeCursor(cursor);
-          processed++;
+        }
+
+        // Retry every durable pending transport row in sender-sequence order.
+        // This permits a temporarily out-of-order row to become contiguous
+        // without holding the recipient-wide Inbox cursor hostage.
+        for (const contact of contacts) {
+          const pending = await deps.listPending(contact.contact_surrogate);
+          pending.sort((a, b) => BigInt(a.sender_seq) < BigInt(b.sender_seq) ? -1 : BigInt(a.sender_seq) > BigInt(b.sender_seq) ? 1 : 0);
+          for (const row of pending) {
+            if (row.transport_accepted !== true) {
+              const status = await deps.acceptTransportRow(contact.contact_surrogate, row.inbox_seq, row.sender_seq);
+              if (status === "duplicate") continue;
+              if (status !== "accepted") continue;
+            }
+          }
+          const accepted = await deps.listPending(contact.contact_surrogate);
+          for (const row of accepted.filter(item => item.transport_accepted === true)
+            .sort((a, b) => BigInt(a.sender_seq) < BigInt(b.sender_seq) ? -1 : BigInt(a.sender_seq) > BigInt(b.sender_seq) ? 1 : 0)) {
+            if (await processAccepted(contact, row)) processed++;
+          }
         }
         if (rows.length < 500) break;
         requested = true;
