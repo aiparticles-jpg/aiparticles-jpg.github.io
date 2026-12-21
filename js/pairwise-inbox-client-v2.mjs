@@ -1,5 +1,6 @@
 import {
   enqueuePairwiseOutboxMessage,
+  allocatePairwiseOutgoingTransportSequence,
   savePairwiseOutboxEnvelope,
   deletePairwiseOutboxMessage,
   listPairwiseOutboxMessages,
@@ -78,7 +79,7 @@ async function submitEnvelope(supabase, contact, senderSeq, envelope, pushBootst
 export async function submitPairwiseMessageV2(supabase, contactInput, message) {
   validateRpcClient(supabase);
   const contact = validateContact(contactInput);
-  const senderSeq = decimal(message?.seq, "sender sequence");
+  const senderSeq = decimal(await allocatePairwiseOutgoingTransportSequence(contact.contact_surrogate), "sender sequence", true);
   const envelope = await encryptPairwiseEnvelopeV2({
     sharedSecret: contact.shared_secret,
     localIsCanonicalA: contact.local_is_canonical_a,
@@ -113,10 +114,10 @@ export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queu
     throw new TypeError("A matching pairwise outbox item is required.");
   }
   let queued = queuedInput;
-  const senderSeq = decimal(queued.sequence, "sender sequence");
+  const senderSeq = decimal(queued.sender_seq, "sender sequence", true);
   let envelope = queued.payload;
   if (queued.status === "preparing" && queued.body && typeof queued.body === "object") {
-    const message = { type: queued.type, seq: senderSeq, body: queued.body };
+    const message = { type: queued.type, seq: queued.sequence, body: queued.body };
     envelope = await encryptPairwiseEnvelopeV2({
       sharedSecret: contact.shared_secret,
       localIsCanonicalA: contact.local_is_canonical_a,
@@ -183,7 +184,7 @@ export async function fetchPairwiseInboxV2(supabase, contacts, afterInboxSeq = "
         !SURROGATE_RE.test(row.sender_surrogate)) {
       throw new Error("Malformed pairwise Inbox row.");
     }
-    const recipientSeq = decimal(row.inbox_seq, "Inbox sequence");
+    const recipientSeq = decimal(row.inbox_seq, "Inbox sequence", true);
     const seqBig = BigInt(recipientSeq);
     if (seqBig <= previous) throw new Error("Pairwise Inbox rows are not strictly ordered.");
     previous = seqBig;
@@ -206,7 +207,6 @@ export async function fetchPairwiseInboxV2(supabase, contacts, afterInboxSeq = "
       message = await decryptPairwiseEnvelopeV2({
         sharedSecret: contact.shared_secret,
         localIsCanonicalA: contact.local_is_canonical_a,
-        senderSeq,
         envelope: { v: row.payload.v, data: row.payload.data }
       });
     } catch (cause) {
