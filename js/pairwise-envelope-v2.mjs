@@ -94,14 +94,6 @@ function associatedData(direction) {
     "direction=" + direction
   ].join("|"));
 }
-function legacyAssociatedData(direction, senderSeq) {
-  return encoder.encode([
-    "voicelink-pairwise-envelope",
-    "version=2",
-    "direction=" + direction,
-    "sender_seq=" + validateSequence(String(senderSeq))
-  ].join("|"));
-}
 
 /**
  * Encrypt one v2 envelope without Auth UUIDs. Canonical role is the
@@ -128,7 +120,7 @@ export async function encryptPairwiseEnvelopeV2({ sharedSecret, localIsCanonical
 
 /** Decrypt using the receiver's complementary role and server-returned row metadata. */
 export async function decryptPairwiseEnvelopeV2({
-  sharedSecret, localIsCanonicalA, legacySenderSeq = null, envelope
+  sharedSecret, localIsCanonicalA, envelope
 }) {
   requireCrypto();
   const secretBytes = validateSecret(sharedSecret);
@@ -144,7 +136,7 @@ export async function decryptPairwiseEnvelopeV2({
   const plaintext = await crypto.subtle.decrypt({
     name: "AES-GCM",
     iv: framed.slice(0, 12),
-    additionalData: legacySenderSeq === null ? associatedData(direction) : legacyAssociatedData(direction, legacySenderSeq),
+    additionalData: associatedData(direction),
     tagLength: 128
   }, key, framed.slice(12));
   return validateMessage(JSON.parse(decoder.decode(plaintext)));
