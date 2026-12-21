@@ -1,6 +1,7 @@
 const INVITATION_VERSION = "2026-12-17";
 const INVITATION_ID_RE = /^[A-Za-z0-9_-]{43}$/;
-const SURROGATE_RE = /^[0-9a-f]{64}$/;
+const SURROGATE_RE = /^[0-9a-f]{16}$/;
+const INVITATION_KEY_HASH_RE = /^[0-9a-f]{64}$/;
 const PERMISSION_RE = /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}$/;
 const encoder = new TextEncoder();
 
@@ -70,14 +71,10 @@ export async function redeemPairwiseInvitation(supabase, invitationPackage) {
     permission_ciphertext:data.permission_ciphertext||null});
 }
 
-/** Derive the directional contact alias from the sole shared secret: invitation_id. */
-export async function derivePairwiseContactSurrogate(invitationId, localIsCanonicalA) {
-  if (typeof invitationId !== "string" || !INVITATION_ID_RE.test(invitationId) ||
-      typeof localIsCanonicalA !== "boolean") fail("invalid_pairwise_surrogate_input");
-  const role = localIsCanonicalA ? "b" : "a";
-  const digest = new Uint8Array(await crypto.subtle.digest(
-    "SHA-256", encoder.encode("voicelink:pairwise-contact:v1:" + role + ":" + invitationId)
-  ));
+/** Hash the original invitation secret for local secret-to-contact recovery. */
+export async function derivePairwiseInvitationKeyHash(invitationId) {
+  if (typeof invitationId !== "string" || !INVITATION_ID_RE.test(invitationId)) fail("invalid_pairwise_invitation_secret");
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(invitationId)));
   return [...digest].map(byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
@@ -117,10 +114,12 @@ export async function loadMyPairwiseContacts(supabase) {
   if(!Array.isArray(data))fail("invalid_pairwise_contact_list");
   return Object.freeze(data.map(row=>{
     if(!row||!SURROGATE_RE.test(row.contact_surrogate)||
-      typeof row.local_is_canonical_a!=="boolean") {
+      typeof row.local_is_canonical_a!=="boolean"||
+      !INVITATION_KEY_HASH_RE.test(row.invitation_key_hash)) {
       fail("invalid_pairwise_contact_record");
     }
     return Object.freeze({contact_surrogate:row.contact_surrogate,
-      local_is_canonical_a:row.local_is_canonical_a});
+      local_is_canonical_a:row.local_is_canonical_a,
+      invitation_key_hash:row.invitation_key_hash});
   }));
 }
