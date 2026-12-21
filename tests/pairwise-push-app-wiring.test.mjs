@@ -70,7 +70,7 @@ test("Pairwise push E2E page uses v2 invitation, permission and receipt APIs", a
  assert.match(harness,/restoreIssuedPairwiseContactSecrets/);
  assert.match(harness,/resolveRedeemedPairwiseContact/);
  assert.match(harness,/pairwise-invitation-flow-v2\.mjs\?v=5/);
- assert.match(harness,/pairwise-inbox-client-v2\.mjs\?v=15/);
+ assert.match(harness,/pairwise-inbox-client-v2\.mjs\?v=16/);
  assert.match(harness,/sendPairwisePushEvent/);
  assert.match(harness,/queueAndSubmitPairwiseMessageV2/);
  assert.match(harness,/fetchPairwiseInboxV2/);
@@ -79,7 +79,7 @@ test("Pairwise push E2E page uses v2 invitation, permission and receipt APIs", a
  assert.match(harness,/waitForPushWorkerBuild\("2026-12-19-push-receipt-journal-2"\)/);
  assert.match(worker,/workerBuild:"2026-12-19-push-receipt-journal-2"/);
  assert.doesNotMatch(harness,/createIssuedInvitation|VL_PUSH_TEST_RECEIVED|VL_SET_PUSH_RECEIVER_TEST|registerOneSignalDevice|issuePairwisePushPermissions/);
- assert.match(page,/pairwise-v1-test\.mjs\?v=29/);
+ assert.match(page,/pairwise-v1-test\.mjs\?v=30/);
  assert.match(harness,/local-store\.js\?v=56/);
  assert.match(page,/#contact=…/);
  assert.match(e2e,/parsedInvite\.hash\.slice\(1\)/);
