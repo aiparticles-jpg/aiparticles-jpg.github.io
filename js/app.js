@@ -1670,7 +1670,7 @@ async function refreshContactNameState(){
 }
 async function saveImportedPairwiseContact(contact,displayName){
  const record={contact_surrogate:contact.contact_surrogate,display_name:displayName};
- for(const key of ["permission_ciphertext","shared_secret","local_is_canonical_a"]){
+ for(const key of ["permission_ciphertext","shared_secret","local_is_canonical_a","invitation_key_hash"]){
   if(Object.prototype.hasOwnProperty.call(contact,key))record[key]=contact[key];
  }
  await savePairwiseContact(record);
