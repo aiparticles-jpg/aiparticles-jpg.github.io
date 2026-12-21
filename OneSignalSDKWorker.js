@@ -384,7 +384,7 @@ self.addEventListener("message",event=>{
   return;
  }
  if(event.data?.type==="VL_GET_SW_STATUS"){
-  event.source?.postMessage({type:"VL_SW_STATUS",requestRole:event.data.role||"unknown",workerBuild:"2026-12-19-push-receipt-journal-2",scriptURL:self.location.href,scope:self.registration.scope});
+  event.source?.postMessage({type:"VL_SW_STATUS",requestRole:event.data.role||"unknown",workerBuild:"2026-12-22-random-contact-alias-3",scriptURL:self.location.href,scope:self.registration.scope});
   return;
  }
  if(event.data?.type==="VL_GET_SW_LOG"){event.waitUntil(vlReadLog().then(logs=>event.source?.postMessage({type:"VL_SW_LOG",logs})).catch(()=>event.source?.postMessage({type:"VL_SW_LOG",logs:[]})));return;}
