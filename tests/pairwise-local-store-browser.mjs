@@ -136,20 +136,18 @@ try {
 
     const saved = await store.savePairwiseContact({
       contact_surrogate: surrogate,
-      conversation_context: contextId,
       display_name: "Damir",
       shared_secret: "F".repeat(43)
     });
     await store.savePairwisePushPermission(surrogate, permission);
     const updated = await store.savePairwiseContact({
       contact_surrogate: surrogate,
-      conversation_context: contextId,
       display_name: "Damir updated"
     });
     const activityTimestamp = "2026-12-19T12:34:56.000Z";
     const activityUpdated = await store.touchPairwiseContactActivity(surrogate, activityTimestamp);
     const renamedAfterActivity = await store.savePairwiseContact({
-      contact_surrogate: surrogate, conversation_context: contextId, display_name: "Damir renamed"
+      contact_surrogate: surrogate, display_name: "Damir renamed"
     });
     const loaded = await store.getPairwiseContact(surrogate);
     const list = await store.listPairwiseContacts();
