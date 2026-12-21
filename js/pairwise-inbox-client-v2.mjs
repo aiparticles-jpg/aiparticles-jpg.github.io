@@ -199,12 +199,41 @@ export async function fetchPairwiseInboxV2(supabase, contacts, afterRecipientSeq
          !/^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}$/.test(permissionCiphertext))) {
       throw new Error("Malformed encrypted pairwise push permission.");
     }
-    const message = await decryptPairwiseEnvelopeV2({
-      sharedSecret: contact.shared_secret,
-      localIsCanonicalA: contact.local_is_canonical_a,
-      senderSeq: decimal(row.sender_seq, "sender sequence"),
-      envelope: { v: row.payload.v, data: row.payload.data }
-    });
+    const senderSeq = decimal(row.sender_seq, "sender sequence");
+    let message;
+    try {
+      message = await decryptPairwiseEnvelopeV2({
+        sharedSecret: contact.shared_secret,
+        localIsCanonicalA: contact.local_is_canonical_a,
+        senderSeq,
+        envelope: { v: row.payload.v, data: row.payload.data }
+      });
+    } catch (cause) {
+      // Keep recovery failures actionable without ever logging ciphertext, keys, or plaintext.
+      const errorName = String(cause?.name || "Error").replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 40) || "Error";
+      const errorMessage = String(cause?.message || "").replace(/[\r\n\t]/g, " ").slice(0, 120);
+      const diagnostic = [
+        "pairwise_inbox_decrypt_failed",
+        "recipient_seq=" + recipientSeq,
+        "sender_seq=" + senderSeq,
+        "message_id=" + String(row.message_id).slice(0, 32),
+        "sender_surrogate=" + row.sender_surrogate,
+        "envelope_v=" + String(row.payload.v),
+        "data_length=" + row.payload.data.length,
+        "contact_role=" + (contact.local_is_canonical_a ? "canonical_a" : "canonical_b"),
+        "error_name=" + errorName,
+        "error_message=" + (errorMessage || "unavailable")
+      ].join(" ");
+      const failure = new Error(diagnostic);
+      failure.name = "PairwiseInboxDecryptError";
+      failure.code = "pairwise_inbox_decrypt_failed";
+      failure.recipient_seq = recipientSeq;
+      failure.sender_seq = senderSeq;
+      failure.message_id = String(row.message_id);
+      failure.sender_surrogate = row.sender_surrogate;
+      failure.cause_name = errorName;
+      throw failure;
+    }
     result.push(Object.freeze({
       message_id: String(row.message_id),
       recipient_seq: recipientSeq,
