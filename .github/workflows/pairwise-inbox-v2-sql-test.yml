@@ -1,11 +1,11 @@
-name: Pairwise Inbox v2 SQL contract tests
+name: Pairwise transport sequence SQL contract tests
 
 on:
   push:
     branches:
-      - pairwise-active-protocol-v1
+      - pairwise-per-contact-transport-v1
     paths:
-      - 'supabase/migrations/*_pairwise_inbox_v2.sql'
+      - 'supabase/migrations/*_pairwise_transport_and_inbox_sequences_v1.sql'
       - 'tests/pairwise-inbox-v2-postgres-test.sql'
       - '.github/workflows/pairwise-inbox-v2-sql-test.yml'
 
@@ -31,7 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: pairwise-active-protocol-v1
+          ref: pairwise-per-contact-transport-v1
       - name: Install PostgreSQL client
         run: |
           sudo apt-get update
