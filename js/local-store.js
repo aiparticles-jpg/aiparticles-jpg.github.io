@@ -386,7 +386,11 @@ function transactionDone(transaction) {
   return new Promise((resolve, reject) => {
     transaction.oncomplete = () => resolve();
     transaction.onabort = () => reject(transaction.error || new Error("IndexedDB transaction aborted."));
-    transaction.onerror = () => reject(transaction.error || new Error("IndexedDB transaction failed."));
+    transaction.onerror = event => {
+      const error = transaction.error || event?.target?.error;
+      reject(new Error("IndexedDB transaction failed" +
+        (error ? ": " + String(error.name || "Error") + " " + String(error.message || "") : ".")));
+    };
   });
 }
 
