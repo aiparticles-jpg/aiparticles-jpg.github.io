@@ -49,12 +49,16 @@ test("outgoing transport sender_seq is persisted separately from inner message.s
 test("incoming transport acceptance and pending Inbox persistence are independent from inner sequence", () => {
   assert.match(store, /persistPairwiseInboxPending/);
   assert.match(store, /acceptPairwiseInboxTransportRow/);
+  assert.match(store, /pairwise_inbox_pending/);
+  assert.match(store, /deleteIndex\("recipient_seq"\)/);
+  assert.match(store, /createIndex\("inbox_seq", "inbox_seq"\)/);
+  assert.match(store, /record\.inbox_seq = record\.recipient_seq/);
   assert.match(store, /incoming_sender_seq/);
   assert.match(processor, /persistPending\(row\)/);
   assert.match(processor, /acceptTransportRow\(contact\.contact_surrogate/);
   assert.match(processor, /advanceIncomingSequence\(contact\.contact_surrogate, innerSeq\)/);
   assert.doesNotMatch(processor, /readIncomingSequence|senderSeq\) !== BigInt\(previous/);
-  assert.match(runtime, /const DB_VERSION = 9/);
+  assert.match(runtime, /const DB_VERSION = 10/);
 });
 
 test("new AES-GCM AAD excludes both internal and transport sequence metadata", () => {
