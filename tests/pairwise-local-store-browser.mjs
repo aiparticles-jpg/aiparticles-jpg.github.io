@@ -330,7 +330,9 @@ try {
       pairwiseOutboxRetryStable: firstSendFailed && pendingAfterNetworkFailure.length === 1 &&
         pendingAfterNetworkFailure[0].status === "pending" && pendingAfterNetworkFailure[0].payload.v === 2 &&
         !Object.hasOwn(pendingAfterNetworkFailure[0], "body") && retryResults[0]?.status === "sent" &&
-        rpcCalls.length === 2 && JSON.stringify(rpcCalls[0].args.p_payload) === JSON.stringify(rpcCalls[1].args.p_payload) &&
+        rpcCalls.length === 2 && rpcCalls[0].args.p_sender_seq === pendingAfterNetworkFailure[0].sender_seq &&
+        rpcCalls[0].args.p_sender_seq === rpcCalls[1].args.p_sender_seq &&
+        JSON.stringify(rpcCalls[0].args.p_payload) === JSON.stringify(rpcCalls[1].args.p_payload) &&
         outgoingEventBeforeRetry.some(item => item.id === "pairwise-outgoing-message-1" && item.delivery_status === "sending") &&
         outboxAfterRetry.length === 0 && outgoingPairwiseEvents.some(item => item.id === "pairwise-outgoing-message-1" && item.text === "retry safely" && item.delivery_status === "sent"),
       migratedV2OutboxPreserved: migratedV2OutboxPreserved &&
