@@ -2885,6 +2885,8 @@ async function initializeApp(){
   }
   debug("[pairwise migration] локальные контакты: всего="+pairwiseMigration.total+"; перенесено="+pairwiseMigration.linked+"; требуют нового приглашения="+pairwiseMigration.unresolved.length+".");
   if(pairwiseMigration.unresolved.length)debug("[pairwise migration] Старые записи сохранены в локальном хранилище, но v1 больше не используется; требуется повторное приглашение для "+pairwiseMigration.unresolved.length+" контактов.");
+  window.__voiceLinkInitReachedInbox = true;
+  console.log("[VL_INIT] reached SharedWorker Inbox startup");
   try{await startSupabaseInbox()}catch(error){throw new Error("Не удалось запустить Supabase Inbox v2: "+(error.message||String(error)))}
 
   const requestedChat=new URLSearchParams(window.location.search).get("openChat");
@@ -2925,6 +2927,7 @@ async function initializeApp(){
    }catch(error){debug("Не удалось подтвердить обработку фоновых push: "+(error.message||String(error)));}
   });
  }catch(error){
+  console.error("[VL_INIT_ERROR]", error?.stack || error);
   showError("Не удалось инициализировать приложение: "+(error.message||String(error)));
   setStatus("Ошибка локального хранилища","Проверьте поддержку IndexedDB и Web Crypto.","error");
   document.documentElement.dataset.voicelinkBooted="true";
