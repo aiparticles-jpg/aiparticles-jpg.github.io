@@ -1,7 +1,7 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm";
 import {
   listPairwiseContacts, getPairwiseInboxCursor, setPairwiseInboxCursor,
-  advancePairwiseIncomingSequence, getPairwiseSequenceState,
+  advancePairwiseIncomingSequence,
   getPairwiseTransportSequenceState, persistPairwiseInboxPending,
   acceptPairwiseInboxTransportRow, listPairwiseInboxPending, deletePairwiseInboxPending,
   addPairwiseConversationEvent, updatePairwiseConversationDeliveryStatus,
@@ -175,10 +175,10 @@ async function retryPairwiseOutboxes() {
 }
 async function runPairwiseSenderHeadDiagnostics() {
   if (senderHeadsDiagnosticsRun || !client || !userId) return;
-  senderHeadsDiagnosticsRun = true;
   const { data, error } = await client.rpc("get_pairwise_sender_heads_v1");
   if (error) throw error;
   if (!Array.isArray(data)) throw new Error("Invalid pairwise sender-head diagnostic response.");
+  senderHeadsDiagnosticsRun = true;
   const contacts = await listPairwiseContacts();
   const bySurrogate = new Map(contacts.map(contact => [contact.contact_surrogate, contact]));
   for (const head of data) {
