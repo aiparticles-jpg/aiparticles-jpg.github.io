@@ -119,3 +119,24 @@ test("pairwise Inbox client extracts opaque push permission metadata without pas
   assert.deepEqual(inbox[0].message, message);
   assert.equal(inbox[0].push_permission_ciphertext, permission);
 });
+
+
+test("pairwise Inbox decryption failures identify the exact row without exposing ciphertext or secrets", async () => {
+  const valid = { v: 2, data: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" };
+  const receiver = { async rpc() { return { data: [{
+    message_id: "message-42", recipient_seq: "17", sender_surrogate: contactB.contact_surrogate,
+    sender_seq: "144", payload: valid, created_at: new Date().toISOString()
+  }], error: null }; } };
+  await assert.rejects(fetchPairwiseInboxV2(receiver, [contactB]), error => {
+    assert.equal(error.name, "PairwiseInboxDecryptError");
+    assert.equal(error.code, "pairwise_inbox_decrypt_failed");
+    assert.equal(error.recipient_seq, "17");
+    assert.equal(error.sender_seq, "144");
+    assert.equal(error.message_id, "message-42");
+    assert.equal(error.sender_surrogate, contactB.contact_surrogate);
+    assert.match(error.message, /recipient_seq=17 sender_seq=144 message_id=message-42/);
+    assert.match(error.message, /error_name=OperationError/);
+    assert.doesNotMatch(error.message, /shared_secret|AAAAAAAA/);
+    return true;
+  });
+});
