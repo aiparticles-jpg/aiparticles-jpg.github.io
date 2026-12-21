@@ -18,23 +18,23 @@ const pairwiseActiveRecord = vm.runInNewContext("(() => {" +
   extractFunction("vlIsActivePairwiseContactRecord") +
   "; return vlIsActivePairwiseContactRecord; })()");
 
-test("push identity validator accepts only lowercase 256-bit pairwise surrogates", () => {
-  assert.equal(pairwiseValidator("a".repeat(64)), true);
-  assert.equal(pairwiseValidator("A".repeat(64)), false);
+test("push identity validator accepts only lowercase 64-bit pairwise surrogates", () => {
+  assert.equal(pairwiseValidator("a".repeat(16)), true);
+  assert.equal(pairwiseValidator("A".repeat(16)), false);
   assert.equal(pairwiseValidator("67a312fc-d135-40f6-9b6c-b958c373e86b"), false);
-  assert.equal(pairwiseValidator("a".repeat(63)), false);
+  assert.equal(pairwiseValidator("a".repeat(15)), false);
   assert.equal(pairwiseValidator(null), false);
 });
 
-test("push eligibility requires the exact pairwise surrogate and conversation context", () => {
-  const surrogate = "a".repeat(64);
-  const context = "b".repeat(64);
-  const record = { contact_surrogate: surrogate, conversation_context: context, display_name: "Damir" };
+test("push eligibility requires the exact pairwise surrogate and a locally stored shared secret", () => {
+  const surrogate = "a".repeat(16);
+  const secret = "S".repeat(43);
+  const record = { contact_surrogate: surrogate, shared_secret: secret, display_name: "Damir" };
   assert.equal(pairwiseActiveRecord(surrogate, record), true);
   assert.equal(pairwiseActiveRecord(surrogate, undefined), false);
   assert.equal(pairwiseActiveRecord(surrogate, null), false);
-  assert.equal(pairwiseActiveRecord("c".repeat(64), record), false);
-  assert.equal(pairwiseActiveRecord(surrogate, { ...record, conversation_context: "bad" }), false);
+  assert.equal(pairwiseActiveRecord("c".repeat(16), record), false);
+  assert.equal(pairwiseActiveRecord(surrogate, { ...record, shared_secret: "bad" }), false);
 });
 
 test("push sender lookup reads only the pairwise_contacts object store", () => {
