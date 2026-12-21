@@ -59,3 +59,15 @@ Reviewed the live source in `js/pairwise-sharedworker-inbox-v2.mjs`, `js/pairwis
 ## Follow-up CI
 
 The latest commit `907a7ac86186f83deee490d731d8e3c44e12029c` fixes the stale bootstrap assertion to v53. Runs 105 (full regression), 1789 (syntax), and 2112 (Pages deployment) were observed queued/in progress; final results were not yet available at checkpoint update.
+
+## Production database sequence audit — 2026-12-21
+
+Read-only aggregate SQL against `private.pairwise_inbox_messages` and `private.pairwise_recipient_counters`:
+
+- Recipient domain A: 108 rows, recipient_seq 1..108, 108 distinct, 0 internal gaps.
+- Recipient domain B: 3 rows, recipient_seq 1..3, 3 distinct, 0 internal gaps.
+- Sender stream A: 108 rows, sender_seq 153..260, 108 distinct, 0 internal gaps.
+- Sender stream B: 3 rows, sender_seq 144..146, 3 distinct, 0 internal gaps.
+- Both recipient counter rows exactly match the maximum stored recipient_seq (108 and 3).
+
+This confirms there are no internal sequence gaps in the rows currently stored in production at audit time. It does not prove a client has fetched/decrypted/persisted every row, nor does it rule out rows omitted by an RPC response. The current RPC orders by recipient_seq ascending and limits to 500, but it does not return a separate high-water mark.
