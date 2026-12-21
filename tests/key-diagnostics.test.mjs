@@ -43,13 +43,15 @@ test("inventory includes pairwise, legacy, historical and issued keys without ex
     issuedInvitations: [
       { id: "pairwise:one", kind: "pairwise", invitation_id: secretA },
       { id: "legacy-one", secret: secretB }
-    ]
+    ],
+    legacyLocalStorageEntries: [{ key: "legacy_identity", value: JSON.stringify({ privateKey: secretA }) }]
   });
-  assert.equal(inventory.length, 8);
-  assert.equal(inventory.filter(item => item.status === "present").length, 6);
+  assert.equal(inventory.length, 9);
+  assert.equal(inventory.filter(item => item.status === "present").length, 7);
   assert.equal(inventory.filter(item => item.status === "missing").length, 1);
   assert.equal(inventory.filter(item => item.status === "invalid_format").length, 1);
   assert.ok(inventory.every(item => !Object.hasOwn(item, "secret")));
   assert.ok(inventory.some(item => item.slot === "historical_secret_0" && item.fingerprint));
   assert.ok(inventory.some(item => item.slot === "pairwise_invitation_id" && item.fingerprint));
+  assert.ok(inventory.some(item => item.source === "legacy_local_storage" && item.fingerprint));
 });
