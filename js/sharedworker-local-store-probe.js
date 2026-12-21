@@ -63,7 +63,7 @@ async function insertFixture(db, record) {
 }
 async function runStorageProbe() {
   const preflight = await preflightDatabase();
-  const store = await import("./local-store.js?v=55");
+  const store = await import("./local-store.js?v=56");
   const userId = crypto.randomUUID();
   const marker = "sharedworker-local-store-probe-v1";
   const originalTimestamp = "2000-01-01T00:00:00.000Z";
