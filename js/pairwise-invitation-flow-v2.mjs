@@ -60,6 +60,7 @@ export async function restoreIssuedPairwiseContactSecrets(supabase, issuedInvita
     if (matches.length === 1) restored.push(Object.freeze({
       contact_surrogate: contact.contact_surrogate,
       local_is_canonical_a: contact.local_is_canonical_a,
+      invitation_key_hash: contact.invitation_key_hash,
       shared_secret: matches[0]
     }));
     else if (matches.length > 1) fail("ambiguous_issued_pairwise_invitation");
@@ -105,6 +106,7 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
     return Object.freeze({
       contact_surrogate: serverContact.contact_surrogate,
       local_is_canonical_a: existing.local_is_canonical_a,
+      invitation_key_hash: serverContact.invitation_key_hash,
       shared_secret: existing.shared_secret,
       ...(permissionCiphertext ? { permission_ciphertext: permissionCiphertext } : {}),
       ...(typeof displayName === "string" && displayName ? { display_name: displayName } : {})
@@ -119,6 +121,7 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
     return Object.freeze({
       contact_surrogate: serverContact.contact_surrogate,
       local_is_canonical_a: serverContact.local_is_canonical_a,
+      invitation_key_hash: serverContact.invitation_key_hash,
       ...(redemption.permission_ciphertext ? { permission_ciphertext: redemption.permission_ciphertext } : {}),
       ...(typeof displayName === "string" && displayName ? { display_name: displayName } : {})
     });
@@ -127,6 +130,7 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
   return Object.freeze({
     contact_surrogate: serverContact.contact_surrogate,
     local_is_canonical_a: serverContact.local_is_canonical_a,
+    invitation_key_hash: serverContact.invitation_key_hash,
     shared_secret: invitation.invitation_id,
     ...(redemption.permission_ciphertext ? { permission_ciphertext: redemption.permission_ciphertext } : {}),
     ...(typeof displayName === "string" && displayName ? { display_name: displayName } : {})
