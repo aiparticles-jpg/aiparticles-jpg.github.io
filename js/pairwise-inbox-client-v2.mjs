@@ -11,6 +11,7 @@ import {
   encryptPairwiseEnvelopeV2,
   decryptPairwiseEnvelopeV2
 } from "./pairwise-envelope-v2.mjs";
+import { fingerprintKeyMaterial } from "./key-diagnostics.mjs?v=1";
 
 const SURROGATE_RE = /^[0-9a-f]{64}$/;
 
@@ -212,8 +213,16 @@ export async function fetchPairwiseInboxV2(supabase, contacts, afterRecipientSeq
       // Keep recovery failures actionable without ever logging ciphertext, keys, or plaintext.
       const errorName = String(cause?.name || "Error").replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 40) || "Error";
       const errorMessage = String(cause?.message || "").replace(/[\r\n\t]/g, " ").slice(0, 120);
+      const direction = contact.local_is_canonical_a ? "b-to-a" : "a-to-b";
+      let keyFingerprint = "unavailable";
+      let derivedKeyFingerprint = "unavailable";
+      try { keyFingerprint = await fingerprintKeyMaterial(contact.shared_secret, "shared-secret"); } catch {}
+      try { derivedKeyFingerprint = await fingerprintKeyMaterial(contact.shared_secret, "pairwise-envelope-v2|" + direction); } catch {}
       const diagnostic = [
         "pairwise_inbox_decrypt_failed",
+        "key_sha256=" + keyFingerprint,
+        "derived_key_sha256=" + derivedKeyFingerprint,
+        "direction=" + direction,
         "recipient_seq=" + recipientSeq,
         "sender_seq=" + senderSeq,
         "message_id=" + String(row.message_id).slice(0, 32),
