@@ -25,7 +25,7 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
   const processingFailureReason = error => {
     const code = String(error?.code || error?.name || "processing_error")
       .replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 48) || "processing_error";
-    const detail = String(error?.message || "").replace(/[\\r\\n\\t]/g, " ").slice(0, 220);
+    const detail = String(error?.message || "").replace(/[\r\n\t]/g, " ").slice(0, 220);
     return code + (detail ? ":" + detail : "");
   };
 
