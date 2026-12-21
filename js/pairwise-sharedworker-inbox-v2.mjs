@@ -50,7 +50,7 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
         let cursor = sequence(await deps.readCursor(), true);
         const rows = await deps.fetchInbox(contacts, cursor, 500);
         for (const row of rows) {
-          const recipientSeq = sequence(row?.inbox_seq);
+          const recipientSeq = sequence(row?.inbox_seq, true);
           if (BigInt(recipientSeq) <= BigInt(cursor)) continue;
           if (cursor !== "-1" && BigInt(recipientSeq) !== BigInt(cursor) + 1n) {
             throw new Error("pairwise_inbox_inbox_sequence_gap");
@@ -63,7 +63,7 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
             continue;
           }
           const message = row.message;
-          const senderSeq = sequence(row.sender_seq);
+          const senderSeq = sequence(row.sender_seq, true);
           const previous = sequence(await deps.readIncomingSequence(contact.contact_surrogate), true);
           if (BigInt(senderSeq) <= BigInt(previous)) {
             cursor = recipientSeq;
