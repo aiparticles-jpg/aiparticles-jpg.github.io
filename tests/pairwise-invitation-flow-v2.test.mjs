@@ -22,13 +22,13 @@ const supabase={
  functions:{async invoke(name,args){calls.push({kind:"function",name,args});return {data:{ok:true,contact_surrogate:surrogate,permission_ciphertext:permission},error:null}}}
 };
 const redeemed=await resolveRedeemedPairwiseContact(supabase,url,"Local Damir");
-assert.deepEqual(redeemed,{contact_surrogate:surrogate,local_is_canonical_a:false,shared_secret:invitationId,permission_ciphertext:permission,display_name:"Local Damir"});
+assert.deepEqual(redeemed,{contact_surrogate:surrogate,local_is_canonical_a:false,invitation_key_hash:invitationKeyHash,shared_secret:invitationId,permission_ciphertext:permission,display_name:"Local Damir"});
 assert.equal(calls[0].name,"redeem-pairwise-invitation");
 assert.deepEqual(calls[0].args,{body:{invitation_id:invitationId}});
 assert.equal(calls[1].name,"get_pairwise_contacts_v2");
 assert.equal(JSON.stringify(redeemed).includes("user_id"),false);
 const inviterContacts=await restoreIssuedPairwiseContactSecrets(supabase,[{invitation_id:invitationId}]);
-assert.deepEqual(inviterContacts,[{contact_surrogate:surrogate,local_is_canonical_a:false,shared_secret:invitationId}]);
+assert.deepEqual(inviterContacts,[{contact_surrogate:surrogate,local_is_canonical_a:false,invitation_key_hash:invitationKeyHash,shared_secret:invitationId}]);
 await assert.rejects(resolveRedeemedPairwiseContact({rpc:async()=>({data:[],error:null}),functions:{invoke:async()=>({data:{ok:false,error:"failed"},error:null})}},invitation));
 await assert.rejects(resolveRedeemedPairwiseContact(supabase,{version:"2026-12-17",invitation_id:invitationId,user_id:"11111111-1111-4111-8111-111111111111"}));
 console.log("pairwise first-contact invitation flow tests passed");
