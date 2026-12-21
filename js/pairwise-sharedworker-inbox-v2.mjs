@@ -1,4 +1,4 @@
-const SURROGATE_RE = /^[0-9a-f]{64}$/;
+const SURROGATE_RE = /^[0-9a-f]{16}$/;
 const PAIRWISE_CALL_TYPES = new Set(["call_offer", "call_answer", "call_reject", "call_cancel", "call_ice", "call_hangup"]);
 const SEQUENCE_RE = /^(-1|0|[1-9][0-9]{0,19})$/;
 
