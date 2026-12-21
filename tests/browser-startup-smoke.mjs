@@ -80,6 +80,7 @@ try {
     if (typeof NativeSharedWorker !== "function") return;
     window.__voiceLinkSharedWorkerCreated = false;
     window.__voiceLinkSharedWorkerConnected = false;
+    window.__voiceLinkSharedWorkerReady = false;
     window.__voiceLinkSharedWorkerStatus = null;
     window.__voiceLinkSharedWorkerError = null;
     function TrackedSharedWorker(...args) {
@@ -89,7 +90,11 @@ try {
       worker.addEventListener("error", event => { window.__voiceLinkSharedWorkerError = event.message || "worker error"; });
       worker.port.addEventListener("messageerror", () => { window.__voiceLinkSharedWorkerError = "port messageerror"; });
       worker.port.addEventListener("message", event => {
-        if (event.data?.type === "CONNECTED") {
+        if (event.data?.type === "READY") {
+          window.__voiceLinkSharedWorkerReady = true;
+        } else if (event.data?.type === "WORKER_ERROR") {
+          window.__voiceLinkSharedWorkerError = event.data.message || "worker reported an error";
+        } else if (event.data?.type === "CONNECTED") {
           window.__voiceLinkSharedWorkerConnected = true;
           // Exercise the actual page-to-Worker request/response path after handshake.
           worker.port.postMessage({ type: "STATUS" });
@@ -136,6 +141,7 @@ try {
   } catch (error) {
     const diagnostics = await page.evaluate(() => ({
       created: window.__voiceLinkSharedWorkerCreated,
+      ready: window.__voiceLinkSharedWorkerReady,
       connected: window.__voiceLinkSharedWorkerConnected,
       status: window.__voiceLinkSharedWorkerStatus,
       workerError: window.__voiceLinkSharedWorkerError,
