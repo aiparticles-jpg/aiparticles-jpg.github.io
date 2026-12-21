@@ -28,6 +28,7 @@ function fixture(rows, options = {}) {
       assert.ok(row);
       const current = transport.get(contact);
       const value = BigInt(senderSeq);
+      if (current == null && value > 16777215n) return "invalid_initial";
       if (current != null && value <= BigInt(current)) {
         pending.delete(String(inboxSeq));
         return "duplicate";
@@ -73,6 +74,26 @@ test("first random Inbox and sender sequence may both be zero", async () => {
   assert.equal(f.transport.get(a), "0");
   assert.equal(f.inner.get(a), "1");
   assert.equal(f.events.length, 1);
+});
+
+test("first Inbox sequence must be a uint24 origin", async () => {
+  const f = fixture([row(16777216, a, 0, 1)]);
+  const result = await f.processor.drain();
+  assert.equal(result.status, "ok");
+  assert.equal(f.cursor, "16777216");
+  assert.equal(f.transport.has(a), false);
+  assert.equal(f.pending.size, 0);
+  assert.equal(f.quarantine[0].reason, "invalid_initial_inbox_sequence");
+});
+
+test("first sender sequence must be a uint24 origin", async () => {
+  const f = fixture([row(0, a, 16777216, 1)]);
+  const result = await f.processor.drain();
+  assert.equal(result.status, "ok");
+  assert.equal(f.cursor, "0");
+  assert.equal(f.transport.has(a), false);
+  assert.equal(f.pending.size, 0);
+  assert.equal(f.quarantine[0].reason, "invalid_initial_sender_sequence");
 });
 
 test("transport sender sequence is independent from the encrypted inner message.seq", async () => {
