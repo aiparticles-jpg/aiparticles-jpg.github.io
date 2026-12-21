@@ -59,7 +59,8 @@ try{
   await readDone;const version=migrated.version;migrated.close();
 
   const contact=await store.savePairwiseContact({contact_surrogate:"0123456789abcdef",display_name:"Новый контакт",shared_secret:"N".repeat(43),invitation_key_hash:"b".repeat(64)});
-  const loaded=await store.getPairwiseContact("0123456789abcdef");\n  const listed=(await store.listPairwiseContacts())[0];
+  const loaded=await store.getPairwiseContact("0123456789abcdef");
+  const listed=(await store.listPairwiseContacts())[0];
   let oldAliasRejected=false;
   try{await store.savePairwiseContact({contact_surrogate:"a".repeat(64),shared_secret:"S".repeat(43)});}catch{oldAliasRejected=true;}
   return {version,counts,contact:contact.contact_surrogate,loaded:loaded?.display_name,oldAliasRejected,invitationHash:listed?.invitation_key_hash};
@@ -69,7 +70,8 @@ try{
  assert.equal(result.counts.invitations,1,"issued invitation secrets are retained");
  assert.equal(result.contact,"0123456789abcdef");
  assert.equal(result.loaded,"Новый контакт");
- assert.equal(result.oldAliasRejected,true);\n assert.equal(result.invitationHash,"b".repeat(64));
+ assert.equal(result.oldAliasRejected,true);
+ assert.equal(result.invitationHash,"b".repeat(64));
  console.log("pairwise IndexedDB v11 contact reset and 64-bit alias tests passed");
  await context.close();
 }finally{await browser.close();}
