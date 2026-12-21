@@ -2,11 +2,11 @@ const SURROGATE_RE = /^[0-9a-f]{64}$/;
 const PAIRWISE_CALL_TYPES = new Set(["call_offer", "call_answer", "call_reject", "call_cancel", "call_ice", "call_hangup"]);
 const SEQUENCE_RE = /^(-1|0|[1-9][0-9]{0,19})$/;
 
-function sequence(value, allowZero = false) {
+function sequence(value, allowZero = false, allowMinusOne = false) {
   const text = String(value);
-  if (!(allowZero ? SEQUENCE_RE : /^[1-9][0-9]{0,19}$/).test(text)) {
-    throw new TypeError("Invalid pairwise sequence.");
-  }
+  const pattern = allowMinusOne ? SEQUENCE_RE
+    : allowZero ? /^(0|[1-9][0-9]{0,19})$/ : /^[1-9][0-9]{0,19}$/;
+  if (!pattern.test(text)) throw new TypeError("Invalid pairwise sequence.");
   return text;
 }
 
@@ -117,7 +117,7 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
           }
           bySurrogate.set(contact.contact_surrogate, contact);
         }
-        let cursor = sequence(await deps.readCursor(), true);
+        let cursor = sequence(await deps.readCursor(), true, true);
         const rows = await deps.fetchInbox(contacts, cursor, 500);
         for (const row of rows) {
           const inboxSeq = sequence(row?.inbox_seq, true);
