@@ -45,3 +45,17 @@ The first syntax/regression workflow attempt exposed one stale test assertion ex
 - Browser module syntax run 1788 (`50758840043`) is queued.
 - Pages recovery deploy run 2110 (`50758840464`) is pending; deployment is not yet confirmed.
 - Earlier failures were stale cache-version assertions in tests. They have been updated to the final cache chain listed above; final CI confirmation remains pending.
+
+## Inbox gap algorithm review — 2026-12-21
+
+Reviewed the live source in `js/pairwise-sharedworker-inbox-v2.mjs`, `js/pairwise-inbox-client-v2.mjs`, and `js/sharedworker-inbox-runtime.js`.
+
+- Recipient sequence: processor requires every returned row to equal cursor + 1. A recipient gap throws before cursor advancement. SharedWorker schedules retry after 5 seconds; cursor remains at the last committed row.
+- Sender sequence: current processor quarantines a row when sender_seq > previous + 1, then advances the global recipient cursor but leaves the per-contact sender cursor unchanged. This can cause subsequent rows from that contact to be quarantined repeatedly and is not a complete gap-recovery algorithm. Must be corrected before claiming robust gap recovery.
+- AES-GCM decrypt failure occurs inside `fetchPairwiseInboxV2` before the processor receives the page. The page fetch rejects, so none of that fetched page is committed and the recipient cursor remains unchanged; SharedWorker retry scheduler retries.
+- The current implementation checks consecutive recipient_seq values within returned rows but does not compare against an authoritative server high-water mark. A short page is treated as drained. This does not independently prove that the database has no later rows omitted by an incomplete/incorrect RPC response.
+- Existing unit coverage tests cursor reset and replay, but does not include explicit recipient-gap and sender-gap recovery scenarios.
+
+## Follow-up CI
+
+The latest commit `907a7ac86186f83deee490d731d8e3c44e12029c` fixes the stale bootstrap assertion to v53. Runs 105 (full regression), 1789 (syntax), and 2112 (Pages deployment) were observed queued/in progress; final results were not yet available at checkpoint update.
