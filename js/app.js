@@ -1409,6 +1409,18 @@ async function startSupabaseInbox(){
      debug("[SharedWorker Inbox] pairwise v2 общий транспорт подключён; instance="+message.instanceId+"; cursor="+String(message.cursor||"0")+".");
     }else if(message.type==="SESSION_UPDATE_RESULT"){
      debug("[SharedWorker Auth] обновление JWT "+(message.ok?"принято":"не принято")+"; realtime="+String(message.realtimeStatus||"unknown")+(message.reason?"; причина="+String(message.reason):"")+".");
+    }else if(message.type==="PAIRWISE_CONTACT_LINKED"){
+     void (async()=>{
+      try{
+       const issuedPairwiseInvitations=await listIssuedPairwiseInvitations();
+       const restoredPairwiseContacts=await restoreIssuedPairwiseContactSecrets(getSupabaseClient(),issuedPairwiseInvitations);
+       for(const contact of restoredPairwiseContacts)await savePairwiseContact(contact);
+       await refreshContactOptions(els.peer.value);
+       debug("[pairwise invitations] обновление адресной книги после погашения приглашения: восстановлено="+restoredPairwiseContacts.length+".");
+      }catch(error){
+       debug("[pairwise invitations] не удалось обновить адресную книгу после погашения: "+(error.message||String(error))+".");
+      }
+     })();
     }else if(message.type==="REALTIME_STATUS"){
      debug("[SharedWorker Inbox] Realtime status="+message.status+".");
      if(message.status==="SUBSCRIBED")setServiceStatus(els.supabaseStatus,"Подписка активна");
