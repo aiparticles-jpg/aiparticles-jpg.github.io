@@ -14,7 +14,7 @@ assert.match(normalized,/grant execute on function public\.redeem_pairwise_invit
 assert.match(normalized,/revoke all on function public\.create_pairwise_invitation_v2\(\) from public,anon,authenticated/);
 assert.match(normalized,/revoke all on function public\.redeem_pairwise_invitation_v2\(text\) from public,anon,authenticated/);
 assert.doesNotMatch(normalized,/device_registrations/);
-assert.match(integration,/pairwise_invitation_replay_was_not_rejected/);
+assert.match(integration,/pairwise_random_surrogate_test_rollback/);\nassert.match(integration,/random_alias_format_invalid/);
 
 const reverseBootstrap=await readFile(new URL("../supabase/migrations/20261220200000_pairwise_reverse_push_bootstrap_message_v1.sql",import.meta.url),"utf8");
 const reverseDirectionFix=await readFile(new URL("../supabase/migrations/20261220201000_correct_reverse_push_sender_surrogate.sql",import.meta.url),"utf8");
