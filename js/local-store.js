@@ -1,7 +1,7 @@
 import { partitionContactsForSupabaseMigration } from "./supabase-contact-migration.mjs";
 import { isActiveInvitationGrant, resolveActiveInvitationGrant as resolveActiveInvitationGrantRecord } from "./supabase-grant-validation.mjs";
 const DB_NAME = "voicelink-local";
-const DB_VERSION = 9;
+const DB_VERSION = 10;
 const HISTORY_LIMIT = 10;
 const USER_ID_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const INVITATION_ID_RE = /^(?:[A-Za-z0-9_-]{43}|[0-9a-f-]{36})$/i;
@@ -73,11 +73,32 @@ function openDatabase() {
         const store = db.createObjectStore("pairwise_inbox_pending", { keyPath: "id" });
         store.createIndex("contact_surrogate", "contact_surrogate");
       }
+      let pairwiseQuarantine;
       if (!db.objectStoreNames.contains("pairwise_quarantine")) {
-        const store = db.createObjectStore("pairwise_quarantine", { keyPath: "id" });
-        store.createIndex("contact_surrogate", "contact_surrogate");
-        store.createIndex("recipient_seq", "recipient_seq");
+        pairwiseQuarantine = db.createObjectStore("pairwise_quarantine", { keyPath: "id" });
+        pairwiseQuarantine.createIndex("contact_surrogate", "contact_surrogate");
+      } else {
+        pairwiseQuarantine = request.transaction.objectStore("pairwise_quarantine");
       }
+      if (pairwiseQuarantine.indexNames.contains("recipient_seq")) {
+        pairwiseQuarantine.deleteIndex("recipient_seq");
+      }
+      if (!pairwiseQuarantine.indexNames.contains("inbox_seq")) {
+        pairwiseQuarantine.createIndex("inbox_seq", "inbox_seq");
+      }
+      // Rename the local diagnostic field with the server Inbox sequence.
+      const quarantineCursor = pairwiseQuarantine.openCursor();
+      quarantineCursor.onsuccess = () => {
+        const cursor = quarantineCursor.result;
+        if (!cursor) return;
+        const record = cursor.value;
+        if (record.recipient_seq !== undefined && record.inbox_seq === undefined) {
+          record.inbox_seq = record.recipient_seq;
+          delete record.recipient_seq;
+          cursor.update(record);
+        }
+        cursor.continue();
+      };
       if (!db.objectStoreNames.contains("pairwise_pending_call_cancel")) {
         const store = db.createObjectStore("pairwise_pending_call_cancel", { keyPath: "id" });
         store.createIndex("contact_surrogate", "contact_surrogate");
@@ -1119,9 +1140,9 @@ export async function setPairwiseCallState(contactSurrogate, value) {
   return value;
 }
 
-export async function savePairwiseInboxQuarantine({ contactSurrogate, recipientSeq, payload, reason }) {
+export async function savePairwiseInboxQuarantine({ contactSurrogate, inboxSeq, payload, reason }) {
   const contact = validatePairwiseSurrogate(contactSurrogate);
-  const sequence = validatePairwiseSequence(recipientSeq, true);
+  const sequence = validatePairwiseSequence(inboxSeq, true);
   if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
       typeof reason !== "string" || !reason.trim()) {
     throw new TypeError("A pairwise encrypted Inbox row and quarantine reason are required.");
@@ -1132,7 +1153,7 @@ export async function savePairwiseInboxQuarantine({ contactSurrogate, recipientS
   const store = tx.objectStore("pairwise_quarantine");
   const previous = await requestValue(store.get(id));
   store.put({
-    id, contact_surrogate: contact, recipient_seq: sequence, payload,
+    id, contact_surrogate: contact, inbox_seq: sequence, payload,
     reason: reason.trim(), first_seen_at: previous?.first_seen_at || Date.now(),
     updated_at: Date.now(), attempts: Number(previous?.attempts || 0) + 1
   });
@@ -1146,12 +1167,12 @@ export async function listPairwiseInboxQuarantine(contactSurrogate) {
   const done = transactionDone(tx);
   const records = await requestValue(tx.objectStore("pairwise_quarantine").index("contact_surrogate").getAll(contact));
   await done;
-  return records.sort((a, b) => BigInt(a.recipient_seq) < BigInt(b.recipient_seq) ? -1 : 1);
+  return records.sort((a, b) => BigInt(a.inbox_seq) < BigInt(b.inbox_seq) ? -1 : 1);
 }
 
-export async function deletePairwiseInboxQuarantine(contactSurrogate, recipientSeq) {
+export async function deletePairwiseInboxQuarantine(contactSurrogate, inboxSeq) {
   const contact = validatePairwiseSurrogate(contactSurrogate);
-  const sequence = validatePairwiseSequence(recipientSeq, false);
+  const sequence = validatePairwiseSequence(inboxSeq, true);
   const tx = await openTransaction("pairwise_quarantine", "readwrite");
   const done = transactionDone(tx);
   const id = contact + ":" + sequence;
