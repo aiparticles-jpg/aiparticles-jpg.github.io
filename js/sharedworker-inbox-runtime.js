@@ -89,6 +89,7 @@ const recoveryRetryScheduler = createInboxRecoveryRetryScheduler({
   recover: async () => {
     await recoverPairwiseInbox("retry");
     await retryPairwiseOutboxes();
+    await runPairwiseSenderHeadDiagnostics();
   },
   onError: error => broadcast("WORKER_ERROR", {
     message: "Повтор pairwise Inbox recovery: " + String(error?.message || error).slice(0, 300)
@@ -180,16 +181,21 @@ async function runPairwiseSenderHeadDiagnostics() {
   if (!Array.isArray(data)) throw new Error("Invalid pairwise sender-head diagnostic response.");
   senderHeadsDiagnosticsRun = true;
   const contacts = await listPairwiseContacts();
-  const bySurrogate = new Map(contacts.map(contact => [contact.contact_surrogate, contact]));
+  const serverHeads = new Map();
   for (const head of data) {
-    const contact = bySurrogate.get(head.sender_surrogate);
-    if (!contact) continue;
-    const local = (await getPairwiseTransportSequenceState(contact.contact_surrogate)).incoming_sender_seq;
+    if (typeof head?.sender_surrogate !== "string" || !/^[0-9a-f]{64}$/.test(head.sender_surrogate)) {
+      throw new Error("Invalid pairwise sender-head contact.");
+    }
     const server = String(head.last_sender_seq);
     if (!/^(0|[1-9][0-9]*)$/.test(server)) throw new Error("Invalid pairwise sender-head value.");
+    serverHeads.set(head.sender_surrogate, server);
+  }
+  for (const contact of contacts) {
+    const local = (await getPairwiseTransportSequenceState(contact.contact_surrogate)).incoming_sender_seq;
+    const server = serverHeads.get(contact.contact_surrogate) ?? null;
     if (local !== server) {
       broadcast("WORKER_DEBUG", { message: "[Pairwise sequence diagnostic] local/server sender cursor mismatch; contact=" +
-        contact.contact_surrogate + " local=" + (local ?? "none") + " server=" + server + ". No cursor was changed." });
+        contact.contact_surrogate + " local=" + (local ?? "none") + " server=" + (server ?? "none") + ". No cursor was changed." });
     }
   }
 }
