@@ -1404,7 +1404,7 @@ async function startSupabaseInbox(){
       }).catch(error=>debug("[pairwise chat] Не удалось обработать обновление истории: "+(error.message||String(error))));
      }
     }else if(message.type==="READY"){
-     sharedInboxPort.postMessage({type:"CONNECT",userId:state.supabaseUserId,accessToken:data.session.access_token});
+     debug("[SharedWorker Inbox] runtime ready.");
     }else if(message.type==="CONNECTED"){
      debug("[SharedWorker Inbox] pairwise v2 общий транспорт подключён; instance="+message.instanceId+"; cursor="+String(message.cursor||"0")+".");
     }else if(message.type==="SESSION_UPDATE_RESULT"){
@@ -1425,6 +1425,7 @@ async function startSupabaseInbox(){
     }
    });
    sharedInboxPort.start();
+   sharedInboxPort.postMessage({type:"CONNECT",userId:state.supabaseUserId,accessToken:data.session.access_token});
    sharedInboxAuthSubscription=authClient.auth.onAuthStateChange((eventName,session)=>{
     if(session?.user?.id?.toLowerCase()===state.supabaseUserId.toLowerCase()&&session.access_token){
      sharedInboxPort?.postMessage({type:"SESSION_UPDATE",accessToken:session.access_token});
