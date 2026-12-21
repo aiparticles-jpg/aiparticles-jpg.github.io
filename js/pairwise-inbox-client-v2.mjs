@@ -186,7 +186,7 @@ export async function decryptPairwiseInboxRowV2(contactInput, row) {
     });
   } catch (cause) {
     const errorName = String(cause?.name || "Error").replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 40) || "Error";
-    const errorMessage = String(cause?.message || "").replace(/[\\r\\n\\t]/g, " ").slice(0, 120);
+    const errorMessage = String(cause?.message || "").replace(/[\r\n\t]/g, " ").slice(0, 120);
     const direction = contact.local_is_canonical_a ? "b-to-a" : "a-to-b";
     let keyFingerprint = "unavailable";
     let derivedKeyFingerprint = "unavailable";
@@ -254,7 +254,7 @@ export async function fetchPairwiseInboxV2(supabase, contacts, afterInboxSeq = "
     const permissionCiphertext = row.payload.push_permission_ciphertext;
     if (permissionCiphertext !== undefined &&
         (typeof permissionCiphertext !== "string" ||
-         !/^v1\\.[A-Za-z0-9_-]{16}\\.[A-Za-z0-9_-]{22,4096}$/.test(permissionCiphertext))) {
+         !/^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}$/.test(permissionCiphertext))) {
       throw new Error("Malformed encrypted pairwise push permission.");
     }
     const senderSeq = decimal(row.sender_seq, "sender sequence", true);
