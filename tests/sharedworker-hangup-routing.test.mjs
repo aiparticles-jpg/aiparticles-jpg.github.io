@@ -52,7 +52,7 @@ test("normal startup enables multiple pairwise tabs when SharedWorker and Web Lo
 test("pairwise contact import uses stable identity, normalized names, and fail-closed validation", () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   assert.match(html, /Обновить, не меняя имя/);
-  assert.match(app, /resolvePairwiseContactNameState\(\{invitation,contacts,name,deriveSurrogate:derivePairwiseContactSurrogate\}\)/);
+  assert.match(app, /resolvePairwiseContactNameState\\(\\{invitation,contacts,name,deriveInvitationKeyHash:derivePairwiseInvitationKeyHash\\}\\)/);
   assert.match(app, /if\(state\.existingContact\)\{/);
   assert.match(app, /else if\(state\.nameConflict\)\{/);
   assert.doesNotMatch(app, /if\(existing\)\{\s*const currentName=existing\.display_name/);
