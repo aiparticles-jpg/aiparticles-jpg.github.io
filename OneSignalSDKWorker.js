@@ -150,7 +150,7 @@ function vlParsePushData(parsed){
 }
 function vlIsActivePairwiseContactRecord(surrogate,contact){
  return vlIsPairwiseSurrogate(surrogate)&&!!contact&&contact.contact_surrogate===surrogate&&
-  typeof contact.conversation_context==="string"&&/^[0-9a-f]{64}$/.test(contact.conversation_context);
+  typeof contact.shared_secret==="string"&&/^[A-Za-z0-9_-]{43}$/.test(contact.shared_secret);
 }
 async function vlFindActiveContact(contactSurrogate){
  if(!vlIsPairwiseSurrogate(contactSurrogate))return null;
