@@ -123,19 +123,6 @@ try {
     await store.advancePairwiseIncomingSequence(migrationSurrogate, "10");
     await store.setPairwiseInboxCursor("99");
     await store.updatePairwiseConversationDeliveryStatus(migrationSurrogate, "legacy-event-1", "delivered");
-    const migrationDb = await requestResult(indexedDB.open(dbName));
-    const migrationTx = migrationDb.transaction("pairwise_outbox", "readwrite");
-    const migrationOutboxStore = migrationTx.objectStore("pairwise_outbox");
-    const migrationOutboxRequest = migrationOutboxStore.get(migrationSurrogate + ":13");
-    migrationOutboxRequest.onsuccess = () => {
-      const record = migrationOutboxRequest.result;
-      record.status = "pending";
-      record.payload = { v: 2, data: "preserve-v2-ciphertext" };
-      delete record.body;
-      migrationOutboxStore.put(record);
-    };
-    await transactionResult(migrationTx);
-    migrationDb.close();
     const migrationAfterV2Progress = await store.migrateLegacyDataToPairwise({
       localUserId,
       mappings: [{ legacy_user_id: legacyUserId, is_linked: true,
@@ -253,9 +240,8 @@ try {
     const migratedPairwiseContact = await store.getPairwiseContact(migrationSurrogate);
     const migratedOutboxBeforeRetry = await store.listPairwiseOutboxMessages(migrationSurrogate);
     const migratedV2OutboxPreserved = migratedOutboxBeforeRetry.some(item =>
-      item.id === migrationSurrogate + ":13" && item.status === "pending" &&
-      item.payload?.v === 2 && item.payload?.data === "preserve-v2-ciphertext" &&
-      !Object.hasOwn(item, "body")
+      item.id === migrationSurrogate + ":13" && item.status === "legacy_requires_reencrypt" &&
+      item.body?.text === "re-encrypt me" && !Object.hasOwn(item, "sender_seq")
     );
     let legacyOutboxRpcCalls = 0;
     const migratedOutboxRetry = await pairwiseClient.retryPairwiseOutboxMessagesV2({
@@ -348,8 +334,8 @@ try {
         outgoingEventBeforeRetry.some(item => item.id === "pairwise-outgoing-message-1" && item.delivery_status === "sending") &&
         outboxAfterRetry.length === 0 && outgoingPairwiseEvents.some(item => item.id === "pairwise-outgoing-message-1" && item.text === "retry safely" && item.delivery_status === "sent"),
       migratedV2OutboxPreserved: migratedV2OutboxPreserved &&
-        migratedOutboxRetry.some(item => item.id === migrationSurrogate + ":13" && item.status === "sent") &&
-        legacyOutboxRpcCalls === 1,
+        migratedOutboxRetry.some(item => item.id === migrationSurrogate + ":13" && item.status === "blocked" && item.reason === "legacy_requires_reencrypt") &&
+        legacyOutboxRpcCalls === 0,
       pairwiseSequenceCorrect: nextOutgoing === "2" && gapHandled === false && contiguousHandled === true && sequenceState.outgoing === "2" && sequenceState.incoming === "2",
       pairwiseCursorCorrect: inboxCursor === "99" && cursorBackwardsRejected,
       pairwiseQuarantinePersisted: quarantineId === surrogate + ":9" && quarantineRows.length === 1 && quarantineDeleted,
