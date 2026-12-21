@@ -1063,6 +1063,10 @@ export async function acceptPairwiseInboxTransportRow(contactSurrogate, inboxSeq
       }
       const current = state.incoming_sender_seq == null ? null : BigInt(validatePairwiseSequence(state.incoming_sender_seq, true));
       const target = BigInt(senderSeq);
+      if (current === null && target > 16777215n) {
+        result = "invalid_initial";
+        return;
+      }
       if (current !== null && target <= current) {
         pending.delete(inboxSeq);
         result = "duplicate";
