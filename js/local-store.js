@@ -557,8 +557,7 @@ export async function listPairwiseContacts() {
   const store = tx.objectStore("pairwise_contacts");
   const records = await requestValue(store.getAll());
   for (const record of records) {
-    if (Object.prototype.hasOwnProperty.call(record, "invitation_key_hash") || Object.prototype.hasOwnProperty.call(record, "conversation_context")) {
-      delete record.invitation_key_hash;
+    if (Object.prototype.hasOwnProperty.call(record, "conversation_context")) {
       delete record.conversation_context;
       store.put(record);
     }
