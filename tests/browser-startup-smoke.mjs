@@ -84,25 +84,12 @@ try {
     window.__voiceLinkSharedWorkerStatus = null;
     window.__voiceLinkSharedWorkerError = null;
     window.__voiceLinkSharedWorkerMessages = [];
-    window.__voiceLinkSharedWorkerOutgoing = [];
     function TrackedSharedWorker(...args) {
       const workerUrl = new URL("/tests/sharedworker-inbox-runtime.startup.generated.mjs", window.location.href).href;
       const nativeWorker = new NativeSharedWorker(workerUrl, args[1] || { name: "voicelink-inbox-runtime-v1", type: "module" });
       window.__voiceLinkSharedWorkerCreated = true;
       nativeWorker.addEventListener("error", event => { window.__voiceLinkSharedWorkerError = event.message || "worker error"; });
       const trackedPort = nativeWorker.port;
-      const workerPort = {
-        postMessage(message, ...transfer) {
-          window.__voiceLinkSharedWorkerOutgoing.push(message?.type || "unknown");
-          return trackedPort.postMessage(message, ...transfer);
-        },
-        addEventListener(...args) { return trackedPort.addEventListener(...args); },
-        removeEventListener(...args) { return trackedPort.removeEventListener(...args); },
-        start() { return trackedPort.start(); },
-        close() { return trackedPort.close(); },
-        set onmessage(handler) { trackedPort.onmessage = handler; },
-        get onmessage() { return trackedPort.onmessage; }
-      };
       trackedPort.addEventListener("messageerror", () => { window.__voiceLinkSharedWorkerError = "port messageerror"; });
       trackedPort.addEventListener("message", event => {
         if (event.data?.type === "READY") {
@@ -120,7 +107,7 @@ try {
           window.__voiceLinkSharedWorkerStatus = event.data.snapshot || null;
         }
       });
-      return { port: workerPort, nativeWorker };
+      return { port: trackedPort, nativeWorker };
     }
     TrackedSharedWorker.prototype = NativeSharedWorker.prototype;
     Object.setPrototypeOf(TrackedSharedWorker, NativeSharedWorker);
@@ -167,7 +154,6 @@ try {
       status: window.__voiceLinkSharedWorkerStatus,
       workerError: window.__voiceLinkSharedWorkerError,
       workerMessages: window.__voiceLinkSharedWorkerMessages,
-      workerOutgoing: window.__voiceLinkSharedWorkerOutgoing,
       bodyText: document.body?.innerText?.slice(0, 1600) || "",
       debugLog: document.querySelector("#debug-log")?.textContent || null,
       serviceWorkerStatus: document.querySelector("#service-worker-status")?.textContent || null,
