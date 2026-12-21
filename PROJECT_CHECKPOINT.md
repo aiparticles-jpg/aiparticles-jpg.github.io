@@ -552,3 +552,15 @@ Regression coverage:
 - Browser module syntax workflow passed: https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50691876687
 - GitHub Pages deployment completed successfully: run 2061 — https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50691876715
 - Still required after deployment: reopen the app on both Android devices and verify that Firefox catches up from cursor 0 to 1 and Chrome catches up from 0 to 106, then verify newly sent text and the refreshed directional push permissions. No real-device post-fix result has been claimed yet.
+
+## Per-contact transport sequence decision — 2026-12-21
+
+- User selected a separate transport sequence for each contact and each direction.
+- A→B and B→A are independent streams; each has its own sender-side transport sequence and receiver-side transport cursor.
+- For a brand-new direction, the sender chooses the first transport sequence with crypto.getRandomValues from the inclusive range 0…16,777,215. It is persisted with the outbox reservation and remains unchanged on retries. Subsequent messages use the previous transport sequence + 1.
+- Supabase validates the expected next transport sequence atomically with message insertion and the per-direction counter update. It must allow an arbitrary first value only when no counter exists for that sender→recipient direction.
+- The existing global recipient_seq is not the directional transport sequence. It may remain only as the durable Inbox scan/pagination cursor; it must not be used to validate or order a contact's transport stream.
+- The internal encrypted message.seq remains inside the E2EE plaintext and remains owned by the existing internal processing logic. It is removed from AES-GCM AAD and is never sent as metadata for new messages.
+- Legacy stored rows may still contain the old sender_seq metadata because their existing v2 ciphertext was authenticated with that value. If retained, this field is strictly legacy-decrypt metadata; new writes must leave it null and use transport_seq.
+- The current implementation has not yet been migrated end-to-end. A working branch pairwise-per-contact-transport-v1 was created from main. First code change on that branch: js/pairwise-envelope-v2.mjs now uses AAD containing protocol/version/direction only, with an explicit legacy decrypt path when legacySenderSeq is supplied; tests/pairwise-envelope-v2.test.mjs was updated accordingly. This branch is not deployed.
+- Remaining implementation: per-direction DB counter + transport_seq migration and v2 submit/fetch/high-water RPCs; Edge Function update; durable local outgoing allocation and per-contact incoming transport cursors in IndexedDB; SharedWorker transport acceptance queue; key diagnostics and startup cursor/high-water comparison; full regression tests and workflow run. Do not change the existing internal sequence/quarantine semantics while doing this.
