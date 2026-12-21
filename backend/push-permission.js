@@ -29,7 +29,7 @@ function decodeBase64Url(value) {
 }
 
 function decryptPushPermission(token, keyHex) {
-  if (typeof keyHex !== "string" || !/^[0-9a-f]{64}$/i.test(keyHex)) {
+  if (typeof keyHex !== "string" || !/^[0-9a-f]{16}$/i.test(keyHex)) {
     throw new Error("push_permission_key_unavailable");
   }
   if (typeof token !== "string" || token.length > 4096) {
@@ -71,7 +71,7 @@ function decryptPushPermission(token, keyHex) {
       !isUuid(payload.allowed_sender_user_id) ||
       !isUuid(payload.recipient_subscription_id) ||
       typeof payload.sender_surrogate_for_recipient !== "string" ||
-      !/^[0-9a-f]{64}$/.test(payload.sender_surrogate_for_recipient)) {
+      !/^[0-9a-f]{16}$/.test(payload.sender_surrogate_for_recipient)) {
     throw new Error("invalid_push_permission_payload");
   }
 
