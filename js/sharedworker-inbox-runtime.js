@@ -7,8 +7,8 @@ import {
   addPairwiseConversationEvent, updatePairwiseConversationDeliveryStatus,
   savePairwiseInboxQuarantine, getPairwiseCallState, setPairwiseCallState, savePairwisePushPermission
 } from "./local-store.js?v=59";
-import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=20";
-import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=10";
+import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=21";
+import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=11";
 import { reducePairwiseCallSignal } from "./pairwise-call-domain-v2.mjs?v=2";
 import { createInboxRecoveryRetryScheduler } from "./supabase-inbox-recovery-retry.mjs";
 
@@ -173,7 +173,7 @@ async function runPairwiseSenderHeadDiagnostics() {
   const contacts = await listPairwiseContacts();
   const serverHeads = new Map();
   for (const head of data) {
-    if (typeof head?.sender_surrogate !== "string" || !/^[0-9a-f]{64}$/.test(head.sender_surrogate)) {
+    if (typeof head?.sender_surrogate !== "string" || !/^[0-9a-f]{16}$/.test(head.sender_surrogate)) {
       throw new Error("Invalid pairwise sender-head contact.");
     }
     const server = String(head.last_sender_seq);
