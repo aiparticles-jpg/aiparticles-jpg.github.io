@@ -123,25 +123,25 @@ try {
       updated_at: Date.now(), attempts: 1
     });
     seedTx.objectStore("pairwise_transport_sequence").put({
-      contact_surrogate: "a".repeat(64), outgoing_sender_seq: "12345", incoming_sender_seq: "54321"
+      contact_surrogate: "b".repeat(64), outgoing_sender_seq: "12345", incoming_sender_seq: "54321"
     });
     seedTx.objectStore("pairwise_sequence").put({
       contact_surrogate: "d".repeat(64), outgoing: "12", incoming: "9", updated_at: Date.now()
     });
     seedTx.objectStore("pairwise_inbox_pending").put({
-      id: "4", contact_surrogate: "a".repeat(64), sender_seq: "54321", inbox_seq: "4",
+      id: "4", contact_surrogate: "b".repeat(64), sender_seq: "54321", inbox_seq: "4",
       transport_accepted: true, message: { type: "text", seq: "1", body: { text: "old pending" } }
     });
     seedTx.objectStore("pairwise_meta").put({
       key: "pairwise_v3_inbox_cursor", inbox_seq: "999"
     });
     seedTx.objectStore("pairwise_outbox").put({
-      id: "a".repeat(64) + ":1", contact_surrogate: "a".repeat(64), sequence: "1",
+      id: "b".repeat(64) + ":1", contact_surrogate: "b".repeat(64), sequence: "1",
       sender_seq: "12345", payload: { v: 2, data: "old-envelope" },
       body: { text: "re-encrypt from local body" }, type: "text", status: "pending"
     });
     seedTx.objectStore("pairwise_outbox").put({
-      id: "a".repeat(64) + ":2", contact_surrogate: "a".repeat(64), sequence: "2",
+      id: "b".repeat(64) + ":2", contact_surrogate: "b".repeat(64), sequence: "2",
       sender_seq: "12346", payload: { v: 2, data: "old-envelope-no-body" },
       type: "text", status: "pending"
     });
@@ -150,17 +150,18 @@ try {
 
     const store = await import("/js/local-store.js?pairwise-v8-test=1");
     const migrationSurrogate = "d".repeat(64);
+    const cutoverSurrogate = "b".repeat(64);
     const internalStateAtUpgrade = await store.getPairwiseSequenceState(migrationSurrogate);
     const localCursorAfterCutover = await store.getPairwiseInboxCursor();
-    const localTransportAfterCutover = await store.getPairwiseTransportSequenceState("a".repeat(64));
-    const pendingAfterCutover = await store.listPairwiseInboxPending("a".repeat(64));
-    const outboxAfterCutover = await store.listPairwiseOutboxMessages("a".repeat(64));
+    const localTransportAfterCutover = await store.getPairwiseTransportSequenceState(cutoverSurrogate);
+    const pendingAfterCutover = await store.listPairwiseInboxPending(cutoverSurrogate);
+    const outboxAfterCutover = await store.listPairwiseOutboxMessages(cutoverSurrogate);
     const reencryptableOutboxReset = outboxAfterCutover.some(item =>
-      item.id === "a".repeat(64) + ":1" && item.status === "preparing" &&
+      item.id === cutoverSurrogate + ":1" && item.status === "preparing" &&
       item.body?.text === "re-encrypt from local body" && item.sender_seq === undefined && item.payload === undefined
     );
     const blockedOutboxReset = outboxAfterCutover.some(item =>
-      item.id === "a".repeat(64) + ":2" && item.status === "legacy_requires_reencrypt" &&
+      item.id === cutoverSurrogate + ":2" && item.status === "legacy_requires_reencrypt" &&
       item.sender_seq === undefined && item.payload === undefined
     );
     const migrationContext = "e".repeat(64);
