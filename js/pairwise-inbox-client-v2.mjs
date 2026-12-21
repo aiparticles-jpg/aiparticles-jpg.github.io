@@ -7,14 +7,14 @@ import {
   addPairwiseConversationEvent,
   updatePairwiseConversationDeliveryStatus,
   markPairwisePushBootstrapSent
-} from "./local-store.js?v=58";
+} from "./local-store.js?v=59";
 import {
   encryptPairwiseEnvelopeV2,
   decryptPairwiseEnvelopeV2
 } from "./pairwise-envelope-v2.mjs?v=3";
 import { fingerprintKeyMaterial, fingerprintPairwiseDerivedKey } from "./key-diagnostics.mjs?v=2";
 
-const SURROGATE_RE = /^[0-9a-f]{64}$/;
+const SURROGATE_RE = /^[0-9a-f]{16}$/;
 
 function validateContact(contact) {
   if (!contact || typeof contact !== "object" ||
