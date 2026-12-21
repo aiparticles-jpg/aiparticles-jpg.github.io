@@ -130,7 +130,8 @@ async function main() {
       record: {
         sender_surrogate: "a".repeat(64),
         conversation_context: "b".repeat(64),
-        recipient_seq: 1,
+        inbox_seq: 1,
+        sender_seq: 16777215,
         payload: { version: 2, ciphertext: "probe" }
       }
     };
