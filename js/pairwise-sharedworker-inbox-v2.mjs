@@ -1,6 +1,6 @@
 const SURROGATE_RE = /^[0-9a-f]{64}$/;
 const PAIRWISE_CALL_TYPES = new Set(["call_offer", "call_answer", "call_reject", "call_cancel", "call_ice", "call_hangup"]);
-const SEQUENCE_RE = /^(0|[1-9][0-9]{0,19})$/;
+const SEQUENCE_RE = /^(-1|0|[1-9][0-9]{0,19})$/;
 
 function sequence(value, allowZero = false) {
   const text = String(value);
@@ -52,7 +52,7 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
         for (const row of rows) {
           const recipientSeq = sequence(row?.inbox_seq);
           if (BigInt(recipientSeq) <= BigInt(cursor)) continue;
-          if (BigInt(recipientSeq) !== BigInt(cursor) + 1n) {
+          if (cursor !== "-1" && BigInt(recipientSeq) !== BigInt(cursor) + 1n) {
             throw new Error("pairwise_inbox_inbox_sequence_gap");
           }
           const contact = bySurrogate.get(row.sender_surrogate);

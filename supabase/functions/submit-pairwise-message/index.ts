@@ -40,5 +40,5 @@ Deno.serve(async req=>{
  const {data:rows,error}=await userClient.rpc("submit_pairwise_message_v1",{p_contact_surrogate:body.contact_surrogate,p_sender_seq:body.sender_seq,p_payload:payload});
  const row=Array.isArray(rows)?rows[0]:rows;
  if(error||!row)return json({ok:false,error:"pairwise_message_submit_failed"},409);
- return json({ok:true,message_id:String(row.message_id),recipient_seq:String(row.recipient_seq),created_at:row.created_at});
+ return json({ok:true,message_id:String(row.message_id),inbox_seq:String(row.inbox_seq),created_at:row.created_at});
 });

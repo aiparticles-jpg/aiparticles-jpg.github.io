@@ -569,8 +569,8 @@ function validatePairwiseSurrogate(value) {
 }
 function validatePairwiseSequence(value, allowZero = true) {
   const sequence = String(value);
-  if (!(allowZero ? /^(0|[1-9][0-9]{0,19})$/ : /^[1-9][0-9]{0,19}$/).test(sequence) ||
-      BigInt(sequence) > 18446744073709551615n) {
+  if (!(allowZero ? /^(-1|0|[1-9][0-9]{0,19})$/ : /^[1-9][0-9]{0,19}$/).test(sequence) ||
+      (sequence !== "-1" && BigInt(sequence) > 18446744073709551615n)) {
     throw new TypeError("Invalid pairwise uint64 sequence.");
   }
   return sequence;
@@ -882,7 +882,7 @@ export async function getPairwiseInboxCursor() {
   // New sequence domain after the test-data cutover: never reuse an old cursor.
   const record = await requestValue(tx.objectStore("pairwise_meta").get("pairwise_v3_inbox_cursor"));
   await done;
-  return validatePairwiseSequence(record?.inbox_seq ?? "0");
+  return validatePairwiseSequence(record?.inbox_seq ?? "-1");
 }
 
 export async function setPairwiseInboxCursor(value) {
@@ -892,7 +892,7 @@ export async function setPairwiseInboxCursor(value) {
   const store = tx.objectStore("pairwise_meta");
   const key = "pairwise_v3_inbox_cursor";
   const existing = await requestValue(store.get(key));
-  if (BigInt(cursor) < BigInt(existing?.inbox_seq ?? "0")) {
+  if (BigInt(cursor) < BigInt(existing?.inbox_seq ?? "-1")) {
     tx.abort(); try { await done; } catch {}
     throw new Error("Pairwise Inbox cursor cannot move backwards.");
   }

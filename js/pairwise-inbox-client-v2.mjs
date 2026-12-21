@@ -31,7 +31,7 @@ function validateRpcClient(supabase) {
 }
 function decimal(value, label, allowZero = false) {
   const text = String(value);
-  const pattern = allowZero ? /^(0|[1-9][0-9]{0,19})$/ : /^[1-9][0-9]{0,19}$/;
+  const pattern = allowZero ? /^(-1|0|[1-9][0-9]{0,19})$/ : /^[1-9][0-9]{0,19}$/;
   if (!pattern.test(text)) throw new TypeError("Invalid " + label + ".");
   return text;
 }
@@ -159,10 +159,10 @@ export async function retryPairwiseOutboxMessagesV2(supabase, contactInput) {
 }
 
 /** Fetch and decrypt sanitized v2 Inbox rows using recipient-view surrogates. */
-export async function fetchPairwiseInboxV2(supabase, contacts, afterRecipientSeq = "0", limit = 500) {
+export async function fetchPairwiseInboxV2(supabase, contacts, afterInboxSeq = "-1", limit = 500) {
   validateRpcClient(supabase);
   if (!Array.isArray(contacts)) throw new TypeError("Pairwise contacts must be an array.");
-  const cursor = decimal(afterRecipientSeq, "Inbox cursor", true);
+  const cursor = decimal(afterInboxSeq, "Inbox cursor", true);
   if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw new TypeError("Invalid pairwise Inbox page size.");
   const bySurrogate = new Map();
   for (const item of contacts) {
