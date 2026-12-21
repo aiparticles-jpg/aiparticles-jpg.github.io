@@ -184,6 +184,17 @@ try {
     const queued = await store.enqueuePairwiseOutboxMessage(
       surrogate, "text", { text: "encrypted after reservation" }, "dedupe-1"
     );
+    const queuedSenderSeqValid = /^(0|[1-9][0-9]*)$/.test(queued.sender_seq) &&
+      BigInt(queued.sender_seq) <= 16777215n;
+    const pendingInboxId = await store.persistPairwiseInboxPending({
+      message_id: "pending-zero", inbox_seq: "0", sender_surrogate: surrogate,
+      sender_seq: "0", created_at: new Date().toISOString(),
+      message: { type: "text", seq: "1", body: { message_id: "pending-zero", text: "zero origin" } }
+    });
+    const pendingTransportStatus = await store.acceptPairwiseInboxTransportRow(surrogate, "0", "0");
+    const pendingInboxRows = await store.listPairwiseInboxPending(surrogate);
+    const pendingInboxDeleted = await store.deletePairwiseInboxPending("0");
+    const transportState = await store.getPairwiseTransportSequenceState(surrogate);
     const encryptedOutbox = await store.savePairwiseOutboxEnvelope(
       queued.id, { v: 2, data: "A".repeat(40) }
     );
@@ -224,7 +235,7 @@ try {
           failFirstSend = false;
           return { data: null, error: new Error("temporary network failure") };
         }
-        return { data: [{ message_id: "pairwise-server-1", recipient_seq: "101",
+        return { data: [{ message_id: "pairwise-server-1", inbox_seq: "101",
           created_at: new Date().toISOString() }], error: null };
       }
     };
@@ -250,7 +261,7 @@ try {
     const migratedOutboxRetry = await pairwiseClient.retryPairwiseOutboxMessagesV2({
       async rpc(name, args) {
         legacyOutboxRpcCalls++;
-        return { data: [{ message_id: "migrated-v2-ack", recipient_seq: "102",
+        return { data: [{ message_id: "migrated-v2-ack", inbox_seq: "102",
           created_at: new Date().toISOString() }], error: null };
       }
     }, migratedPairwiseContact);
@@ -269,8 +280,8 @@ try {
     const db = await requestResult(indexedDB.open(dbName));
     const dbVersion = db.version;
     const pairwiseStoreExists = db.objectStoreNames.contains("pairwise_contacts");
-    const v8StoresExist = ["pairwise_conversation","pairwise_call_history","pairwise_outbox","pairwise_sequence","pairwise_quarantine","pairwise_pending_call_cancel","pairwise_meta"].every(name => db.objectStoreNames.contains(name));
-    const readTx = db.transaction(["contacts", "conversation", "pairwise_contacts", "pairwise_conversation", "pairwise_call_history", "pairwise_outbox", "pairwise_sequence", "pairwise_quarantine", "pairwise_pending_call_cancel", "pairwise_meta"], "readonly");
+    const v9StoresExist = ["pairwise_conversation","pairwise_call_history","pairwise_outbox","pairwise_sequence","pairwise_transport_sequence","pairwise_inbox_pending","pairwise_quarantine","pairwise_pending_call_cancel","pairwise_meta"].every(name => db.objectStoreNames.contains(name));
+    const readTx = db.transaction(["contacts", "conversation", "pairwise_contacts", "pairwise_conversation", "pairwise_call_history", "pairwise_outbox", "pairwise_sequence", "pairwise_transport_sequence", "pairwise_inbox_pending", "pairwise_quarantine", "pairwise_pending_call_cancel", "pairwise_meta"], "readonly");
     const readDone = transactionResult(readTx);
     const legacyContact = await requestResult(readTx.objectStore("contacts").get(legacyUserId));
     const legacyEvent = await requestResult(readTx.objectStore("conversation").get("legacy-event-1"));
@@ -283,18 +294,20 @@ try {
     const pairwiseSequence = await requestResult(readTx.objectStore("pairwise_sequence").get(migrationSurrogate));
     const pairwiseQuarantine = await requestResult(readTx.objectStore("pairwise_quarantine").get(migrationSurrogate + ":4"));
     const pairwiseCancel = await requestResult(readTx.objectStore("pairwise_pending_call_cancel").get(migrationSurrogate + ":sid-1"));
-    const pairwiseCursor = await requestResult(readTx.objectStore("pairwise_meta").get("inbox_cursor"));
+    const pairwiseCursor = await requestResult(readTx.objectStore("pairwise_meta").get("pairwise_v3_inbox_cursor"));
     await readDone;
     db.close();
 
     const deleted = await store.deletePairwiseContact(surrogate);
+    const transportStateAfterDelete = await store.getPairwiseTransportSequenceState(surrogate);
     const afterDelete = await store.getPairwiseContact(surrogate);
     const legacyContactAfterDelete = await store.getContact(legacyUserId);
     const cleanupDb = await requestResult(indexedDB.open(dbName));
-    const cleanupTx = cleanupDb.transaction(["pairwise_conversation", "pairwise_call_history", "pairwise_outbox", "pairwise_quarantine", "pairwise_pending_call_cancel", "pairwise_sequence", "pairwise_meta"], "readonly");
+    const cleanupTx = cleanupDb.transaction(["pairwise_conversation", "pairwise_call_history", "pairwise_outbox", "pairwise_inbox_pending", "pairwise_quarantine", "pairwise_pending_call_cancel", "pairwise_sequence", "pairwise_transport_sequence", "pairwise_meta"], "readonly");
     const cleanupDone = transactionResult(cleanupTx);
-    const cleanupCounts = await Promise.all(["pairwise_conversation", "pairwise_call_history", "pairwise_outbox", "pairwise_quarantine", "pairwise_pending_call_cancel"].map(name => requestResult(cleanupTx.objectStore(name).index("contact_surrogate").count(IDBKeyRange.only(surrogate)))));
+    const cleanupCounts = await Promise.all(["pairwise_conversation", "pairwise_call_history", "pairwise_outbox", "pairwise_inbox_pending", "pairwise_quarantine", "pairwise_pending_call_cancel"].map(name => requestResult(cleanupTx.objectStore(name).index("contact_surrogate").count(IDBKeyRange.only(surrogate)))));
     cleanupCounts.push(await requestResult(cleanupTx.objectStore("pairwise_sequence").get(surrogate)) ? 1 : 0);
+    cleanupCounts.push(await requestResult(cleanupTx.objectStore("pairwise_transport_sequence").get(surrogate)) ? 1 : 0);
     cleanupCounts.push(await requestResult(cleanupTx.objectStore("pairwise_meta").get("call_state:" + surrogate)) ? 1 : 0);
     await cleanupDone;
     cleanupDb.close();
@@ -302,7 +315,7 @@ try {
     return {
       dbVersion,
       pairwiseStoreExists,
-      v8StoresExist,
+      v9StoresExist,
       migration,
       migrationRepeat,
       migrationAfterV2Progress,
@@ -315,7 +328,7 @@ try {
       sequenceMapped: pairwiseSequence?.outgoing === "15" && pairwiseSequence?.incoming === "10",
       quarantineMapped: pairwiseQuarantine?.contact_surrogate === migrationSurrogate && !Object.hasOwn(pairwiseQuarantine.record, "sender_id") && !Object.hasOwn(pairwiseQuarantine.record, "recipient_id"),
       pendingCancelMapped: pairwiseCancel?.contact_surrogate === migrationSurrogate && !Object.hasOwn(pairwiseCancel, "peer_id") && !Object.hasOwn(pairwiseCancel, "user_id"),
-      inboxCursorPreserved: pairwiseCursor?.recipient_seq === "99",
+      inboxCursorPreserved: pairwiseCursor?.inbox_seq === "99",
       legacyContactPreserved: legacyContact?.name === "Legacy contact",
       legacyConversationPreserved: legacyEvent?.text === "preserve me",
       surrogateStored: saved.contact_surrogate === surrogate,
@@ -325,6 +338,9 @@ try {
       pairwiseEventPersisted: pairwiseEvents.length === 1 && pairwiseEvents[0].delivery_status === "delivered" && deliveryUpdated,
       pairwiseCallHistoryPersisted: pairwiseHistory.some(item => item.id === "pairwise-call-1"),
       pairwiseOutboxPersisted: encryptedOutbox.status === "pending" && encryptedOutbox.payload.v === 2 && outboxRows.length === 1 && outboxRows[0].status === "pending" && outboxDeleted,
+      pairwiseTransportPersisted: queuedSenderSeqValid && queued.sender_seq === transportState.outgoing_sender_seq &&
+        pendingInboxId === "0" && pendingTransportStatus === "accepted" && pendingInboxRows.length === 1 &&
+        pendingInboxRows[0].transport_accepted === true && pendingInboxDeleted && transportState.incoming_sender_seq === "0",
       pairwiseOutboxRetryStable: firstSendFailed && pendingAfterNetworkFailure.length === 1 &&
         pendingAfterNetworkFailure[0].status === "pending" && pendingAfterNetworkFailure[0].payload.v === 2 &&
         !Object.hasOwn(pendingAfterNetworkFailure[0], "body") && retryResults[0]?.status === "sent" &&
@@ -344,14 +360,15 @@ try {
       deleted,
       deletedRecordAbsent: afterDelete === null,
       pairwiseRelatedDataDeleted: cleanupCounts.every(count => count === 0),
+      pairwiseTransportDeleted: transportStateAfterDelete.outgoing_sender_seq === null && transportStateAfterDelete.incoming_sender_seq === null,
       legacyContactUnaffected: legacyContactAfterDelete?.name === "Legacy contact"
     };
   });
 
   assert.deepEqual(result, {
-    dbVersion: 8,
+    dbVersion: 9,
     pairwiseStoreExists: true,
-    v8StoresExist: true,
+    v9StoresExist: true,
     migration: { linked_contacts: 1, unresolved_contacts: 1, conversations: 1, call_history: 1, outbox_requiring_reencrypt: 1, quarantined: 1, pending_call_cancels: 1, skipped_unmapped_records: 1 },
     migrationRepeat: { linked_contacts: 1, unresolved_contacts: 1, conversations: 0, call_history: 0, outbox_requiring_reencrypt: 0, quarantined: 0, pending_call_cancels: 0, skipped_unmapped_records: 1 },
     migrationAfterV2Progress: { linked_contacts: 1, unresolved_contacts: 1, conversations: 0, call_history: 0, outbox_requiring_reencrypt: 0, quarantined: 0, pending_call_cancels: 0, skipped_unmapped_records: 1 },
@@ -374,6 +391,7 @@ try {
     pairwiseEventPersisted: true,
     pairwiseCallHistoryPersisted: true,
     pairwiseOutboxPersisted: true,
+    pairwiseTransportPersisted: true,
     pairwiseOutboxRetryStable: true,
     migratedV2OutboxPreserved: true,
     pairwiseSequenceCorrect: true,
@@ -386,10 +404,11 @@ try {
     deleted: true,
     deletedRecordAbsent: true,
     pairwiseRelatedDataDeleted: true,
+    pairwiseTransportDeleted: true,
     legacyContactUnaffected: true
   });
 
-  console.log("pairwise IndexedDB v7-to-v8 additive migration, monotonic replay and UUID isolation tests passed");
+  console.log("pairwise IndexedDB v7-to-v9 additive migration, per-contact transport sequence and durable Inbox queue tests passed");
   await context.close();
 } finally {
   await browser.close();
