@@ -22,6 +22,8 @@ import {
   savePairwiseContact,
   getPairwiseContact,
   listPairwiseContacts,
+  saveIssuedPairwiseInvitation,
+  listIssuedPairwiseInvitations,
   deletePairwiseContact,
   savePairwisePushPermission
 } from "./local-store.js?v=59";
@@ -137,12 +139,11 @@ async function collectInboxPushPermissions() {
 
 async function refreshPairwiseContacts() {
   await ensureIdentity();
-  if (createdInvitation) {
-    const restored = await restoreIssuedPairwiseContactSecrets(supabase, [createdInvitation]);
-    for (const created of restored) {
-      const existing = await getPairwiseContact(created.contact_surrogate);
-      if (!existing) await saveTestPairwiseContact(created, "created-contact-refresh");
-    }
+  const issuedPairwiseInvitations = await listIssuedPairwiseInvitations();
+  const restored = await restoreIssuedPairwiseContactSecrets(supabase, issuedPairwiseInvitations);
+  for (const created of restored) {
+    const existing = await getPairwiseContact(created.contact_surrogate);
+    if (!existing) await saveTestPairwiseContact(created, "issued-invitation-contact-refresh");
   }
   const receivedPermissions = await collectInboxPushPermissions();
   await renderContacts();
@@ -297,6 +298,7 @@ $("create-invite").addEventListener("click", async () => {
     const subscriptionId = await getOptionalOneSignalSubscriptionId();
     const invitation = await createPairwiseInvitation(supabase, { display_name: displayName || undefined, subscription_id: subscriptionId });
     createdInvitation = invitation;
+    await saveIssuedPairwiseInvitation(invitation.invitation_id);
     const url = encodePairwiseInvitationUrl(
       new URL("/pairwise-v1-test.html", location.origin).href,
       invitation
@@ -331,6 +333,7 @@ $("redeem-invite").addEventListener("click", async () => {
       invitation,
       invitation.display_name
     );
+    await saveIssuedPairwiseInvitation(invitation.invitation_id);
     await savePairwiseContact(contact);
     setStatus("Приглашение принято. Направленное разрешение отправителя сохранено; обратное будет получено через первое pairwise-сообщение.");
     await refreshPairwiseContacts();
