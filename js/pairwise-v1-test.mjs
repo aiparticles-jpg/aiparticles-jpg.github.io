@@ -30,7 +30,7 @@ import {
   savePairwisePushPermission
 } from "./local-store.js?v=59";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=2";
-import { fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2 } from "./pairwise-inbox-client-v2.mjs?v=20";
+import { fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2 } from "./pairwise-inbox-client-v2.mjs?v=21";
 
 const $ = id => document.getElementById(id);
 const supabase = getSupabaseClient();
