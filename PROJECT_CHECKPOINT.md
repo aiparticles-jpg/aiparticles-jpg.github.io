@@ -591,3 +591,37 @@ Regression coverage:
 - Chromium SharedWorker startup smoke test is still running as of this checkpoint: https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50779067622
 - PostgreSQL migration/sequence contract test passed earlier: https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50774064017
 - No production migration, Pages deployment, Edge Function deployment, or real-device verification has been performed for this cutover.
+
+
+## Pairwise transport cutover — production completion — 2026-12-21
+
+This section supersedes the earlier pending/not-applied status in the preceding transport section.
+
+### Applied Supabase migrations
+
+- `20261221122535_pairwise_transport_and_inbox_sequences_v1.sql` — clean transport cutover: `sender_seq` per sender→recipient direction; `inbox_seq` global per recipient; test Inbox rows and old recipient counters cleared; no legacy sequence field or legacy decrypt path.
+- `20261221123451_pairwise_inbox_surrogate_projection_v1.sql` — aligns the Inbox RPCs with the current production schema. Inbox rows do **not** store `sender_surrogate` or `conversation_context`; recipient-view sender surrogates are projected from `private.pairwise_contacts` for fetch, sender-head diagnostics, and private Broadcast.
+- `20261221124117_pairwise_contact_linked_notification_v1.sql` — after one-time invitation redemption, sends the owner a private `PAIRWISE_CONTACT_LINKED` notification containing only the event type. It contains no redeemer UUID, contact surrogate, invitation ID, or key. The owner refreshes its local contact list by matching server pair contacts against locally issued invitations.
+- Supabase migration history confirms all three versions are applied. After cutover the Inbox, Inbox counters, and sender counters were empty; the first new traffic will establish fresh random origins.
+
+### Production deployment
+
+- Edge Function `submit-pairwise-message` deployed as version 6, `verify_jwt=true`; accepts sender sequence zero and returns `inbox_seq`.
+- GitHub Pages deployed from main commit `5b24a25193d761f99ed9f72b2a86557a2794a6a1`: https://aiparticles-jpg.github.io/
+- Working changes were merged to main through PR #184. Current main includes the local owner-contact refresh after invitation redemption.
+
+### Verified results
+
+- Pairwise contact import/regression suite: **308/308 passed**. Run: https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50803066396
+- PostgreSQL 17 transport migration contract: passed, including uint24 initial origins, zero origin, increments beyond uint24, direction independence, idempotency, and Inbox sequence recovery. Run: https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50802221222
+- Two-user browser E2E: passed. Both independent users received their own viewer-specific contact surrogate; encrypted chat worked both directions; no peer Auth UUID appeared in IndexedDB; incoming call, both RTCPeerConnections, bidirectional audio RTP, and hangup all passed. Run: https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50803066246
+- Live private Broadcast probe: passed. Own inbox topic accepted; cross-user topic denied; broadcast payload contained no Auth UUID. Run: https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50803066494
+- Browser module syntax check: passed. Run: https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50803007737
+- GitHub Pages deployment: passed. Run: https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50803066299
+
+### Data-preservation boundary
+
+- Existing local conversation history, contacts, identities, E2EE keys, call history, and internal `pairwise_sequence` state are preserved.
+- Only test Inbox transport rows, old recipient counters, old transport cursors, and pending transport records are reset as part of the cutover.
+- Old envelope-only Outbox entries remain blocked for re-encryption; entries with original plaintext body are re-encrypted with a fresh transport origin.
+- Automated Chromium end-to-end verification passed. A manual post-cutover check on the user's Android Firefox/Chrome devices has not yet been performed.
