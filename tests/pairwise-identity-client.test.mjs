@@ -2,18 +2,19 @@ import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import {
   createPairwiseInvitation, parsePairwiseInvitationPackage, redeemPairwiseInvitation,
-  mapLegacyPairwiseContacts, loadMyPairwiseContacts, derivePairwiseContactSurrogate
+  mapLegacyPairwiseContacts, loadMyPairwiseContacts, derivePairwiseInvitationKeyHash
 } from "../js/pairwise-identity-client.mjs";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 const invitationId="A".repeat(43);
-const surrogate=await derivePairwiseContactSurrogate(invitationId,true);
+const invitationKeyHash=await derivePairwiseInvitationKeyHash(invitationId);
+const surrogate="a1b2c3d4e5f60718";
 const permission="v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAA";
 const calls=[];
 const supabase={
  async rpc(name,args){
   calls.push({kind:"rpc",name,args});
-  if(name==="get_pairwise_contacts_v2")return {data:[{contact_surrogate:surrogate,local_is_canonical_a:true}],error:null};
+  if(name==="get_pairwise_contacts_v2")return {data:[{contact_surrogate:surrogate,local_is_canonical_a:true,invitation_key_hash:invitationKeyHash}],error:null};
   if(name==="map_legacy_pairwise_contacts_v1")return {data:[
    {input_index:2,is_linked:false,contact_surrogate:null,local_is_canonical_a:null},
    {input_index:1,is_linked:true,contact_surrogate:surrogate,local_is_canonical_a:true}
@@ -37,8 +38,8 @@ const redeemed=await redeemPairwiseInvitation(supabase,pkg);
 assert.deepEqual(redeemed,{contact_surrogate:surrogate,permission_ciphertext:permission});
 assert.equal(Object.hasOwn(redeemed,"peer_id"),false);
 assert.deepEqual(calls[1],{kind:"function",name:"redeem-pairwise-invitation",args:{body:{invitation_id:invitationId}}});
-assert.deepEqual(await loadMyPairwiseContacts(supabase),[{contact_surrogate:surrogate,local_is_canonical_a:true}]);
-assert.equal(await derivePairwiseContactSurrogate(invitationId,true),surrogate);
+assert.deepEqual(await loadMyPairwiseContacts(supabase),[{contact_surrogate:surrogate,local_is_canonical_a:true,invitation_key_hash:invitationKeyHash}]);
+assert.equal(await derivePairwiseInvitationKeyHash(invitationId),invitationKeyHash);
 const ids=["11111111-1111-4111-8111-111111111111","33333333-3333-4333-8333-333333333333"];
 assert.deepEqual(await mapLegacyPairwiseContacts(supabase,ids),[
  {legacy_user_id:ids[1],is_linked:false},
