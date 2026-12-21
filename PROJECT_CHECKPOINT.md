@@ -568,10 +568,11 @@ Regression coverage:
 
 ## Transport and Inbox sequence migration — 2026-12-21
 
-- User confirmed `recipient_seq` is to be renamed `inbox_seq`; `sender_seq` keeps its name and becomes per-direction transport sequence.
-- Each new sender→recipient direction starts at a sender-generated cryptographically random uint24 (0..16,777,215), persisted once and reused for retries; later values must be exactly previous + 1.
-- A recipient's first Inbox entry starts at a server-generated cryptographically random uint24; subsequent `inbox_seq` values increment globally for that recipient. Existing Inbox rows and cursor values must remain unchanged.
-- Existing rows currently use `sender_seq` as the legacy inner sequence required by old AES-GCM AAD. Preserve it as `legacy_sender_seq`; add new `sender_seq` for transport and `transport_v` to distinguish legacy/new rows.
-- New rows use `transport_v=1`, `sender_seq` as transport metadata, and null `legacy_sender_seq`; old rows retain legacy sequence and old Inbox positions.
-- `inbox_seq` is the global Inbox pagination cursor; local `sender_seq` cursors are per contact. Internal encrypted `message.seq` processing remains unchanged.
-- Migration file `20261221120000_pairwise_transport_and_inbox_sequences_v1.sql` is prepared on `pairwise-per-contact-transport-v1`; not yet applied to production. Client, Edge Function, processor, and regression updates remain required before deployment.
+- User approved a clean cutover because all current Inbox rows are test data and no longer need decryption.
+- No legacy sequence field or compatibility path: `sender_seq` is retained and becomes the per-direction transport sequence; `recipient_seq` is renamed `inbox_seq` for recipient-wide pagination.
+- The SQL migration deletes all current test rows and resets the old recipient counters before the rename. It preserves contacts, identities, invitation data, and all client-side conversation/contact records.
+- Each new sender→recipient direction starts with a sender-generated cryptographically random uint24 (0..16,777,215), persisted once and reused for retries; subsequent values must be exactly previous + 1.
+- Each recipient's first Inbox entry starts with one server-generated cryptographically random uint24; subsequent `inbox_seq` values increment globally for that recipient.
+- Client recovery uses a new IndexedDB cursor key `pairwise_v3_inbox_cursor`, so old cursor values are ignored and the new Inbox is fetched from its beginning. The old cursor key is not copied or deleted.
+- Internal encrypted `message.seq` remains inside the E2EE plaintext and remains owned by existing internal processing. The current code still needs end-to-end separation of `sender_seq` from internal Outbox `sequence` before this branch can be deployed.
+- The clean-cutover migration is prepared but has not been applied to production; frontend/Edge Function/SharedWorker changes and regression tests remain required.

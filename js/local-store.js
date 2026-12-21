@@ -1,7 +1,7 @@
 import { partitionContactsForSupabaseMigration } from "./supabase-contact-migration.mjs";
 import { isActiveInvitationGrant, resolveActiveInvitationGrant as resolveActiveInvitationGrantRecord } from "./supabase-grant-validation.mjs";
 const DB_NAME = "voicelink-local";
-const DB_VERSION = 8;
+const DB_VERSION = 9;
 const HISTORY_LIMIT = 10;
 const USER_ID_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const INVITATION_ID_RE = /^(?:[A-Za-z0-9_-]{43}|[0-9a-f-]{36})$/i;
@@ -879,11 +879,10 @@ export async function deletePairwiseOutboxMessage(messageId) {
 export async function getPairwiseInboxCursor() {
   const tx = await openTransaction("pairwise_meta", "readonly");
   const done = transactionDone(tx);
-  // Pairwise v2 recipient_seq is a different sequence space from the retired
-  // UUID Inbox. Never inherit the legacy cursor when the pairwise link is migrated.
-  const record = await requestValue(tx.objectStore("pairwise_meta").get("pairwise_v2_inbox_cursor"));
+  // New sequence domain after the test-data cutover: never reuse an old cursor.
+  const record = await requestValue(tx.objectStore("pairwise_meta").get("pairwise_v3_inbox_cursor"));
   await done;
-  return validatePairwiseSequence(record?.recipient_seq ?? "0");
+  return validatePairwiseSequence(record?.inbox_seq ?? "0");
 }
 
 export async function setPairwiseInboxCursor(value) {
@@ -891,13 +890,13 @@ export async function setPairwiseInboxCursor(value) {
   const tx = await openTransaction("pairwise_meta", "readwrite");
   const done = transactionDone(tx);
   const store = tx.objectStore("pairwise_meta");
-  const key = "pairwise_v2_inbox_cursor";
+  const key = "pairwise_v3_inbox_cursor";
   const existing = await requestValue(store.get(key));
-  if (BigInt(cursor) < BigInt(existing?.recipient_seq ?? "0")) {
+  if (BigInt(cursor) < BigInt(existing?.inbox_seq ?? "0")) {
     tx.abort(); try { await done; } catch {}
     throw new Error("Pairwise Inbox cursor cannot move backwards.");
   }
-  store.put({ key, recipient_seq: cursor, updated_at: Date.now() });
+  store.put({ key, inbox_seq: cursor, updated_at: Date.now() });
   await done;
   return cursor;
 }

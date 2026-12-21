@@ -53,7 +53,7 @@ async function submitEnvelope(supabase, contact, senderSeq, envelope, pushBootst
       headers: { Authorization: "Bearer " + pushBootstrap.accessToken }
     }));
     if (!error && data?.ok !== true) throw new Error(data?.error || "pairwise_message_submit_failed");
-    if (!error) data = { message_id: data.message_id, recipient_seq: data.recipient_seq, created_at: data.created_at };
+    if (!error) data = { message_id: data.message_id, inbox_seq: data.inbox_seq, created_at: data.created_at };
   } else {
     ({ data, error } = await supabase.rpc("submit_pairwise_message_v1", {
       p_contact_surrogate: contact.contact_surrogate,
@@ -63,13 +63,13 @@ async function submitEnvelope(supabase, contact, senderSeq, envelope, pushBootst
   }
   if (error) throw error;
   const row = Array.isArray(data) ? data[0] : data;
-  if (!row || row.message_id == null || row.recipient_seq == null ||
+  if (!row || row.message_id == null || row.inbox_seq == null ||
       typeof row.created_at !== "string" || Number.isNaN(Date.parse(row.created_at))) {
     throw new Error("Invalid pairwise submit acknowledgement.");
   }
   return Object.freeze({
     message_id: String(row.message_id),
-    recipient_seq: decimal(row.recipient_seq, "recipient sequence"),
+    inbox_seq: decimal(row.inbox_seq, "Inbox sequence"),
     created_at: row.created_at
   });
 }
@@ -162,7 +162,7 @@ export async function retryPairwiseOutboxMessagesV2(supabase, contactInput) {
 export async function fetchPairwiseInboxV2(supabase, contacts, afterRecipientSeq = "0", limit = 500) {
   validateRpcClient(supabase);
   if (!Array.isArray(contacts)) throw new TypeError("Pairwise contacts must be an array.");
-  const cursor = decimal(afterRecipientSeq, "recipient cursor", true);
+  const cursor = decimal(afterRecipientSeq, "Inbox cursor", true);
   if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw new TypeError("Invalid pairwise Inbox page size.");
   const bySurrogate = new Map();
   for (const item of contacts) {
@@ -171,7 +171,7 @@ export async function fetchPairwiseInboxV2(supabase, contacts, afterRecipientSeq
     bySurrogate.set(contact.contact_surrogate, contact);
   }
   const { data, error } = await supabase.rpc("fetch_pairwise_inbox_v1", {
-    p_after_recipient_seq: cursor,
+    p_after_inbox_seq: cursor,
     p_limit: limit
   });
   if (error) throw error;
@@ -183,7 +183,7 @@ export async function fetchPairwiseInboxV2(supabase, contacts, afterRecipientSeq
         !SURROGATE_RE.test(row.sender_surrogate)) {
       throw new Error("Malformed pairwise Inbox row.");
     }
-    const recipientSeq = decimal(row.recipient_seq, "recipient sequence");
+    const recipientSeq = decimal(row.inbox_seq, "Inbox sequence");
     const seqBig = BigInt(recipientSeq);
     if (seqBig <= previous) throw new Error("Pairwise Inbox rows are not strictly ordered.");
     previous = seqBig;
@@ -223,7 +223,7 @@ export async function fetchPairwiseInboxV2(supabase, contacts, afterRecipientSeq
         "key_sha256=" + keyFingerprint,
         "derived_key_sha256=" + derivedKeyFingerprint,
         "direction=" + direction,
-        "recipient_seq=" + recipientSeq,
+        "inbox_seq=" + recipientSeq,
         "sender_seq=" + senderSeq,
         "message_id=" + String(row.message_id).slice(0, 32),
         "sender_surrogate=" + row.sender_surrogate,
@@ -236,7 +236,7 @@ export async function fetchPairwiseInboxV2(supabase, contacts, afterRecipientSeq
       const failure = new Error(diagnostic);
       failure.name = "PairwiseInboxDecryptError";
       failure.code = "pairwise_inbox_decrypt_failed";
-      failure.recipient_seq = recipientSeq;
+      failure.inbox_seq = recipientSeq;
       failure.sender_seq = senderSeq;
       failure.message_id = String(row.message_id);
       failure.sender_surrogate = row.sender_surrogate;
@@ -245,7 +245,7 @@ export async function fetchPairwiseInboxV2(supabase, contacts, afterRecipientSeq
     }
     result.push(Object.freeze({
       message_id: String(row.message_id),
-      recipient_seq: recipientSeq,
+      inbox_seq: recipientSeq,
       sender_surrogate: row.sender_surrogate,
       sender_seq: String(row.sender_seq),
       created_at: row.created_at,
