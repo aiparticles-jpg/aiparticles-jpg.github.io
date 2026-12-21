@@ -3,15 +3,17 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = path => readFile(new URL("../" + path, import.meta.url), "utf8");
-const [migration, projectionMigration, store, client, processor, envelope, edge, runtime] = await Promise.all([
+const [migration, projectionMigration, contactLinkedMigration, store, client, processor, envelope, edge, runtime, app] = await Promise.all([
   read("supabase/migrations/20261221122535_pairwise_transport_and_inbox_sequences_v1.sql"),
   read("supabase/migrations/20261221123451_pairwise_inbox_surrogate_projection_v1.sql"),
+  read("supabase/migrations/20261221124117_pairwise_contact_linked_notification_v1.sql"),
   read("js/local-store.js"),
   read("js/pairwise-inbox-client-v2.mjs"),
   read("js/pairwise-sharedworker-inbox-v2.mjs"),
   read("js/pairwise-envelope-v2.mjs"),
   read("supabase/functions/submit-pairwise-message/index.ts"),
-  read("js/sharedworker-inbox-runtime.js")
+  read("js/sharedworker-inbox-runtime.js"),
+  read("js/app.js")
 ]);
 
 test("clean cutover removes only server test Inbox rows and old counters", () => {
@@ -38,6 +40,17 @@ test("recipient-view sender surrogate is projected from current pairwise_contact
   assert.match(projectionMigration, /drop function public\.fetch_pairwise_inbox_v1\(bigint, integer\)/);
   assert.doesNotMatch(projectionMigration, /conversation_context|new\.sender_surrogate|m\.sender_surrogate/);
   assert.match(projectionMigration, /sender_surrogate', v_sender_surrogate/);
+});
+
+test("invitation owner refreshes local contact without exposing the redeemer", () => {
+  assert.match(contactLinkedMigration, /realtime\.send\(/);
+  assert.match(contactLinkedMigration, /jsonb_build_object\('type', 'PAIRWISE_CONTACT_LINKED'\)/);
+  assert.match(contactLinkedMigration, /'inbox:' \|\| v_owner::text/);
+  assert.doesNotMatch(contactLinkedMigration, /jsonb_build_object\([^)]*p_redeemer_id/);
+  assert.match(runtime, /event: "PAIRWISE_CONTACT_LINKED"/);
+  assert.match(app, /message\.type==="PAIRWISE_CONTACT_LINKED"/);
+  assert.match(app, /restoreIssuedPairwiseContactSecrets\(getSupabaseClient\(\),issuedPairwiseInvitations\)/);
+  assert.match(app, /savePairwiseContact\(contact\)/);
 });
 
 test("server Inbox uses one random uint24 origin per recipient and increments globally", () => {
