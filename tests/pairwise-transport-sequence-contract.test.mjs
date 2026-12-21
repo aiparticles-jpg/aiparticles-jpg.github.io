@@ -1,0 +1,69 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const read = path => readFile(new URL("../" + path, import.meta.url), "utf8");
+const [migration, store, client, processor, envelope, edge, runtime] = await Promise.all([
+  read("supabase/migrations/20261221120000_pairwise_transport_and_inbox_sequences_v1.sql"),
+  read("js/local-store.js"),
+  read("js/pairwise-inbox-client-v2.mjs"),
+  read("js/pairwise-sharedworker-inbox-v2.mjs"),
+  read("js/pairwise-envelope-v2.mjs"),
+  read("supabase/functions/submit-pairwise-message/index.ts"),
+  read("js/sharedworker-inbox-runtime.js")
+]);
+
+test("clean cutover removes only server test Inbox rows and old counters", () => {
+  assert.match(migration, /delete from private\.pairwise_inbox_messages/i);
+  assert.match(migration, /delete from private\.pairwise_recipient_counters/i);
+  assert.match(migration, /rename column recipient_seq to inbox_seq/i);
+  assert.doesNotMatch(migration, /add column legacy_sender_seq|add column transport_v/i);
+  assert.match(migration, /drop function if exists public\.submit_pairwise_message_v1\(text, text, bigint, jsonb\)/i);
+  assert.match(migration, /sender_seq bigint not null check \(last_sender_seq >= 0\)/i);
+});
+
+test("server accepts an arbitrary uint24 first sender sequence and then only last plus one", () => {
+  assert.match(migration, /p_sender_seq < 0/);
+  assert.match(migration, /p_sender_seq > 16777215/);
+  assert.match(migration, /excluded\.last_sender_seq = counters\.last_sender_seq \+ 1/);
+  assert.match(migration, /pg_advisory_xact_lock/);
+});
+
+test("server Inbox uses one random uint24 origin per recipient and increments globally", () => {
+  assert.match(migration, /v_random := extensions\.gen_random_bytes\(3\)/);
+  assert.match(migration, /get_byte\(v_random, 0\)::bigint \* 65536/);
+  assert.match(migration, /last_inbox_seq = counters\.last_inbox_seq \+ 1/);
+  assert.match(migration, /p_after_inbox_seq bigint default -1/);
+});
+
+test("outgoing transport sender_seq is persisted separately from inner message.seq", () => {
+  assert.match(store, /pairwise_transport_sequence/);
+  assert.match(store, /outgoing_sender_seq/);
+  assert.match(store, /sender_seq: senderSeq/);
+  assert.match(client, /decimal\(queued\.sender_seq, "sender sequence", true\)/);
+  assert.match(client, /seq: queued\.sequence/);
+  assert.doesNotMatch(client, /decimal\(queued\.sequence, "sender sequence"/);
+  assert.match(client, /ensurePairwiseOutboxTransportSequence/);
+});
+
+test("incoming transport acceptance and pending Inbox persistence are independent from inner sequence", () => {
+  assert.match(store, /persistPairwiseInboxPending/);
+  assert.match(store, /acceptPairwiseInboxTransportRow/);
+  assert.match(store, /incoming_sender_seq/);
+  assert.match(processor, /persistPending\(row\)/);
+  assert.match(processor, /acceptTransportRow\(contact\.contact_surrogate/);
+  assert.match(processor, /advanceIncomingSequence\(contact\.contact_surrogate, innerSeq\)/);
+  assert.doesNotMatch(processor, /readIncomingSequence|senderSeq\) !== BigInt\(previous/);
+  assert.match(runtime, /const DB_VERSION = 9/);
+});
+
+test("new AES-GCM AAD excludes both internal and transport sequence metadata", () => {
+  assert.match(envelope, /function associatedData\(direction\)/);
+  assert.doesNotMatch(envelope, /legacyAssociatedData|legacySenderSeq|sender_seq=/);
+});
+
+test("Edge Function accepts zero as a valid sender transport origin", () => {
+  assert.match(edge, /\^\(0\|\[1-9\]\[0-9\]\{0,18\}\)\$/);
+  assert.match(edge, /BigInt\(body\.sender_seq\)>9223372036854775807n/);
+  assert.match(edge, /inbox_seq:String\(row\.inbox_seq\)/);
+});
