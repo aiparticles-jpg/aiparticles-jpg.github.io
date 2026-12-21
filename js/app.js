@@ -2795,12 +2795,16 @@ els.dismissIncoming.classList.add("hidden");
 async function initializeApp(){
  debug("Браузер: "+getBrowserDiagnosticName()+"; платформа: "+(navigator.userAgentData?.platform||navigator.platform||"не определена")+"; UA: "+(navigator.userAgent||"нет"));
  let deepLinkInvitation=false;
+ const legacyLocalStorageKeySnapshot=[];
  try{
-  // Remove obsolete extractable legacy keys; the active identity and trust records live in IndexedDB.
+  // Capture legacy key records for fingerprint diagnostics before removing obsolete values.
   try{
    for(let i=localStorage.length-1;i>=0;i--){
     const key=localStorage.key(i);
-    if(key?.startsWith("vl.identity.v1.")||key?.startsWith("vl.peer.v1."))localStorage.removeItem(key);
+    if(key?.startsWith("vl.identity.v1.")||key?.startsWith("vl.peer.v1.")){
+     legacyLocalStorageKeySnapshot.push({key:key.startsWith("vl.identity.v1.")?"legacy_identity":"legacy_peer",value:localStorage.getItem(key)});
+     localStorage.removeItem(key);
+    }
    }
   }catch(error){debug("Не удалось очистить устаревшие локальные ключи: "+(error.message||String(error)));}
   try{
@@ -2850,7 +2854,8 @@ async function initializeApp(){
     listPairwiseContacts(),listContacts(),listIssuedInvitations()
    ]);
    const keyInventory=await collectKeyInventory({
-    pairwiseContacts:pairwiseKeyContacts,legacyContacts:legacyKeyContacts,issuedInvitations:issuedKeyRecords
+    pairwiseContacts:pairwiseKeyContacts,legacyContacts:legacyKeyContacts,issuedInvitations:issuedKeyRecords,
+    legacyLocalStorageEntries:legacyLocalStorageKeySnapshot
    });
    debug("[key diagnostics] inventory started; pairwise_contacts="+pairwiseKeyContacts.length+
     "; legacy_contacts="+legacyKeyContacts.length+"; issued_invitations="+issuedKeyRecords.length+
