@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
-import { collectKeyInventory, fingerprintKeyMaterial } from "../js/key-diagnostics.mjs";
+import { collectKeyInventory, fingerprintKeyMaterial, fingerprintPairwiseDerivedKey } from "../js/key-diagnostics.mjs";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 
@@ -17,6 +17,15 @@ test("key fingerprints are deterministic, full SHA-256, and purpose separated", 
   assert.equal(first, again);
   assert.notEqual(first, other);
   assert.notEqual(first, derived);
+});
+
+test("derived Pairwise key fingerprints match by direction and differ across directions", async () => {
+  const ab = await fingerprintPairwiseDerivedKey(secretA, "a-to-b");
+  const abAgain = await fingerprintPairwiseDerivedKey(secretA, "a-to-b");
+  const ba = await fingerprintPairwiseDerivedKey(secretA, "b-to-a");
+  assert.match(ab, /^[0-9a-f]{64}$/);
+  assert.equal(ab, abAgain);
+  assert.notEqual(ab, ba);
 });
 
 test("inventory includes pairwise, legacy, historical and issued keys without exposing secrets", async () => {
