@@ -86,11 +86,10 @@ try {
     window.__voiceLinkSharedWorkerMessages = [];
     function TrackedSharedWorker(...args) {
       const workerUrl = new URL("/tests/sharedworker-inbox-runtime.startup.generated.mjs", window.location.href).href;
-      const worker = new NativeSharedWorker(workerUrl, args[1] || { name: "voicelink-inbox-runtime-v1", type: "module" });
+      const nativeWorker = new NativeSharedWorker(workerUrl, args[1] || { name: "voicelink-inbox-runtime-v1", type: "module" });
       window.__voiceLinkSharedWorkerCreated = true;
-      worker.addEventListener("error", event => { window.__voiceLinkSharedWorkerError = event.message || "worker error"; });
-      const trackedPort = worker.port;
-      try { Object.defineProperty(worker, "port", { configurable: true, value: trackedPort }); } catch {}
+      nativeWorker.addEventListener("error", event => { window.__voiceLinkSharedWorkerError = event.message || "worker error"; });
+      const trackedPort = nativeWorker.port;
       trackedPort.addEventListener("messageerror", () => { window.__voiceLinkSharedWorkerError = "port messageerror"; });
       trackedPort.addEventListener("message", event => {
         if (event.data?.type === "READY") {
@@ -103,12 +102,12 @@ try {
         } else if (event.data?.type === "CONNECTED") {
           window.__voiceLinkSharedWorkerConnected = true;
           // Exercise the actual page-to-Worker request/response path after handshake.
-          worker.port.postMessage({ type: "STATUS" });
+          trackedPort.postMessage({ type: "STATUS" });
         } else if (event.data?.type === "STATUS") {
           window.__voiceLinkSharedWorkerStatus = event.data.snapshot || null;
         }
       });
-      return worker;
+      return { port: trackedPort, nativeWorker };
     }
     TrackedSharedWorker.prototype = NativeSharedWorker.prototype;
     Object.setPrototypeOf(TrackedSharedWorker, NativeSharedWorker);
