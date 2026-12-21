@@ -15,7 +15,7 @@ function fixture(rows, options = {}) {
   const events = [], deliveries = [], quarantine = [];
   let failOnce = options.failOnce || false;
   const processor = createPairwiseSharedWorkerInboxProcessor({
-    fetchInbox: async (_contacts, after) => rows.filter(row => BigInt(row.inbox_seq) > BigInt(after)),
+    fetchInbox: async (_contacts, after) => rows.filter(row => options.includeCursorSentinel || BigInt(row.inbox_seq) > BigInt(after)),
     listContacts: async () => contacts,
     readCursor: async () => inboxCursor,
     writeCursor: async value => { inboxCursor = value; },
@@ -77,7 +77,7 @@ test("first random Inbox and sender sequence may both be zero", async () => {
 });
 
 test("Inbox record sequence cannot use the -1 cursor sentinel", async () => {
-  const f = fixture([row(-1, a, 0, 1)]);
+  const f = fixture([row(-1, a, 0, 1)], { includeCursorSentinel: true });
   await assert.rejects(f.processor.drain(), /Invalid pairwise sequence/);
   assert.equal(f.cursor, "-1");
   assert.equal(f.pending.size, 0);
