@@ -759,3 +759,16 @@ This section supersedes the earlier device-registration, recurring issuance, and
 - Invitation creation now calls `create_pairwise_invitation_with_payload_v1`; redemption calls `redeem_pairwise_invitation_for_service_v2`, which returns the opaque JSON envelope to the trusted Edge Function. The Edge Function reads only the known push field and ignores unrelated future fields.
 - The one-time lifecycle is unchanged: the entire invitation row and its payload are deleted atomically on redemption. No redeemer ID or post-redemption payload copy is stored.
 - The current 128-character limit is intentional and can be raised later with a constraint migration if the envelope needs to grow.
+
+
+## 74. Random 64-bit directional contact aliases and contact reset (2026-12-22)
+
+- Replaced invitation-derived 256-bit contact aliases with two independent server-generated random 64-bit values (16 lowercase hexadecimal characters) per newly created pair.
+- The values are generated with `extensions.gen_random_bytes(8)` only when a permanent pair row is first inserted. Reissued invitations reuse both stored directional aliases.
+- Invitation preview returns the existing alias for an existing pair and `null` for a pair not yet created; preview never predicts a random alias.
+- Redemption reads and decrypts the one-time invitation payload before consuming it, then atomically redeems the invitation and returns the new directional aliases. The Edge Function creates the push permission afterward using the returned owner-view alias.
+- Added `invitation_key_hash` (SHA-256 of the original invitation secret) to the permanent pair row. The authenticated contact-list RPC returns this hash so the inviter can match a locally retained issued invitation to its pair and recover the original E2EE secret. The hash does not reveal the invitation secret.
+- Removed `created_at` from `private.pairwise_contacts`; it is not part of contact identity or protocol state.
+- Reset all existing pairwise contact rows. This intentionally invalidates old contact aliases and requires users to add those contacts again. Supabase Auth identities remain unchanged; existing Inbox messages were absent at reset time.
+- IndexedDB schema v11 clears local contact, conversation, call-history, outbox, sequence, and pending-Inbox stores. Issued invitation records are retained for secret recovery on newly established pairs.
+- E2EE message encryption is unchanged: clients encrypt/decrypt, and Supabase transports ciphertext.
