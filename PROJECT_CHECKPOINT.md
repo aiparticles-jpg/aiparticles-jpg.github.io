@@ -564,3 +564,14 @@ Regression coverage:
 - Legacy stored rows may still contain the old sender_seq metadata because their existing v2 ciphertext was authenticated with that value. If retained, this field is strictly legacy-decrypt metadata; new writes must leave it null and use transport_seq.
 - The current implementation has not yet been migrated end-to-end. A working branch pairwise-per-contact-transport-v1 was created from main. First code change on that branch: js/pairwise-envelope-v2.mjs now uses AAD containing protocol/version/direction only, with an explicit legacy decrypt path when legacySenderSeq is supplied; tests/pairwise-envelope-v2.test.mjs was updated accordingly. This branch is not deployed.
 - Remaining implementation: per-direction DB counter + transport_seq migration and v2 submit/fetch/high-water RPCs; Edge Function update; durable local outgoing allocation and per-contact incoming transport cursors in IndexedDB; SharedWorker transport acceptance queue; key diagnostics and startup cursor/high-water comparison; full regression tests and workflow run. Do not change the existing internal sequence/quarantine semantics while doing this.
+
+
+## Transport and Inbox sequence migration — 2026-12-21
+
+- User confirmed `recipient_seq` is to be renamed `inbox_seq`; `sender_seq` keeps its name and becomes per-direction transport sequence.
+- Each new sender→recipient direction starts at a sender-generated cryptographically random uint24 (0..16,777,215), persisted once and reused for retries; later values must be exactly previous + 1.
+- A recipient's first Inbox entry starts at a server-generated cryptographically random uint24; subsequent `inbox_seq` values increment globally for that recipient. Existing Inbox rows and cursor values must remain unchanged.
+- Existing rows currently use `sender_seq` as the legacy inner sequence required by old AES-GCM AAD. Preserve it as `legacy_sender_seq`; add new `sender_seq` for transport and `transport_v` to distinguish legacy/new rows.
+- New rows use `transport_v=1`, `sender_seq` as transport metadata, and null `legacy_sender_seq`; old rows retain legacy sequence and old Inbox positions.
+- `inbox_seq` is the global Inbox pagination cursor; local `sender_seq` cursors are per contact. Internal encrypted `message.seq` processing remains unchanged.
+- Migration file `20261221120000_pairwise_transport_and_inbox_sequences_v1.sql` is prepared on `pairwise-per-contact-transport-v1`; not yet applied to production. Client, Edge Function, processor, and regression updates remain required before deployment.
