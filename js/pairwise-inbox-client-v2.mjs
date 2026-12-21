@@ -12,7 +12,7 @@ import {
 import {
   encryptPairwiseEnvelopeV2,
   decryptPairwiseEnvelopeV2
-} from "./pairwise-envelope-v2.mjs";
+} from "./pairwise-envelope-v2.mjs?v=3";
 import { fingerprintKeyMaterial, fingerprintPairwiseDerivedKey } from "./key-diagnostics.mjs?v=2";
 
 const SURROGATE_RE = /^[0-9a-f]{64}$/;
