@@ -125,6 +125,12 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
           if (cursor !== "-1" && BigInt(inboxSeq) !== BigInt(cursor) + 1n) {
             throw new Error("pairwise_inbox_inbox_sequence_gap");
           }
+          if (cursor === "-1" && BigInt(inboxSeq) > 16777215n) {
+            await deps.quarantine(row, "invalid_initial_inbox_sequence");
+            cursor = inboxSeq;
+            await deps.writeCursor(cursor);
+            continue;
+          }
           const contact = bySurrogate.get(row.sender_surrogate);
           if (!contact) {
             await deps.quarantine(row, "unknown_contact");
@@ -147,6 +153,11 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
             if (row.transport_accepted !== true) {
               const status = await deps.acceptTransportRow(contact.contact_surrogate, row.inbox_seq, row.sender_seq);
               if (status === "duplicate") continue;
+              if (status === "invalid_initial") {
+                await deps.quarantine(row, "invalid_initial_sender_sequence");
+                await deps.deletePending(row.inbox_seq);
+                continue;
+              }
               if (status !== "accepted") continue;
             }
           }
