@@ -1,5 +1,3 @@
-import { fingerprintKeyMaterial } from "./key-diagnostics.mjs?v=3";
-
 const INVITATION_VERSION = "2026-12-17";
 const INVITATION_ID_RE = /^[A-Za-z0-9_-]{43}$/;
 const SURROGATE_RE = /^[0-9a-f]{16}$/;
@@ -76,15 +74,13 @@ export async function redeemPairwiseInvitation(supabase, invitationPackage) {
 
 
 /** Permanently delete a pair on the server without exposing whether it existed. */
-export async function deletePairwiseContactV2(supabase, contactSurrogate, sharedSecret = null) {
+export async function deletePairwiseContactV2(supabase, contactSurrogate) {
   if (!supabase || typeof supabase.rpc !== "function") fail("supabase_rpc_client_required");
   if (typeof contactSurrogate !== "string" || !SURROGATE_RE.test(contactSurrogate)) {
     fail("invalid_pairwise_contact_surrogate");
   }
-  const keyFingerprint = sharedSecret == null ? null : await fingerprintKeyMaterial(sharedSecret, "shared-secret");
   const { data, error } = await supabase.rpc("delete_pairwise_contact_v1", {
-    p_contact_surrogate: contactSurrogate,
-    p_key_fingerprint: keyFingerprint
+    p_contact_surrogate: contactSurrogate
   });
   if (error) throw error;
   if (data !== true) fail("pairwise_contact_delete_not_confirmed");
