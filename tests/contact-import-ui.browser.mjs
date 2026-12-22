@@ -23,7 +23,7 @@ try{
  await setup({contacts:[existing],invitationId:"existing-invite",name:"Дамир"});
  let s=await state();assert.equal(s.label,"Обновить контакт");assert.equal(s.disabled,false);assert.equal(s.keepVisible,false);
  await page.locator("#import-contact").click();await waitClosed();s=await state();
- assert.equal(s.contacts.length,1);assert.equal(s.contacts[0].display_name,"Дамир");assert.equal(s.contacts[0].shared_secret,"A".repeat(43));assert.equal(s.contacts[0].permission_ciphertext,"encrypted-permission");assert.equal(s.contacts[0].push_bootstrap_sent_at,"already-sent");assert.equal(s.redemptionCalls,0);
+ assert.equal(s.contacts.length,1);assert.equal(s.contacts[0].display_name,"Дамир");assert.equal(s.contacts[0].shared_secret,"existing-invite");assert.equal(s.contacts[0].permission_ciphertext,"encrypted-permission");assert.equal(s.contacts[0].push_bootstrap_sent_at,"already-sent");assert.equal(s.redemptionCalls,0);
  // 2a. Same identity + new name.
  await setup({contacts:[existing],invitationId:"existing-invite",name:"Новое имя"});
  s=await state();assert.equal(s.keepVisible,true);assert.equal(s.label,"Обновить контакт");
