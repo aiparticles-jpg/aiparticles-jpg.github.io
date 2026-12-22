@@ -794,7 +794,7 @@ Verification after these corrections:
 
 No old contact rows or old local contact records are migrated. Users must add contacts again; this is the explicitly accepted reset boundary.
 
-## Pairwise contact-linked message moved into encrypted Inbox — 2026-12-22 (branch-only)
+## Pairwise contact-linked message moved into encrypted Inbox — 2026-12-22 (backend applied; client branch pending)
 
 - Agreed event contract: the ordinary encrypted pairwise message has type `PAIRWISE_CONTACT_LINKED`; its body contains exactly one field, `invitation_id`. No sender surrogate, UUID, role bit, or other application data is placed in that body.
 - The event is sent through the existing SharedWorker outbound message path (`publishPairwiseTypedMessageInWorker` → `queueAndSubmitPairwiseMessageV2` → `submit_pairwise_message_v1`) only after `savePairwiseContact` succeeds in the explicit contact Add/Update action. A failed local save never sends the event.
@@ -804,5 +804,5 @@ No old contact rows or old local contact records are migrated. Users must add co
 - Repeat invitation redemption preserves an existing local pair's original E2EE shared secret and canonical role. The server redemption result now reports only whether the pair was newly created and the redeemer's canonical role; a new pair uses the invitation ID as its initial shared secret. A repeat redemption with no local existing secret still fails closed.
 - The obsolete server contact-list/hash restoration path is removed: `get_pairwise_contacts_v2` and `private.pairwise_contacts.invitation_key_hash` are dropped, and stale local hash properties are cleaned from IndexedDB. Contact identity is matched by the exact local shared secret for a previously consumed invitation or by the non-consuming invitation preview's directional surrogate for a re-issued invitation.
 - `PAIRWISE_CONTACT_LINKED` may still appear as a local SharedWorker-to-tab UI notification after Inbox processing; it is not a Supabase Realtime Broadcast.
-- Branch: `pairwise-contact-linked-inbox-20261222`. The SQL migration and Edge Function update are prepared for coordinated deployment after regression tests pass. Do not treat this branch-only work as live until the database migration, Edge Function deployment, and Pages release are all complete.
+- Branch: `pairwise-contact-linked-inbox-20261222`. Supabase migration `20261222002915` is applied and Edge Function version 18 is active. The client and tests remain on this branch until regression and two-user E2E checks pass; Pages release is still pending.
 - Process rule: changes to database schema, protocol semantics, or application functionality require explicit agreement before implementation. A proposal or discussion alone is not authorization to make those changes.
