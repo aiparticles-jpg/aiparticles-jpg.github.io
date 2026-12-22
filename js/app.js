@@ -9,7 +9,7 @@ import { getSupabaseIdentity, getSupabaseClient, submitSupabaseDiagnosticSnapsho
 import { collectKeyInventory } from "./key-diagnostics.mjs?v=3";
 import { createPairwiseCallSignalingTransport } from "./pairwise-call-signaling-v2.mjs?v=2";
 import { normalizePairwiseContactName, resolvePairwiseContactNameState, choosePairwiseContactDisplayName, hasPairwiseContactNameConflict } from "./pairwise-contact-name-domain.mjs?v=3";
-import { acquirePairwiseCallTabLock } from "./pairwise-call-lock-v2.mjs?v=2";
+import { acquirePairwiseCallTabLock } from "./pairwise-call-lock-v2.mjs?v=3";
 import { createPairwiseOutgoingCallState } from "./pairwise-call-domain-v2.mjs?v=2";
 
 const $=id=>document.getElementById(id);
