@@ -128,4 +128,6 @@ test("64-bit random contact aliases are validated consistently across Inbox and 
  assert.doesNotMatch(inbox,/SURROGATE_RE = \/\^\[0-9a-f\]\{64\}\$\//);
  assert.doesNotMatch(processor,/SURROGATE_RE = \/\^\[0-9a-f\]\{64\}\$\//);
  assert.doesNotMatch(submit,/surrogate=\/\^\[0-9a-f\]\{64\}\$\//);
+ const app=await readFile(new URL("../js/app.js",import.meta.url),"utf8");
+ assert.match(app,/function isPairwiseUiPeer\(peerId\)\{return typeof peerId==="string"&&\/\^pairwise:\[0-9a-f\]\{16\}\$\//);
 });

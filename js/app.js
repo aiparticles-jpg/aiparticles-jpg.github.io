@@ -2265,7 +2265,7 @@ function conversationEventLabel(event){
  if(event.type==="reject")return event.direction==="outgoing"?"Вы отклонили вызов":"Собеседник отклонил вызов";
  return "Событие";
 }function pairwiseUiPeerId(contactSurrogate){return "pairwise:"+contactSurrogate;}
-function isPairwiseUiPeer(peerId){return typeof peerId==="string"&&/^pairwise:[0-9a-f]{64}$/.test(peerId);}
+function isPairwiseUiPeer(peerId){return typeof peerId==="string"&&/^pairwise:[0-9a-f]{16}$/.test(peerId);}
 async function resolvePairwiseUiContact(peerKey){
  if(!isPairwiseUiPeer(peerKey))return null;
  const contact=await getPairwiseContact(peerKey.slice("pairwise:".length));
