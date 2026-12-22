@@ -505,7 +505,7 @@ Current behavior in the main add-contact screen:
 - The non-consuming invitation preview returns the redeemer's stable contact surrogate when a pair already exists.
 - Redemption reports `pair_created` and the redeemer's canonical role. For a newly created pair, the invitation ID is the initial shared secret. For an existing pair, the client preserves its original local shared secret and role, and updates the directional push permission when a new permission is supplied.
 - If the server reports an existing pair but the client cannot find its local shared secret, the import fails closed. No server-side contact list or invitation-secret hash is used to reconstruct the secret.
-- `get_pairwise_contacts_v2` and `private.pairwise_contacts.invitation_key_hash` are retired by the branch migration `20261222150000_pairwise_contact_linked_inbox_message_v1.sql`.
+- `get_pairwise_contacts_v2` and `private.pairwise_contacts.invitation_key_hash` are retired by the branch migration `20261222002915_pairwise_contact_linked_inbox_message_v1.sql`.
 - Regression coverage is in `tests/pairwise-invitation-repeat-redemption.test.mjs`, `tests/pairwise-invitation-flow-v2.test.mjs`, and `tests/pairwise-contact-import-integration.test.mjs`.
 
 ## Pairwise Inbox cursor-domain recovery fix — 2026-12-21
@@ -577,7 +577,7 @@ This section supersedes the earlier pending/not-applied status in the preceding 
 
 - `20261221122535_pairwise_transport_and_inbox_sequences_v1.sql` — clean transport cutover: `sender_seq` per sender→recipient direction; `inbox_seq` global per recipient; test Inbox rows and old recipient counters cleared; no legacy sequence field or legacy decrypt path.
 - `20261221123451_pairwise_inbox_surrogate_projection_v1.sql` — aligns the Inbox RPCs with the current production schema. Inbox rows do **not** store `sender_surrogate` or `conversation_context`; recipient-view sender surrogates are projected from `private.pairwise_contacts` for fetch, sender-head diagnostics, and private Broadcast.
-- `20261221124117_pairwise_contact_linked_notification_v1.sql` — historical production behavior: it sent a separate private Realtime `PAIRWISE_CONTACT_LINKED` Broadcast at redemption. This is superseded by the branch migration `20261222150000_pairwise_contact_linked_inbox_message_v1.sql`, which removes that Broadcast and moves the event into the encrypted Inbox after explicit local Add/Update.
+- `20261221124117_pairwise_contact_linked_notification_v1.sql` — historical production behavior: it sent a separate private Realtime `PAIRWISE_CONTACT_LINKED` Broadcast at redemption. This is superseded by the branch migration `20261222002915_pairwise_contact_linked_inbox_message_v1.sql`, which removes that Broadcast and moves the event into the encrypted Inbox after explicit local Add/Update.
 - The replacement migration is branch-only and has not yet been applied to live Supabase in this checkpoint. Until the coordinated database migration, Edge Function deployment, and Pages release complete, production remains on the previous Realtime-notification implementation.
 - Supabase migration history confirms the preceding transport migrations are applied. After cutover the Inbox, Inbox counters, and sender counters were empty; the first new traffic will establish fresh random origins.
 
