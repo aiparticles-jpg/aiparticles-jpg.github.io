@@ -409,7 +409,7 @@ function updateCallButtons(){
  const selectedContact=allContacts.find(contact=>contact.user_id===els.peer.value);
  els.contactEditTools.classList.toggle("hidden",!selectedPeer);
  els.openContactEdit.classList.toggle("hidden",!selectedPeer);
- els.openContactDelete.classList.toggle("hidden",!selectedPeer||pendingRequest);
+ els.openContactDelete.classList.toggle("hidden",!selectedPeer);
  els.confirmDeleteContact.disabled=!selectedPeer||state.connecting||state.callStarted||state.peerPresent||state.outgoingCall||state.incomingCall;
  els.saveContactName.disabled=!selectedPeer||state.connecting||state.callStarted||state.peerPresent||state.outgoingCall||state.incomingCall||!els.editContactName.value.trim()||els.editContactName.value.trim()===originalEditContactName;
  }
