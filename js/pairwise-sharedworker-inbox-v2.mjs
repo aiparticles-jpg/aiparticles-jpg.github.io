@@ -14,7 +14,7 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
   const required = [
     "fetchInbox", "listContacts", "readCursor", "writeCursor",
     "persistPending", "acceptTransportRow", "listPending", "deletePending",
-    "advanceIncomingSequence", "persistConversationEvent", "updateDelivery", "quarantine"
+    "advanceIncomingSequence", "persistConversationEvent", "sendDeliveryReceipt", "updateDelivery", "quarantine"
   ];
   for (const name of required) {
     if (typeof deps?.[name] !== "function") throw new TypeError("Missing pairwise Inbox dependency: " + name);
@@ -72,6 +72,7 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
         direction: "incoming", text,
         created_at: new Date(row.created_at).toISOString()
       });
+      await deps.sendDeliveryReceipt(contact, id);
       deps.onConversationUpdated?.(contact.contact_surrogate, "message");
     } else if (message.type === "delivered") {
       const id = typeof message.body.message_id === "string" ? message.body.message_id : "";

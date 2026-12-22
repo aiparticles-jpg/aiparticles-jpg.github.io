@@ -9,7 +9,7 @@ import {
   listIssuedPairwiseInvitations, savePairwiseContact
 } from "./local-store.js?v=62";
 import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=23";
-import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=13";
+import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=14";
 import { decryptPairwiseEnvelopeV2 } from "./pairwise-envelope-v2.mjs?v=3";
 import { reducePairwiseCallSignal } from "./pairwise-call-domain-v2.mjs?v=2";
 import { createInboxRecoveryRetryScheduler } from "./supabase-inbox-recovery-retry.mjs";
@@ -162,6 +162,9 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
   deletePending: deletePairwiseInboxPending,
   advanceIncomingSequence: advancePairwiseIncomingSequence,
   persistConversationEvent: addPairwiseConversationEvent,
+  sendDeliveryReceipt: (contact, messageId) => queueAndSubmitPairwiseMessageV2(
+    client, contact, "delivered", { message_id: messageId }, "delivery-receipt:" + messageId
+  ),
   updateDelivery: updatePairwiseConversationDeliveryStatus,
   handlePushPermission: async ({ contact, row }) => {
     const permissionCiphertext = row.push_permission_ciphertext;

@@ -12,7 +12,7 @@ function fixture(rows, options = {}) {
   const transport = new Map();
   const inner = new Map();
   const pending = new Map();
-  const events = [], deliveries = [], quarantine = [];
+  const events = [], deliveries = [], quarantine = [], receipts = [];
   let failOnce = options.failOnce || false;
   const processor = createPairwiseSharedWorkerInboxProcessor({
     fetchInbox: async (_contacts, after) => options.fetchInbox
@@ -48,7 +48,14 @@ function fixture(rows, options = {}) {
       if (target > current) inner.set(contact, String(target));
       return target === current + 1n;
     },
-    persistConversationEvent: async event => { events.push(event); },
+    persistConversationEvent: async event => {
+      if (options.failPersist) throw new Error("conversation store unavailable");
+      events.push(event);
+    },
+    sendDeliveryReceipt: async (contact, messageId) => {
+      if (options.failReceipt) throw new Error("receipt submit unavailable");
+      receipts.push({ contact: contact.contact_surrogate, messageId });
+    },
     updateDelivery: async (...args) => { deliveries.push(args); },
     quarantine: async (row, reason) => { quarantine.push({ row, reason }); },
     handlePushPermission: async () => {
@@ -61,7 +68,7 @@ function fixture(rows, options = {}) {
     ...(options.onContactLinked ? { onContactLinked: options.onContactLinked } : {})
   });
   return {
-    processor, events, deliveries, quarantine, pending, transport, inner,
+    processor, events, deliveries, quarantine, receipts, pending, transport, inner,
     get cursor(){return inboxCursor;}
   };
 }
@@ -250,6 +257,7 @@ test("call handler failure leaves the accepted transport row durable for retry",
     deletePending: async () => { pending = false; },
     advanceIncomingSequence: async () => true,
     persistConversationEvent: async () => {},
+    sendDeliveryReceipt: async () => {},
     updateDelivery: async () => {},
     quarantine: async (row, reason) => { quarantined.push({ row, reason }); },
     handleCallMessage: async () => { throw new Error("call state write failed"); }
@@ -326,4 +334,67 @@ test("runtime schema and recovery use the same pairwise transport engine", () =>
   assert.match(runtime, /recoverPairwiseInbox\("Realtime"\)/);
   assert.doesNotMatch(runtime, /event: "PAIRWISE_CONTACT_LINKED"/);
   assert.match(runtime, /resolveUnlinkedPairwiseContact/);
+});
+
+test("a persisted incoming text sends one delivery receipt with the original message id", async () => {
+  const f = fixture([row(0, a, 0, 1)]);
+  const result = await f.processor.drain();
+  assert.equal(result.processed, 1);
+  assert.deepEqual(f.receipts, [{ contact: a, messageId: "m0" }]);
+  assert.equal(f.events.length, 1);
+  assert.equal(f.pending.size, 0);
+});
+
+test("delivery receipt is not sent when conversation persistence fails", async () => {
+  const f = fixture([row(0, a, 0, 1)], { failPersist: true });
+  const result = await f.processor.drain();
+  assert.equal(result.processed, 0);
+  assert.equal(f.receipts.length, 0);
+  assert.equal(f.pending.size, 1);
+  assert.equal(f.inner.has(a), false);
+});
+
+test("a delivered receipt updates outgoing delivery without sending another receipt", async () => {
+  const delivered = { message_id: "receipt-row", inbox_seq: "0", sender_surrogate: a,
+    sender_seq: "0", message: { type: "delivered", seq: "1", body: { message_id: "outgoing-id" } },
+    created_at: stamp };
+  const f = fixture([delivered]);
+  const result = await f.processor.drain();
+  assert.equal(result.processed, 1);
+  assert.deepEqual(f.deliveries, [[a, "outgoing-id", "delivered", stamp]]);
+  assert.equal(f.receipts.length, 0);
+  assert.equal(f.pending.size, 0);
+});
+
+test("receipt submission failure retains the incoming row and retries receipt processing", async () => {
+  let fail = true;
+  let pending = true;
+  let receiptAttempts = 0;
+  const incoming = row(0, a, 0, 1);
+  const processor = createPairwiseSharedWorkerInboxProcessor({
+    fetchInbox: async () => [],
+    listContacts: async () => [contacts[0]],
+    readCursor: async () => "0",
+    writeCursor: async () => {},
+    persistPending: async () => {},
+    acceptTransportRow: async () => "accepted",
+    listPending: async () => pending ? [{ ...incoming, transport_accepted: true }] : [],
+    deletePending: async () => { pending = false; },
+    advanceIncomingSequence: async () => {},
+    persistConversationEvent: async () => {},
+    sendDeliveryReceipt: async () => {
+      receiptAttempts++;
+      if (fail) throw new Error("receipt submit unavailable");
+    },
+    updateDelivery: async () => {},
+    quarantine: async () => {}
+  });
+  const first = await processor.drain();
+  assert.equal(first.processed, 0);
+  assert.equal(pending, true);
+  fail = false;
+  const second = await processor.drain();
+  assert.equal(second.processed, 1);
+  assert.equal(pending, false);
+  assert.equal(receiptAttempts, 2);
 });
