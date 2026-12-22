@@ -2,7 +2,7 @@ import { WebRtcAudio } from "./webrtc.js?v=47";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
 import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=33";
 import { getCurrentSignalingIdentity } from "./local-identity.js?v=4";
-import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, getMyInvitation, clearMyInvitation, getIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, getSupabaseSequenceState, getPairwiseInboxCursor, listSupabaseInboxQuarantine, getPairwiseContact, listPairwiseContacts, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=60";
+import { listContacts, getContact, saveContact, updateContact, deleteContact, saveMyInvitation, getMyInvitation, clearMyInvitation, getIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, getPairwiseInboxCursor, getPairwiseContact, listPairwiseContacts, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=60";
 import { createPairwiseInvitation, inspectPairwiseInvitation } from "./pairwise-identity-client.mjs?v=12";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=2";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=12";
@@ -2018,7 +2018,7 @@ async function uploadAccumulatedDiagnostics(){
   debug("ОШИБКА отправки диагностики в Supabase: "+message);
  }
 }
-function openDiagnosticScreen(){diagnosticReturnFocus=document.activeElement;els.diagnosticScreen.classList.remove("hidden");document.body.classList.add("contact-screen-open");resetDiagnosticLogAutoFollow();els.diagnosticScreenBack.focus();refreshCameraDevices();refreshSupabaseLocalDiagnosticPeers().catch(error=>{els.supabaseLocalStorageStatus.textContent="Ошибка списка контактов: "+String(error?.message||error)});void uploadAccumulatedDiagnostics();}
+function openDiagnosticScreen(){diagnosticReturnFocus=document.activeElement;els.diagnosticScreen.classList.remove("hidden");document.body.classList.add("contact-screen-open");resetDiagnosticLogAutoFollow();els.diagnosticScreenBack.focus();refreshCameraDevices();void uploadAccumulatedDiagnostics();}
 function closeDiagnosticScreen(){els.diagnosticScreen.classList.add("hidden");syncContactScreenOpenClass();if(diagnosticReturnFocus?.isConnected&&!diagnosticReturnFocus.classList.contains("hidden"))diagnosticReturnFocus.focus();else els.brandAbout.focus();diagnosticReturnFocus=null;}
 window.addEventListener("focus",()=>{if(!els.profileScreen.classList.contains("hidden"))updateInvitePushHint();});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&!els.profileScreen.classList.contains("hidden"))updateInvitePushHint();});
@@ -2030,7 +2030,6 @@ els.invitationScreenBack.addEventListener("click",closeInvitationScreen);
 els.profileDisplayName.addEventListener("input",persistProfileDisplayName);
 els.inviteContactName.addEventListener("input",updateInviteUrlLabel);
 els.diagnosticScreenBack.addEventListener("click",closeDiagnosticScreen);
-els.inspectSupabaseLocalStorage.addEventListener("click",inspectSupabaseLocalStorage);
 els.refreshCameraDevices.addEventListener("click",refreshCameraDevices);
 els.copyDebugLog.addEventListener("click",()=>copyDiagnosticLog(els.debugLog,els.copyDebugLog));
 els.copySwDebugLog.addEventListener("click",()=>copyDiagnosticLog(els.swDebugLog,els.copySwDebugLog));
