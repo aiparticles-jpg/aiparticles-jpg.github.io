@@ -366,6 +366,7 @@ try {
                 });
               }
             });
+            window.__vlSharedWorkerPort = worker.port;
             worker.port.addEventListener("messageerror", () => {
               window.__vlSharedWorkerEvents.push({ worker: name, type: "MESSAGE_ERROR" });
             });
@@ -456,6 +457,20 @@ try {
     [userB.userId, userA.userId]
   );
   console.log("Durable Inbox rows from User B to User A:", JSON.stringify(linkRows.rows));
+  const workerSnapshot = await userA.page.evaluate(() => new Promise(resolve => {
+    const port = window.__vlSharedWorkerPort;
+    if (!port) return resolve(null);
+    const timeout = setTimeout(() => resolve(null), 3000);
+    const handler = event => {
+      if (event.data?.type !== "STATUS") return;
+      clearTimeout(timeout);
+      port.removeEventListener("message", handler);
+      resolve(event.data.snapshot || null);
+    };
+    port.addEventListener("message", handler);
+    port.postMessage({ type: "STATUS" });
+  }));
+  console.log("User A SharedWorker snapshot after contact link:", JSON.stringify(workerSnapshot));
 
   // Confirm the recipient actually completed redemption before checking the
   // inviter's asynchronous reconciliation path.
