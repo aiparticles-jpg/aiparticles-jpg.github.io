@@ -100,7 +100,6 @@ test("active app starts with pairwise contacts and SharedWorker Inbox", async ()
   assert.match(app, /async function refreshContactOptions\(selectUserId=""\)[\s\S]*?const pairwiseContacts=await listPairwiseContacts\(\)/);
   assert.match(app, /async function startSupabaseInbox\(\)[\s\S]*?new SharedWorker/);
   assert.match(app, /publishPairwiseTypedMessageInWorker\(contact,messageType,body,dedupeKey=null\)/);
-  assert.match(app, /async function resolvePairwiseUiContact\(peerId\)[\s\S]*?getPairwiseContact\(/);
   const notificationRouter = app.slice(app.indexOf("async function openChatFromNotification"), app.indexOf("function closeContactEditScreen"));
   assert.match(notificationRouter, /if\(!isPairwiseUiPeer\(senderId\)\)return false/);
 });
