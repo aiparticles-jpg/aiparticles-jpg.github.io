@@ -195,10 +195,6 @@ function transactionDone(transaction) {
   });
 }
 
-/**
- * Atomically move old client-generated contact IDs to Supabase Auth UUIDs.
- * Existing E2EE keys, activation grants, conversations and call history remain.
- */
 const PAIRWISE_SURROGATE_RE = /^[0-9a-f]{16}$/;
 const PAIRWISE_PERMISSION_RE = /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}$/;
 const PAIRWISE_SECRET_RE = /^[A-Za-z0-9_-]{43}$/;
