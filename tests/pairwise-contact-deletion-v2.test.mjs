@@ -32,7 +32,7 @@ test("server errors and unconfirmed results are never reported as successful del
 test("the app deletes on the server before erasing the local contact", async () => {
   const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
   const start = app.indexOf("async function deleteSelectedContact()");
-  const end = app.indexOf("\\n}\\n\\nlet importingContact", start);
+  const end = app.indexOf("\n}\n\nlet importingContact", start);
   assert.ok(start >= 0 && end > start, "deleteSelectedContact must exist");
   const source = app.slice(start, end + 2);
   const calls = [];
@@ -51,7 +51,7 @@ test("the app deletes on the server before erasing the local contact", async () 
     closeContactDeleteScreen: () => calls.push("close-delete-screen"),
     updateCallButtons: () => calls.push("update-buttons")
   };
-  await vm.runInNewContext(source + "\\ndeleteSelectedContact()", context);
+  await vm.runInNewContext(source + "\ndeleteSelectedContact()", context);
   assert.deepEqual(calls.slice(0, 3), ["server-delete", "local-delete", "refresh"]);
   assert.ok(!calls.some(item => item.startsWith("error:")));
 });
@@ -59,7 +59,7 @@ test("the app deletes on the server before erasing the local contact", async () 
 test("a failed server deletion leaves the local contact untouched", async () => {
   const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
   const start = app.indexOf("async function deleteSelectedContact()");
-  const end = app.indexOf("\\n}\\n\\nlet importingContact", start);
+  const end = app.indexOf("\n}\n\nlet importingContact", start);
   assert.ok(start >= 0 && end > start);
   const source = app.slice(start, end + 2);
   const calls = [];
@@ -78,7 +78,7 @@ test("a failed server deletion leaves the local contact untouched", async () => 
     closeContactDeleteScreen: () => calls.push("close-delete-screen"),
     updateCallButtons: () => calls.push("update-buttons")
   };
-  await vm.runInNewContext(source + "\\ndeleteSelectedContact()", context);
+  await vm.runInNewContext(source + "\ndeleteSelectedContact()", context);
   assert.ok(!calls.includes("local-delete"));
   assert.ok(calls.some(item => item.startsWith("error:")));
 });
