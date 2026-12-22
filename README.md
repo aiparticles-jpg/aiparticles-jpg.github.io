@@ -15,7 +15,7 @@ Production: https://aiparticles-jpg.github.io/
 - One SharedWorker owns Inbox processing across tabs. Web Locks coordinate per-contact call ownership.
 - Push notifications use the current OneSignal integration and the pairwise push path.
 - WebRTC uses direct peer-to-peer connectivity with STUN. There is no TURN relay or TCP audio fallback.
-- Local application data lives in the fresh IndexedDB database `voicelink-pairwise` (schema version 1). The application does not migrate data from the retired UUID-era database.
+- Local application data lives in the fresh IndexedDB database `voicelink-pairwise` (schema version 1). 
 
 ## Current Supabase Edge Functions
 
