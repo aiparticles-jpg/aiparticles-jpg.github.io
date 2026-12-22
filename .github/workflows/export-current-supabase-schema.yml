@@ -6,6 +6,10 @@ on:
     branches: [remove-legacy-protocol-20261222]
     paths:
       - ".github/workflows/export-current-supabase-schema.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/export-current-supabase-schema.yml"
 
 permissions:
   contents: write
@@ -29,6 +33,7 @@ jobs:
       - name: Export current schema and replace local migration chain
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          CLEANUP_BRANCH: ${{ github.head_ref || github.ref_name }}
         shell: bash
         run: |
           set -euo pipefail
@@ -58,7 +63,9 @@ jobs:
           git add -A supabase/migrations
           if ! git diff --cached --quiet; then
             git commit -m "Replace historical migrations with current pairwise schema baseline"
-            git push origin "HEAD:${{ github.ref_name }}"
+            git fetch origin "$CLEANUP_BRANCH"
+            git rebase "origin/$CLEANUP_BRANCH"
+            git push origin "HEAD:refs/heads/$CLEANUP_BRANCH"
           fi
 
       - name: Reset remote migration history to the single baseline
