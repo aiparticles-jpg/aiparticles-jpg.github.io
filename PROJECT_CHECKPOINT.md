@@ -481,56 +481,32 @@ Not yet verified: Render deployment of this backend commit, actual OneSignal API
 - The old historical checkpoints below describing the retired issuance/bootstrap endpoints are retained only as implementation history and must not be treated as current guidance.
 
 
-## Pairwise contact re-import and local-name collision UX — 2026-12-21
+## Pairwise contact re-import and local-name collision UX — 2026-12-22
 
-Implemented in the main add-contact screen:
+Current behavior in the main add-contact screen:
 
-- Contact identity is resolved locally by deriving the pairwise contact surrogate from the invitation ID and each saved contact's `local_is_canonical_a` role. A matching surrogate means this is the same contact; display names are never used as identity.
-- Same surrogate + same normalized name: screen title is `Обновить контакт`; status says `Этот контакт уже существует под именем «…».`; one `Обновить контакт` button is shown.
-- Same surrogate + different normalized name: the same status is shown; `Обновить контакт` applies the entered name; `Обновить, не меняя имя` keeps the stored name. Both update the existing IndexedDB record and preserve its pairwise secret, role, and push permission.
-- New surrogate + unique normalized name: screen title is `Добавить контакт`; no positive status message; `Добавить` is enabled.
-- New surrogate + name used by another contact: show `Контакт с таким именем уже существует.`; disable `Добавить`. Editing the name to a unique value removes the warning and enables save.
-- Name comparison uses NFC normalization, trimming, and Russian-locale case folding.
-- A final duplicate-name check runs after invitation redemption and before local persistence. If a concurrent change creates a collision during redemption, the redeemed contact remains pending in memory so the user can choose a different name without redeeming the invitation again.
-- Re-import with the original invitation ID can still use the local surrogate shortcut. If the same person issues a new invitation with a different ID, the frontend uses a non-consuming server preview to recover the stable pair surrogate, then redeems the invitation so the current invitation payload and directional push permission are refreshed. The old local `shared_secret` and role remain unchanged. The local contact record is updated in place.
+- Contact identity is never inferred from a display name. A previously consumed invitation matches the exact local `shared_secret`; a re-issued invitation is matched by the non-consuming preview's stable directional `contact_surrogate`.
+- Same contact + same normalized name: screen title is `Обновить контакт`; the current name is preserved.
+- Same contact + different normalized name: `Обновить контакт` applies the entered name; `Обновить, не меняя имя` keeps the stored name. Both preserve the E2EE shared secret and canonical role.
+- New contact + unique normalized name: screen title is `Добавить контакт`.
+- New contact + occupied normalized name: show `Контакт с таким именем уже существует.`; disable the add action. Name comparison uses NFC normalization, trimming, and Russian-locale case folding.
+- A final duplicate-name check runs after redemption and before local persistence. If the contact pair already exists on the server but the local E2EE secret is missing, saving fails closed rather than inventing or replacing a secret.
 
-Files: `index.html`, `js/app.js`, `js/bootstrap.js`.
+## Pairwise contact import regression coverage
 
+- `.github/workflows/pairwise-contact-import-tests.yml` runs the full Node regression suite and Chromium contact-import UI scenarios.
+- `tests/pairwise-contact-name-domain.test.mjs` covers exact-secret/surrogate identity matching, name normalization, and conflict checks.
+- `tests/pairwise-contact-import-integration.test.mjs` executes the actual app import/save functions with controlled store/backend dependencies.
+- `tests/contact-import-ui.browser.mjs` covers same contact/same name, rename, keep existing name, new/free name, new/occupied name, race recheck, and lookup failure.
 
-## Pairwise contact import regression coverage (2026-12-21)
+## Repeat invitation redemption and secret preservation — current protocol
 
-The contact add/update flow now has a dedicated CI workflow:
-- `.github/workflows/pairwise-contact-import-tests.yml`
-- `tests/pairwise-contact-name-domain.test.mjs`: domain rules (identity-first matching, name normalization, conflict checks).
-- `tests/pairwise-contact-import-integration.test.mjs`: executes the actual `refreshContactNameState`, `importContactFromInput`, and `saveImportedPairwiseContact` functions extracted from `js/app.js` with controlled store/backend dependencies; verifies fail-closed lookup errors and credential forwarding.
-- `tests/contact-import-ui.browser.mjs`: Chromium interactions against the actual contact screen markup using a dedicated harness with mocked store/redemption dependencies. It covers same contact/same name, rename, keep existing name, new/free name, new/occupied name then editing to a free name, a collision introduced between redemption and save, and name lookup failure. Actual app handler functions are separately extracted and tested in `pairwise-contact-import-integration.test.mjs`.
-
-Latest successful CI run: https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50689552797
-Result: all 290 repository Node tests passed; Chromium UI interaction scenarios passed; app JavaScript syntax checks passed.
-
-Test boundary: the browser scenario harness uses controlled/mock local-store and redemption dependencies. It exercises real DOM controls and app handler code, but does not perform a live Supabase redemption, a real IndexedDB persistence cycle, or a manual Firefox Android run. Those remain separate validation layers and must not be described as covered by this CI result.
-
-
-## Existing-pair invitation redemption and push-permission refresh — 2026-12-21
-
-Implemented a complete repeat-invitation path for an already linked pair:
-
-- Database migration `20261220223038_reuse_existing_pair_on_invitation_redemption_v1` changes `redeem_pairwise_invitation_for_service_v2`: it serializes redemptions for the same user pair with a transaction-scoped advisory lock; if the pair already exists, it reuses both stored directional contact surrogates instead of inserting a duplicate; if the pair is new, it retains the original invitation-derived surrogate creation.
-- Database migration `20261220223138_inspect_existing_pair_for_invitation_import_v1` adds a service-role-only, non-consuming invitation preview RPC. It returns only the redeemer's stable contact surrogate when the pair already exists; it does not return either user's Auth ID or consume the invitation.
-- Database migration `20261220223934_get_pairwise_invitation_payload_before_redemption_v1` adds a service-role-only payload prefetch RPC. The next migration extends it to return the current invitation payload plus the expected stable `redeemer_surrogate_for_owner`, without consuming the invitation.
-- Database migration `20261220224041_atomic_prepare_pairwise_invitation_permission_v1` updates the prefetch RPC and adds an expected-surrogate check to redemption. The check runs under the pair advisory lock and before invitation deletion. If another invitation created the pair after prefetch, redemption raises `pairwise_contact_surrogate_changed`; the binding remains available.
-- Deployed and synchronized `supabase/functions/redeem-pairwise-invitation/index.ts`, Edge Function version 15. Its `preview:true` mode returns the stable surrogate without consuming the invitation. Normal redemption now prefetches the payload, decrypts the optional `push_subscription_ciphertext`, and seals a fresh opaque directional push permission *before* consuming the invitation. It passes the expected sender surrogate into redemption and retries once after a concurrent-pair mismatch, re-prefetching the now-stable surrogate. Key lookup, decryption, or sealing failures therefore leave the invitation unconsumed.
-- Frontend contact-name validation uses the non-consuming preview only when the entered name collides locally and the invitation-derived surrogate did not match. This lets a re-issued invitation for the same pair be recognized before disabling the action, while a genuinely new pair with an occupied name remains blocked.
-- On actual redemption, `resolveRedeemedPairwiseContact` matches the server-returned stable surrogate against the local address book. For an existing local pair it preserves the old `shared_secret` and canonical role, and replaces `permission_ciphertext` with the fresh directional permission when the invitation supplies a new subscription. If the invitation has no subscription ciphertext, the previous permission remains. If the initial local snapshot is stale, secret resolution is deferred until the post-redemption local re-read; if the local secret is unavailable, saving fails closed. For a new pair, the invitation ID remains the initial shared secret as before.
-- Final name-collision validation excludes the resolved contact's own stable surrogate, so updating that contact under its current name does not self-conflict. Frontend module and bootstrap cache versions were bumped.
-
-Regression coverage:
-- `tests/pairwise-invitation-repeat-redemption.test.mjs`: existing-pair re-import preserves E2EE secret/role, refreshes permission, preserves permission when no new subscription is present, verifies new-pair behavior, fails closed on role mismatch, covers non-consuming preview, and asserts Edge Function prefetch/decrypt/seal happens before redemption with a one-time concurrent-surrogate retry.
-- `tests/pairwise-contact-import-integration.test.mjs`: app passes local contacts into redemption resolution, recognizes the stable contact returned by preview, preserves the latest local secret, and fails closed if the secret is unavailable.
-- `tests/sql/pairwise-invitation-redemption.sql`: transactional SQL integration test covers preview and payload-prefetch non-consumption, stable-surrogate reuse, payload return, one-time invitation deletion/replay rejection, and two separately pre-prepared invitations racing for a new pair. The stale expected surrogate is rejected without consuming the second invitation; re-prefetch and retry reuse the single pair. The test was executed against the live Supabase project and completed successfully; its test rows were rolled back.
-- SQL privilege checks confirmed that the new prefetch and redemption RPCs are executable by `service_role` but not by `authenticated`. Supabase security advisor reported no findings for these new functions.
-- Final GitHub Actions regression run passed: [run 54](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50690124640) — 291/291 Node tests passed, Chromium UI scenarios passed, and application syntax checks passed. The separate browser module syntax workflow also passed: [run 1725](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50690124587). GitHub Pages deployment completed successfully: [run 2031](https://github.com/aiparticles-jpg/aiparticles-jpg.github.io/actions/runs/50690124539).
-- Not yet tested: manual Firefox Android re-import, live cross-device push delivery using the refreshed permission, and an actual end-to-end redemption using two real devices.
+- Pairwise contact surrogates are random 64-bit directional values (16 lowercase hex characters); they are not derived from the invitation ID.
+- The non-consuming invitation preview returns the redeemer's stable contact surrogate when a pair already exists.
+- Redemption reports `pair_created` and the redeemer's canonical role. For a newly created pair, the invitation ID is the initial shared secret. For an existing pair, the client preserves its original local shared secret and role, and updates the directional push permission when a new permission is supplied.
+- If the server reports an existing pair but the client cannot find its local shared secret, the import fails closed. No server-side contact list or invitation-secret hash is used to reconstruct the secret.
+- `get_pairwise_contacts_v2` and `private.pairwise_contacts.invitation_key_hash` are retired by the branch migration `20261222150000_pairwise_contact_linked_inbox_message_v1.sql`.
+- Regression coverage is in `tests/pairwise-invitation-repeat-redemption.test.mjs`, `tests/pairwise-invitation-flow-v2.test.mjs`, and `tests/pairwise-contact-import-integration.test.mjs`.
 
 ## Pairwise Inbox cursor-domain recovery fix — 2026-12-21
 
@@ -601,8 +577,9 @@ This section supersedes the earlier pending/not-applied status in the preceding 
 
 - `20261221122535_pairwise_transport_and_inbox_sequences_v1.sql` — clean transport cutover: `sender_seq` per sender→recipient direction; `inbox_seq` global per recipient; test Inbox rows and old recipient counters cleared; no legacy sequence field or legacy decrypt path.
 - `20261221123451_pairwise_inbox_surrogate_projection_v1.sql` — aligns the Inbox RPCs with the current production schema. Inbox rows do **not** store `sender_surrogate` or `conversation_context`; recipient-view sender surrogates are projected from `private.pairwise_contacts` for fetch, sender-head diagnostics, and private Broadcast.
-- `20261221124117_pairwise_contact_linked_notification_v1.sql` — after one-time invitation redemption, sends the owner a private `PAIRWISE_CONTACT_LINKED` notification containing only the event type. It contains no redeemer UUID, contact surrogate, invitation ID, or key. The owner refreshes its local contact list by matching server pair contacts against locally issued invitations.
-- Supabase migration history confirms all three versions are applied. After cutover the Inbox, Inbox counters, and sender counters were empty; the first new traffic will establish fresh random origins.
+- `20261221124117_pairwise_contact_linked_notification_v1.sql` — historical production behavior: it sent a separate private Realtime `PAIRWISE_CONTACT_LINKED` Broadcast at redemption. This is superseded by the branch migration `20261222150000_pairwise_contact_linked_inbox_message_v1.sql`, which removes that Broadcast and moves the event into the encrypted Inbox after explicit local Add/Update.
+- The replacement migration is branch-only and has not yet been applied to live Supabase in this checkpoint. Until the coordinated database migration, Edge Function deployment, and Pages release complete, production remains on the previous Realtime-notification implementation.
+- Supabase migration history confirms the preceding transport migrations are applied. After cutover the Inbox, Inbox counters, and sender counters were empty; the first new traffic will establish fresh random origins.
 
 ### Production deployment
 
