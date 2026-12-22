@@ -1,68 +1,47 @@
-# VoiceLink backend
+# VoiceLink push backend
 
-Minimal Node.js/Express service for VoiceLink.
+The Render service is a small Node.js/Express endpoint for Pairwise push delivery. It does not carry chat messages or WebRTC media.
 
 ## Local run
 
 Requires Node.js 20 or newer.
 
-```bash
+```sh
 npm install
 npm start
 ```
 
-The service listens on `PORT` (default: `3000`).
+The service listens on `PORT` (default `3000`) and binds to `0.0.0.0`.
 
-Health check:
+## Endpoints
 
-```text
-GET /health
-```
+- `GET /health` — service health.
+- `POST /v2/push` — Pairwise push delivery.
 
-Expected response:
+There is no UUID-era `/v1/push` compatibility endpoint and no test-only Realtime publishing route.
 
-```json
-{
-  "ok": true,
-  "service": "voicelink-backend"
-}
-```
+## Pairwise push
 
-## Deploy on Render
+The browser sends its authenticated Supabase user ID, event metadata, and an opaque encrypted directional permission. It does not send a recipient Subscription ID.
 
-Create a **Web Service** from the existing repository:
+The backend decrypts the permission using `PUSH_PERMISSION_AES256GCM_KEY`, verifies that the permission belongs to the authenticated sender, resolves the recipient Subscription ID and recipient-specific sender surrogate from the encrypted permission, and submits the notification to OneSignal.
 
-- Repository: `aiparticles-jpg/aiparticles-jpg.github.io`
+The permission is created by the current Pairwise invitation flow and stored by the browser in its Pairwise local database. The backend does not persist the permission or query Supabase during push delivery.
+
+## Render configuration
+
+Configure the Render Web Service with:
+
 - Root Directory: `backend`
-- Runtime: Node
 - Build Command: `npm install`
 - Start Command: `npm start`
 - Health Check Path: `/health`
 
-Render provides the `PORT` environment variable. The server binds to `0.0.0.0`.
+Required private environment variables:
 
-## Push API
+- `ONESIGNAL_REST_API_KEY`
+- `PUSH_PERMISSION_AES256GCM_KEY`
 
-### Active pairwise endpoint
+The OneSignal App ID is public and embedded in the backend. Never put the REST API key or permission-encryption key in frontend code or commit them to the repository.
 
-Pairwise clients submit push events to:
-
-```text
-POST /v2/push
-```
-
-The request contains the caller's own Supabase Auth UUID, the opaque encrypted directional permission stored in that browser's IndexedDB, the event, call ID, expiry, and optional display metadata. It does **not** contain the recipient's OneSignal Subscription ID or peer UUID.
-
-The backend decrypts the permission with `PUSH_PERMISSION_AES256GCM_KEY`, validates that the embedded `allowed_sender_user_id` matches the caller, and obtains the destination Subscription ID and recipient-specific sender surrogate from the authenticated ciphertext. It then submits the push to OneSignal. The backend does not query Supabase or persist the permission ciphertext during delivery.
-
-Directional capabilities are created by the active invitation flow: `create-pairwise-invitation` optionally submits the creator's own Subscription ID as server-encrypted invitation data; `redeem-pairwise-invitation` consumes that data and returns the redeemer's opaque capability. The reverse direction is carried by the first ordinary `submit-pairwise-message` payload as `push_permission_ciphertext`. Browsers store only opaque capabilities in IndexedDB. No device-registration table, persistent push-permission table, permission readback API, or recurring issuance function exists.
-
-### Legacy UUID endpoint
-
-`POST /v1/push` remains in the backend source as a legacy compatibility route. It accepts a raw recipient Subscription ID and must not be used by the active pairwise client. Do not use this legacy request contract as a model for new clients.
-## Security
-
-Set `ONESIGNAL_REST_API_KEY` as a private environment variable in Render. Never put it in this repository or frontend code. The OneSignal App ID is public and is embedded in the backend.
-
-The API accepts browser requests only from `https://aiparticles-jpg.github.io`. Do not log API keys, signatures, Subscription IDs, user IDs, request bodies, or OneSignal response bodies.
-
+The API accepts browser requests only from `https://aiparticles-jpg.github.io`. Do not log secrets, permission ciphertexts, Subscription IDs, user IDs, request bodies, or OneSignal response bodies.
