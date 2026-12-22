@@ -112,7 +112,13 @@ export function applyPairwiseIncomingKeyTransition(contact, transition) {
     // The bootstrap key starts in both queues. Until the histories diverge,
     // its use cannot identify which independent queue should be pruned.
     if (localIndexes.length && peerIndexes.length) {
-      return Object.freeze({ ...contact, locally_proposed_keys: local, peer_proposed_keys: peer });
+      return Object.freeze({
+      ...contact,
+      shared_secret: transition.authenticatedSecret,
+      current_outgoing_secret: transition.authenticatedSecret,
+      locally_proposed_keys: local,
+      peer_proposed_keys: peer
+    });
     }
     if (localIndexes.length) local = local.slice(localIndexes[0]);
     else peer = peer.slice(peerIndexes[0]);
@@ -120,6 +126,8 @@ export function applyPairwiseIncomingKeyTransition(contact, transition) {
 
   return Object.freeze({
     ...contact,
+    shared_secret: transition.authenticatedSecret,
+    current_outgoing_secret: transition.authenticatedSecret,
     locally_proposed_keys: local,
     peer_proposed_keys: peer,
     own_rsa_private_keys: ownRsa,
