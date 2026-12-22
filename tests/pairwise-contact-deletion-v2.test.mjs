@@ -232,7 +232,7 @@ test("SharedWorker deletion blocks in-flight invitation relinking and serializes
   assert.match(app, /function scrubPairwiseContactDiagnosticTraces/);
   assert.match(app, /scrubPairwiseContactDiagnosticTraces\(message\.contactSurrogate,message\.keyFingerprint\|\|null\)/);
   const localStore = await readFile(new URL("../js/local-store.js", import.meta.url), "utf8");
-  assert.match(localStore, /deletePairwiseContact\(contactSurrogate, sharedSecret = null\)/);
+  assert.match(localStore, /deletePairwiseContact\(contactSurrogate, sharedSecret = null, ownInvitationUrlToClear = null\)/);
   assert.match(localStore, /for \(const secret of invitationSecrets\) tx\.objectStore\("invitations"\)\.delete\("pairwise:" \+ secret\)/);
   assert.match(localStore, /metaStore\.delete\("my_invitation"\)/);
 });
