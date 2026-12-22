@@ -17,6 +17,7 @@ test("application identifies each conversation by its directional pairwise surro
 test("browser storage is created as a fresh pairwise-only database", () => {
   assert.match(store, /const DB_NAME = "voicelink-pairwise"/);
   assert.match(store, /const DB_VERSION = 1/);
+  assert.match(store, /const HISTORY_LIMIT = 10/);
   assert.match(runtime, /const DB_NAME = "voicelink-pairwise"/);
   assert.match(runtime, /const DB_VERSION = 1/);
   assert.match(store, /pairwise_issued_invitations/);
