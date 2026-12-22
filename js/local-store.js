@@ -481,8 +481,10 @@ export async function commitPairwiseInboxProcessing({
     try { await done; } catch {}
     throw new Error("Pairwise contact disappeared before Inbox commit.");
   }
+  const actualKeyStateRevision = Number.isSafeInteger(contactRecord.key_state_revision)
+    ? contactRecord.key_state_revision : 0;
   if (expectedKeyStateRevision !== undefined &&
-      contactRecord.key_state_revision !== expectedKeyStateRevision) {
+      actualKeyStateRevision !== expectedKeyStateRevision) {
     tx.abort();
     try { await done; } catch {}
     throw new Error("pairwise_contact_state_changed");
