@@ -114,19 +114,25 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
       return false;
     }
 
-    if (typeof deps.onAuthenticatedMessage === "function") {
-      await deps.onAuthenticatedMessage({
-        contact, row, message,
-        keyTransition: message.__pairwise_key_transition || null,
-        keyDiagnostic: message.__pairwise_key_diagnostic || null
-      });
-    }
-
-    // Internal message.seq remains owned by the existing conversation logic.
-    // It is never compared with or substituted for the transport sender_seq.
+    // Commit the key transition, inner sequence and pending-row deletion as
+    // one IndexedDB transaction. If the transaction fails, the old keys and
+    // pending encrypted row remain available for an exact retry.
     if (deps.isContactBlocked?.(contact.contact_surrogate)) return false;
-    await deps.advanceIncomingSequence(contact.contact_surrogate, innerSeq);
-    await deps.deletePending(inboxSeq);
+    const keyTransition = message.__pairwise_key_transition || null;
+    if (typeof deps.commitAuthenticatedMessage === "function") {
+      await deps.commitAuthenticatedMessage({ contact, row, message, keyTransition, innerSeq, inboxSeq });
+    } else {
+      if (typeof deps.onAuthenticatedMessage === "function") {
+        await deps.onAuthenticatedMessage({
+          contact, row, message, keyTransition,
+          keyDiagnostic: message.__pairwise_key_diagnostic || null
+        });
+      }
+      // Compatibility path for isolated processor tests without the durable
+      // atomic commit dependency. Production SharedWorker always supplies it.
+      await deps.advanceIncomingSequence(contact.contact_surrogate, innerSeq);
+      await deps.deletePending(inboxSeq);
+    }
     if (linkedInvitationId && typeof deps.onContactLinked === "function") {
       try { await deps.onContactLinked({ contact, row, message, invitationId: linkedInvitationId }); } catch {}
     }
