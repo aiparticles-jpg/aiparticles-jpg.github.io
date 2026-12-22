@@ -27,4 +27,4 @@ Production: https://aiparticles-jpg.github.io/
 
 Automated checks live in `tests/` and run through the GitHub Actions workflows in `.github/workflows/`. The pairwise browser harness is `/pairwise-v1-test.html`.
 
-The database baseline in `supabase/migrations/` describes the current schema only. It is not a data migration and does not import contacts, messages, invitations, or identities from a previous installation.
+The database schema is maintained as a single current baseline for fresh installations. No previous contacts, messages, invitations, identities, or local browser data are imported.
