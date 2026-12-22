@@ -6,11 +6,11 @@ import {
   acceptPairwiseInboxTransportRow, listPairwiseInboxPending, deletePairwiseInboxPending,
   addPairwiseConversationEvent, updatePairwiseConversationDeliveryStatus,
   savePairwiseInboxQuarantine, getPairwiseCallState, setPairwiseCallState, savePairwisePushPermission,
-  listIssuedPairwiseInvitations, savePairwiseContact, deletePairwiseContact,
+  listIssuedPairwiseInvitations, deleteIssuedPairwiseInvitation, savePairwiseContact, deletePairwiseContact,
   getPairwiseContact, updatePairwiseContactRotation
-} from "./local-store.js?v=67";
-import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=26";
-import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=19";
+} from "./local-store.js?v=68";
+import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=27";
+import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=20";
 import {
   decryptPairwiseRotationHeaderV2,
   decryptPairwiseRotationBodyV2
@@ -279,7 +279,10 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
       "; contact=" + contact.contact_surrogate.slice(0, 8) +
       "; queue=" + String(diagnostic?.slot || "unknown") + "." });
   },
-  onContactLinked: contactSurrogate => broadcast("PAIRWISE_CONTACT_LINKED", { contactSurrogate })
+  onContactLinked: async ({ contact, invitationId }) => {
+    await deleteIssuedPairwiseInvitation(invitationId);
+    broadcast("PAIRWISE_CONTACT_LINKED", { contactSurrogate: contact.contact_surrogate });
+  }
 });
 async function retryPairwiseOutboxes() {
   if (!client || !userId) return [];
