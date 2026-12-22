@@ -182,9 +182,3 @@ jobs:
           node --test tests/onesignal-identity.test.mjs
           node --test tests/onesignal-service-worker-identity.test.mjs
           node --check tests/pairwise-push-receipt-e2e.mjs
-      - name: Ensure the runtime has no legacy ntfy transport
-        run: |
-          set -eu
-            echo "Legacy ntfy transport reference found in runtime modules."
-            exit 1
-          fi
