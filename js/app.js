@@ -6,7 +6,7 @@ import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=2";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=14";
 import { loginOneSignalUser, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics } from "./onesignal.js?v=9";
 import { getSupabaseIdentity, getSupabaseClient, submitSupabaseDiagnosticSnapshot } from "./supabase-client.js?v=21";
-import { collectKeyInventory } from "./key-diagnostics.mjs?v=3";
+import { collectKeyInventory, fingerprintKeyMaterial } from "./key-diagnostics.mjs?v=3";
 import { createPairwiseCallSignalingTransport } from "./pairwise-call-signaling-v2.mjs?v=2";
 import { normalizePairwiseContactName, resolvePairwiseContactNameState, choosePairwiseContactDisplayName, hasPairwiseContactNameConflict } from "./pairwise-contact-name-domain.mjs?v=3";
 import { acquirePairwiseCallTabLock } from "./pairwise-call-lock-v2.mjs?v=3";
@@ -217,6 +217,17 @@ function debug(message){
  const timestamp=formatDiagnosticLogTimestamp(now,perfNow-diagnosticReportStartedPerf);
  appendBoundedDiagnosticLine(els.debugLog,timestamp+" "+message,["Ожидаем подключения. Здесь появятся события защищённого канала.","Диагностика выключена. Новые записи не сохраняются."]);
  if(diagnosticLogAutoFollow.main)scrollDiagnosticLogToBottom(els.debugLog);
+}
+
+function scrubPairwiseContactDiagnosticTraces(contactSurrogate,keyFingerprint=null){
+ if(typeof contactSurrogate!=="string"||!/^[0-9a-f]{16}$/.test(contactSurrogate))return;
+ const markers=[contactSurrogate,contactSurrogate.slice(0,8),contactSurrogate.slice(0,12),
+  typeof keyFingerprint==="string"&&/^[0-9a-f]{64}$/.test(keyFingerprint)?keyFingerprint:""].filter(Boolean);
+ for(const element of [els.debugLog,els.swDebugLog]){
+  if(!element)continue;
+  element.textContent=(element.textContent||"").split("\n")
+   .filter(line=>!markers.some(marker=>line.includes(marker))).join("\n");
+ }
 }
 window.addEventListener("voicelink:onesignal-status",event=>{
  if(els.oneSignalStatus&&event.detail?.text)els.oneSignalStatus.textContent=event.detail.text;
@@ -1250,7 +1261,7 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=105",{
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=106",{
     name:"voicelink-pairwise-inbox-v2",type:"module"
    });
    sharedInboxPort=sharedInboxWorker.port;
@@ -1266,6 +1277,7 @@ async function startSupabaseInbox(){
       else pending.reject(Object.assign(new Error(message.error?.message||"SharedWorker pairwise outbound publish failed."),{name:message.error?.name||"Error"}));
      }
     }else if(message.type==="PAIRWISE_CONTACT_DELETED"){
+     scrubPairwiseContactDiagnosticTraces(message.contactSurrogate,message.keyFingerprint||null);
      const wasSelected=els.peer.value==="pairwise:"+message.contactSurrogate;
      void refreshContactOptions().then(()=>{if(wasSelected){closeContactScreen();clearError();}})
       .catch(error=>debug("[pairwise] Не удалось обновить вкладку после удаления контакта: "+(error.message||String(error))));
@@ -1411,14 +1423,19 @@ async function deleteSelectedContact(){
  els.confirmDeleteContact.disabled=true;
  let workerBlocked=false;
  let serverDeleted=false;
+ let keyFingerprint=null;
  try{
   const contact=await getPairwiseContact(contactSurrogate);
+  if(typeof contact?.shared_secret==="string"){
+   try{keyFingerprint=await fingerprintKeyMaterial(contact.shared_secret,"shared-secret")}catch{}
+  }
   if(sharedInboxTransportActive&&sharedInboxPort){
    workerBlocked=true;
    await setPairwiseContactDeletionPhase("BEGIN_DELETE_PAIRWISE_CONTACT",contactSurrogate);
   }
   await deletePairwiseContactV2(getSupabaseClient(),contactSurrogate,contact?.shared_secret||null);
   serverDeleted=true;
+  scrubPairwiseContactDiagnosticTraces(contactSurrogate,keyFingerprint);
   await deletePairwiseContactInWorker(contactSurrogate,contact?.shared_secret||null);
   workerBlocked=false;
   await refreshContactOptions();
