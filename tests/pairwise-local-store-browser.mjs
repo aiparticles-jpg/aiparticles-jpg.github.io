@@ -50,6 +50,7 @@ try{
   await txDone(seed);db.close();
 
   const store=await import("/js/local-store.js?pairwise-random-surrogate-v11=1");
+  await store.listPairwiseContacts(); // Trigger the lazy IndexedDB v10 -> v11 migration.
   const migrated=await req(indexedDB.open(name));
   const read=migrated.transaction(names,"readonly");
   const readDone=txDone(read);
