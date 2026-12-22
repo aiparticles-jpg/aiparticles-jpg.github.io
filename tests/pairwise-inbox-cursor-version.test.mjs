@@ -67,12 +67,12 @@ test("local and SharedWorker IndexedDB versions and cache-bust chain match", () 
   assert.match(storeSource, /pairwise_transport_sequence/);
   assert.match(storeSource, /pairwise_inbox_pending/);
   assert.match(runtime, /const DB_VERSION = 1/);
-  assert.match(runtime, /local-store\.js\?v=62/);
-  assert.match(runtime, /pairwise-inbox-client-v2\.mjs\?v=23/);
+  assert.match(runtime, /local-store\.js\?v=63/);
+  assert.match(runtime, /pairwise-inbox-client-v2\.mjs\?v=24/);
   assert.match(runtime, /pairwise-sharedworker-inbox-v2\.mjs\?v=\d+/);
   assert.match(runtime, /runPairwiseSenderHeadDiagnostics/);
   assert.match(app, /sharedworker-inbox-runtime\.js\?v=\d+/);
   assert.match(app, /local-store\.js\?v=62/);
-  assert.match(bootstrap, /app\.js\?v=424/);
-  assert.match(html, /bootstrap\.js\?v=78/);
+  assert.match(bootstrap, /app\.js\?v=425/);
+  assert.match(html, /bootstrap\.js\?v=79/);
 });

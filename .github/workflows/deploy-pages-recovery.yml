@@ -95,10 +95,9 @@ jobs:
               r'import\("\./app\.js\?v=[^"]+"\)',
               lambda match: f'import("./app.js?v={cache_version}")',
               bootstrap,
-              count=1,
           )
-          if bootstrap_count != 1:
-              raise SystemExit("Could not find the dynamic app.js import in js/bootstrap.js")
+          if bootstrap_count != 2:
+              raise SystemExit("Expected both dynamic app.js imports in js/bootstrap.js")
           bootstrap_path.write_text(bootstrap, encoding="utf-8")
 
           print(f"Application version: {version}")
