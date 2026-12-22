@@ -17,7 +17,7 @@ Production: https://aiparticles-jpg.github.io/
 - WebRTC establishes direct peer-to-peer connectivity using STUN.
 - Local application data lives in the fresh IndexedDB database `voicelink-pairwise` (schema version 1). 
 
-## Current Supabase Edge Functions
+## Edge Functions used by the application
 
 - `create-pairwise-invitation`
 - `redeem-pairwise-invitation`
