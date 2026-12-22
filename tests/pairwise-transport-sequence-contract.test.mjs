@@ -110,7 +110,10 @@ test("new AES-GCM AAD binds transport sender_seq but excludes server-assigned In
   assert.match(envelope, /sender_seq=/);
   assert.match(envelope, /rotation=/);
   assert.doesNotMatch(envelope, /inbox_seq=|created_at=/);
-  assert.doesNotMatch(envelope, /message\.seq/);
+  const aadStart = envelope.indexOf("function associatedData");
+  const aadEnd = envelope.indexOf("\n}", aadStart);
+  assert.ok(aadStart >= 0 && aadEnd > aadStart);
+  assert.doesNotMatch(envelope.slice(aadStart, aadEnd), /message\.seq|inbox_seq|created_at/);
 });
 
 test("Edge Function accepts zero as a valid sender transport origin", () => {
