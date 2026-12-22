@@ -9,18 +9,16 @@ const surrogate = "0123456789abcdef";
 test("pair deletion calls the server RPC and accepts only a generic success result", async () => {
   const calls = [];
   const supabase = { async rpc(name, args) { calls.push({ name, args }); return { data: true, error: null }; } };
-  const secret = "N".repeat(43);
-  assert.equal(await deletePairwiseContactV2(supabase, surrogate, secret), true);
+  assert.equal(await deletePairwiseContactV2(supabase, surrogate), true);
   assert.equal(calls.length, 1);
   assert.equal(calls[0].name, "delete_pairwise_contact_v1");
   assert.equal(calls[0].args.p_contact_surrogate, surrogate);
-  assert.match(calls[0].args.p_key_fingerprint, /^[0-9a-f]{64}$/);
-  assert.notEqual(calls[0].args.p_key_fingerprint, secret);
+  assert.deepEqual(calls[0].args, { p_contact_surrogate: surrogate });
 });
 
 test("invalid local identifiers are rejected before contacting Supabase", async () => {
   let called = false;
-  await assert.rejects(deletePairwiseContactV2({ async rpc() { called = true; } }, "invalid", "N".repeat(43)),
+  await assert.rejects(deletePairwiseContactV2({ async rpc() { called = true; } }, "invalid"),
     /invalid_pairwise_contact_surrogate/);
   assert.equal(called, false);
 });
@@ -50,8 +48,6 @@ test("the app blocks Inbox processing, deletes on the server, then erases local 
     getSupabaseClient: () => ({}),
     getPairwiseContact: async () => ({ shared_secret: "N".repeat(43) }),
     getMyInvitation: async () => "",
-    fingerprintKeyMaterial: async () => "f".repeat(64),
-    scrubPairwiseContactDiagnosticTraces: () => calls.push("scrub"),
     setPairwiseContactDeletionPhase: async type => { calls.push(type === "BEGIN_DELETE_PAIRWISE_CONTACT" ? "block" : "abort"); },
     deletePairwiseContactV2: async () => { calls.push("server-delete"); },
     deletePairwiseContactInWorker: async () => { calls.push("worker-delete"); },
@@ -64,7 +60,7 @@ test("the app blocks Inbox processing, deletes on the server, then erases local 
     updateCallButtons: () => calls.push("update-buttons")
   };
   await vm.runInNewContext(source + "\ndeleteSelectedContact()", context);
-  assert.deepEqual(calls.slice(0, 5), ["block", "server-delete", "scrub", "worker-delete", "refresh"]);
+  assert.deepEqual(calls.slice(0, 4), ["block", "server-delete", "worker-delete", "refresh"]);
   assert.ok(!calls.some(item => item.startsWith("error:")));
 });
 
@@ -133,7 +129,7 @@ test("a local cleanup failure after server commit keeps the worker blocked", asy
     updateCallButtons: () => calls.push("update-buttons")
   };
   await vm.runInNewContext(source + "\ndeleteSelectedContact()", context);
-  assert.deepEqual(calls.slice(0, 4), ["block", "server-delete", "scrub", "worker-delete"]);
+  assert.deepEqual(calls.slice(0, 3), ["block", "server-delete", "worker-delete"]);
   assert.ok(!calls.includes("abort"), "a committed server deletion must not unblock local processing");
   assert.ok(calls.some(item => item.startsWith("error:Контакт удалён на сервере")));
 });
@@ -154,8 +150,6 @@ test("deletion clears only the own invitation whose ID matches the pair secret",
     getPairwiseContact: async () => ({ shared_secret: secret }),
     getMyInvitation: async () => ownUrl,
     decodePairwiseInvitationInput: () => ({ invitation_id: secret }),
-    fingerprintKeyMaterial: async () => "f".repeat(64),
-    scrubPairwiseContactDiagnosticTraces: () => {},
     setPairwiseContactDeletionPhase: async () => {},
     deletePairwiseContactV2: async () => {},
     deletePairwiseContactInWorker: async (...args) => { calls.push(args); },
@@ -197,28 +191,13 @@ test("deletion preserves an unrelated current own invitation", async () => {
   assert.deepEqual(calls[0], [surrogate, "N".repeat(43), null]);
 });
 
-test("deleted contact identifiers and key fingerprints are scrubbed from diagnostic buffers", async () => {
-  const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
-  const start = app.indexOf("function scrubPairwiseContactDiagnosticTraces(");
-  const end = app.indexOf("\n}", start);
-  assert.ok(start >= 0 && end > start, "diagnostic scrubber must exist");
-  const source = app.slice(start, end + 2);
-  const appLog = { textContent: "unrelated event\ncontact=0123456789abcdef\nshort=01234567\nsha256=" + "f".repeat(64) };
-  const workerLog = { textContent: "other contact\nworker=0123456789ab\nkeep this" };
-  const context = { els: { debugLog: appLog, swDebugLog: workerLog } };
-  vm.runInNewContext(source + '\nscrubPairwiseContactDiagnosticTraces("0123456789abcdef","' + "f".repeat(64) + '")', context);
-  assert.equal(appLog.textContent, "unrelated event");
-  assert.equal(workerLog.textContent, "other contact\nkeep this");
-});
-
 test("SharedWorker deletion blocks in-flight invitation relinking and serializes cleanup", async () => {
   const worker = await readFile(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
   const processor = await readFile(new URL("../js/pairwise-sharedworker-inbox-v2.mjs", import.meta.url), "utf8");
   assert.match(worker, /const deletedPairwiseSurrogates = new Set\(\)/);
   assert.match(worker, /const deletingPairwiseSurrogates = new Set\(\)/);
   assert.match(worker, /BEGIN_DELETE_PAIRWISE_CONTACT/);
-  assert.match(worker, /fingerprintKeyMaterial\(sharedSecret, "shared-secret"\)/);
-  assert.match(worker, /broadcast\("PAIRWISE_CONTACT_DELETED", \{ contactSurrogate, keyFingerprint \}\)/);
+  assert.match(worker, /broadcast\("PAIRWISE_CONTACT_DELETED", \{ contactSurrogate \}\)/);
   assert.match(worker, /ABORT_DELETE_PAIRWISE_CONTACT/);
   assert.match(worker, /deletedPairwiseSurrogates\.add\(contactSurrogate\)/);
   const block = worker.indexOf('deletedPairwiseSurrogates.add(contactSurrogate)');
@@ -229,8 +208,6 @@ test("SharedWorker deletion blocks in-flight invitation relinking and serializes
   assert.match(processor, /deps\.isContactBlocked\?\.\(contact\.contact_surrogate\)/);
   assert.match(processor, /if \(!deps\.isContactDeleted\?\.\(row\.sender_surrogate\)\) await deps\.persistPending\(row\)/);
   const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
-  assert.match(app, /function scrubPairwiseContactDiagnosticTraces/);
-  assert.match(app, /scrubPairwiseContactDiagnosticTraces\(message\.contactSurrogate,message\.keyFingerprint\|\|null\)/);
   const localStore = await readFile(new URL("../js/local-store.js", import.meta.url), "utf8");
   assert.match(localStore, /deletePairwiseContact\(contactSurrogate, sharedSecret = null, ownInvitationUrlToClear = null\)/);
   assert.match(localStore, /for \(const secret of invitationSecrets\) tx\.objectStore\("invitations"\)\.delete\("pairwise:" \+ secret\)/);
