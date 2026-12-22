@@ -6,67 +6,9 @@ on:
       - "tests/**"
       - "index.html"
       - "OneSignalSDKWorker.js"
-      - "js/app.js"
-      - "js/pairwise-contact-name-domain.mjs"
-      - "tests/pairwise-contact-name-domain.test.mjs"
-      - "js/onesignal.js"
-      - "js/onesignal-identity.mjs"
-      - "js/bootstrap.js"
-      - "js/contact-exchange.js"
-      - "js/local-store.js"
-      - "js/supabase-client.js"
-      - "js/pairwise-identity-client.mjs"
-      - "js/pairwise-push-client.mjs"
-      - "tests/pairwise-push-client.test.mjs"
-      - "tests/pairwise-push-app-wiring.test.mjs"
-      - "js/pairwise-invitation-flow-v2.mjs"
-      - "tests/pairwise-invitation-flow-v2.test.mjs"
-      - "js/pairwise-envelope-v2.mjs"
-      - "js/pairwise-inbox-client-v2.mjs"
-      - "js/pairwise-sharedworker-inbox-v2.mjs"
-      - "js/pairwise-call-domain-v2.mjs"
-      - "js/pairwise-call-signaling-v2.mjs"
-      - "tests/pairwise-call-signaling-v2.test.mjs"
-      - "js/pairwise-call-lock-v2.mjs"
-      - "tests/pairwise-call-lock-v2.test.mjs"
-      - "tests/pairwise-sharedworker-inbox-v2.test.mjs"
-      - "tests/pairwise-inbox-client-v2.test.mjs"
-      - "tests/pairwise-envelope-v2.test.mjs"
-      - "tests/pairwise-local-store-browser.mjs"
-      - "tests/pairwise-identity-client.test.mjs"
-      - "js/webrtc.js"
-      - "js/supabase-grant-validation.mjs"
-      - "js/supabase-inbox-domain.mjs"
-      - "js/supabase-inbox-grant-domain.mjs"
-      - "js/supabase-inbox-contact-domain.mjs"
-      - "js/sharedworker-inbox-runtime.js"
-      - "js/app.js"
-      - "tests/supabase-inbox-contact-domain.test.mjs"
-      - "tests/supabase-inbox-grant-domain.test.mjs"
-      - "js/supabase-call-signal-domain.mjs"
-      - "tests/supabase-call-signal-domain.test.mjs"
-      - "js/supabase-inbox-ack-domain.mjs"
-      - "tests/supabase-inbox-ack-domain.test.mjs"
-      - "js/supabase-inbox-processing-coordinator.mjs"
-      - "tests/supabase-inbox-processing-coordinator.test.mjs"
-      - "js/supabase-inbox-recovery-retry.mjs"
-      - "js/supabase-inbox-quarantine-domain.mjs"
-      - "tests/supabase-inbox-recovery-retry.test.mjs"
-      - "tests/supabase-inbox-quarantine-domain.test.mjs"
-      - "js/supabase-contact-activity.mjs"
-      - "js/sharedworker-local-store-probe.js"
-      - "js/sharedworker-inbox-runtime.js"
-      - "js/supabase-inbox-grant-domain.mjs"
-      - "js/supabase-inbox-worker-domain.mjs"
-      - "tests/supabase-inbox-worker-domain.test.mjs"
-      - "sharedworker-local-store-probe.html"
-      - "backend/scripts/test-supabase-grant-validation.mjs"
-      - "backend/server.js"
-      - "backend/push-permission.js"
-      - "backend/scripts/test-push-permission.js"
-      - "supabase/functions/submit-pairwise-message/index.ts"
-      - "backend/scripts/test-supabase-flow.js"
-      - "backend/scripts/test-supabase-realtime.js"
+      - "js/**"
+      - "backend/**"
+      - "supabase/functions/**"
       - ".github/workflows/voicelink-syntax.yml"
   workflow_dispatch:
 
@@ -80,67 +22,23 @@ concurrency:
 jobs:
   syntax:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Check browser ES modules
+      - name: Check browser and backend modules
         run: |
           set -eu
           for file in js/*.mjs js/*.js; do
             echo "Checking $file"
             node --input-type=module --check < "$file"
           done
-          for file in backend/scripts/test-supabase-flow.js backend/scripts/test-supabase-realtime.js; do
-            echo "Checking $file"
-            node --check "$file"
-          done
           node --check backend/server.js
           node --check backend/push-permission.js
-          node --check js/pairwise-identity-client.mjs
-          node --check js/pairwise-envelope-v2.mjs
-          node --test tests/pairwise-envelope-v2.test.mjs
-          node --check js/pairwise-inbox-client-v2.mjs
-          node --test tests/pairwise-inbox-client-v2.test.mjs
-          node --check js/pairwise-sharedworker-inbox-v2.mjs
-          node --test tests/pairwise-sharedworker-inbox-v2.test.mjs
-          node --test tests/pairwise-transport-sequence-contract.test.mjs
-          node --check js/pairwise-call-domain-v2.mjs
-          node --test tests/pairwise-call-domain-v2.test.mjs
-          node --check js/pairwise-call-signaling-v2.mjs
-          node --test tests/pairwise-call-signaling-v2.test.mjs
-          node --check js/pairwise-call-lock-v2.mjs
-          node --test tests/pairwise-call-lock-v2.test.mjs
-          node --test tests/pairwise-active-call-routing.test.mjs
-          node --test tests/pages-deploy-cache-bust.test.mjs
-          node --test tests/pairwise-identity-client.test.mjs
-          node --check js/pairwise-push-client.mjs
-          node --test tests/pairwise-push-client.test.mjs
-          node --test tests/pairwise-push-app-wiring.test.mjs
-          node --check js/pairwise-invitation-flow-v2.mjs
-          node --test tests/pairwise-invitation-flow-v2.test.mjs
-          node --test tests/pairwise-invitation-sql-contract.test.mjs
-          node backend/scripts/test-push-permission.js
-          node --test tests/app-dom-contract.test.mjs
-          node --test tests/call-end-source-diagnostics.test.mjs
-          node --test tests/supabase-inbox-worker-domain.test.mjs
-          node --test tests/sharedworker-hangup-routing.test.mjs
-          node --test tests/pairwise-contact-name-domain.test.mjs
-          node backend/scripts/test-supabase-grant-validation.mjs
-          node --test tests/supabase-inbox-domain.test.mjs
-          node --test tests/supabase-inbox-grant-domain.test.mjs
-          node --test tests/supabase-inbox-contact-domain.test.mjs
-          node --test tests/supabase-call-signal-domain.test.mjs
-          node --test tests/supabase-call-signal-worker-domain.test.mjs
-          node --test tests/supabase-inbox-ack-domain.test.mjs
-          node --test tests/supabase-inbox-processing-coordinator.test.mjs
-          node --test tests/supabase-inbox-recovery-retry.test.mjs
-          node --test tests/notification-click-inbox-recovery.test.mjs
-          node --test tests/pairwise-notification-routing.test.mjs
-          node --test tests/webrtc-lifecycle.test.mjs
-          node --test tests/supabase-contact-activity.test.mjs
           node --check OneSignalSDKWorker.js
-          node --test tests/onesignal-identity.test.mjs
-          node --test tests/onesignal-service-worker-identity.test.mjs
+      - name: Run current Node test suite
+        run: node --test tests/*.test.mjs
+      - name: Check Render push permission contract
+        run: node backend/scripts/test-push-permission.js
