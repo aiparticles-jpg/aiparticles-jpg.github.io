@@ -40,7 +40,7 @@ jobs:
 
           baseline="supabase/migrations/20261222120000_current_pairwise_schema.sql"
           mkdir -p supabase/migrations
-          npx --yes supabase@latest db dump --db-url "$SUPABASE_DB_URL" --schema public,private --file /tmp/current-voicelink-schema.sql
+          npx --yes supabase@latest db dump --remote="$SUPABASE_DB_URL" --schema public,private --file /tmp/current-voicelink-schema.sql
           test -s /tmp/current-voicelink-schema.sql
 
           {
