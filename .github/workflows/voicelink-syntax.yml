@@ -37,16 +37,12 @@ on:
       - "js/webrtc.js"
       - "js/supabase-grant-validation.mjs"
       - "js/supabase-inbox-domain.mjs"
-      - "js/supabase-inbox-chat-domain.mjs"
       - "js/supabase-inbox-grant-domain.mjs"
       - "js/supabase-inbox-contact-domain.mjs"
-      - "js/supabase-inbox-history-domain.mjs"
       - "js/sharedworker-inbox-runtime.js"
       - "js/app.js"
       - "tests/supabase-inbox-contact-domain.test.mjs"
-      - "tests/supabase-inbox-history-domain.test.mjs"
       - "tests/supabase-inbox-grant-domain.test.mjs"
-      - "tests/supabase-inbox-chat-domain.test.mjs"
       - "js/supabase-call-signal-domain.mjs"
       - "tests/supabase-call-signal-domain.test.mjs"
       - "js/supabase-inbox-ack-domain.mjs"
@@ -64,10 +60,8 @@ on:
       - "js/sharedworker-local-store-probe.js"
       - "js/sharedworker-inbox-runtime.js"
       - "js/supabase-inbox-grant-domain.mjs"
-      - "js/supabase-inbox-crypto.mjs"
       - "js/supabase-inbox-worker-domain.mjs"
       - "tests/supabase-inbox-worker-domain.test.mjs"
-      - "tests/sharedworker-inbox-crypto.test.mjs"
       - "sharedworker-local-store-probe.html"
       - "sharedworker-conversation-repository-probe.html"
       - "js/sharedworker-conversation-repository-probe.js"
@@ -140,18 +134,14 @@ jobs:
           node backend/scripts/test-push-permission.js
           node --test tests/app-dom-contract.test.mjs
           node --test tests/call-end-source-diagnostics.test.mjs
-          node tests/sharedworker-inbox-crypto.test.mjs
           node --test tests/supabase-inbox-worker-domain.test.mjs
           node --test tests/sharedworker-hangup-routing.test.mjs
           node --test tests/pairwise-contact-name-domain.test.mjs
           node backend/scripts/test-supabase-grant-validation.mjs
-          node --test tests/supabase-inbox-sequence-domain.test.mjs
           node --test tests/supabase-inbox-domain.test.mjs
           node --test tests/supabase-inbox-protocol-domain.test.mjs
-          node --test tests/supabase-inbox-chat-domain.test.mjs
           node --test tests/supabase-inbox-grant-domain.test.mjs
           node --test tests/supabase-inbox-contact-domain.test.mjs
-          node --test tests/supabase-inbox-history-domain.test.mjs
           node --test tests/supabase-call-signal-domain.test.mjs
           node --test tests/supabase-call-signal-worker-domain.test.mjs
           node --test tests/supabase-inbox-ack-domain.test.mjs
