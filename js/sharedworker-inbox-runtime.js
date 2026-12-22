@@ -456,13 +456,13 @@ function handlePortMessage(port, message) {
       });
       return;
     }
+    if (phase === "begin") deletingPairwiseSurrogates.add(contactSurrogate);
+    else deletingPairwiseSurrogates.delete(contactSurrogate);
     Promise.resolve().then(async () => {
       if (phase === "begin") {
-        deletingPairwiseSurrogates.add(contactSurrogate);
         // Persist incoming transport rows but pause decryption and receipts.
         await pairwiseInboxProcessor.drain().catch(() => {});
       } else {
-        deletingPairwiseSurrogates.delete(contactSurrogate);
         await recoverPairwiseInbox("contact-delete-aborted").catch(() => {});
       }
       return { contactSurrogate, phase };
