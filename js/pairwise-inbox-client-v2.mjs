@@ -203,7 +203,8 @@ export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queu
   }
 
   const acknowledgement = await submitEnvelope(supabase, contact, senderSeq, envelope, pushBootstrap);
-  if (contact.pending_rotation_header && contact.pending_outgoing_secret &&
+  if (typeof envelope.rotation === "string" &&
+      contact.pending_rotation_header && contact.pending_outgoing_secret &&
       contact.pending_outgoing_rsa_public_key && contact.pending_outgoing_rsa_private_key) {
     const transitioned = applyPairwiseOutgoingKeyTransition(contact, {
       newSecret: contact.pending_outgoing_secret,
