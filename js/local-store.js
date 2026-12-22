@@ -85,43 +85,6 @@ function openDatabase() {
         db.createObjectStore("pairwise_meta", { keyPath: "key" });
       }
 
-      // Version 10 is the coordinated transport cutover. The server migration
-      // deletes test Inbox rows and counters, so local transport cursors and
-      // pending Inbox rows must restart in the new sequence domain as well.
-      // Conversation sequence/history, contacts, identities and keys remain intact.
-      // Version 11 intentionally resets local contact identity and contact data.
-      // Issued invitation records are preserved so owners can recover the original
-      // E2EE secret by matching its SHA-256 hash with the server's pair record.
-      if (oldVersion < 11) {
-        for (const name of [
-          "contacts", "history", "conversation", "supabase_outbox", "supabase_inbox_quarantine",
-          "pairwise_contacts", "pairwise_conversation", "pairwise_call_history", "pairwise_outbox",
-          "pairwise_sequence", "pairwise_transport_sequence", "pairwise_inbox_pending",
-          "pairwise_quarantine", "pairwise_pending_call_cancel", "pairwise_meta"
-        ]) {
-          if (db.objectStoreNames.contains(name)) request.transaction.objectStore(name).clear();
-        }
-      }
-
-      if (oldVersion < 10) {
-        request.transaction.objectStore("pairwise_transport_sequence").clear();
-        request.transaction.objectStore("pairwise_inbox_pending").clear();
-        request.transaction.objectStore("pairwise_meta").delete("pairwise_v3_inbox_cursor");
-
-        const outboxCursor = request.transaction.objectStore("pairwise_outbox").openCursor();
-        outboxCursor.onsuccess = () => {
-          const cursor = outboxCursor.result;
-          if (!cursor) return;
-          const record = cursor.value;
-          if (record.sender_seq !== undefined || record.payload !== undefined) {
-            const canReencrypt = !!record.body && typeof record.body === "object" && !Array.isArray(record.body);
-            delete record.sender_seq;
-            delete record.payload;
-            delete record.key_metadata;
-            record.status = canReencrypt ? "preparing" : "legacy_requires_reencrypt";
-            record.updated_at = Date.now();
-            cursor.update(record);
-          }
           cursor.continue();
         };
       }
