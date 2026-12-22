@@ -460,6 +460,15 @@ try {
   // Confirm the recipient actually completed redemption before checking the
   // inviter's asynchronous reconciliation path.
   const surrogateB = await waitForPairwiseContact(userB.page, "User B");
+  // Give the private Realtime wake-up a short window. If it does not arrive,
+  // explicitly request durable Inbox recovery so the test can distinguish
+  // notification delivery from the underlying Inbox/decryption path.
+  await userA.page.waitForTimeout(2000);
+  const realtimeLinkedSurrogate = await readPairwiseContactSurrogate(userA.page);
+  console.log("User A contact after Realtime window:", realtimeLinkedSurrogate || "not yet linked");
+  if (!realtimeLinkedSurrogate) {
+    await userA.page.evaluate(() => window.dispatchEvent(new Event("online")));
+  }
   const surrogateA = await waitForPairwiseContact(userA.page, "User A");
   assert.notEqual(surrogateA, surrogateB,
     "Each viewer must receive a distinct directional contact surrogate.");
