@@ -1,5 +1,5 @@
-const DB_NAME = "voicelink-local";
-const DB_VERSION = 12;
+const DB_NAME = "voicelink-pairwise";
+const DB_VERSION = 1;
 
 let databasePromise;
 
@@ -12,7 +12,6 @@ function openDatabase() {
 
     request.onupgradeneeded = event => {
       const db = request.result;
-      const oldVersion = event.oldVersion;
       if (!db.objectStoreNames.contains("pairwise_issued_invitations")) {
         db.createObjectStore("pairwise_issued_invitations", { keyPath: "invitation_id" });
       }
@@ -46,32 +45,11 @@ function openDatabase() {
         const store = db.createObjectStore("pairwise_inbox_pending", { keyPath: "id" });
         store.createIndex("contact_surrogate", "contact_surrogate");
       }
-      let pairwiseQuarantine;
       if (!db.objectStoreNames.contains("pairwise_quarantine")) {
-        pairwiseQuarantine = db.createObjectStore("pairwise_quarantine", { keyPath: "id" });
-        pairwiseQuarantine.createIndex("contact_surrogate", "contact_surrogate");
-      } else {
-        pairwiseQuarantine = request.transaction.objectStore("pairwise_quarantine");
+        const store = db.createObjectStore("pairwise_quarantine", { keyPath: "id" });
+        store.createIndex("contact_surrogate", "contact_surrogate");
+        store.createIndex("inbox_seq", "inbox_seq");
       }
-      if (pairwiseQuarantine.indexNames.contains("recipient_seq")) {
-        pairwiseQuarantine.deleteIndex("recipient_seq");
-      }
-      if (!pairwiseQuarantine.indexNames.contains("inbox_seq")) {
-        pairwiseQuarantine.createIndex("inbox_seq", "inbox_seq");
-      }
-      // Rename the local diagnostic field with the server Inbox sequence.
-      const quarantineCursor = pairwiseQuarantine.openCursor();
-      quarantineCursor.onsuccess = () => {
-        const cursor = quarantineCursor.result;
-        if (!cursor) return;
-        const record = cursor.value;
-        if (record.recipient_seq !== undefined && record.inbox_seq === undefined) {
-          record.inbox_seq = record.recipient_seq;
-          delete record.recipient_seq;
-          cursor.update(record);
-        }
-        cursor.continue();
-      };
       if (!db.objectStoreNames.contains("pairwise_pending_call_cancel")) {
         const store = db.createObjectStore("pairwise_pending_call_cancel", { keyPath: "id" });
         store.createIndex("contact_surrogate", "contact_surrogate");
@@ -81,32 +59,7 @@ function openDatabase() {
         db.createObjectStore("pairwise_meta", { keyPath: "key" });
       }
 
-      // Version 12 is the final pairwise-only local schema. Preserve only
-      // issued pairwise invitation secrets; remove every UUID-era store.
-      if (oldVersion < 12) {
-        const copyAndDropLegacyStores = () => {
-          const oldNames = ["contacts", "history", "conversation", "supabase_outbox",
-            "supabase_inbox_quarantine", "invitations", "meta"];
-          for (const name of oldNames) {
-            if (db.objectStoreNames.contains(name)) db.deleteObjectStore(name);
-          }
-        };
-        if (db.objectStoreNames.contains("invitations")) {
-          const oldInvitations = request.transaction.objectStore("invitations").getAll();
-          oldInvitations.onsuccess = () => {
-            for (const record of oldInvitations.result || []) {
-              if (record?.kind === "pairwise" && typeof record.invitation_id === "string" &&
-                  /^[A-Za-z0-9_-]{43}$/.test(record.invitation_id)) {
-                request.transaction.objectStore("pairwise_issued_invitations").put({
-                  invitation_id: record.invitation_id,
-                  created_at: Number(record.created_at) || Date.now()
-                });
-              }
-            }
-            copyAndDropLegacyStores();
-          };
-        } else copyAndDropLegacyStores();
-      }
+
     };
 
     request.onsuccess = () => {
@@ -259,14 +212,6 @@ export async function listPairwiseContacts() {
   const done = transactionDone(tx);
   const store = tx.objectStore("pairwise_contacts");
   const records = await requestValue(store.getAll());
-  for (const record of records) {
-    if (Object.prototype.hasOwnProperty.call(record, "conversation_context") ||
-        Object.prototype.hasOwnProperty.call(record, "invitation_key_hash")) {
-      delete record.conversation_context;
-      delete record.invitation_key_hash;
-      store.put(record);
-    }
-  }
   await done;
   return records.sort((a, b) => String(a.display_name || "").localeCompare(String(b.display_name || "")));
 }
@@ -382,7 +327,7 @@ function validatePairwiseJsonObject(value, label = "pairwise body") {
     } else {
       for (const [key, child] of Object.entries(item)) {
         if (PAIRWISE_FORBIDDEN_FIELDS.has(key.toLowerCase())) {
-          throw new TypeError("Pairwise data cannot contain legacy UUID-routing fields.");
+          throw new TypeError("Pairwise data cannot contain identity-routing fields.");
         }
         visit(child);
       }
@@ -641,7 +586,7 @@ export async function enqueuePairwiseOutboxMessage(contactSurrogate, type, body,
   return queued;
 }
 
-/** Assign a transport number to an older preparing Outbox item that still
+/** Assign a transport number to an preparing Outbox item that still
  * has plaintext body. The number and Outbox update commit atomically. */
 export async function ensurePairwiseOutboxTransportSequence(messageId) {
   if (typeof messageId !== "string" || !messageId) throw new TypeError("A pairwise Outbox message ID is required.");
@@ -656,7 +601,7 @@ export async function ensurePairwiseOutboxTransportSequence(messageId) {
     if (!record) { tx.abort(); return; }
     if (record.sender_seq != null) { result = record; return; }
     if (record.status !== "preparing" || !record.body || typeof record.body !== "object") {
-      record.status = "legacy_requires_reencrypt";
+      record.status = "invalid_requires_recreate";
       record.updated_at = Date.now();
       outbox.put(record);
       result = record;
