@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2 } from "../js/pairwise-inbox-client-v2.mjs";
 import { encryptPairwiseRotationEnvelopeV2 } from "../js/pairwise-rotation-envelope-v2.mjs";
+import { createPairwiseRsaKeyPair, createPairwiseRotationMaterial } from "../js/pairwise-rotation-keys-v2.mjs";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 const secret = "A".repeat(43);
@@ -31,6 +32,41 @@ test("pairwise Inbox fetch persists raw envelopes and defers decryption from tra
   assert.equal(inbox[0].message, undefined);
   assert.deepEqual(await decryptPairwiseInboxRowV2(contact, inbox[0]), message);
   assert.doesNotMatch(JSON.stringify(inbox[0]), /A to B|m-a1/);
+});
+
+test("Inbox rotation is decrypted with the old key first and the body with the unwrapped new key", async () => {
+  const recipientRsa = await createPairwiseRsaKeyPair();
+  const generated = await createPairwiseRotationMaterial(recipientRsa.publicKey);
+  const message = { type: "PAIRWISE_CONTACT_LINKED", seq: "1", body: { invitation_id: secret } };
+  const senderSeq = "22";
+  const envelope = await encryptPairwiseRotationEnvelopeV2({
+    sharedSecret: generated.sharedSecret,
+    rotationSecret: secret,
+    rotationHeader: {
+      wrapped_symmetric_key: generated.wrappedSymmetricKey,
+      new_public_key: generated.newPublicKey
+    },
+    localIsCanonicalA: true,
+    senderSeq,
+    message
+  });
+  const receiver = {
+    ...contact,
+    own_rsa_private_keys: [{ public_key: recipientRsa.publicKey, private_key: recipientRsa.privateKey }]
+  };
+  const row = {
+    message_id: "rotation-1",
+    inbox_seq: "1",
+    sender_seq: senderSeq,
+    sender_surrogate: contact.contact_surrogate,
+    payload: envelope,
+    created_at: stamp
+  };
+  const opened = await decryptPairwiseInboxRowV2(receiver, row);
+  assert.deepEqual(opened, message);
+  assert.equal(opened.__pairwise_key_transition.rotation, true);
+  assert.equal(opened.__pairwise_key_transition.newSecret, generated.sharedSecret);
+  assert.equal(opened.__pairwise_key_transition.newPublicKey, generated.newPublicKey);
 });
 
 test("Inbox rows reject the -1 cursor sentinel as a record sequence", async () => {
