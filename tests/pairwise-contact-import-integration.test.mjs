@@ -195,7 +195,6 @@ test("actual app excludes the resolved existing contact from the final name-coll
 test("actual app rebases a redeemed pair on the latest local E2EE secret before saving", async () => {
   const existing = {
     contact_surrogate: "stable-existing-surrogate",
-    invitation_key_hash: "hash:new-invite",
     local_is_canonical_a: true,
     shared_secret: "O".repeat(43),
     permission_ciphertext: "old-permission",
