@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = path => readFile(new URL("../" + path, import.meta.url), "utf8");
-const [migration, projectionMigration, contactLinkedMigration, store, client, processor, envelope, edge, runtime, app] = await Promise.all([
+const [migration, projectionMigration, contactLinkedMigration, contactLinkedInboxMigration, store, client, processor, envelope, edge, runtime, app] = await Promise.all([
   read("supabase/migrations/20261221122535_pairwise_transport_and_inbox_sequences_v1.sql"),
   read("supabase/migrations/20261221123451_pairwise_inbox_surrogate_projection_v1.sql"),
   read("supabase/migrations/20261221124117_pairwise_contact_linked_notification_v1.sql"),
+  read("supabase/migrations/20261222150000_pairwise_contact_linked_inbox_message_v1.sql"),
   read("js/local-store.js"),
   read("js/pairwise-inbox-client-v2.mjs"),
   read("js/pairwise-sharedworker-inbox-v2.mjs"),
@@ -42,15 +43,18 @@ test("recipient-view sender surrogate is projected from current pairwise_contact
   assert.match(projectionMigration, /sender_surrogate', v_sender_surrogate/);
 });
 
-test("invitation owner refreshes local contact without exposing the redeemer", () => {
-  assert.match(contactLinkedMigration, /realtime\.send\(/);
-  assert.match(contactLinkedMigration, /jsonb_build_object\('type', 'PAIRWISE_CONTACT_LINKED'\)/);
-  assert.match(contactLinkedMigration, /'inbox:' \|\| v_owner::text/);
-  assert.doesNotMatch(contactLinkedMigration, /jsonb_build_object\([^)]*p_redeemer_id/);
-  assert.match(runtime, /event: "PAIRWISE_CONTACT_LINKED"/);
-  assert.match(app, /message\.type==="PAIRWISE_CONTACT_LINKED"/);
-  assert.match(app, /restoreIssuedPairwiseContactSecrets\(getSupabaseClient\(\),issuedPairwiseInvitations\)/);
-  assert.match(app, /savePairwiseContact\(contact\)/);
+test("contact-linked control is sent as an encrypted Inbox message after local save", () => {
+  assert.match(contactLinkedMigration, /realtime\.send\(/); // historical migration, removed by the next migration
+  assert.match(contactLinkedInboxMigration, /drop trigger if exists pairwise_invitation_contact_linked_broadcast/);
+  assert.match(contactLinkedInboxMigration, /drop function if exists private\.broadcast_pairwise_contact_linked_v1/);
+  assert.match(contactLinkedInboxMigration, /drop column if exists invitation_key_hash/);
+  assert.doesNotMatch(contactLinkedInboxMigration, /realtime\.send/);
+  assert.doesNotMatch(runtime, /event: "PAIRWISE_CONTACT_LINKED"/);
+  assert.match(runtime, /resolveUnlinkedPairwiseContact/);
+  assert.match(runtime, /decryptPairwiseEnvelopeV2/);
+  assert.match(app, /publishPairwiseTypedMessageInWorker\(savedContact,"PAIRWISE_CONTACT_LINKED",\{invitation_id:invitationId\}\)/);
+  assert.match(app, /message\.type==="PAIRWISE_CONTACT_LINKED"/); // SharedWorker-to-tab notification only
+  assert.doesNotMatch(app, /restoreIssuedPairwiseContactSecrets/);
 });
 
 test("server Inbox uses one random uint24 origin per recipient and increments globally", () => {
