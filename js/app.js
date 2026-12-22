@@ -1278,20 +1278,6 @@ async function startSupabaseInbox(){
   throw new Error("Не удалось запустить обязательный SharedWorker Inbox: "+(error.message||String(error)));
  }
 }
-function formatInvitationAge(timestamp){
- const elapsed=Math.max(0,Date.now()-Number(timestamp));
- if(elapsed<30000)return "только что";
- const rtf=new Intl.RelativeTimeFormat("ru",{numeric:"always"});
- const minutes=elapsed/60000;
- if(minutes<60)return rtf.format(-Math.max(1,Math.round(minutes)),"minute");
- const hours=elapsed/3600000;
- if(hours<24)return rtf.format(-Math.max(1,Math.round(hours)),"hour");
- const days=elapsed/86400000;
- if(days<30)return rtf.format(-Math.max(1,Math.round(days)),"day");
- const months=days/30.4375;
- if(months<12)return rtf.format(-Math.max(1,Math.round(months)),"month");
- return rtf.format(-Math.max(1,Math.round(days/365.25)),"year");
-}
 async function nextGeneratedContactName(){
  const contacts=await listPairwiseContacts();
  let maxNumber=0;
