@@ -18,7 +18,12 @@ const supabase={
  }}
 };
 const pkg=await createPairwiseInvitation(supabase,{display_name:"Damir",subscription_id:"11111111-1111-4111-8111-111111111111"});
-assert.deepEqual(pkg,{version:"2026-12-17",invitation_id:invitationId,display_name:"Damir"});
+assert.equal(pkg.version,"2026-12-23");
+assert.equal(pkg.invitation_id,invitationId);
+assert.equal(pkg.display_name,"Damir");
+assert.match(pkg.creator_public_key_ciphertext,/^[A-Za-z0-9_-]{300,800}$/);
+assert.equal(pkg.creator_key_material.privateKey.type,"private");
+assert.equal(pkg.creator_key_material.publicKey.length>300,true);
 assert.deepEqual(calls[0],{kind:"function",name:"create-pairwise-invitation",args:{body:{subscription_id:"11111111-1111-4111-8111-111111111111"}}});
 assert.deepEqual(parsePairwiseInvitationPackage(pkg),pkg);
 assert.throws(()=>parsePairwiseInvitationPackage({...pkg,user_id:"11111111-1111-4111-8111-111111111111"}));

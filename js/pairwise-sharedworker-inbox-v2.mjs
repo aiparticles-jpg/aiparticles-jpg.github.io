@@ -37,6 +37,7 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
       if (!deps.isContactBlocked?.(contact.contact_surrogate)) await deps.quarantine(row, reason);
       await deps.deletePending(inboxSeq);
     };
+    let linkedInvitationId = null;
     let message = row.message;
     if (!message && typeof deps.decryptMessage === "function") {
       try {
@@ -103,45 +104,38 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
         await quarantine("invalid_pairwise_contact_linked");
         return false;
       }
-      deps.onContactLinked?.(contact.contact_surrogate);
+      linkedInvitationId = message.body.invitation_id;
     } else if (PAIRWISE_CALL_TYPES.has(message.type) && typeof deps.handleCallMessage === "function") {
       if (deps.isContactBlocked?.(contact.contact_surrogate)) return false;
       await deps.handleCallMessage({ contact, row, message, senderSeq, inboxSeq });
       deps.onCallUpdated?.(contact.contact_surrogate, message.type, message.body.call_id);
-    } else if (message.type === "rotation_request" || message.type === "rotation_response") {
-      // Rotation bodies are validated and applied below, in sender sequence.
     } else {
       await quarantine("unsupported_pairwise_message_type");
       return false;
     }
 
-    if (message.type === "rotation_request") {
-      if (typeof deps.handleRotationRequest !== "function" ||
-          await deps.handleRotationRequest({ contact, row, message }) !== true) {
-        await quarantine("invalid_pairwise_rotation_request");
-        return false;
-      }
-    } else if (message.type === "rotation_response") {
-      if (typeof deps.handleRotationResponse !== "function" ||
-          await deps.handleRotationResponse({ contact, row, message }) !== true) {
-        await quarantine("invalid_pairwise_rotation_response");
-        return false;
-      }
-    }
-
-    if (typeof deps.onAuthenticatedMessage === "function") {
-      await deps.onAuthenticatedMessage({
-        contact, row, message,
-        keySlot: message.__pairwise_key_slot || "current",
-        keyDiagnostic: message.__pairwise_key_diagnostic || null
-      });
-    }
-
-    // Internal message.seq remains owned by the existing conversation logic.
-    // It is never compared with or substituted for the transport sender_seq.
+    // Commit the key transition, inner sequence and pending-row deletion as
+    // one IndexedDB transaction. If the transaction fails, the old keys and
+    // pending encrypted row remain available for an exact retry.
     if (deps.isContactBlocked?.(contact.contact_surrogate)) return false;
-    await deps.advanceIncomingSequence(contact.contact_surrogate, innerSeq);
-    await deps.deletePending(inboxSeq);
+    const keyTransition = message.__pairwise_key_transition || null;
+    if (typeof deps.commitAuthenticatedMessage === "function") {
+      await deps.commitAuthenticatedMessage({ contact, row, message, keyTransition, innerSeq, inboxSeq });
+    } else {
+      if (typeof deps.onAuthenticatedMessage === "function") {
+        await deps.onAuthenticatedMessage({
+          contact, row, message, keyTransition,
+          keyDiagnostic: message.__pairwise_key_diagnostic || null
+        });
+      }
+      // Compatibility path for isolated processor tests without the durable
+      // atomic commit dependency. Production SharedWorker always supplies it.
+      await deps.advanceIncomingSequence(contact.contact_surrogate, innerSeq);
+      await deps.deletePending(inboxSeq);
+    }
+    if (linkedInvitationId && typeof deps.onContactLinked === "function") {
+      try { await deps.onContactLinked({ contact, row, message, invitationId: linkedInvitationId }); } catch {}
+    }
     return true;
   }
 

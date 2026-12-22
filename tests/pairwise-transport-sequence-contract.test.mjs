@@ -11,7 +11,7 @@ const [migration, projectionMigration, contactLinkedMigration, contactLinkedInbo
   read("js/local-store.js"),
   read("js/pairwise-inbox-client-v2.mjs"),
   read("js/pairwise-sharedworker-inbox-v2.mjs"),
-  read("js/pairwise-envelope-v2.mjs"),
+  read("js/pairwise-rotation-envelope-v2.mjs"),
   read("supabase/functions/submit-pairwise-message/index.ts"),
   read("js/sharedworker-inbox-runtime.js"),
   read("js/app.js")
@@ -51,7 +51,8 @@ test("contact-linked control is sent as an encrypted Inbox message after local s
   assert.doesNotMatch(contactLinkedInboxMigration, /realtime\.send/);
   assert.doesNotMatch(runtime, /event: "PAIRWISE_CONTACT_LINKED"/);
   assert.match(runtime, /resolveUnlinkedPairwiseContact/);
-  assert.match(runtime, /decryptPairwiseEnvelopeV2/);
+  assert.match(runtime, /decryptPairwiseRotationHeaderV2/);
+  assert.match(runtime, /decryptPairwiseRotationBodyV2/);
   assert.match(app, /publishPairwiseTypedMessageInWorker\(savedContact,"PAIRWISE_CONTACT_LINKED",\{invitation_id:invitationId\},"pairwise-contact-linked:"\+invitationId\)/);
   assert.match(app, /message\.type==="PAIRWISE_CONTACT_LINKED"/); // SharedWorker-to-tab notification only
   assert.doesNotMatch(app, /restoreIssuedPairwiseContactSecrets/);
@@ -104,9 +105,15 @@ test("incoming transport acceptance and pending Inbox persistence are independen
   assert.match(runtime, /const DB_VERSION = 1/);
 });
 
-test("new AES-GCM AAD excludes both internal and transport sequence metadata", () => {
-  assert.match(envelope, /function associatedData\(direction\)/);
-  assert.doesNotMatch(envelope, /legacyAssociatedData|legacySenderSeq|sender_seq=/);
+test("new AES-GCM AAD binds transport sender_seq but excludes server-assigned Inbox metadata", () => {
+  assert.match(envelope, /function associatedData\(\{ direction, senderSeq, purpose/);
+  assert.match(envelope, /sender_seq=/);
+  assert.match(envelope, /rotation=/);
+  assert.doesNotMatch(envelope, /inbox_seq=|created_at=/);
+  const aadStart = envelope.indexOf("function associatedData");
+  const aadEnd = envelope.indexOf("\n}", aadStart);
+  assert.ok(aadStart >= 0 && aadEnd > aadStart);
+  assert.doesNotMatch(envelope.slice(aadStart, aadEnd), /message\.seq|inbox_seq|created_at/);
 });
 
 test("Edge Function accepts zero as a valid sender transport origin", () => {
