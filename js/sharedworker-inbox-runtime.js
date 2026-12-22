@@ -22,6 +22,7 @@ const DB_VERSION = 1;
 const AUTH_KEY = "voicelink-supabase-auth-v1";
 const ports = new Set();
 const deletedPairwiseSurrogates = new Set();
+const deletingPairwiseSurrogates = new Set();
 const pendingSessionUpdates = new Map();
 const connectedPorts = new Set();
 let client = null;
@@ -110,7 +111,7 @@ async function resolveUnlinkedPairwiseContact(row) {
   if (!row || typeof row.sender_surrogate !== "string" ||
       !/^[0-9a-f]{16}$/.test(row.sender_surrogate) ||
       row.payload?.v !== 2 || typeof row.payload?.data !== "string") return null;
-  if (deletedPairwiseSurrogates.has(row.sender_surrogate)) return null;
+  if (deletedPairwiseSurrogates.has(row.sender_surrogate) || deletingPairwiseSurrogates.has(row.sender_surrogate)) return null;
   const issued = await listIssuedPairwiseInvitations();
   const invitationIds = [...new Set(issued.map(item => item?.invitation_id)
     .filter(value => typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value)))];
@@ -149,7 +150,7 @@ async function resolveUnlinkedPairwiseContact(row) {
     shared_secret: match.secret,
     local_is_canonical_a: match.localIsCanonicalA
   });
-  if (deletedPairwiseSurrogates.has(row.sender_surrogate)) {
+  if (deletedPairwiseSurrogates.has(row.sender_surrogate) || deletingPairwiseSurrogates.has(row.sender_surrogate)) {
     await deletePairwiseContact(row.sender_surrogate);
     return null;
   }
@@ -170,6 +171,8 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
     ? Promise.resolve([]) : listPairwiseInboxPending(contactSurrogate),
   deletePending: deletePairwiseInboxPending,
   isContactDeleted: contactSurrogate => deletedPairwiseSurrogates.has(contactSurrogate),
+  isContactBlocked: contactSurrogate => deletedPairwiseSurrogates.has(contactSurrogate) ||
+    deletingPairwiseSurrogates.has(contactSurrogate),
   advanceIncomingSequence: (contactSurrogate, seq) => deletedPairwiseSurrogates.has(contactSurrogate)
     ? Promise.resolve() : advancePairwiseIncomingSequence(contactSurrogate, seq),
   persistConversationEvent: event => deletedPairwiseSurrogates.has(event.contact_surrogate)
@@ -383,6 +386,8 @@ const PAIRWISE_CLIENT_REQUESTS = new Set([
   "STATUS",
   "RECOVER",
   "PUBLISH_PAIRWISE_OUTBOUND_MESSAGE",
+  "BEGIN_DELETE_PAIRWISE_CONTACT",
+  "ABORT_DELETE_PAIRWISE_CONTACT",
   "DELETE_PAIRWISE_CONTACT"
 ]);
 
@@ -432,9 +437,47 @@ function handlePortMessage(port, message) {
         broadcast("WORKER_ERROR", { message: "Realtime auth update: " + message });
       });
     }
+  } else if (data.type === "BEGIN_DELETE_PAIRWISE_CONTACT" ||
+      data.type === "ABORT_DELETE_PAIRWISE_CONTACT") {
+    const contactSurrogate = String(data.contactSurrogate || "");
+    const localUserId = String(data.localUserId || "").toLowerCase();
+    const phase = data.type === "BEGIN_DELETE_PAIRWISE_CONTACT" ? "begin" : "abort";
+    if (!/^[0-9a-f]{16}$/.test(contactSurrogate)) {
+      send(port, "PAIRWISE_CONTACT_DELETE_PHASE_RESULT", {
+        requestId: data.requestId, phase, ok: false,
+        error: { name: "TypeError", message: "Invalid pairwise contact surrogate." }
+      });
+      return;
+    }
+    if (userId && localUserId && userId !== localUserId) {
+      send(port, "PAIRWISE_CONTACT_DELETE_PHASE_RESULT", {
+        requestId: data.requestId, phase, ok: false,
+        error: { name: "Error", message: "SharedWorker user identity mismatch." }
+      });
+      return;
+    }
+    Promise.resolve().then(async () => {
+      if (phase === "begin") {
+        deletingPairwiseSurrogates.add(contactSurrogate);
+        // Persist incoming transport rows but pause decryption and receipts.
+        await pairwiseInboxProcessor.drain().catch(() => {});
+      } else {
+        deletingPairwiseSurrogates.delete(contactSurrogate);
+        await recoverPairwiseInbox("contact-delete-aborted").catch(() => {});
+      }
+      return { contactSurrogate, phase };
+    }).then(result => {
+      send(port, "PAIRWISE_CONTACT_DELETE_PHASE_RESULT", { requestId: data.requestId, phase, ok: true, result });
+    }).catch(error => {
+      send(port, "PAIRWISE_CONTACT_DELETE_PHASE_RESULT", {
+        requestId: data.requestId, phase, ok: false,
+        error: { name: String(error?.name || "Error"), message: String(error?.message || error).slice(0, 240) }
+      });
+    });
   } else if (data.type === "DELETE_PAIRWISE_CONTACT") {
     const contactSurrogate = String(data.contactSurrogate || "");
     const localUserId = String(data.localUserId || "").toLowerCase();
+    const sharedSecret = data.sharedSecret == null ? null : String(data.sharedSecret);
     if (!/^[0-9a-f]{16}$/.test(contactSurrogate)) {
       send(port, "PAIRWISE_CONTACT_DELETE_RESULT", {
         requestId: data.requestId, ok: false,
@@ -449,11 +492,12 @@ function handlePortMessage(port, message) {
       });
       return;
     }
-    // Block the contact synchronously before any in-flight Inbox continuation resumes.
+    deletingPairwiseSurrogates.delete(contactSurrogate);
     deletedPairwiseSurrogates.add(contactSurrogate);
     Promise.resolve().then(async () => {
-      await pairwiseInboxProcessor.drain().catch(() => {});
-      await deletePairwiseContact(contactSurrogate);
+      await pairwiseInboxProcessor.drain().catch(error =>
+        broadcast("WORKER_DEBUG", { message: "[Pairwise deletion] Inbox drain ended with: " + String(error?.message || error) }));
+      await deletePairwiseContact(contactSurrogate, sharedSecret);
       broadcast("PAIRWISE_CONTACT_DELETED", { contactSurrogate });
       return { contactSurrogate };
     }).then(result => {
