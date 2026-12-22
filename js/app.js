@@ -1465,85 +1465,33 @@ function formatInvitationAge(timestamp){
  if(months<12)return rtf.format(-Math.max(1,Math.round(months)),"month");
  return rtf.format(-Math.max(1,Math.round(days/365.25)),"year");
 }
-let generatedContactNameNumber=null;
-let generatedContactNameInitialization=null;
 async function nextGeneratedContactName(){
- if(generatedContactNameNumber===null){
-  if(!generatedContactNameInitialization){
-   generatedContactNameInitialization=listContacts().then(contacts=>{
-    let maxNumber=0;
-    for(const contact of contacts){
-     const match=/^Новый контакт\s+(\d+)$/i.exec(String(contact.name||"").trim());
-     if(match)maxNumber=Math.max(maxNumber,Number(match[1])||0);
-    }
-    generatedContactNameNumber=maxNumber;
-   }).catch(error=>{generatedContactNameInitialization=null;throw error});
-  }
-  await generatedContactNameInitialization;
+ const contacts=await listPairwiseContacts();
+ let maxNumber=0;
+ for(const contact of contacts){
+  const match=/^Новый контакт\\s+(\\d+)$/i.exec(String(contact.display_name||"").trim());
+  if(match)maxNumber=Math.max(maxNumber,Number(match[1])||0);
  }
- generatedContactNameNumber++;
- return "Новый контакт "+generatedContactNameNumber;
-}
-async function acceptContactRequest(){
- const peer=els.peer.value;
- const contact=await getContact(peer);
- if(!contact?.request_pending)return;
- els.acceptContactRequest.disabled=true;
- try{
-  await saveContact({...contact,request_pending:false,last_interaction_at:new Date().toISOString()});
-  await refreshContactOptions(peer);
-  setStatus("Контакт добавлен","Теперь можно звонить этому контакту.","idle");
-  debug("Запрос принят; контакт "+contact.name+" поднят на первое место в списке.");
- }catch(error){
-  showError("Не удалось добавить контакт: "+(error.message||String(error)));
- }finally{
-  els.acceptContactRequest.disabled=false;
-  updateCallButtons();
- }
-}
-
-async function declineContactRequest(){
- const peer=els.peer.value;
- const contact=await getContact(peer);
- if(!contact?.request_pending)return;
- els.declineContactRequest.disabled=true;
- try{
-  await deleteContact(peer);
- 
-  await refreshContactOptions();
-  closeContactScreen();
-  clearError();
-  debug("Запрос от "+contact.name+" отклонён и удалён из локального списка.");
- }catch(error){
-  showError("Не удалось отклонить запрос: "+(error.message||String(error)));
- }finally{
-  els.declineContactRequest.disabled=false;
- }
+ return "Новый контакт "+(maxNumber+1);
 }
 
 async function saveSelectedContactName(){
  const peer=els.peer.value;
  const name=els.editContactName.value.trim();
- if(!isPairwiseUiPeer(peer)&&(!SupabaseSecureSignaling.validUserId(peer)||peer===state.me)){showError("Сначала выберите сохранённый контакт.");return}
+ if(!isPairwiseUiPeer(peer)){showError("Сначала выберите pairwise-контакт.");return}
  if(!name){showError("Укажите имя контакта.");els.editContactName.focus();return}
  if(state.connecting||state.callStarted||state.peerPresent||state.outgoingCall||state.incomingCall){showError("Завершите текущий вызов, чтобы изменить имя контакта.");return}
  els.saveContactName.disabled=true;
  try{
-  if(isPairwiseUiPeer(peer)){
-   const contact=await getPairwiseContact(peer.slice("pairwise:".length));
-   if(!contact)throw Error("Pairwise-контакт не найден в локальной адресной книге.");
-   await savePairwiseContact({
-    contact_surrogate:contact.contact_surrogate,
-    display_name:name,
-    permission_ciphertext:contact.permission_ciphertext,
-    shared_secret:contact.shared_secret,
-    local_is_canonical_a:contact.local_is_canonical_a,
-   });
-  }else{
-   const contact=await getContact(peer);
-   if(!contact)throw Error("Контакт не найден в локальной адресной книге.");
-   await saveContact({...contact,name});
-  }
+  const contact=await getPairwiseContact(peer.slice("pairwise:".length));
+  if(!contact)throw Error("Pairwise-контакт не найден в локальной адресной книге.");
+  await savePairwiseContact({
+   contact_surrogate:contact.contact_surrogate,
+   display_name:name,
+   permission_ciphertext:contact.permission_ciphertext,
+   shared_secret:contact.shared_secret,
+   local_is_canonical_a:contact.local_is_canonical_a,
+  });
   await refreshContactOptions(peer);
   els.contactScreenName.textContent=name;
   const updatedItem=Array.from(els.contactList.querySelectorAll(".contact-list-item")).find(item=>item.dataset.peer===peer);
@@ -1565,7 +1513,7 @@ async function saveSelectedContactName(){
 
 async function deleteSelectedContact(){
  const peer=els.peer.value;
- if(!isPairwiseUiPeer(peer)&&!SupabaseSecureSignaling.validUserId(peer)){
+ if(!isPairwiseUiPeer(peer)){
   showError("Сначала выберите сохранённый контакт.");
   return;
  }
@@ -1576,8 +1524,7 @@ async function deleteSelectedContact(){
  const name=els.peer.selectedOptions[0]?.textContent||"контакт";
  els.confirmDeleteContact.disabled=true;
  try{
-  if(isPairwiseUiPeer(peer))await deletePairwiseContact(peer.slice("pairwise:".length));
-  else{await deleteContact(peer);clearSentContactRequest(peer);}
+  await deletePairwiseContact(peer.slice("pairwise:".length));
   await refreshContactOptions();
   closeContactScreen();
   clearError();
