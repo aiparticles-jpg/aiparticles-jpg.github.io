@@ -20,9 +20,9 @@ begin
 
     insert into private.pairwise_contacts(user_a,user_b,user_a_surrogate_for_b,user_b_surrogate_for_a)
     values(v_a,v_b,v_b_surrogate,v_a_surrogate);
-    insert into public.diagnostic_sessions(user_id,app_version,metadata,app_log,service_worker_log)
-    values (v_a,'test','{}'::jsonb,'pairwise contact '||v_a_surrogate,''),
-           (v_b,'test','{}'::jsonb,'pairwise contact '||v_b_surrogate,'');
+    insert into public.diagnostic_sessions(user_id,captured_at,app_version,metadata,app_log,service_worker_log)
+    values (v_a,clock_timestamp(),'test','{}'::jsonb,'pairwise contact '||v_a_surrogate,''),
+           (v_b,clock_timestamp(),'test','{}'::jsonb,'pairwise contact '||v_b_surrogate,'');
 
     perform set_config('request.jwt.claim.sub',v_a::text,true);
     perform set_config('request.jwt.claims',jsonb_build_object('sub',v_a::text,'role','authenticated','is_anonymous',true)::text,true);
