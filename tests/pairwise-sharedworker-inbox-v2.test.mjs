@@ -227,25 +227,26 @@ test("call handler failure leaves the accepted transport row durable for retry",
   assert.equal(pending, true);
   assert.match(quarantined[0].reason, /call state write failed/);
 });
-test("unknown sender is initialized only by a valid encrypted contact-linked Inbox message", async () => {
+test("unknown sender rows are retained until the encrypted contact-linked message bootstraps the contact", async () => {
   const sender = "c".repeat(16);
-  const raw = {
-    message_id: "link-1", inbox_seq: "0", sender_surrogate: sender, sender_seq: "9000000",
-    payload: { v: 2, data: "encrypted-link" }, created_at: stamp
-  };
+  const rawRows = [
+    { message_id: "older-1", inbox_seq: "0", sender_surrogate: sender, sender_seq: "9000000",
+      payload: { v: 2, data: "encrypted-older" }, created_at: stamp },
+    { message_id: "link-1", inbox_seq: "1", sender_surrogate: sender, sender_seq: "9000001",
+      payload: { v: 2, data: "encrypted-link" }, created_at: stamp }
+  ];
   const saved = { contact_surrogate: sender, shared_secret: "A".repeat(43), local_is_canonical_a: false };
   let linked = null, resolved = 0;
-  const f = fixture([raw], {
+  const f = fixture(rawRows, {
     contacts: [],
     resolveUnknownContact: async row => {
       resolved++;
-      assert.equal(row.sender_surrogate, sender);
+      if (row.inbox_seq === "0") return null;
       return saved;
     },
-    decryptMessage: async () => ({
-      type: "PAIRWISE_CONTACT_LINKED", seq: "1",
-      body: { invitation_id: "B".repeat(43) }
-    }),
+    decryptMessage: async (_contact, row) => row.inbox_seq === "0"
+      ? { type: "text", seq: "1", body: { message_id: "older-1", text: "earlier message" } }
+      : { type: "PAIRWISE_CONTACT_LINKED", seq: "2", body: { invitation_id: "B".repeat(43) } },
     handleContactLinked: async ({ contact, message }) => {
       assert.equal(contact.contact_surrogate, sender);
       assert.deepEqual(message.body, { invitation_id: "B".repeat(43) });
@@ -256,12 +257,14 @@ test("unknown sender is initialized only by a valid encrypted contact-linked Inb
   });
   const result = await f.processor.drain();
   assert.equal(result.status, "ok");
-  assert.equal(result.processed, 1);
-  assert.equal(resolved, 1);
+  assert.equal(result.processed, 2);
+  assert.equal(resolved, 2);
   assert.equal(linked, sender);
-  assert.equal(f.cursor, "0");
-  assert.equal(f.transport.get(sender), "9000000");
-  assert.equal(f.inner.get(sender), "1");
+  assert.equal(f.cursor, "1");
+  assert.equal(f.transport.get(sender), "9000001");
+  assert.equal(f.inner.get(sender), "2");
+  assert.equal(f.events.length, 1);
+  assert.equal(f.events[0].text, "earlier message");
   assert.equal(f.pending.size, 0);
   assert.equal(f.quarantine.length, 0);
 });
