@@ -103,7 +103,7 @@ try {
         return new NativeSharedWorker(...args);
       }
       const workerUrl = new URL("/tests/sharedworker-inbox-runtime.startup.generated.mjs", window.location.href).href;
-      const nativeWorker = new NativeSharedWorker(workerUrl, args[1] || { name: "voicelink-inbox-runtime-v1", type: "module" });
+      const nativeWorker = new NativeSharedWorker(workerUrl, args[1] || { name: "voicelink-pairwise-inbox-v2", type: "module" });
       window.__voiceLinkSharedWorkerCreated = true;
       nativeWorker.addEventListener("error", event => { window.__voiceLinkSharedWorkerError = event.message || "worker error"; });
       const trackedPort = nativeWorker.port;
