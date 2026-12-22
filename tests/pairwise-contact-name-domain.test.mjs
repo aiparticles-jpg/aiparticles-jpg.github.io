@@ -15,19 +15,19 @@ test("existing identity + changed name supports rename and keep-current-name",()
  assert.equal(choosePairwiseContactDisplayName({requestedName:"Новое имя",existingContact:own,keepExistingName:true}),"Дамир");
 });
 test("new identity + free name is allowed",()=>{
- const s=await resolvePairwiseContactNameState({invitation:{invitation_id:"new-invite"},contacts:[own,other],name:"Новый контакт"});
+ const s=resolvePairwiseContactNameState({invitation:{invitation_id:"new-invite"},contacts:[own,other],name:"Новый контакт"});
  assert.equal(s.existingContact,null);assert.equal(s.nameConflict,false);
  assert.equal(hasPairwiseContactNameConflict([own,other],"Новый контакт"),false);
 });
 test("new identity + occupied name is blocked with trim/case/NFC normalization",()=>{
- const s=await resolvePairwiseContactNameState({invitation:{invitation_id:"new-invite"},contacts:[own,other],name:" АЛИНА "});
+ const s=resolvePairwiseContactNameState({invitation:{invitation_id:"new-invite"},contacts:[own,other],name:" АЛИНА "});
  assert.equal(s.nameConflict,true);assert.equal(hasPairwiseContactNameConflict([own,other],"Алина"),true);
  assert.equal(hasPairwiseContactNameConflict([own,other],"Свободное"),false);
  assert.equal(normalizePairwiseContactName("е\u0308"),normalizePairwiseContactName("ё"));
 });
 test("stable identity takes precedence over a name used by another record",()=>{
  const same={...own,display_name:"Алина"};
- const s=await resolvePairwiseContactNameState({invitation:{invitation_id:"own-invite"},contacts:[same,other],name:"Алина"});
+ const s=resolvePairwiseContactNameState({invitation:{invitation_id:"own-invite"},contacts:[same,other],name:"Алина"});
  assert.equal(s.existingContact,same);assert.equal(s.nameConflict,false);
 });
 test("final pre-save recheck detects a collision introduced after initial validation",()=>{
