@@ -1,25 +1,37 @@
-# Voice Link
+# VoiceLink
 
-Experimental two-person browser voice calling app hosted as a static GitHub Pages site.
+VoiceLink is a static browser application for private, end-to-end encrypted messaging and direct voice calls.
 
-## Architecture
+Production app: https://aiparticles-jpg.github.io/
 
-- **Frontend:** static HTML/CSS/JavaScript in the repository root.
-- **Signaling:** Cloudflare Worker + SQLite-backed Durable Object in `worker/`.
-- **Primary audio:** direct WebRTC using Google STUN; no TURN server.
-- **Fallback audio:** encrypted 16 kHz mono PCM frames over WebSocket/TCP through the Worker.
+## Current architecture
 
-## Setup
+- **Frontend:** static HTML, CSS, and JavaScript served by GitHub Pages.
+- **Identity and invitations:** Supabase Anonymous Auth supplies the session identity. A one-time 256-bit invitation secret is shared by the two participants and is used as initial pairwise key material.
+- **Contacts:** contact records and display names are stored locally. Supabase stores pairwise routing records; each participant is addressed using a distinct random 64-bit hexadecimal surrogate.
+- **Messaging and call signaling:** encrypted Pairwise v2 envelopes are submitted to the durable Supabase Inbox. Private Supabase Realtime Broadcast wakes the recipient; the durable Inbox remains the recovery source.
+- **Multi-tab coordination:** one SharedWorker owns the shared Inbox/Realtime processing. Tabs render their own contact and conversation UI.
+- **Calls:** WebRTC audio is peer-to-peer. STUN is used; there is no TURN relay.
+- **Push notifications:** Render exposes the Pairwise push endpoint at `/v2/push` and delivers notifications through OneSignal. The browser submits an encrypted directional permission, not a peer's raw Subscription ID.
 
-1. Deploy `worker/` using the instructions in [worker/README.md](worker/README.md).
-2. Set the deployed Worker URL in [js/config.js](js/config.js).
-3. Enable GitHub Pages for this repository (Deploy from branch `main`, folder `/`).
-4. Open [https://aiparticles-jpg.github.io/](https://aiparticles-jpg.github.io/).
+## Development checks
 
-## Current prototype limitations
+The current automated checks are in `.github/workflows/` and `tests/`. Run the Node test suite with:
 
-- Two participants per room.
-- No TURN: some NAT/firewall combinations will not connect over direct WebRTC.
-- TCP fallback relays encrypted, uncompressed PCM (approximately 256 kbit/s per direction) and is subject to Cloudflare Free quotas.
-- The TCP fallback requires WebSocket access to the Worker; it is not guaranteed to work on every restricted network.
-- No user accounts or persistent call history.
+```sh
+node --test tests/*.test.mjs
+```
+
+The Render backend has its own package in `backend/`:
+
+```sh
+cd backend
+npm install
+npm start
+```
+
+The backend health endpoint is `GET /health`; its push endpoint is `POST /v2/push`.
+
+## Data reset
+
+The current browser application starts with the Pairwise v2 local database. It does not import or migrate data from the retired local-store schema.
