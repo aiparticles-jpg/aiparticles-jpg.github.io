@@ -19,6 +19,8 @@ function fixture(rows, options = {}) {
       ? options.fetchInbox(_contacts, after, rows)
       : rows.filter(row => options.includeCursorSentinel || BigInt(row.inbox_seq) > BigInt(after)),
     listContacts: async () => options.contacts || contacts,
+    isContactBlocked: options.isContactBlocked || (() => false),
+    isContactDeleted: options.isContactDeleted || (() => false),
     readCursor: async () => inboxCursor,
     writeCursor: async value => { inboxCursor = value; },
     persistPending: async row => {
@@ -109,6 +111,26 @@ test("a coalesced Inbox event arriving during a short page forces another durabl
   assert.equal(f.inner.get(b), "1");
   assert.equal(f.pending.size, 0);
   assert.equal(f.quarantine.length, 0);
+});
+
+test("temporary deletion barrier persists encrypted Inbox rows without processing or receipts, then resumes on abort", async () => {
+  let blocked = true;
+  const f = fixture([row(0, a, 0, 1)], { isContactBlocked: contact => blocked && contact === a });
+  const paused = await f.processor.drain();
+  assert.equal(paused.status, "ok");
+  assert.equal(paused.processed, 0);
+  assert.equal(f.cursor, "0");
+  assert.equal(f.pending.size, 1);
+  assert.equal(f.events.length, 0);
+  assert.equal(f.receipts.length, 0);
+
+  blocked = false;
+  const resumed = await f.processor.drain();
+  assert.equal(resumed.status, "ok");
+  assert.equal(resumed.processed, 1);
+  assert.equal(f.pending.size, 0);
+  assert.equal(f.events.length, 1);
+  assert.deepEqual(f.receipts, [{ contact: a, messageId: "m0" }]);
 });
 
 test("first random Inbox and sender sequence may both be zero", async () => {
