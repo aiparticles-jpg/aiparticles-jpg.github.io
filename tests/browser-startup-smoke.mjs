@@ -155,6 +155,14 @@ try {
   }
 
   const startupFailure = await page.locator("#vl-startup-failure").isVisible();
+  if (startupFailure) {
+    const diagnostics = await page.evaluate(() => ({
+      text: document.querySelector("#vl-startup-failure")?.textContent?.slice(0, 1800) || "",
+      debugLog: document.querySelector("#debug-log")?.textContent || null,
+      bodyText: document.body?.innerText?.slice(0, 1800) || ""
+    }));
+    console.log("STARTUP_FAILURE_DIAGNOSTICS", JSON.stringify({ diagnostics, pageErrors, consoleMessages }));
+  }
   assert.equal(startupFailure, false, "VoiceLink displayed its startup-failure screen");
   assert.equal(await page.title(), "Voice Link — голосовой звонок");
   assert.equal(await page.locator("#contacts-list").count(), 1);
