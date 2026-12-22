@@ -5,10 +5,12 @@ import {
   getPairwiseTransportSequenceState, persistPairwiseInboxPending,
   acceptPairwiseInboxTransportRow, listPairwiseInboxPending, deletePairwiseInboxPending,
   addPairwiseConversationEvent, updatePairwiseConversationDeliveryStatus,
-  savePairwiseInboxQuarantine, getPairwiseCallState, setPairwiseCallState, savePairwisePushPermission
-} from "./local-store.js?v=59";
-import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=21";
-import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=11";
+  savePairwiseInboxQuarantine, getPairwiseCallState, setPairwiseCallState, savePairwisePushPermission,
+  listIssuedPairwiseInvitations, savePairwiseContact
+} from "./local-store.js?v=60";
+import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=22";
+import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=12";
+import { decryptPairwiseEnvelopeV2 } from "./pairwise-envelope-v2.mjs?v=3";
 import { reducePairwiseCallSignal } from "./pairwise-call-domain-v2.mjs?v=2";
 import { createInboxRecoveryRetryScheduler } from "./supabase-inbox-recovery-retry.mjs";
 
@@ -99,6 +101,43 @@ const recoveryRetryScheduler = createInboxRecoveryRetryScheduler({
 function scheduleRecoveryRetry() {
   recoveryRetryScheduler.schedule();
 }
+async function resolveUnlinkedPairwiseContact(row) {
+  if (!row || typeof row.sender_surrogate !== "string" ||
+      !/^[0-9a-f]{16}$/.test(row.sender_surrogate) ||
+      row.payload?.v !== 2 || typeof row.payload?.data !== "string") return null;
+  const issued = await listIssuedPairwiseInvitations();
+  const invitationIds = [...new Set(issued.map(item => item?.invitation_id)
+    .filter(value => typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value)))];
+  if (!invitationIds.length) return null;
+  const issuedSet = new Set(invitationIds);
+  const matches = [];
+  for (const secret of invitationIds) {
+    for (const localIsCanonicalA of [false, true]) {
+      try {
+        const message = await decryptPairwiseEnvelopeV2({
+          sharedSecret: secret,
+          localIsCanonicalA,
+          envelope: { v: row.payload.v, data: row.payload.data }
+        });
+        const keys = Object.keys(message.body || {}).sort();
+        if (message.type === "PAIRWISE_CONTACT_LINKED" &&
+            keys.length === 1 && keys[0] === "invitation_id" &&
+            issuedSet.has(message.body.invitation_id)) {
+          matches.push({ secret, localIsCanonicalA });
+        }
+      } catch {}
+    }
+  }
+  if (!matches.length) return null;
+  if (matches.length !== 1) throw new Error("ambiguous_pairwise_contact_linked_secret");
+  const match = matches[0];
+  return savePairwiseContact({
+    contact_surrogate: row.sender_surrogate,
+    display_name: "Контакт",
+    shared_secret: match.secret,
+    local_is_canonical_a: match.localIsCanonicalA
+  });
+}
 const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
   fetchInbox: (contacts, cursor, limit) => fetchPairwiseInboxV2(client, contacts, cursor, limit),
   decryptMessage: decryptPairwiseInboxRowV2,
@@ -148,7 +187,13 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
     payload: { sender_seq: row.sender_seq, conversation_context: row.conversation_context, payload: row.payload, created_at: row.created_at },
     reason
   }),
-  onConversationUpdated: (contactSurrogate, kind) => broadcast("PAIRWISE_CONVERSATION_UPDATED", { contactSurrogate, kind })
+  onConversationUpdated: (contactSurrogate, kind) => broadcast("PAIRWISE_CONVERSATION_UPDATED", { contactSurrogate, kind }),
+  resolveUnknownContact: resolveUnlinkedPairwiseContact,
+  handleContactLinked: async ({ message }) => {
+    const issued = await listIssuedPairwiseInvitations();
+    return issued.some(item => item?.invitation_id === message?.body?.invitation_id);
+  },
+  onContactLinked: contactSurrogate => broadcast("PAIRWISE_CONTACT_LINKED", { contactSurrogate })
 });
 async function retryPairwiseOutboxes() {
   if (!client || !userId) return [];
@@ -226,12 +271,6 @@ async function connect(port, id, token) {
   if (!ports.has(port)) throw new Error("SharedWorker port закрыт во время CONNECT.");
   if (!channel) {
     channel = client.channel("inbox:" + userId, { config: { private: true } })
-      .on("broadcast", { event: "PAIRWISE_CONTACT_LINKED" }, () => {
-        // The invitation owner learns that redemption created the link. The
-        // page resolves its own directional surrogate from the authenticated
-        // contacts RPC and its locally retained invitation secret.
-        broadcast("PAIRWISE_CONTACT_LINKED");
-      })
       .on("broadcast", { event: "INSERT" }, event => {
         const record = event?.payload?.record || event?.record || null;
         if (!record) return;
