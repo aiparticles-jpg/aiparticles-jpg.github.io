@@ -37,6 +37,7 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
       if (!deps.isContactBlocked?.(contact.contact_surrogate)) await deps.quarantine(row, reason);
       await deps.deletePending(inboxSeq);
     };
+    let linkedInvitationId = null;
     let message = row.message;
     if (!message && typeof deps.decryptMessage === "function") {
       try {
@@ -103,7 +104,7 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
         await quarantine("invalid_pairwise_contact_linked");
         return false;
       }
-      deps.onContactLinked?.(contact.contact_surrogate);
+      linkedInvitationId = message.body.invitation_id;
     } else if (PAIRWISE_CALL_TYPES.has(message.type) && typeof deps.handleCallMessage === "function") {
       if (deps.isContactBlocked?.(contact.contact_surrogate)) return false;
       await deps.handleCallMessage({ contact, row, message, senderSeq, inboxSeq });
@@ -126,6 +127,9 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
     if (deps.isContactBlocked?.(contact.contact_surrogate)) return false;
     await deps.advanceIncomingSequence(contact.contact_surrogate, innerSeq);
     await deps.deletePending(inboxSeq);
+    if (linkedInvitationId && typeof deps.onContactLinked === "function") {
+      try { await deps.onContactLinked({ contact, row, message, invitationId: linkedInvitationId }); } catch {}
+    }
     return true;
   }
 
