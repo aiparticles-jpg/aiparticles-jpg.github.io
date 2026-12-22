@@ -98,23 +98,23 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
   );
   const rotation = await createPairwiseRotationMaterial(creatorPublicKey);
   const bootstrap = invitation.invitation_id;
-  const ownRsaEntry = { public_key: rotation.newPublicKey, private_key: rotation.newPrivateKey };
   return Object.freeze({
     contact_surrogate: redemption.contact_surrogate,
     local_is_canonical_a: redemption.local_is_canonical_a,
-    shared_secret: rotation.sharedSecret,
-    current_outgoing_secret: rotation.sharedSecret,
-    locally_proposed_keys: [bootstrap, rotation.sharedSecret],
+    shared_secret: bootstrap,
+    current_outgoing_secret: bootstrap,
+    locally_proposed_keys: [bootstrap],
     peer_proposed_keys: [bootstrap],
-    own_rsa_public_key: rotation.newPublicKey,
-    own_rsa_private_key: rotation.newPrivateKey,
-    own_rsa_private_keys: [ownRsaEntry],
+    own_rsa_private_keys: [],
     peer_rsa_public_key: creatorPublicKey,
     pending_rotation_secret: bootstrap,
     pending_rotation_header: {
       wrapped_symmetric_key: rotation.wrappedSymmetricKey,
       new_public_key: rotation.newPublicKey
     },
+    pending_outgoing_secret: rotation.sharedSecret,
+    pending_outgoing_rsa_public_key: rotation.newPublicKey,
+    pending_outgoing_rsa_private_key: rotation.newPrivateKey,
     ...(redemption.permission_ciphertext ? { permission_ciphertext: redemption.permission_ciphertext } : {}),
     ...(typeof displayName === "string" && displayName ? { display_name: displayName } : {})
   });
