@@ -373,6 +373,9 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
     const issued = await listIssuedPairwiseInvitations();
     return issued.some(item => item?.invitation_id === message?.body?.invitation_id);
   },
+  handleRotationRequest: handlePairwiseRotationRequest,
+  handleRotationResponse: handlePairwiseRotationResponse,
+  onAuthenticatedMessage: promotePairwiseDecryptionKey,
   onContactLinked: contactSurrogate => broadcast("PAIRWISE_CONTACT_LINKED", { contactSurrogate })
 });
 async function retryPairwiseOutboxes() {
