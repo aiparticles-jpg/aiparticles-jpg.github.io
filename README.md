@@ -1,25 +1,30 @@
-# Voice Link
+# VoiceLink
 
-Experimental two-person browser voice calling app hosted as a static GitHub Pages site.
+VoiceLink is a browser-based private messaging and voice/video calling app.
 
-## Architecture
+Production: https://aiparticles-jpg.github.io/
 
-- **Frontend:** static HTML/CSS/JavaScript in the repository root.
-- **Signaling:** Cloudflare Worker + SQLite-backed Durable Object in `worker/`.
-- **Primary audio:** direct WebRTC using Google STUN; no TURN server.
-- **Fallback audio:** encrypted 16 kHz mono PCM frames over WebSocket/TCP through the Worker.
+## Current architecture
 
-## Setup
+- GitHub Pages hosts the browser application. There is no application server or Cloudflare signaling Worker.
+- Supabase Anonymous Auth supplies the server-assigned identity used by invitations and Inbox authorization.
+- Pairwise invitations contain a 256-bit shared secret. Supabase stores only its SHA-256 hash and consumes each invitation once.
+- Each contact pair receives two random 64-bit directional surrogates. Surrogates are transport addresses, not encryption keys.
+- Message content is encrypted in the browser with AES-GCM. The shared invitation secret is the pairwise key material.
+- Messages are submitted through the pairwise Inbox RPC. Durable Inbox rows are the source of truth; Realtime is a wake-up signal.
+- One SharedWorker owns Inbox processing across tabs. Web Locks coordinate per-contact call ownership.
+- Push notifications use the current OneSignal integration and the pairwise push path.
+- WebRTC uses direct peer-to-peer connectivity with STUN. There is no TURN relay or TCP audio fallback.
+- Local application data lives in the fresh IndexedDB database `voicelink-pairwise` (schema version 1). The application does not migrate data from the retired UUID-era database.
 
-1. Deploy `worker/` using the instructions in [worker/README.md](worker/README.md).
-2. Set the deployed Worker URL in [js/config.js](js/config.js).
-3. Enable GitHub Pages for this repository (Deploy from branch `main`, folder `/`).
-4. Open [https://aiparticles-jpg.github.io/](https://aiparticles-jpg.github.io/).
+## Current Supabase Edge Functions
 
-## Current prototype limitations
+- `create-pairwise-invitation`
+- `redeem-pairwise-invitation`
+- `submit-pairwise-message`
 
-- Two participants per room.
-- No TURN: some NAT/firewall combinations will not connect over direct WebRTC.
-- TCP fallback relays encrypted, uncompressed PCM (approximately 256 kbit/s per direction) and is subject to Cloudflare Free quotas.
-- The TCP fallback requires WebSocket access to the Worker; it is not guaranteed to work on every restricted network.
-- No user accounts or persistent call history.
+## Development and verification
+
+Automated checks live in `tests/` and run through the GitHub Actions workflows in `.github/workflows/`. The pairwise browser harness is `/pairwise-v1-test.html`.
+
+The database baseline in `supabase/migrations/` describes the current schema only. It is not a data migration and does not import contacts, messages, invitations, or identities from a previous installation.
