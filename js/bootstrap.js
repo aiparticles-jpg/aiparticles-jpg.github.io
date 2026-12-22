@@ -1,20 +1,23 @@
 const CLEAN_INSTALL_MARKER = "voicelink-clean-install-pairwise-v2";
 
 function resetBrowserStorageOnce() {
+  let firstRun = false;
   try {
-    if (localStorage.getItem(CLEAN_INSTALL_MARKER) === "done") return;
-    localStorage.clear();
-    localStorage.setItem(CLEAN_INSTALL_MARKER, "done");
-  } catch {}
-  try { sessionStorage.clear(); } catch {}
-  try {
-    indexedDB.deleteDatabase("voicelink-local");
-  } catch {}
-  try {
-    if (typeof caches !== "undefined") {
-      caches.keys().then(keys => Promise.all(keys.map(key => caches.delete(key)))).catch(() => {});
+    firstRun = localStorage.getItem(CLEAN_INSTALL_MARKER) !== "done";
+    if (firstRun) {
+      localStorage.clear();
+      localStorage.setItem(CLEAN_INSTALL_MARKER, "done");
     }
   } catch {}
+  if (firstRun) {
+    try { sessionStorage.clear(); } catch {}
+    try {
+      if (typeof caches !== "undefined") {
+        caches.keys().then(keys => Promise.all(keys.map(key => caches.delete(key)))).catch(() => {});
+      }
+    } catch {}
+  }
+  try { indexedDB.deleteDatabase("voicelink-local"); } catch {}
 }
 
 resetBrowserStorageOnce();
@@ -79,7 +82,7 @@ async function startVoiceLink() {
           return;
         }
 
-        await import("./app.js?v=421");
+        await import("./app.js?v=423");
         await new Promise(resolve => window.addEventListener("pagehide", resolve, { once: true }));
       }
     );
