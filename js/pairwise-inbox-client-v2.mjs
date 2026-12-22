@@ -13,7 +13,7 @@ import {
   encryptPairwiseRotationEnvelopeV2,
   decryptPairwiseRotationHeaderV2,
   decryptPairwiseRotationBodyV2
-} from "./pairwise-rotation-envelope-v2.mjs?v=1";
+} from "./pairwise-rotation-envelope-v2.mjs?v=2";
 import {
   createPairwiseRotationMaterial,
   unwrapPairwiseRotationKey
@@ -22,7 +22,7 @@ import {
   normalizePairwiseKeyState,
   getPairwiseDecryptionCandidates,
   applyPairwiseOutgoingKeyTransition
-} from "./pairwise-key-state-v2.mjs?v=1";
+} from "./pairwise-key-state-v2.mjs?v=2";
 import { fingerprintKeyMaterial, fingerprintPairwiseDerivedKey } from "./key-diagnostics.mjs?v=3";
 
 const SURROGATE_RE = /^[0-9a-f]{16}$/;
