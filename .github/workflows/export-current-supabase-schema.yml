@@ -1,0 +1,45 @@
+name: Export current VoiceLink Supabase schema
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  export-current-schema:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Dump current schema only
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_DB_URL" || {
+            echo "::error::Missing GitHub Actions secret SUPABASE_DB_URL"
+            exit 1
+          }
+          npx --yes supabase@latest db dump --remote="$SUPABASE_DB_URL" --schema public,private --file current-voicelink-schema.sql
+          test -s current-voicelink-schema.sql
+          if grep -Eiq 'create table[^;]*(messages|contacts|invitations)' current-voicelink-schema.sql; then
+            echo "::error::Unexpected legacy table name found in schema dump. Inspect the dump before accepting it."
+            exit 1
+          fi
+
+      - name: Upload schema artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: current-voicelink-schema
+          path: current-voicelink-schema.sql
+          if-no-files-found: error
+          retention-days: 3
