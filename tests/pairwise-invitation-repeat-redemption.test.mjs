@@ -1,10 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { webcrypto } from "node:crypto";
+import { createPairwiseRsaKeyPair, encryptPairwiseInvitationPublicKey } from "../js/pairwise-rotation-keys-v2.mjs";
+if (!globalThis.crypto) globalThis.crypto = webcrypto;
 import { resolveRedeemedPairwiseContact } from "../js/pairwise-invitation-flow-v2.mjs";
 import { inspectPairwiseInvitation } from "../js/pairwise-identity-client.mjs";
 
-const invitation = id => ({ version: "2026-12-17", invitation_id: id });
+const invitation = async id => {
+  const rsa = await createPairwiseRsaKeyPair();
+  return { version: "2026-12-23", invitation_id: id,
+    creator_public_key_ciphertext: await encryptPairwiseInvitationPublicKey(id, rsa.publicKey) };
+};
 const permission = suffix => "v1." + "A".repeat(16) + "." + suffix.repeat(22);
 const alias = n => n.toString(16).padStart(16, "0");
 function makeSupabase({ surrogate, role = true, pairCreated = false, permissionCiphertext = permission("B") }) {
@@ -18,7 +25,7 @@ function makeSupabase({ surrogate, role = true, pairCreated = false, permissionC
 test("repeat redemption preserves the original shared secret and updates push permission", async () => {
   const newId = "N".repeat(43), oldSecret = "O".repeat(43), surrogate = alias(1), next = permission("D");
   const supabase = makeSupabase({ surrogate, role: true, permissionCiphertext: next });
-  const result = await resolveRedeemedPairwiseContact(supabase, invitation(newId), "Новое имя", [
+  const result = await resolveRedeemedPairwiseContact(supabase, await invitation(newId), "Новое имя", [
     { contact_surrogate: surrogate, local_is_canonical_a: true, shared_secret: oldSecret, permission_ciphertext: permission("C") }
   ]);
   assert.equal(result.contact_surrogate, surrogate);
@@ -31,7 +38,7 @@ test("repeat redemption preserves the original shared secret and updates push pe
 test("repeat redemption without a new subscription preserves the old push permission", async () => {
   const secret = "S".repeat(43), surrogate = alias(2), old = permission("E");
   const supabase = makeSupabase({ surrogate, role: false, permissionCiphertext: null });
-  const result = await resolveRedeemedPairwiseContact(supabase, invitation("P".repeat(43)), "Контакт", [
+  const result = await resolveRedeemedPairwiseContact(supabase, await invitation("P".repeat(43)), "Контакт", [
     { contact_surrogate: surrogate, local_is_canonical_a: false, shared_secret: secret, permission_ciphertext: old }
   ]);
   assert.equal(result.shared_secret, secret);
@@ -40,22 +47,25 @@ test("repeat redemption without a new subscription preserves the old push permis
 test("first redemption accepts a random server alias and invitation ID as shared secret", async () => {
   const id = "Q".repeat(43), surrogate = alias(3), next = permission("F");
   const supabase = makeSupabase({ surrogate, role: false, pairCreated: true, permissionCiphertext: next });
-  const result = await resolveRedeemedPairwiseContact(supabase, invitation(id), "Новый контакт", []);
+  const result = await resolveRedeemedPairwiseContact(supabase, await invitation(id), "Новый контакт", []);
   assert.equal(result.contact_surrogate, surrogate);
   assert.equal(result.local_is_canonical_a, false);
   assert.equal(result.shared_secret, id);
+  assert.equal(result.pending_rotation_secret, id);
+  assert.equal(result.pending_outgoing_secret.length, 43);
+  assert.equal(result.pending_rotation_header.new_public_key, result.pending_outgoing_rsa_public_key);
   assert.equal(result.permission_ciphertext, next);
 });
 test("repeat redemption defers secret recovery when the local contact snapshot is stale", async () => {
   const supabase = makeSupabase({ surrogate: alias(4), role: true });
-  const result = await resolveRedeemedPairwiseContact(supabase, invitation("X".repeat(43)), "Контакт", []);
+  const result = await resolveRedeemedPairwiseContact(supabase, await invitation("X".repeat(43)), "Контакт", []);
   assert.equal(Object.hasOwn(result, "shared_secret"), false);
   assert.equal(result.contact_surrogate, alias(4));
   assert.equal(result.local_is_canonical_a, true);
 });
 test("role mismatch in an existing local pair fails closed", async () => {
   const supabase = makeSupabase({ surrogate: alias(5), role: true });
-  await assert.rejects(resolveRedeemedPairwiseContact(supabase, invitation("R".repeat(43)), "Контакт", [
+  await assert.rejects(resolveRedeemedPairwiseContact(supabase, await invitation("R".repeat(43)), "Контакт", [
     { contact_surrogate: alias(5), local_is_canonical_a: false, shared_secret: "T".repeat(43) }
   ]), /existing_pairwise_contact_credentials_mismatch/);
 });
@@ -64,10 +74,10 @@ test("preview returns existing random alias and null for a new pair", async () =
   const supabase = { functions: { invoke: async (name, options) => {
     request = { name, options }; return { data: { ok: true, contact_surrogate: existing }, error: null };
   } } };
-  assert.equal(await inspectPairwiseInvitation(supabase, invitation("V".repeat(43))), existing);
+  assert.equal(await inspectPairwiseInvitation(supabase, await invitation("V".repeat(43))), existing);
   assert.equal(request.options.body.preview, true);
   const fresh = { functions: { invoke: async () => ({ data: { ok: true, contact_surrogate: null }, error: null }) } };
-  assert.equal(await inspectPairwiseInvitation(fresh, invitation("W".repeat(43))), null);
+  assert.equal(await inspectPairwiseInvitation(fresh, await invitation("W".repeat(43))), null);
 });
 test("redemption returns pair role and creation status after push permission is prepared", async () => {
   const source = await readFile(new URL("../supabase/functions/redeem-pairwise-invitation/index.ts", import.meta.url), "utf8");
