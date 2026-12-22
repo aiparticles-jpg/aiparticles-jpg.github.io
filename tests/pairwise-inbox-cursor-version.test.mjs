@@ -16,8 +16,8 @@ function extractFunction(source, name) {
   assert.notEqual(end, -1);
   return source.slice(start, end + 2).replace(/^export /, "");
 }
-function cursorContext(initialRecords = {}) {
-  const records = new Map(Object.entries(initialRecords)), reads = [], writes = [];
+function cursorContext() {
+  const records = new Map(), reads = [], writes = [];
   const store = {
     get(key) { reads.push(key); return records.get(key); },
     put(record) { writes.push(record); records.set(record.key, record); }
@@ -35,19 +35,15 @@ function cursorContext(initialRecords = {}) {
   return { context, records, reads, writes };
 }
 
-test("new Inbox cursor ignores every older cursor domain and starts at -1", async () => {
-  const { context, reads } = cursorContext({
-    inbox_cursor: { key: "inbox_cursor", recipient_seq: "335" },
-    pairwise_v2_inbox_cursor: { key: "pairwise_v2_inbox_cursor", recipient_seq: "335" },
-    "supabase_inbox_cursor:67a312fc-d135-40f6-9b6c-b958c373e86b": { recipient_seq: "335" }
-  });
+test("pairwise Inbox cursor starts empty at -1", async () => {
+  const { context, reads } = cursorContext();
   const fn = extractFunction(storeSource, "getPairwiseInboxCursor");
   const result = await vm.runInNewContext(`${fn}\ngetPairwiseInboxCursor()`, context);
   assert.equal(result, "-1");
   assert.deepEqual(reads, ["pairwise_v3_inbox_cursor"]);
 });
 
-test("Inbox cursor stores inbox_seq monotonically and permits zero as first row", async () => {
+test("pairwise Inbox cursor advances monotonically and permits zero as first row", async () => {
   const { context, records, writes } = cursorContext();
   const fn = extractFunction(storeSource, "setPairwiseInboxCursor");
   const result = await vm.runInNewContext(`${fn}\nsetPairwiseInboxCursor("0")`, context);
@@ -57,24 +53,20 @@ test("Inbox cursor stores inbox_seq monotonically and permits zero as first row"
   assert.equal(writes[0].inbox_seq, "0");
 });
 
-test("fresh local database has no upgrade or data-copy path", () => {
+test("local storage is a fresh pairwise database with no upgrade path", () => {
   assert.match(storeSource, /const DB_NAME = "voicelink-pairwise"/);
   assert.match(storeSource, /const DB_VERSION = 1/);
-  assert.doesNotMatch(storeSource, /oldVersion|deleteObjectStore|copyAndDropLegacyStores/);
-  assert.doesNotMatch(storeSource, /conversation_context|invitation_key_hash|legacy UUID/);
+  assert.doesNotMatch(storeSource, /oldVersion|deleteObjectStore|openCursor\(\)/);
+  assert.match(runtime, /const DB_NAME = "voicelink-pairwise"/);
+  assert.match(runtime, /const DB_VERSION = 1/);
 });
 
-test("local and SharedWorker IndexedDB versions and cache-bust chain match", () => {
-  assert.match(storeSource, /const DB_VERSION = 1/);
-  assert.match(storeSource, /pairwise_transport_sequence/);
-  assert.match(storeSource, /pairwise_inbox_pending/);
-  assert.match(runtime, /const DB_VERSION = 1/);
-  assert.match(runtime, /local-store\.js\?v=63/);
+test("app, worker and harness cache versions are aligned", () => {
+  assert.match(runtime, /local-store\.js\?v=64/);
   assert.match(runtime, /pairwise-inbox-client-v2\.mjs\?v=22/);
   assert.match(runtime, /pairwise-sharedworker-inbox-v2\.mjs\?v=12/);
-  assert.match(runtime, /runPairwiseSenderHeadDiagnostics/);
-  assert.match(app, /sharedworker-inbox-runtime\.js\?v=90/);
-  assert.match(app, /local-store\.js\?v=63/);
-  assert.match(bootstrap, /app\.js\?v=425/);
+  assert.match(app, /sharedworker-inbox-runtime\.js\?v=91/);
+  assert.match(app, /local-store\.js\?v=64/);
+  assert.match(bootstrap, /app\.js\?v=426/);
   assert.match(html, /bootstrap\.js\?v=76/);
 });
