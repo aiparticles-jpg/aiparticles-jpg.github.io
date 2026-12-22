@@ -85,6 +85,21 @@ test("incoming rotation advances peer queue without changing local outgoing key/
   assert.equal(updated.own_rsa_private_keys[0].public_key, "pub-current");
 });
 
+test("incoming rotation rejects a key already present in the local proposal queue", () => {
+  const contact = {
+    ...base(),
+    locally_proposed_keys: [key("A"), key("B")],
+    peer_proposed_keys: [key("A")]
+  };
+  assert.throws(() => applyPairwiseIncomingKeyTransition(contact, {
+    authenticatedSecret: key("B"),
+    rotation: true,
+    newSecret: key("B"),
+    newPublicKey: "peer-new-public",
+    rsaPrivateKeyIndex: 0
+  }), /pairwise_rotation_key_reuse/);
+});
+
 test("outgoing rotation updates only own outgoing/local-proposed history", () => {
   const contact = {
     ...base(),
