@@ -5,7 +5,7 @@ This document describes the current VoiceLink implementation.
 ## Runtime
 
 - Static browser application hosted by GitHub Pages.
-- Supabase Anonymous Auth provides one server-assigned UUID per browser identity.
+- Supabase Anonymous Auth provides an internal server identity for authorization. It is not a contact identifier and is never included in plaintext message payloads.
 - Pairwise invitations are single-use 256-bit secrets. The database stores a SHA-256 hash of each active invitation.
 - Pairwise contact records use two independent random 64-bit directional surrogates. They are routing identifiers only.
 - AES-GCM protects message and call-control payloads end to end.
