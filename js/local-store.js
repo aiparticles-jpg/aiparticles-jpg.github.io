@@ -494,6 +494,11 @@ export async function commitPairwiseInboxProcessing({
     try { await done; } catch {}
     return Object.freeze({ alreadyCommitted: true, advanced: false });
   }
+  if (pendingRecord.sender_surrogate !== contact) {
+    tx.abort();
+    try { await done; } catch {}
+    throw new Error("pairwise_pending_contact_mismatch");
+  }
 
   const updatedContact = {
     ...contactRecord,
