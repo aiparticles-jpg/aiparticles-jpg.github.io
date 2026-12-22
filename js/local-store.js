@@ -1,8 +1,6 @@
 const DB_NAME = "voicelink-local";
 const DB_VERSION = 12;
 const HISTORY_LIMIT = 10;
-const USER_ID_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const INVITATION_ID_RE = /^(?:[A-Za-z0-9_-]{43}|[0-9a-f-]{36})$/i;
 
 let databasePromise;
 
@@ -175,57 +173,6 @@ async function openTransaction(storeNames, mode) {
 }
 
 
-export async function createIssuedInvitation({ id, secret, created_at = Date.now(), max_activations = 1, local_contact_name = "" }) {
-  if (typeof id !== "string" || !INVITATION_ID_RE.test(id) ||
-      typeof secret !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(secret) ||
-      !Number.isFinite(Number(created_at)) || !Number.isInteger(max_activations) || max_activations < 1 ||
-      typeof local_contact_name !== "string") {
-    throw new TypeError("A valid invitation ID, 256-bit secret, creation time, activation limit, and local contact name are required.");
-  }
-  const tx = await openTransaction("invitations", "readwrite");
-  const done = transactionDone(tx);
-  tx.objectStore("invitations").add({
-    id, secret, created_at: Number(created_at), max_activations,
-    local_contact_name: local_contact_name.trim().slice(0, 60),
-    activations: [], revoked: false
-  });
-  await done;
-}
-
-export async function updateIssuedInvitationLocalName(invitationId, localContactName = "") {
-  if (typeof invitationId !== "string" || !INVITATION_ID_RE.test(invitationId) ||
-      typeof localContactName !== "string") {
-    throw new TypeError("A valid invitation ID and local contact name are required.");
-  }
-  const tx = await openTransaction("invitations", "readwrite");
-  const done = transactionDone(tx);
-  const store = tx.objectStore("invitations");
-  const invitation = await requestValue(store.get(invitationId));
-  if (!invitation) {
-    tx.abort();
-    try { await done; } catch {}
-    return null;
-  }
-  if (localContactName.trim()) invitation.local_contact_name = localContactName.trim().slice(0, 60);
-   else delete invitation.local_contact_name;
-  store.put(invitation);
-  await done;
-  return invitation;
-}
-
-export async function deleteUnusedIssuedInvitation(invitationId) {
-  if (typeof invitationId !== "string" || !INVITATION_ID_RE.test(invitationId)) return false;
-  const tx = await openTransaction("invitations", "readwrite");
-  const done = transactionDone(tx);
-  const store = tx.objectStore("invitations");
-  const invitation = await requestValue(store.get(invitationId));
-  if (invitation && !(Array.isArray(invitation.activations) && invitation.activations.length)) {
-    store.delete(invitationId);
-  }
-  await done;
-  return !!invitation && !(Array.isArray(invitation.activations) && invitation.activations.length);
-}
-
 async function listIssuedInvitations() {
   const tx = await openTransaction("invitations", "readonly");
   const done = transactionDone(tx);
@@ -307,7 +254,7 @@ function transactionDone(transaction) {
 }
 
 /**
- * Atomically move old client-generated contact IDs to Supabase Auth UUIDs.
+ * Pairwise v2 local contact persistence.
  * Existing E2EE keys, activation grants, conversations and call history remain.
  */
 const PAIRWISE_SURROGATE_RE = /^[0-9a-f]{16}$/;
