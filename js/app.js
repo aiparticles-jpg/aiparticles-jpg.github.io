@@ -1312,7 +1312,7 @@ async function startSupabaseInbox(){
    throw new Error("Не удалось запустить обязательный SharedWorker Inbox v2: "+(error.message||String(error)));
   }
  }
- throw new Error("Этот браузер не поддерживает SharedWorker. Старый UUID-транспорт отключён; для VoiceLink v2 нужен браузер с SharedWorker.");
+ throw new Error("Этот браузер не поддерживает SharedWorker. Для работы VoiceLink требуется браузер с поддержкой SharedWorker.");
 }
 function formatInvitationAge(timestamp){
  const elapsed=Math.max(0,Date.now()-Number(timestamp));
