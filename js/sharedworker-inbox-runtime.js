@@ -280,7 +280,11 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
       "; queue=" + String(diagnostic?.slot || "unknown") + "." });
   },
   onContactLinked: async ({ contact, invitationId }) => {
-    await deleteIssuedPairwiseInvitation(invitationId);
+    try {
+      await deleteIssuedPairwiseInvitation(invitationId);
+    } catch (error) {
+      broadcast("WORKER_DEBUG", { message: "[Pairwise link] invitation cleanup failed: " + String(error?.message || error).slice(0, 160) + "." });
+    }
     broadcast("PAIRWISE_CONTACT_LINKED", { contactSurrogate: contact.contact_surrogate });
   }
 });
