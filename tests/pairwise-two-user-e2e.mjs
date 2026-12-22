@@ -357,12 +357,13 @@ try {
             });
             worker.port.addEventListener("message", event => {
               const data = event.data || {};
-              if (["READY", "CONNECTED", "WORKER_ERROR", "REALTIME_STATUS",
-                   "CONVERSATION_REPOSITORY_RESULT", "RECOVERY_DONE"].includes(data.type)) {
+              if (["READY", "CONNECTED", "WORKER_ERROR", "REALTIME_STATUS", "STATUS",
+                   "PAIRWISE_RECOVERY_DONE", "CONVERSATION_REPOSITORY_RESULT", "RECOVERY_DONE"].includes(data.type)) {
                 window.__vlSharedWorkerEvents.push({
                   worker: name, type: data.type, status: data.status || null,
                   message: String(data.message || data.error || "").slice(0, 300),
-                  cursor: data.cursor == null ? null : String(data.cursor)
+                  cursor: data.cursor == null ? null : String(data.cursor),
+                  snapshot: data.snapshot || null
                 });
               }
             });
