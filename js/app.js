@@ -1217,7 +1217,7 @@ function scheduleSupabaseInboxRecovery(){
  // The app now requires the pairwise SharedWorker at startup. Never fall back
  // to the retired UUID Inbox processor if a push arrives before CONNECT or if
  // the SharedWorker is unavailable; wait for the active transport instead.
- debug("[Pairwise Inbox] recovery deferred: SharedWorker transport is not connected; legacy UUID recovery is disabled.");
+ debug("[Pairwise Inbox] recovery deferred: SharedWorker transport is not connected; pairwise recovery requires a connected SharedWorker.");
 }
 
 
