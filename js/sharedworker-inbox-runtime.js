@@ -245,6 +245,9 @@ async function runPairwiseSenderHeadDiagnostics() {
 async function recoverPairwiseInbox(source = "recovery") {
   if (!client || !userId || !accessToken) return { status: "not_ready", processed: 0 };
   const result = await pairwiseInboxProcessor.drain();
+  broadcast("WORKER_DEBUG", { message: "[Pairwise Inbox] recovery source=" + source +
+    "; status=" + result.status + "; processed=" + String(result.processed || 0) +
+    "; cursor=" + String(result.cursor ?? "none") + "." });
   if (result.status === "pending_gap") scheduleRecoveryRetry();
   if (result.status === "ok" && result.processed) {
     broadcast("PAIRWISE_RECOVERY_DONE", { source, processed: result.processed, cursor: result.cursor });
@@ -280,13 +283,13 @@ async function connect(port, id, token) {
   if (!channel) {
     channel = client.channel("inbox:" + userId, { config: { private: true } })
       .on("broadcast", { event: "INSERT" }, event => {
-        const record = event?.payload?.record || event?.record || null;
-        if (!record) return;
+        // The authenticated recipient channel is the routing boundary.
+        // Do not gate durable recovery on an SDK-specific nested payload shape.
         stats.realtime++;
-        if (typeof record.sender_surrogate !== "string") {
-          broadcast("WORKER_DEBUG", { message: "[Pairwise Inbox] Non-pairwise Realtime row ignored; only v2 events are accepted." });
-          return;
-        }
+        const payload = event?.payload;
+        broadcast("WORKER_DEBUG", { message: "[Pairwise Inbox] Realtime INSERT received; eventKeys=" +
+          Object.keys(event || {}).sort().join(",") + "; payloadKeys=" +
+          Object.keys(payload || {}).sort().join(",") + "." });
         enqueue(() => recoverPairwiseInbox("Realtime"))
           .catch(error => {
             broadcast("WORKER_ERROR", { message: "Pairwise Realtime queue: " + String(error?.message || error).slice(0, 300) });
