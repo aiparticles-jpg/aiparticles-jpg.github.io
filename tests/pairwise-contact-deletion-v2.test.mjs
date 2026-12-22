@@ -99,3 +99,10 @@ test("SharedWorker deletion blocks in-flight invitation relinking and serializes
   assert.match(worker, /if \(deletedPairwiseSurrogates\.has\(row\.sender_surrogate\)\) return null/);
   assert.match(processor, /deps\.isContactDeleted\?\.\(contact\.contact_surrogate\)/);
 });
+
+test("missing server sender-head diagnostics stay silent for deleted pairs", async () => {
+  const worker = await readFile(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
+  const skip = worker.indexOf("if (server === null) continue;");
+  const mismatch = worker.indexOf("if (local !== server)");
+  assert.ok(skip >= 0 && mismatch > skip, "missing server heads must be skipped before mismatch logging");
+});

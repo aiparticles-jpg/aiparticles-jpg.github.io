@@ -258,6 +258,9 @@ async function runPairwiseSenderHeadDiagnostics() {
   for (const contact of contacts) {
     const local = (await getPairwiseTransportSequenceState(contact.contact_surrogate)).incoming_sender_seq;
     const server = serverHeads.get(contact.contact_surrogate) ?? null;
+    // A missing server head is intentionally silent: it is indistinguishable from
+    // a pair that is no longer routable and must not reveal contact deletion.
+    if (server === null) continue;
     if (local !== server) {
       broadcast("WORKER_DEBUG", { message: "[Pairwise sequence diagnostic] local/server sender cursor mismatch; contact=" +
         contact.contact_surrogate + " local=" + (local ?? "none") + " server=" + (server ?? "none") + ". No cursor was changed." });
