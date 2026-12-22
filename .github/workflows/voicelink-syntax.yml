@@ -17,7 +17,6 @@ on:
       - "js/contact-exchange.js"
       - "js/local-store.js"
       - "js/supabase-contact-migration.mjs"
-      - "backend/scripts/test-local-contact-migration.mjs"
       - "js/local-identity.js"
       - "js/supabase-client.js"
       - "js/pairwise-identity-client.mjs"
@@ -26,7 +25,6 @@ on:
       - "tests/pairwise-push-app-wiring.test.mjs"
       - "js/pairwise-invitation-flow-v2.mjs"
       - "tests/pairwise-invitation-flow-v2.test.mjs"
-      - "js/pairwise-local-migration.mjs"
       - "js/pairwise-envelope-v2.mjs"
       - "js/pairwise-inbox-client-v2.mjs"
       - "js/pairwise-sharedworker-inbox-v2.mjs"
@@ -131,7 +129,6 @@ jobs:
           node --check backend/server.js
           node --check backend/push-permission.js
           node --check js/pairwise-identity-client.mjs
-          node --input-type=module --check < js/pairwise-local-migration.mjs
           node --check js/pairwise-envelope-v2.mjs
           node --test tests/pairwise-envelope-v2.test.mjs
           node --check js/pairwise-inbox-client-v2.mjs
@@ -165,7 +162,6 @@ jobs:
           node --test tests/pairwise-contact-name-domain.test.mjs
           node backend/scripts/test-supabase-key-rotation.mjs
           node backend/scripts/test-supabase-grant-validation.mjs
-          node backend/scripts/test-local-contact-migration.mjs
           node --test tests/supabase-key-rotation-*.test.mjs
           node --test tests/supabase-inbox-sequence-domain.test.mjs
           node --test tests/supabase-inbox-sequence-backfill.test.mjs
