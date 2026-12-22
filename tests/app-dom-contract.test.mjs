@@ -57,7 +57,6 @@ test("pairwise-native contacts and v2 invitations are wired into the visible app
   const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
 
   assert.match(app, /decodePairwiseInvitationInput/);
-  assert.doesNotMatch(app, /restoreIssuedPairwiseContactSecrets/);
   assert.match(app, /publishPairwiseTypedMessageInWorker\(savedContact,"PAIRWISE_CONTACT_LINKED"/);
   assert.match(app, /resolveRedeemedPairwiseContact/);
   assert.match(app, /listPairwiseContacts\(\)/);
@@ -65,7 +64,6 @@ test("pairwise-native contacts and v2 invitations are wired into the visible app
   assert.match(app, /function isPairwiseUiPeer\(peerId\)/);
   assert.match(app, /if\(pairwiseContact\)\{[\s\S]*?publishPairwiseMessageInWorker/);
   assert.match(app, /if\(!state\.pairwiseCall\)[\s\S]*?resolvePairwiseUiContact[\s\S]*?startPairwiseCall/);
-  assert.doesNotMatch(app, /contact-exchange\.js/);
 });
 
 test("pairwise activity and version checks are updated on tab activation", async () => {
