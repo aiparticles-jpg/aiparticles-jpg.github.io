@@ -7,7 +7,7 @@ import {
   addPairwiseConversationEvent, updatePairwiseConversationDeliveryStatus,
   savePairwiseInboxQuarantine, getPairwiseCallState, setPairwiseCallState, savePairwisePushPermission,
   listIssuedPairwiseInvitations, deleteIssuedPairwiseInvitation, savePairwiseContact, deletePairwiseContact,
-  getPairwiseContact, updatePairwiseContactRotation
+  getPairwiseContact, updatePairwiseContactRotation, commitPairwiseInboxProcessing
 } from "./local-store.js?v=68";
 import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=28";
 import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=20";
@@ -258,26 +258,45 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
     const issued = await listIssuedPairwiseInvitations();
     return issued.some(item => item?.invitation_id === message?.body?.invitation_id);
   },
-  onAuthenticatedMessage: async ({ contact, message, keyTransition }) => {
-    if (!keyTransition) return;
-    const stored = await getPairwiseContact(contact.contact_surrogate);
-    if (!stored) throw new Error("Pairwise contact disappeared before key-state commit.");
-    const updated = applyPairwiseIncomingKeyTransition(stored, keyTransition);
-    await updatePairwiseContactRotation(contact.contact_surrogate, {
-      shared_secret: updated.shared_secret,
-      current_outgoing_secret: updated.current_outgoing_secret,
-      locally_proposed_keys: updated.locally_proposed_keys,
-      peer_proposed_keys: updated.peer_proposed_keys,
-      own_rsa_private_keys: updated.own_rsa_private_keys,
-      own_rsa_public_key: updated.own_rsa_public_key ?? null,
-      own_rsa_private_key: updated.own_rsa_private_key ?? null,
-      peer_rsa_public_key: updated.peer_rsa_public_key ?? null
-    });
-    const diagnostic = message.__pairwise_key_diagnostic;
-    broadcast("WORKER_DEBUG", { message: "[Pairwise key state] committed authenticated " +
-      (keyTransition.rotation ? "peer rotation" : "message key") +
-      "; contact=" + contact.contact_surrogate.slice(0, 8) +
-      "; queue=" + String(diagnostic?.slot || "unknown") + "." });
+  commitAuthenticatedMessage: async ({ contact, row, message, keyTransition, innerSeq, inboxSeq }) => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const stored = await getPairwiseContact(contact.contact_surrogate);
+      if (!stored) throw new Error("Pairwise contact disappeared before Inbox commit.");
+      const revision = Number.isSafeInteger(stored.key_state_revision) ? stored.key_state_revision : 0;
+      let keyStatePatch = {};
+      if (keyTransition) {
+        const updated = applyPairwiseIncomingKeyTransition(stored, keyTransition);
+        keyStatePatch = {
+          shared_secret: updated.shared_secret,
+          current_outgoing_secret: updated.current_outgoing_secret,
+          locally_proposed_keys: updated.locally_proposed_keys,
+          peer_proposed_keys: updated.peer_proposed_keys,
+          own_rsa_private_keys: updated.own_rsa_private_keys,
+          own_rsa_public_key: updated.own_rsa_public_key ?? null,
+          own_rsa_private_key: updated.own_rsa_private_key ?? null,
+          peer_rsa_public_key: updated.peer_rsa_public_key ?? null
+        };
+      }
+      try {
+        await commitPairwiseInboxProcessing({
+          contactSurrogate: contact.contact_surrogate,
+          innerSequence: innerSeq,
+          inboxSequence: inboxSeq,
+          keyStatePatch,
+          expectedKeyStateRevision: revision
+        });
+        const diagnostic = message.__pairwise_key_diagnostic;
+        if (keyTransition) {
+          broadcast("WORKER_DEBUG", { message: "[Pairwise key state] atomically committed authenticated " +
+            (keyTransition.rotation ? "peer rotation" : "message key") +
+            "; contact=" + contact.contact_surrogate.slice(0, 8) +
+            "; queue=" + String(diagnostic?.slot || "unknown") + "." });
+        }
+        return;
+      } catch (error) {
+        if (String(error?.message || error) !== "pairwise_contact_state_changed" || attempt === 2) throw error;
+      }
+    }
   },
   onContactLinked: async ({ contact, invitationId }) => {
     try {
