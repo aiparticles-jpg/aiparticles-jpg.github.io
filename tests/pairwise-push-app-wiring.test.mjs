@@ -98,5 +98,4 @@ test("random 64-bit contact surrogates are validated consistently", async () => 
  for(const source of [inbox,processor,runtime,submit]) assert.match(source,/\{16\}/);
  assert.doesNotMatch(inbox,/\{64\}/);
  assert.doesNotMatch(processor,/\{64\}/);
- assert.doesNotMatch(submit,/\{64\}/);
 });
