@@ -1,7 +1,6 @@
 const INVITATION_VERSION = "2026-12-17";
 const INVITATION_ID_RE = /^[A-Za-z0-9_-]{43}$/;
 const SURROGATE_RE = /^[0-9a-f]{16}$/;
-const INVITATION_KEY_HASH_RE = /^[0-9a-f]{64}$/;
 const PERMISSION_RE = /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}$/;
 const encoder = new TextEncoder();
 
@@ -64,18 +63,14 @@ export async function redeemPairwiseInvitation(supabase, invitationPackage) {
   const {data,error}=await supabase.functions.invoke("redeem-pairwise-invitation",{body:{invitation_id:parsed.invitation_id}});
   if(error)throw error;
   if(data?.ok!==true||!SURROGATE_RE.test(data.contact_surrogate)||
+    typeof data.local_is_canonical_a!=="boolean"||typeof data.pair_created!=="boolean"||
     (data.permission_ciphertext!=null&&(typeof data.permission_ciphertext!=="string"||!PERMISSION_RE.test(data.permission_ciphertext)))) {
     fail(data?.error||"invalid_pairwise_redemption_response");
   }
   return Object.freeze({contact_surrogate:data.contact_surrogate,
+    local_is_canonical_a:data.local_is_canonical_a,
+    pair_created:data.pair_created,
     permission_ciphertext:data.permission_ciphertext||null});
-}
-
-/** Hash the original invitation secret for local secret-to-contact recovery. */
-export async function derivePairwiseInvitationKeyHash(invitationId) {
-  if (typeof invitationId !== "string" || !INVITATION_ID_RE.test(invitationId)) fail("invalid_pairwise_invitation_secret");
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(invitationId)));
-  return [...digest].map(byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
 /** Resolve legacy UUIDs through the authenticated server mapping RPC. */
@@ -105,21 +100,4 @@ export async function mapLegacyPairwiseContacts(supabase, legacyPeerIds) {
     if(seen.size!==batch.length)fail("incomplete_legacy_contact_mapping");
   }
   return Object.freeze(result);
-}
-
-export async function loadMyPairwiseContacts(supabase) {
-  if(!supabase||typeof supabase.rpc!=="function")fail("supabase_client_required");
-  const {data,error}=await supabase.rpc("get_pairwise_contacts_v2");
-  if(error)throw error;
-  if(!Array.isArray(data))fail("invalid_pairwise_contact_list");
-  return Object.freeze(data.map(row=>{
-    if(!row||!SURROGATE_RE.test(row.contact_surrogate)||
-      typeof row.local_is_canonical_a!=="boolean"||
-      !INVITATION_KEY_HASH_RE.test(row.invitation_key_hash)) {
-      fail("invalid_pairwise_contact_record");
-    }
-    return Object.freeze({contact_surrogate:row.contact_surrogate,
-      local_is_canonical_a:row.local_is_canonical_a,
-      invitation_key_hash:row.invitation_key_hash});
-  }));
 }
