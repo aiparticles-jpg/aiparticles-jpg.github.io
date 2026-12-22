@@ -235,7 +235,7 @@ export async function updatePairwiseContactRotation(contactSurrogate, patch) {
   const contact = validatePairwiseSurrogate(contactSurrogate);
   const allowed = new Set([
     "shared_secret", "previous_secret", "pending_secret",
-    "shared_secret_created_at", "previous_secret_fingerprint",
+    "shared_secret_created_at", "previous_secret_fingerprint", "rotation_request_sent_at",
     "pending_rotation_request_id", "rotation_request_id",
     "rotation_request_public_key", "rotation_request_private_key",
     "rotation_response_id", "rotation_response_ciphertext"
@@ -268,7 +268,7 @@ export async function updatePairwiseContactRotation(contactSurrogate, patch) {
        patch.rotation_request_private_key.algorithm?.name !== "RSA-OAEP")) {
     throw new TypeError("Invalid local Pairwise RSA private key.");
   }
-  for (const key of ["shared_secret_created_at", "previous_secret_fingerprint"]) {
+  for (const key of ["shared_secret_created_at", "previous_secret_fingerprint", "rotation_request_sent_at"]) {
     if (Object.prototype.hasOwnProperty.call(patch, key) && patch[key] !== null &&
         (typeof patch[key] !== "string" || (key.endsWith("_at")
           ? !Number.isFinite(Date.parse(patch[key])) : !/^[0-9a-f]{64}$/.test(patch[key])))) {
