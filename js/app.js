@@ -1050,18 +1050,18 @@ function renderContactList(contacts){
 }
 async function refreshContactOptions(selectUserId=""){
  const pairwiseContacts=await listPairwiseContacts();
- let contacts=pairwiseContacts.filter(contact=>typeof contact.shared_secret==="string"&&typeof contact.local_is_canonical_a==="boolean").map(contact=>({user_id:pairwiseUiPeerId(contact.contact_surrogate),name:contact.display_name||"Контакт",pairwise:true,contact_surrogate:contact.contact_surrogate,last_interaction_at:contact.last_interaction_at||contact.updated_at||contact.created_at||null}));
+ let contacts=pairwiseContacts.filter(contact=>typeof contact.shared_secret==="string"&&typeof contact.local_is_canonical_a==="boolean").map(contact=>({peer_id:pairwiseUiPeerId(contact.contact_surrogate),name:contact.display_name||"Контакт",contact_surrogate:contact.contact_surrogate,last_interaction_at:contact.last_interaction_at||contact.updated_at||contact.created_at||null}));
  const callOverlayOpen=!els.callScreen.classList.contains("hidden");
  const previousPeer=els.peer.value;
  const previousEditName=els.editContactName.value;
  const previousOriginalEditName=originalEditContactName;
  contacts=sortContactsByActivity(contacts);
  els.peer.replaceChildren(new Option("Выберите контакт",""));
- for(const contact of contacts)els.peer.add(new Option(contact.name,contact.user_id));
+ for(const contact of contacts)els.peer.add(new Option(contact.name,contact.peer_id));
  els.peer.disabled=contacts.length===0;
  if(callOverlayOpen){
-  if(previousPeer&&contacts.some(contact=>contact.user_id===previousPeer))els.peer.value=previousPeer;
- }else if(selectUserId&&contacts.some(contact=>contact.user_id===selectUserId)){
+  if(previousPeer&&contacts.some(contact=>contact.peer_id===previousPeer))els.peer.value=previousPeer;
+ }else if(selectUserId&&contacts.some(contact=>contact.peer_id===selectUserId)){
   els.peer.value=selectUserId;
  }
  contactsLoaded=true;
