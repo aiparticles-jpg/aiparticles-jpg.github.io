@@ -25,7 +25,7 @@ import {
   listIssuedPairwiseInvitations,
   deletePairwiseContact,
   savePairwisePushPermission
-} from "./local-store.js?v=64";
+} from "./local-store.js?v=65";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=2";
 import { fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2 } from "./pairwise-inbox-client-v2.mjs?v=22";
 import { decryptPairwiseEnvelopeV2 } from "./pairwise-envelope-v2.mjs?v=3";
