@@ -12,7 +12,7 @@ This document describes the current VoiceLink implementation.
 - The durable pairwise Inbox is authoritative. Realtime notifications wake the SharedWorker; the worker fetches and processes durable rows.
 - A single SharedWorker coordinates Inbox processing across open tabs. Web Locks prevent simultaneous calls to the same contact.
 - OneSignal delivers push notifications through the current pairwise push flow.
-- WebRTC attempts direct peer-to-peer connectivity using STUN. No TURN or TCP audio relay is part of the current design.
+- WebRTC establishes direct peer-to-peer connectivity using STUN.
 
 ## Local storage
 
