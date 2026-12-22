@@ -146,7 +146,7 @@ test("actual app import function redeems and saves a new contact when its name i
   assert.equal(ui.saved.length, 1);
   assert.equal(ui.saved[0].contact, newContact);
   assert.equal(ui.saved[0].displayName, "Новый контакт");
-  assert.deepEqual(ui.savedInvitations, ["new-invite"]);
+  assert.deepEqual(ui.savedInvitations, [], "redeemed invitations are not stored as locally issued RSA invitations");
 });
 
 test("actual app passes its local contact snapshot to redemption resolution", async () => {
