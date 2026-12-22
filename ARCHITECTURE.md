@@ -14,7 +14,7 @@ The active local database is `voicelink-local-pairwise-v2`. Startup does not mig
 
 - Supabase Anonymous Auth provides the authenticated session identity used for database authorization.
 - An invitation contains a random 256-bit `invitation_id`. The same secret is known to both participants and supplies the initial pairwise key material.
-- The server stores only a hash of the invitation secret and consumes the invitation on successful redemption.
+- The browser derives the invitation lookup value as a hash of the invitation ID. Supabase receives and stores that hash, not the original invitation ID; the hash is an accepted bearer credential for lookup/redemption. Redemption continues to use the existing atomic server-side consume mechanism.
 - A pairwise relationship receives independent directional random 64-bit hexadecimal surrogates. A surrogate is a transport address, not a cryptographic key or user identity.
 - Contact names and the address book remain local to each browser.
 
@@ -62,8 +62,8 @@ Supabase (database, RPCs, Realtime and storage) is treated as an untrusted trans
 
 The target properties are:
 
-- Supabase must never receive the original `invitation_id`, nor a value that acts as a reusable bearer credential for redeeming an invitation.
-- Supabase stores only the server-side invitation lookup/consumption data it needs and ciphertexts. It must not store the invitation-derived encryption key, pairwise symmetric keys, or private RSA keys.
+- Supabase must never receive the original `invitation_id`. The browser may send its hash as the invitation lookup/redemption credential; this hash is intentionally a bearer credential, as the original invitation ID already functions as one. The security objective here is to keep the original invitation ID out of Supabase, not to eliminate bearer semantics from the lookup value.
+- Supabase stores the invitation hash, consumption state, and ciphertexts. It must not store the invitation-derived encryption key, pairwise symmetric keys, or private RSA keys.
 - Message bodies and cryptographic key-transition data are authenticated and encrypted on the clients. A party with full database/RPC/Realtime control must not be able to read message contents or silently replace a participant's cryptographic keys.
 - A compromised Supabase may still observe traffic metadata and may delete, delay, replay, reorder, or block data. Client-side authentication, replay protection, and strict processing order must detect invalid data and prevent it from silently changing cryptographic state. Availability is not guaranteed.
 - This threat model does not protect against a compromised application origin that serves malicious JavaScript, a compromised participant device, or an endpoint that exposes plaintext after decryption.
@@ -81,23 +81,26 @@ Planned protocol:
 
 All invitation-derived cryptography stays in the browser. The invitation ID must not be included in RPC arguments, request bodies, telemetry, diagnostics, or server-visible URL query/path components. If carried in a browser URL, use a fragment or another client-only transfer mechanism and ensure it is not copied into referrers or logs.
 
-The exact server-side redemption/consumption handshake remains to be designed and audited. It must preserve one-time, atomic invitation consumption and resist unauthorized consumption/denial-of-service without sending the invitation ID or a reusable hash-as-bearer-token to Supabase. A database-held hash may be used only if its role and exposure do not turn it into a redeemable bearer credential. Do not assume the current RPC flow already meets this target.
+Invitation redemption continues to use the existing server-side atomic consume mechanism. The browser sends the hash of the invitation ID for lookup and redemption; the original invitation ID itself must never be sent to Supabase. The hash is accepted as a bearer credential. Audit the existing implementation to ensure that only the hash is transmitted and that no other path leaks the original ID.
 
-AES-GCM authentication must bind the encrypted public key to the specific invitation and its purpose using authenticated associated data (AAD). Nonces must be generated and managed according to AES-GCM requirements. Replay/rollback protection and invitation expiry/one-time use must be enforced; encryption alone does not prevent a server from replaying an older valid ciphertext.
+The browser may also keep a local record of already-used invitation hashes/identifiers and ignore repeat imports within that browser identity. No cross-device synchronization of this local list is required: a different browser/device has a separate local identity. Loss or corruption of local browser data is treated as loss of that local identity/data, not as a protocol-level recovery case.
+
+AES-GCM authentication must bind the encrypted public key to the specific invitation and its purpose using authenticated associated data (AAD). Nonces must be generated and managed according to AES-GCM requirements. Replaying the same unchanged authenticated ciphertext for the same invitation does not disclose the invitation ID or permit public-key substitution; do not add a separate cryptographic rollback mechanism solely for that replay case. One-time redemption remains enforced by the existing consume mechanism.
 
 ### Pairwise symmetric-key and RSA-key rotation target
 
 This is the planned replacement for the existing request/response rotation implementation. Do not treat the older `rotation_request` / `rotation_response` handlers or `current/previous/pending` slot model as the target design.
 
 - Each participant has exactly one current outgoing symmetric key.
-- Each participant retains an ordered set of incoming symmetric decryption keys while older messages may still arrive.
+- Each participant retains an ordered set of incoming symmetric decryption keys. There is no fixed count limit; keys are added when learned and older keys are removed when a successfully processed message proves that a newer key is in use.
 - A normal outgoing message may carry a rotation header; there are no standalone rotation request, response, or confirmation messages.
 - When rotating, the sender creates a fresh random symmetric key, wraps it to the peer's current public RSA key, creates a fresh RSA key pair, includes its new public RSA key, authenticates the complete rotation header with the previously shared symmetric key, and encrypts the ordinary message body with the new symmetric key.
-- The receiver authenticates the rotation header with the prior symmetric key before trusting it, unwraps the new symmetric key with one of its retained RSA private keys, authenticates the sender's new public RSA key, then decrypts the message body. The receiver changes its outgoing key only if the proposal wins the deterministic conflict rule.
-- RSA private keys used for incoming key wraps are retained in an ordered set. A successfully authenticated, successfully unwrapped later key-wrap addressed to a newer local RSA key proves the peer has advanced to that RSA public key. Only then may older local RSA private keys be retired. An ordinary message without a key-wrap does not prove RSA-key advancement.
-- Successful decryption with an older symmetric key must never roll the outgoing key backwards or delete newer incoming keys.
-- On simultaneous symmetric rotations, both parties compare the same deterministic proposal tuple, planned as `(rotation_timestamp, stable_sender_id)`. The losing proposal key remains available to decrypt its already-sent message; it is not immediately discarded. Timestamp is an ordering token, not a trusted wall-clock guarantee. Persistent uniqueness/monotonicity and replay handling for proposals must be specified.
-- A normal delivered receipt sent under the winning key provides the ordinary protocol-level evidence that the peer has processed the transition; do not add a separate rotation-confirm message.
+- The receiver authenticates the rotation header with the prior symmetric key before trusting it, unwraps the new symmetric key with one of its retained RSA private keys, authenticates the sender's new public RSA key, then decrypts the message body. The receiver changes its outgoing key according to the rotation-priority rule below.
+- RSA key pairs are created at invitation creation and redemption, and again at every rotation. Each participant uses the newest applicable peer public key for outgoing key wraps and retains incoming RSA private keys without a fixed count limit. Successfully processing a rotation/key-wrap that proves the peer is using a newer local public RSA key allows retirement of all older private RSA keys. The same add-new / retire-older-on-proof principle applies to symmetric decryption keys.
+- The only proof that a new symmetric key is in use is successful cryptographic processing of an incoming transport message using that key. Any transport message can provide this proof; no separate confirmation or special `delivered` packet is introduced for key rotation. Once a newer key is successfully used, older keys are removed. Decrypting an older message must not roll the outgoing key backwards.
+- Rotation is time-based, currently every 24 hours from the previous rotation message's server creation timestamp. Message count is not a rotation trigger. A new rotation is still initiated when the 24-hour interval has elapsed even if an earlier rotation has not yet been confirmed/processed by the peer.
+- Rotation priority uses the message's server-assigned creation timestamp (`created_at`, UTC) rather than the sender device's clock. If two proposals have equal priority/timestamp and their relative age cannot be established, retain both as incoming candidates; do not invent a sender-ID or transport-sequence tie-breaker merely to force a winner. A later proposal with a strictly newer priority supersedes and permits removal of all older candidates. The exact choice of the single outgoing key when simultaneous proposals have exactly equal priority remains to be specified. Because Supabase is untrusted, whether its `created_at` can be trusted for conflict ordering must also be reviewed: a malicious server able to alter timestamps could influence priority, even though it cannot forge the authenticated rotation header.
+- When a rotation is triggered, it is carried by an ordinary outgoing message. The proposal's timestamp/priority and rotation fields are grouped in the authenticated rotation header. The existing sender sequence remains responsible for transport ordering and duplicate detection; it is not an additional rotation-priority tie-breaker.
 
 ### Mandatory strict Outbox and Inbox ordering
 
@@ -108,7 +111,7 @@ Strict per-contact ordering is a protocol invariant, not a best-effort optimizat
 - A later message must never be submitted while any earlier message for that contact remains unaccepted by the server.
 - If the earliest queued message fails, is delayed, or has an uncertain result, processing stops at that message. No skipping ahead under any condition.
 - Each queued message is bound to its encryption key and its fully prepared ciphertext before it can be retried. Retries reuse the exact ciphertext and original sender sequence; they do not re-encrypt with a newer key.
-- The queue resumes only when the earliest item is definitively accepted or otherwise resolved without violating sequence continuity.
+- The queue resumes only when the earliest item is definitively accepted or otherwise resolved without violating sequence continuity. A prepared message remains bound to its original key, ciphertext, rotation data, and sender sequence across retries.
 
 **Inbox:**
 
