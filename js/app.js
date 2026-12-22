@@ -1514,7 +1514,8 @@ async function saveImportedPairwiseContact(contact,displayName,invitationId){
   "permission_ciphertext","shared_secret","local_is_canonical_a","current_outgoing_secret",
   "locally_proposed_keys","peer_proposed_keys","own_rsa_public_key","own_rsa_private_key",
   "own_rsa_private_keys","peer_rsa_public_key","pending_rotation_secret","pending_rotation_header",
-  "last_outgoing_rotation_created_at"
+  "last_outgoing_rotation_created_at","pending_outgoing_secret","pending_outgoing_rsa_public_key",
+  "pending_outgoing_rsa_private_key"
  ]){
   if(Object.prototype.hasOwnProperty.call(contact,key))record[key]=contact[key];
  }
