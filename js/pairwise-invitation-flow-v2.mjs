@@ -1,3 +1,4 @@
+import { createPairwiseRotationMaterial, decryptPairwiseInvitationPublicKey } from "./pairwise-rotation-keys-v2.mjs?v=2";
 import {
   parsePairwiseInvitationPackage,
   redeemPairwiseInvitation
@@ -72,6 +73,7 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
     }
     const permissionCiphertext = redemption.permission_ciphertext || existing.permission_ciphertext;
     return Object.freeze({
+      ...existing,
       contact_surrogate: redemption.contact_surrogate,
       local_is_canonical_a: existing.local_is_canonical_a,
       shared_secret: existing.shared_secret,
@@ -91,10 +93,28 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
     });
   }
 
+  const creatorPublicKey = await decryptPairwiseInvitationPublicKey(
+    invitation.invitation_id, invitation.creator_public_key_ciphertext
+  );
+  const rotation = await createPairwiseRotationMaterial(creatorPublicKey);
+  const bootstrap = invitation.invitation_id;
+  const ownRsaEntry = { public_key: rotation.newPublicKey, private_key: rotation.newPrivateKey };
   return Object.freeze({
     contact_surrogate: redemption.contact_surrogate,
     local_is_canonical_a: redemption.local_is_canonical_a,
-    shared_secret: invitation.invitation_id,
+    shared_secret: rotation.sharedSecret,
+    current_outgoing_secret: rotation.sharedSecret,
+    locally_proposed_keys: [bootstrap, rotation.sharedSecret],
+    peer_proposed_keys: [bootstrap],
+    own_rsa_public_key: rotation.newPublicKey,
+    own_rsa_private_key: rotation.newPrivateKey,
+    own_rsa_private_keys: [ownRsaEntry],
+    peer_rsa_public_key: creatorPublicKey,
+    pending_rotation_secret: bootstrap,
+    pending_rotation_header: {
+      wrapped_symmetric_key: rotation.wrappedSymmetricKey,
+      new_public_key: rotation.newPublicKey
+    },
     ...(redemption.permission_ciphertext ? { permission_ciphertext: redemption.permission_ciphertext } : {}),
     ...(typeof displayName === "string" && displayName ? { display_name: displayName } : {})
   });
