@@ -24,7 +24,9 @@ begin
     insert into public.diagnostic_sessions(user_id,captured_at,app_version,metadata,app_log,service_worker_log)
     values (v_a,clock_timestamp(),'test','{}'::jsonb,'pairwise contact '||v_a_surrogate,''),
            (v_b,clock_timestamp(),'test','{}'::jsonb,'pairwise contact '||v_b_surrogate,''),
-           (v_b,clock_timestamp(),'test','{}'::jsonb,'key_sha256='||v_key_fingerprint,'');
+           (v_b,clock_timestamp(),'test','{}'::jsonb,'key_sha256='||v_key_fingerprint,''),
+           (v_a,clock_timestamp(),'test',jsonb_build_object('contact_ref',left(v_a_surrogate,8)),'',''),
+           (v_b,clock_timestamp(),'test','{}'::jsonb,'','contact='||left(v_b_surrogate,8));
 
     perform set_config('request.jwt.claim.sub',v_a::text,true);
     perform set_config('request.jwt.claims',jsonb_build_object('sub',v_a::text,'role','authenticated','is_anonymous',true)::text,true);
@@ -52,8 +54,13 @@ begin
       raise exception 'pair_realtime_trace_survived_delete';
     end if;
     if exists(select 1 from public.diagnostic_sessions where user_id in (v_a,v_b)
-      and (app_log like '%'||v_a_surrogate||'%' or app_log like '%'||v_b_surrogate||'%'
-        or app_log like '%'||v_key_fingerprint||'%')) then
+      and (pg_catalog.strpos(coalesce(metadata::text,''),left(v_a_surrogate,8))>0
+        or pg_catalog.strpos(coalesce(metadata::text,''),left(v_b_surrogate,8))>0
+        or pg_catalog.strpos(coalesce(app_log,''),left(v_a_surrogate,8))>0
+        or pg_catalog.strpos(coalesce(app_log,''),left(v_b_surrogate,8))>0
+        or pg_catalog.strpos(coalesce(service_worker_log,''),left(v_a_surrogate,8))>0
+        or pg_catalog.strpos(coalesce(service_worker_log,''),left(v_b_surrogate,8))>0
+        or pg_catalog.strpos(coalesce(app_log,''),v_key_fingerprint)>0)) then
       raise exception 'pair_diagnostic_trace_survived_delete';
     end if;
 
@@ -69,7 +76,13 @@ begin
 
     perform set_config('request.jwt.claim.sub',v_a::text,true);
     perform set_config('request.jwt.claims',jsonb_build_object('sub',v_a::text,'role','authenticated','is_anonymous',true)::text,true);
+    insert into public.diagnostic_sessions(user_id,captured_at,app_version,metadata,app_log,service_worker_log)
+    values(v_a,clock_timestamp(),'test','{}'::jsonb,'short-contact-ref='||left(v_a_surrogate,8),'');
     if public.delete_pairwise_contact_v1(v_a_surrogate) is not true then raise exception 'repeat_delete_not_idempotent'; end if;
+    if exists(select 1 from public.diagnostic_sessions where user_id=v_a
+      and pg_catalog.strpos(coalesce(app_log,''),left(v_a_surrogate,8))>0) then
+      raise exception 'missing_pair_prefix_diagnostic_trace_survived_delete';
+    end if;
 
     raise exception 'pairwise_contact_delete_test_rollback';
   exception when sqlstate 'P0001' then
