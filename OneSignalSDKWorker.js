@@ -157,7 +157,7 @@ async function vlFindActiveContact(contactSurrogate){
  let db;
  try{
   db=await new Promise((resolve,reject)=>{
-   const request=indexedDB.open("voicelink-local");
+   const request=indexedDB.open("voicelink-local-pairwise-v2");
    request.onsuccess=()=>resolve(request.result);
    request.onerror=()=>reject(request.error||new Error("IndexedDB open failed"));
   });

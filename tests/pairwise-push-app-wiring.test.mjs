@@ -45,6 +45,10 @@ test("Service Worker resolves push senders only through pairwise contacts",async
  const lookup=worker.match(/async function vlFindActiveContact\([\s\S]*?\n\}/)?.[0]||"";
  assert.match(lookup,/vlIsPairwiseSurrogate\(contactSurrogate\)/);
  assert.match(lookup,/objectStore\("pairwise_contacts"\)/);
+ const localStore=await readFile(new URL("../js/local-store.js",import.meta.url),"utf8");
+ assert.match(localStore,/const DB_NAME = "voicelink-local-pairwise-v2"/);
+ assert.match(lookup,/indexedDB\.open\("voicelink-local-pairwise-v2"\)/);
+ assert.doesNotMatch(lookup,/indexedDB\.open\("voicelink-local"\)/);
  assert.doesNotMatch(lookup,/objectStore\("contacts"\)|user_id|invitation_id/);
  assert.doesNotMatch(worker,/function vlIsContactUserId|function vlIsActiveContactRecord|function vlFindInvitationName/);
 });
