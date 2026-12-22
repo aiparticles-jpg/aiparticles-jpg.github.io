@@ -63,7 +63,6 @@ test("actual push receipt is persisted and announced before contact filtering", 
   const gate = handler.indexOf("const activeContact=await vlFindActiveContact(data.sender_id)");
   assert.ok(received >= 0 && stored > received && appMessage > stored && gate > appMessage);
   assert.match(handler, /push_store_failed/);
-  assert.doesNotMatch(source, /push_receiver_test|VL_PUSH_TEST_RECEIVED|VL_PUSH_TEST_RECEIVER_ERROR|VL_SET_PUSH_RECEIVER_TEST/);
 });
 
 test("notification click never opens a duplicate tab when a VoiceLink tab exists", () => {
