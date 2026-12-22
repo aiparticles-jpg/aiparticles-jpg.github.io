@@ -10,14 +10,6 @@ const surrogate="a1b2c3d4e5f60718";
 const permission="v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAA";
 const calls=[];
 const supabase={
- async rpc(name,args){
-  calls.push({kind:"rpc",name,args});
-  if(name==="map_legacy_pairwise_contacts_v1")return {data:[
-   {input_index:2,is_linked:false,contact_surrogate:null,local_is_canonical_a:null},
-   {input_index:1,is_linked:true,contact_surrogate:surrogate,local_is_canonical_a:true}
-  ],error:null};
-  throw new Error("unexpected_rpc:"+name);
- },
  functions:{async invoke(name,args){
   calls.push({kind:"function",name,args});
   if(name==="create-pairwise-invitation")return {data:{ok:true,invitation_id:invitationId},error:null};
