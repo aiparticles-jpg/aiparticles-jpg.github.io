@@ -79,7 +79,7 @@ test("Pairwise push E2E page uses v2 invitation, permission and receipt APIs", a
  assert.match(harness,/waitForPushWorkerBuild\("2026-12-22-random-contact-alias-3"\)/);
  assert.match(worker,/workerBuild:"2026-12-22-random-contact-alias-3"/);
  assert.doesNotMatch(harness,/createIssuedInvitation|VL_PUSH_TEST_RECEIVED|VL_SET_PUSH_RECEIVER_TEST|registerOneSignalDevice|issuePairwisePushPermissions/);
- assert.match(page,/pairwise-v1-test\.mjs\?v=42/);
+ assert.match(page,/pairwise-v1-test\.mjs\?v=43/);
  assert.match(harness,/local-store\.js\?v=60/);
  assert.match(page,/#contact=…/);
  assert.match(e2e,/parsedInvite\.hash\.slice\(1\)/);
