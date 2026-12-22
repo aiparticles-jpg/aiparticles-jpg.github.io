@@ -8,7 +8,7 @@ on:
       - "backend/**"
       - "supabase/**"
       - "index.html"
-      - "pairwise-v1-test.html"
+      - "pairwise-test.html"
       - "OneSignalSDKWorker.js"
       - ".github/workflows/voicelink-syntax.yml"
   push:
@@ -18,7 +18,7 @@ on:
       - "backend/**"
       - "supabase/**"
       - "index.html"
-      - "pairwise-v1-test.html"
+      - "pairwise-test.html"
       - "OneSignalSDKWorker.js"
       - ".github/workflows/voicelink-syntax.yml"
   workflow_dispatch:
