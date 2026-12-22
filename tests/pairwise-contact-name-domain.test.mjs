@@ -9,7 +9,7 @@ test("existing identity + same name updates the existing contact and preserves s
  assert.equal(choosePairwiseContactDisplayName({requestedName:" дамир ",existingContact:own}),"Дамир");
 });
 test("existing identity + changed name supports rename and keep-current-name",()=>{
- const s=await resolvePairwiseContactNameState({invitation:{invitation_id:"own-invite"},contacts:[own,other],name:"Новое имя"});
+ const s=resolvePairwiseContactNameState({invitation:{invitation_id:"own-invite"},contacts:[own,other],name:"Новое имя"});
  assert.equal(s.existingContact,own);assert.equal(s.nameConflict,false);
  assert.equal(choosePairwiseContactDisplayName({requestedName:"Новое имя",existingContact:own}),"Новое имя");
  assert.equal(choosePairwiseContactDisplayName({requestedName:"Новое имя",existingContact:own,keepExistingName:true}),"Дамир");
