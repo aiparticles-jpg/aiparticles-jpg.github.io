@@ -10,6 +10,8 @@ declare
   v_key_fingerprint text := repeat('a', 64);
   v_ack record;
   v_after_delete record;
+  v_a_inbox_counter_before bigint;
+  v_a_inbox_counter_after bigint;
 begin
   begin
     select a.id, b.id into v_a, v_b
@@ -64,14 +66,31 @@ begin
       raise exception 'pair_diagnostic_trace_survived_delete';
     end if;
 
+    select last_inbox_seq into v_a_inbox_counter_before
+    from private.pairwise_inbox_counters where recipient_id=v_a;
+
     perform set_config('request.jwt.claim.sub',v_b::text,true);
     perform set_config('request.jwt.claims',jsonb_build_object('sub',v_b::text,'role','authenticated','is_anonymous',true)::text,true);
-    select * into v_after_delete from public.submit_pairwise_message_v1(v_b_surrogate,0,jsonb_build_object('v',2,'data','another-encrypted-envelope'));
+    -- The old sender's per-contact sequence can be far beyond a new-pair origin.
+    select * into v_after_delete from public.submit_pairwise_message_v1(v_b_surrogate,123456789,jsonb_build_object('v',2,'data','another-encrypted-envelope'));
     if v_after_delete.message_id is null or v_after_delete.inbox_seq is null or v_after_delete.created_at is null then
       raise exception 'deleted_pair_did_not_return_normal_ack';
     end if;
     if exists(select 1 from private.pairwise_inbox_messages where (sender_id=v_a and recipient_id=v_b) or (sender_id=v_b and recipient_id=v_a)) then
       raise exception 'deleted_pair_silently_persisted_message';
+    end if;
+    if exists(select 1 from private.pairwise_sender_counters where (sender_id=v_a and recipient_id=v_b) or (sender_id=v_b and recipient_id=v_a)) then
+      raise exception 'deleted_pair_silently_created_sender_counter';
+    end if;
+    if exists(select 1 from realtime.messages
+      where topic in ('inbox:'||v_a::text,'inbox:'||v_b::text)
+        and (pg_catalog.strpos(payload::text,v_a_surrogate)>0 or pg_catalog.strpos(payload::text,v_b_surrogate)>0)) then
+      raise exception 'deleted_pair_silently_created_realtime_event';
+    end if;
+    select last_inbox_seq into v_a_inbox_counter_after
+    from private.pairwise_inbox_counters where recipient_id=v_a;
+    if v_a_inbox_counter_after is distinct from v_a_inbox_counter_before then
+      raise exception 'deleted_pair_silently_advanced_global_inbox_counter';
     end if;
 
     perform set_config('request.jwt.claim.sub',v_a::text,true);
