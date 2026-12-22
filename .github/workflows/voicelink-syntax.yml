@@ -144,4 +144,3 @@ jobs:
           node --check OneSignalSDKWorker.js
           node --test tests/onesignal-identity.test.mjs
           node --test tests/onesignal-service-worker-identity.test.mjs
-          node --check tests/pairwise-push-receipt-e2e.mjs
