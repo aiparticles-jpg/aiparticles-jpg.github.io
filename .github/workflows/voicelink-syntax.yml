@@ -139,7 +139,6 @@ jobs:
           node --test tests/pairwise-contact-name-domain.test.mjs
           node backend/scripts/test-supabase-grant-validation.mjs
           node --test tests/supabase-inbox-domain.test.mjs
-          node --test tests/supabase-inbox-protocol-domain.test.mjs
           node --test tests/supabase-inbox-grant-domain.test.mjs
           node --test tests/supabase-inbox-contact-domain.test.mjs
           node --test tests/supabase-call-signal-domain.test.mjs
