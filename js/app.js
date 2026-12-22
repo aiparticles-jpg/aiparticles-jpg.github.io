@@ -1043,16 +1043,16 @@ function renderContactList(contacts){
  els.contactListEmpty.classList.toggle("hidden",!contactsLoaded||visibleContacts.length>0);
  for(const contact of visibleContacts){
   const item=document.createElement("button");
-  item.type="button";item.className="contact-list-item"+(isPendingRequest?" contact-list-item-pending":"");item.dataset.peer=contact.user_id;item.setAttribute("role","listitem");
+  item.type="button";item.className="contact-list-item";item.dataset.peer=contact.user_id;item.setAttribute("role","listitem");
   item.setAttribute("aria-pressed",String(els.peer.value===contact.user_id));
   const avatar=document.createElement("span");
   avatar.className="contact-avatar";avatar.textContent=contactInitials(contact.name);
-  avatar.style.backgroundColor=isPendingRequest?"#80602f":contactAvatarColor(contact.pairwise?contact.contact_surrogate:contact.user_id);
+  avatar.style.backgroundColor=contactAvatarColor(contact.pairwise?contact.contact_surrogate:contact.user_id);
   const details=document.createElement("span");details.className="contact-list-details";
   const name=document.createElement("span");name.className="contact-list-name";name.textContent=contact.name;
   const status=document.createElement("span");status.className="contact-list-status";
   status.textContent="Защищённый контакт · v2";
-  status.dataset.statusType=isPendingRequest?"pending":"normal";
+  status.dataset.statusType="normal";
   details.append(name,status);
   const last=document.createElement("span");last.className="contact-list-last";last.textContent=formatLastInteraction(contact.last_interaction_at);
   item.append(avatar,details,last);
