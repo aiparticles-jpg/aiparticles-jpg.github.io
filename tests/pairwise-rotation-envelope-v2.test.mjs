@@ -77,6 +77,22 @@ test("rotation header uses prior key while body uses new key", async () => {
   assert.ok(senderRsa.privateKey);
 });
 
+test("a rotation cannot reuse the currently active symmetric key", async () => {
+  const recipient = await createPairwiseRsaKeyPair();
+  const material = await createPairwiseRotationMaterial(recipient.publicKey);
+  await assert.rejects(encryptPairwiseRotationEnvelopeV2({
+    sharedSecret: bootstrap,
+    rotationSecret: bootstrap,
+    rotationHeader: {
+      wrapped_symmetric_key: material.wrappedSymmetricKey,
+      new_public_key: material.newPublicKey
+    },
+    localIsCanonicalA: true,
+    senderSeq: "199",
+    message
+  }), /fresh symmetric key/);
+});
+
 test("body is cryptographically bound to the exact rotation frame", async () => {
   const recipient = await createPairwiseRsaKeyPair();
   const material = await createPairwiseRotationMaterial(recipient.publicKey);
