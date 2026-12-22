@@ -1,20 +1,16 @@
 import { WebRtcAudio } from "./webrtc.js?v=47";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
-import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=33";
-import { getCurrentSignalingIdentity } from "./local-identity.js?v=4";
-import { listContacts, getContact, saveContact, updateContact, deleteContact, saveMyInvitation, getMyInvitation, clearMyInvitation, getIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, getPairwiseInboxCursor, getPairwiseContact, listPairwiseContacts, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=61";
+import { getPairwiseInboxCursor, getPairwiseContact, listPairwiseContacts, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=61";
 import { createPairwiseInvitation, inspectPairwiseInvitation } from "./pairwise-identity-client.mjs?v=13";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=2";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=12";
 import { loginOneSignalUser, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics } from "./onesignal.js?v=9";
 import { getSupabaseIdentity, getSupabaseClient, submitSupabaseDiagnosticSnapshot } from "./supabase-client.js?v=20";
-import { createConversationRepositoryClient } from "./conversation-repository-client.mjs?v=2";
 import { createPairwiseCallSignalingTransport } from "./pairwise-call-signaling-v2.mjs?v=2";
 import { normalizePairwiseContactName, resolvePairwiseContactNameState, choosePairwiseContactDisplayName, hasPairwiseContactNameConflict } from "./pairwise-contact-name-domain.mjs?v=3";
 import { acquirePairwiseCallTabLock } from "./pairwise-call-lock-v2.mjs?v=2";
 import { createPairwiseOutgoingCallState } from "./pairwise-call-domain-v2.mjs?v=2";
 
-const conversationRepository=createConversationRepositoryClient();
 const $=id=>document.getElementById(id);
 const els={
  contactList:$("contacts-list"),appNotice:$("app-notice"),supabaseStatus:$("supabase-status"),renderStatus:$("render-status"),serviceWorkerStatus:$("service-worker-status"),webPushStatus:$("web-push-status"),profileDockButton:$("profile-dock-button"),profileDockLabel:$("profile-dock-label"),profileScreen:$("profile-screen"),profileScreenBack:$("profile-screen-back"),invitationScreen:$("invitation-screen"),invitationScreenBack:$("invitation-screen-back"),invitationScreenStatus:$("invitation-screen-status"),diagnosticDockButton:$("diagnostic-dock-button"),contactDiagnosticButton:$("contact-diagnostic-button"),contactDiagnosticsFooter:$("contact-diagnostics-footer"),debugMode:$("debug-mode"),diagnosticScreen:$("diagnostic-screen"),diagnosticScreenBack:$("diagnostic-screen-back"),diagnosticUploadStatus:$("diagnostic-upload-status"),supabaseLocalPeer:$("supabase-local-peer"),inspectSupabaseLocalStorage:$("inspect-supabase-local-storage"),supabaseLocalStorageStatus:$("supabase-local-storage-status"),supabaseLocalStorageOutput:$("supabase-local-storage-output"),addContactFab:$("add-contact-fab"),addContactScreen:$("add-contact-screen"),addContactScreenBack:$("add-contact-screen-back"),firstContactWelcome:$("first-contact-welcome"),contactListItems:$("contacts-list-items"),contactSearch:$("contact-search"),contactSearchClear:$("contact-search-clear"),contactListEmpty:$("contacts-list-empty"),contactsCount:$("contacts-count"),contactScreen:$("contact-screen"),contactScreenBack:$("contact-screen-back"),contactScreenHeader:$("contact-screen-header"),contactScreenHeaderPlaceholder:$("contact-screen-header-placeholder"),callScreen:$("call-screen"),callScreenAvatar:$("call-screen-avatar"),callScreenName:$("call-screen-name"),callScreenStatus:$("call-screen-status"),contactDiagnosticsPlaceholder:$("contact-diagnostics-placeholder"),contactScreenAvatar:$("contact-screen-avatar"),contactScreenName:$("contact-screen-name"),contactScreenCall:$("contact-screen-call"),callError:$("call-error-message"),answerIncoming:$("answer-incoming"),contactScreenMenu:$("contact-screen-menu"),openContactEdit:$("open-contact-edit"),openContactDelete:$("open-contact-delete"),contactEditScreen:$("contact-edit-screen"),contactEditScreenBack:$("contact-edit-screen-back"),contactDeleteScreen:$("contact-delete-screen"),contactDeleteScreenBack:$("contact-delete-screen-back"),contactDeleteName:$("contact-delete-name"),confirmDeleteContact:$("confirm-delete-contact"),cancelDeleteContact:$("cancel-delete-contact"),brandAbout:$("brand-about"),headerMenu:$("header-menu"),openAboutScreen:$("open-about-screen"),openSettingsScreen:$("open-settings-screen"),aboutScreen:$("about-screen"),aboutScreenBack:$("about-screen-back"),settingsScreen:$("settings-screen"),settingsScreenBack:$("settings-screen-back"),peer:$("peer-contact"),connect:$("connect"),dismissIncoming:$("dismiss-incoming"),rejectIncoming:$("reject-incoming"),contactEditTools:$("contact-edit-tools"),editContactName:$("edit-contact-name"),saveContactName:$("save-contact-name"),indicator:$("connection-indicator"),
@@ -73,106 +69,6 @@ function persistProfileDisplayName(){
 try{els.profileDisplayName.value=localStorage.getItem(PROFILE_DISPLAY_NAME_KEY)||""}catch{els.profileDisplayName.value=""}
 let qrStream=null,qrScanActive=false;
 let originalEditContactName="";
-const CONTACT_REQUESTS_KEY="vl.contactRequestsSent.v1";
-const CONTACT_RESPONSE_INVITATIONS_KEY="vl.contactResponseInvitations.v1";
-function loadContactResponseInvitations(){
- try{
-  const value=JSON.parse(localStorage.getItem(CONTACT_RESPONSE_INVITATIONS_KEY)||"{}");
-  return value&&typeof value==="object"&&!Array.isArray(value)?value:{};
- }catch{return {}}
-}
-const contactResponseInvitations=loadContactResponseInvitations();
-function persistContactResponseInvitations(){
- try{localStorage.setItem(CONTACT_RESPONSE_INVITATIONS_KEY,JSON.stringify(contactResponseInvitations))}
- catch(error){debug("Не удалось сохранить идентификатор ответного приглашения: "+(error.message||String(error)))}
-}
-function rememberContactResponseInvitation(userId,invitationId,createdAt){
- contactResponseInvitations[userId]={invitation_id:invitationId,created_at:Number(createdAt)||Date.now()};
- persistContactResponseInvitations();
-}
-async function findReusableContactResponseInvitation(userId){
- const remembered=contactResponseInvitations[userId];
- if(remembered?.invitation_id){
-  const record=await getIssuedInvitation(remembered.invitation_id);
-  if(record&&!record.revoked)return record;
-  delete contactResponseInvitations[userId];
-  persistContactResponseInvitations();
- }
- // Older versions stored only the successful-send timestamp. Match it to
- // the invitation record created immediately before that POST.
- const sentAt=Number(sentContactRequests[userId]);
- if(Number.isFinite(sentAt)&&sentAt>0){
-  const records=await listIssuedInvitations();
-  const candidates=records
-   .filter(record=>record.kind!=="pairwise"&&!record.revoked&&Math.abs(Number(record.created_at)-sentAt)<=120000)
-   .sort((a,b)=>Math.abs(Number(a.created_at)-sentAt)-Math.abs(Number(b.created_at)-sentAt));
-  if(candidates.length&&
-     (candidates.length===1||
-      Math.abs(Number(candidates[0].created_at)-sentAt)<Math.abs(Number(candidates[1].created_at)-sentAt))){
-   rememberContactResponseInvitation(userId,candidates[0].id,candidates[0].created_at);
-   return candidates[0];
-  }
- }
- throw Error("Не удалось однозначно найти ранее отправленное ответное приглашение на этом устройстве. Старое приглашение не заменено.");
-}
-const CONTACT_REQUESTS_CONFIRMED_KEY="vl.contactRequestsConfirmed.v1";
-function loadConfirmedContactRequests(){
- try{const value=JSON.parse(localStorage.getItem(CONTACT_REQUESTS_CONFIRMED_KEY)||"[]");return Array.isArray(value)?value.filter(id=>SupabaseSecureSignaling.validUserId(id)):[]}
- catch{return []}
-}
-const completedContactRequests=new Set(loadConfirmedContactRequests());
-function persistConfirmedContactRequests(){
- try{localStorage.setItem(CONTACT_REQUESTS_CONFIRMED_KEY,JSON.stringify([...completedContactRequests]))}
- catch(error){debug("Не удалось сохранить подтверждение обмена приглашениями: "+(error.message||String(error)))}
-}
-function markContactRequestReceived(userId){
- if(!SupabaseSecureSignaling.validUserId(userId))return;
- let changed=false;
- if(!completedContactRequests.has(userId)){
-  completedContactRequests.add(userId);
-  persistConfirmedContactRequests();
-  changed=true;
- }
- if(Object.prototype.hasOwnProperty.call(sentContactRequests,userId)){
-  delete sentContactRequests[userId];
-  persistSentContactRequests();
-  changed=true;
- }
- if(els.peer.value===userId){
-  updateReplyInviteStatus();
-  updateCallButtons();
- }
- if(changed)debug("Получено корректно аутентифицированное сообщение от контакта; обмен приглашениями подтверждён.");
-}
-function loadSentContactRequests(){
- try{const value=JSON.parse(localStorage.getItem(CONTACT_REQUESTS_KEY)||"{}");return value&&typeof value==="object"&&!Array.isArray(value)?value:{}}
- catch{return {}}
-}
-const sentContactRequests=loadSentContactRequests();
-function persistSentContactRequests(){
- try{localStorage.setItem(CONTACT_REQUESTS_KEY,JSON.stringify(sentContactRequests))}
- catch(error){debug("Не удалось сохранить историю отправки приглашения: "+(error.message||String(error)))}
-}
-function markContactRequestSent(userId,invitationId,createdAt){
- sentContactRequests[userId]=Date.now();
- if(invitationId)rememberContactResponseInvitation(userId,invitationId,createdAt);
- persistSentContactRequests();
-}
-function clearSentContactRequest(userId){
- let changed=false;
- if(Object.prototype.hasOwnProperty.call(contactResponseInvitations,userId)){
-  delete contactResponseInvitations[userId];
-  persistContactResponseInvitations();
- }
- if(Object.prototype.hasOwnProperty.call(sentContactRequests,userId)){delete sentContactRequests[userId];changed=true}
- if(completedContactRequests.delete(userId)){persistConfirmedContactRequests();changed=true}
- if(changed)persistSentContactRequests();
-}
-function updateReplyInviteStatus(){
- const peer=els.peer.value;
- const wasSent=!!sentContactRequests[peer]&&!completedContactRequests.has(peer);
- setInlineStatus(els.replyInviteStatus,wasSent?"Ответное приглашение этому контакту уже отправлялось. При необходимости его можно послать ещё раз.":"");
-}
 const state={secure:null,webrtc:null,supabaseUserId:null,role:null,peerPresent:false,connecting:false,hangingUp:false,disconnectTimer:null,callStarted:false,answeringCall:false,editingName:false,incomingCall:false,incomingTimer:null,callAttemptTimer:null,callAttemptSid:null,callTimer:null,outgoingCall:false,outgoingCallExpiresAt:null,ringingKind:null,ringContext:null,ringPulseTimer:null,ringOscillators:[],ringMasterGain:null,ringAnalyser:null,ringDiagnosticTimers:[],ringDiagnosticDone:false,ringResumePromise:null,callPeer:"",callPeerLabel:"",callReturnFocus:null,pairwiseCall:null,micMuted:false,speakerOutputId:null,audioOutputCount:null,audioOutputCheckPending:false};
 
 const APP_VERSION_CHECK_INTERVAL_MS=24*60*60*1000;
@@ -1248,7 +1144,6 @@ async function createContactInvitationNow({expectedRevision=null}={}){
  els.profileDisplayName.disabled=true;els.inviteContactName.disabled=true;
  setInlineStatus(els.inviteStatus,"Создаём одноразовое pairwise-приглашение…");clearError();
  try{
-  await getCurrentSignalingIdentity();
   let ownSubscriptionId=null;
   try{ownSubscriptionId=await getOptionalOneSignalSubscriptionId()}catch(error){debug("Push ID пока недоступен; приглашение будет создано без push: "+(error.message||String(error)))}
   const invitationPackage=await createPairwiseInvitation(getSupabaseClient(),{display_name:displayName||undefined,subscription_id:ownSubscriptionId||null});
@@ -1259,7 +1154,6 @@ async function createContactInvitationNow({expectedRevision=null}={}){
   const url=encodePairwiseInvitationUrl(window.location.origin+window.location.pathname,invitationPackage);
   const isCurrentRevision=()=>profileRevision===profileInviteRevision&&displayName===getProfileDisplayName()&&inviteContactName===getInviteContactName()&&(expectedRevision===null||expectedRevision===profileInviteRevision);
   if(!isCurrentRevision())return false;
-  await saveMyInvitation(url);
   els.inviteUrl.textContent=url;updateInviteCopyButton();els.inviteQr.replaceChildren();
   try{
    await ensureQrCodeLibrary();if(!isCurrentRevision())return false;
@@ -2254,9 +2148,10 @@ async function startPairwiseCall(contact,peerId,answering=false){
 }
 
 async function renderConversation(contactUserId){
- if(!els.chatEvents||(!isPairwiseUiPeer(contactUserId)&&!SupabaseSecureSignaling.validUserId(contactUserId)))return;
+ if(!els.chatEvents||!isPairwiseUiPeer(contactUserId))return;
  const pairwiseContact=await resolvePairwiseUiContact(contactUserId);
- let events=pairwiseContact?await listPairwiseConversationEvents(pairwiseContact.contact_surrogate):await conversationRepository.listEvents(contactUserId);
+ if(!pairwiseContact)return;
+ let events=await listPairwiseConversationEvents(pairwiseContact.contact_surrogate);
  if(pairwiseContact){
   const callHistory=(await listPairwiseCallHistory())
    .filter(item=>item.contact_surrogate===pairwiseContact.contact_surrogate)
@@ -2645,8 +2540,6 @@ async function initializeApp(){
    state.supabaseUserId=null;
    throw new Error("Supabase Auth недоступен: "+(error.message||String(error)));
   }
-  const identity=await getCurrentSignalingIdentity();
-  state.me=identity.user_id;
   await refreshContactOptions();
    if(deepLinkInvitation)await validateContactInvitation(els.contactPackage.value,"Ссылка-приглашение");
   if(!state.supabaseUserId)throw Error("Supabase Auth не инициализирован.");
