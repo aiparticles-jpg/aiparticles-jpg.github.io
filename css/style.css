@@ -196,7 +196,6 @@ footer { display:flex; justify-content:space-between; gap:12px; padding:20px 3px
 .contact-edit-tools .button-danger{display:block;width:100%}
 
 
-.reply-contact-invite{display:block;width:100%;margin-top:14px}
 .contact-summary{position:relative;padding-right:82px}
 .contact-paste-button{position:absolute;top:50%;right:0;transform:translateY(-50%);padding:7px 11px;margin:0!important;z-index:1;white-space:nowrap}
 .contact-tools[open] .contact-paste-button{display:none}
