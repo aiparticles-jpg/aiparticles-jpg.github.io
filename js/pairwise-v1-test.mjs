@@ -170,7 +170,6 @@ async function restoreLinkedPairwiseContactsFromInbox() {
     if (!match) continue;
     await saveTestPairwiseContact({
       contact_surrogate: row.sender_surrogate,
-      display_name: "Контакт",
       shared_secret: match.secret,
       local_is_canonical_a: match.localIsCanonicalA
     }, "contact-linked-inbox");
