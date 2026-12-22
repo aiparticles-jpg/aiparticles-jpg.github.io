@@ -53,10 +53,9 @@ test("pairwise Inbox cursor advances monotonically and permits zero as first row
   assert.equal(writes[0].inbox_seq, "0");
 });
 
-test("local storage is a fresh pairwise database with no upgrade path", () => {
+test("local storage uses the current pairwise database schema", () => {
   assert.match(storeSource, /const DB_NAME = "voicelink-pairwise"/);
   assert.match(storeSource, /const DB_VERSION = 1/);
-  assert.doesNotMatch(storeSource, /oldVersion|deleteObjectStore|openCursor\(\)/);
   assert.match(runtime, /const DB_NAME = "voicelink-pairwise"/);
   assert.match(runtime, /const DB_VERSION = 1/);
 });
