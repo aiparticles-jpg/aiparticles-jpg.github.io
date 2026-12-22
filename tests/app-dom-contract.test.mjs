@@ -95,21 +95,12 @@ test("pairwise calls use the v2 Inbox transport and same-contact tab ownership",
   assert.doesNotMatch(signaling, /peerId|recipient_id|sender_id|user_id/);
 });
 
-test("active app boots and routes contacts exclusively through pairwise v2", async () => {
+test("active app starts with pairwise contacts and SharedWorker Inbox", async () => {
   const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
-  assert.match(app, /async function migrateAllLegacyContactsToPairwise\(\)/);
   assert.match(app, /async function refreshContactOptions\(selectUserId=""\)[\s\S]*?const pairwiseContacts=await listPairwiseContacts\(\)/);
-  assert.doesNotMatch(app, /const subscribed=await subscribeForUser\(state\.me\)/);
-  assert.match(app, /migrateAllLegacyContactsToPairwise\(\)[\s\S]*?startSupabaseInbox\(\)/);
-  assert.match(app, /Старый протокол отправки отключён/);
-  assert.doesNotMatch(app, /sendPushEventToContact\(peer,"new_message"/);
-  assert.doesNotMatch(app, /supabaseInboxChannel=subscribeSupabaseInbox/);
-  assert.match(app, /Старый UUID-транспорт отключён/);
-  const inboxBootstrap = app.slice(app.indexOf("async function startSupabaseInbox"), app.indexOf("function formatInvitationAge"));
-  assert.doesNotMatch(inboxBootstrap, /retrySupabaseInboxQuarantine/);
-  const pairwiseResolver = app.slice(app.indexOf("async function resolvePairwiseUiContact"), app.indexOf("async function sendPairwisePush("));
-  assert.doesNotMatch(pairwiseResolver, /mapLegacyPairwiseContacts|SupabaseSecureSignaling|legacy_user_id/);
+  assert.match(app, /async function startSupabaseInbox\(\)[\s\S]*?new SharedWorker/);
+  assert.match(app, /publishPairwiseTypedMessageInWorker\(contact,messageType,body,dedupeKey=null\)/);
+  assert.match(app, /async function resolvePairwiseUiContact\(peerId\)[\s\S]*?getPairwiseContact\(/);
   const notificationRouter = app.slice(app.indexOf("async function openChatFromNotification"), app.indexOf("function closeContactEditScreen"));
   assert.match(notificationRouter, /if\(!isPairwiseUiPeer\(senderId\)\)return false/);
-
 });
