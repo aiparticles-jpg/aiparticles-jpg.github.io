@@ -31,6 +31,10 @@ begin
     if not exists(select 1 from private.pairwise_inbox_messages where sender_id=v_a and recipient_id=v_b and sender_seq=0) then
       raise exception 'live_pair_message_not_persisted';
     end if;
+    if not exists(select 1 from realtime.messages
+      where topic='inbox:'||v_b::text and payload #>> '{record,sender_surrogate}'=v_b_surrogate) then
+      raise exception 'live_pair_realtime_event_not_persisted';
+    end if;
 
     if public.delete_pairwise_contact_v1(v_a_surrogate) is not true then raise exception 'pair_delete_not_confirmed'; end if;
     if exists(select 1 from private.pairwise_contacts where user_a=v_a and user_b=v_b) then raise exception 'pair_identity_row_survived_delete'; end if;
@@ -39,6 +43,11 @@ begin
     end if;
     if exists(select 1 from private.pairwise_sender_counters where (sender_id=v_a and recipient_id=v_b) or (sender_id=v_b and recipient_id=v_a)) then
       raise exception 'pair_sender_counters_survived_delete';
+    end if;
+    if exists(select 1 from realtime.messages
+      where topic in ('inbox:'||v_a::text,'inbox:'||v_b::text)
+        and (pg_catalog.strpos(payload::text,v_a_surrogate)>0 or pg_catalog.strpos(payload::text,v_b_surrogate)>0)) then
+      raise exception 'pair_realtime_trace_survived_delete';
     end if;
     if exists(select 1 from public.diagnostic_sessions where user_id in (v_a,v_b)
       and (app_log like '%'||v_a_surrogate||'%' or app_log like '%'||v_b_surrogate||'%')) then
