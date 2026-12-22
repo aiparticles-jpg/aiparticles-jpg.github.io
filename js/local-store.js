@@ -221,7 +221,8 @@ export async function savePairwiseContact(contact) {
     "contact_surrogate", "display_name", "permission_ciphertext", "shared_secret", "local_is_canonical_a",
     "current_outgoing_secret", "locally_proposed_keys", "peer_proposed_keys",
     "own_rsa_public_key", "own_rsa_private_key", "own_rsa_private_keys", "peer_rsa_public_key",
-    "last_outgoing_rotation_created_at", "pending_rotation_header", "pending_rotation_secret"
+    "last_outgoing_rotation_created_at", "pending_rotation_header", "pending_rotation_secret",
+    "pending_outgoing_secret", "pending_outgoing_rsa_public_key", "pending_outgoing_rsa_private_key"
   ]);
   if (Object.keys(contact).some(key => !allowedKeys.has(key)) ||
       typeof contact.contact_surrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(contact.contact_surrogate)) {
@@ -236,7 +237,7 @@ export async function savePairwiseContact(contact) {
       (typeof contact.permission_ciphertext !== "string" || !PAIRWISE_PERMISSION_RE.test(contact.permission_ciphertext))) {
     throw new TypeError("Encrypted directional push permission is invalid.");
   }
-  for (const key of ["shared_secret", "current_outgoing_secret", "pending_rotation_secret"]) {
+  for (const key of ["shared_secret", "current_outgoing_secret", "pending_rotation_secret", "pending_outgoing_secret"]) {
     if (contact[key] !== undefined && contact[key] !== null &&
         (typeof contact[key] !== "string" || !PAIRWISE_SECRET_RE.test(contact[key]))) {
       throw new TypeError("Pairwise " + key + " must be a 256-bit Base64URL secret.");
@@ -256,6 +257,16 @@ export async function savePairwiseContact(contact) {
   }
   if (contact.own_rsa_private_key !== undefined && contact.own_rsa_private_key !== null) {
     validatePairwisePrivateKey(contact.own_rsa_private_key);
+  }
+  if (contact.pending_outgoing_rsa_public_key !== undefined &&
+      contact.pending_outgoing_rsa_public_key !== null &&
+      (typeof contact.pending_outgoing_rsa_public_key !== "string" ||
+       !PAIRWISE_RSA_PUBLIC_RE.test(contact.pending_outgoing_rsa_public_key))) {
+    throw new TypeError("Invalid pending outgoing Pairwise RSA public key.");
+  }
+  if (contact.pending_outgoing_rsa_private_key !== undefined &&
+      contact.pending_outgoing_rsa_private_key !== null) {
+    validatePairwisePrivateKey(contact.pending_outgoing_rsa_private_key);
   }
   if (contact.own_rsa_private_keys !== undefined) validatePairwiseRsaPrivateKeys(contact.own_rsa_private_keys);
   if (contact.last_outgoing_rotation_created_at !== undefined &&
@@ -320,6 +331,7 @@ export async function updatePairwiseContactRotation(contactSurrogate, patch) {
     "shared_secret", "current_outgoing_secret", "locally_proposed_keys", "peer_proposed_keys",
     "own_rsa_public_key", "own_rsa_private_key", "own_rsa_private_keys", "peer_rsa_public_key",
     "last_outgoing_rotation_created_at", "pending_rotation_header", "pending_rotation_secret",
+    "pending_outgoing_secret", "pending_outgoing_rsa_public_key", "pending_outgoing_rsa_private_key",
     "previous_secret", "pending_secret",
     "shared_secret_created_at", "previous_secret_created_at", "previous_secret_fingerprint", "rotation_request_sent_at",
     "pending_rotation_request_id", "rotation_request_id",
@@ -330,7 +342,7 @@ export async function updatePairwiseContactRotation(contactSurrogate, patch) {
       Object.keys(patch).length === 0 || Object.keys(patch).some(key => !allowed.has(key))) {
     throw new TypeError("Invalid Pairwise rotation state update.");
   }
-  for (const key of ["shared_secret", "current_outgoing_secret", "pending_rotation_secret", "previous_secret", "pending_secret"]) {
+  for (const key of ["shared_secret", "current_outgoing_secret", "pending_rotation_secret", "pending_outgoing_secret", "previous_secret", "pending_secret"]) {
     if (Object.prototype.hasOwnProperty.call(patch, key) &&
         patch[key] !== null && (typeof patch[key] !== "string" || !PAIRWISE_SECRET_RE.test(patch[key]))) {
       throw new TypeError("Pairwise rotation key slot must contain a 256-bit Base64URL secret.");
@@ -349,6 +361,16 @@ export async function updatePairwiseContactRotation(contactSurrogate, patch) {
   }
   if (Object.prototype.hasOwnProperty.call(patch, "own_rsa_private_key") && patch.own_rsa_private_key !== null) {
     validatePairwisePrivateKey(patch.own_rsa_private_key);
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, "pending_outgoing_rsa_public_key") &&
+      patch.pending_outgoing_rsa_public_key !== null &&
+      (typeof patch.pending_outgoing_rsa_public_key !== "string" ||
+       !PAIRWISE_RSA_PUBLIC_RE.test(patch.pending_outgoing_rsa_public_key))) {
+    throw new TypeError("Invalid pending outgoing Pairwise RSA public key.");
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, "pending_outgoing_rsa_private_key") &&
+      patch.pending_outgoing_rsa_private_key !== null) {
+    validatePairwisePrivateKey(patch.pending_outgoing_rsa_private_key);
   }
   if (Object.prototype.hasOwnProperty.call(patch, "own_rsa_private_keys") && patch.own_rsa_private_keys !== null) {
     validatePairwiseRsaPrivateKeys(patch.own_rsa_private_keys);
