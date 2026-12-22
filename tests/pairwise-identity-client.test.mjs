@@ -22,7 +22,7 @@ assert.deepEqual(pkg,{version:"2026-12-17",invitation_id:invitationId,display_na
 assert.deepEqual(calls[0],{kind:"function",name:"create-pairwise-invitation",args:{body:{subscription_id:"11111111-1111-4111-8111-111111111111"}}});
 assert.deepEqual(parsePairwiseInvitationPackage(pkg),pkg);
 assert.throws(()=>parsePairwiseInvitationPackage({...pkg,user_id:"11111111-1111-4111-8111-111111111111"}));
-assert.throws(()=>parsePairwiseInvitationPackage({version:pkg.version,invitation_id:invitationId,push_subscription_id:"secret"}));
+assert.throws(()=>parsePairwiseInvitationPackage({version:pkg.version,invitation_id:invitationId,unexpected_field:"value"}));
 const redeemed=await redeemPairwiseInvitation(supabase,pkg);
 assert.deepEqual(redeemed,{contact_surrogate:surrogate,local_is_canonical_a:true,pair_created:true,permission_ciphertext:permission});
 assert.equal(Object.hasOwn(redeemed,"peer_id"),false);
