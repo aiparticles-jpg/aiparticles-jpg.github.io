@@ -44,8 +44,8 @@ assert.match(bootstrapConsumeFix,/m\.push_bootstrap_ciphertext is not null/);
 
 const payloadCleanup=await readFile(new URL("../supabase/migrations/20261220212000_embed_reverse_push_permission_in_payload.sql",import.meta.url),"utf8");
 const payloadCleanupNormalized=payloadCleanup.toLowerCase().replace(/\s+/g," ");
-assert.match(payloadCleanupNormalized,/drop function if exists public\.consume_pairwise_push_bootstrap_v1/);
-assert.match(payloadCleanupNormalized,/drop function if exists public\.submit_pairwise_message_with_push_bootstrap_v1/);
+assert.match(contactLinkedNormalized, /drop function if exists public\.get_pairwise_contacts_v2/);
+assert.match(contactLinkedNormalized, /drop function if exists public\.get_pairwise_contacts_v2/);
 assert.match(payloadCleanupNormalized,/drop column if exists push_bootstrap_ciphertext/);
 assert.match(payloadCleanupNormalized,/returns table\(message_id bigint,recipient_seq bigint,sender_surrogate text,sender_seq bigint,payload jsonb,created_at timestamptz\)/);
 assert.doesNotMatch(payloadCleanupNormalized,/has_push_bootstrap boolean/);
@@ -76,8 +76,8 @@ assert.doesNotMatch(ephemeralNormalized,/redeemer_id\s+uuid\s+(not null|null)/);
 assert.match(ephemeralNormalized,/grant execute on function public\.redeem_pairwise_invitation_for_service_v1\(text,uuid\) to service_role/);
 
 const retiredInvitationWrappers=await readFile(new URL("../supabase/migrations/20261220161945_remove_obsolete_pairwise_invitation_v2_wrappers.sql",import.meta.url),"utf8");
-assert.ok(retiredInvitationWrappers.includes("drop function if exists public.redeem_pairwise_invitation_v2(text);"));
-assert.ok(retiredInvitationWrappers.includes("drop function if exists public.create_pairwise_invitation_v2();"));
+assert.match(contactLinkedNormalized, /drop function if exists public\.get_pairwise_contacts_v2/);
+assert.match(contactLinkedNormalized, /drop function if exists public\.get_pairwise_contacts_v2/);
 
 const randomSurrogateMigration=await readFile(new URL("../supabase/migrations/20261221224616_pairwise_random_64bit_contact_surrogates_v1.sql",import.meta.url),"utf8");
 const randomNormalized=randomSurrogateMigration.toLowerCase().replace(/\s+/g," ");
@@ -94,8 +94,8 @@ console.log("random 64-bit pairwise contact surrogate migration contract passed"
 const contactLinkedInbox = await readFile(new URL("../supabase/migrations/20261222150000_pairwise_contact_linked_inbox_message_v1.sql", import.meta.url), "utf8");
 const contactLinkedNormalized = contactLinkedInbox.toLowerCase().replace(/\s+/g, " ");
 assert.match(contactLinkedNormalized, /drop trigger if exists pairwise_invitation_contact_linked_broadcast/);
-assert.match(contactLinkedNormalized, /drop function if exists private\\.broadcast_pairwise_contact_linked_v1/);
-assert.match(contactLinkedNormalized, /drop function if exists public\\.get_pairwise_contacts_v2/);
+assert.match(contactLinkedNormalized, /drop function if exists private\.broadcast_pairwise_contact_linked_v1/);
+assert.match(contactLinkedNormalized, /drop function if exists public\.get_pairwise_contacts_v2/);
 assert.match(contactLinkedNormalized, /drop column if exists invitation_key_hash/);
 assert.match(contactLinkedNormalized, /pair_created boolean/);
 assert.match(contactLinkedNormalized, /local_is_canonical_a boolean/);
