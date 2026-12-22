@@ -1,8 +1,6 @@
-const encoder = new TextEncoder();
 const SECRET_RE = /^[A-Za-z0-9_-]{43}$/;
 const PUBLIC_KEY_RE = /^[A-Za-z0-9_-]{300,800}$/;
-const CIPHER_RE = /^[A-Za-z0-9_-]{300,800}$/;
-const REQUEST_ID_RE = /^[A-Za-z0-9_-]{22}$/;
+const WRAPPED_KEY_RE = /^[A-Za-z0-9_-]{300,800}$/;
 
 function requireCrypto() {
   if (!globalThis.crypto?.subtle || !globalThis.crypto?.getRandomValues) {
@@ -16,7 +14,7 @@ function encode64url(bytes) {
 }
 function decode64url(value) {
   if (typeof value !== "string" || !/^[A-Za-z0-9_-]+$/.test(value)) {
-    throw new TypeError("Invalid rotation Base64URL value.");
+    throw new TypeError("Invalid Pairwise rotation Base64URL value.");
   }
   const binary = atob(value.replaceAll("-", "+").replaceAll("_", "/") + "=".repeat((4 - value.length % 4) % 4));
   return Uint8Array.from(binary, character => character.charCodeAt(0));
@@ -25,29 +23,25 @@ function validSecret(value) {
   if (typeof value !== "string" || !SECRET_RE.test(value)) return false;
   try { return decode64url(value).length === 32; } catch { return false; }
 }
-export function validatePairwiseRotationRequest(request) {
-  if (!request || typeof request !== "object" || Array.isArray(request) ||
-      Object.keys(request).sort().join(",") !== "public_key,request_id" ||
-      typeof request.request_id !== "string" || !REQUEST_ID_RE.test(request.request_id) ||
-      typeof request.public_key !== "string" || !PUBLIC_KEY_RE.test(request.public_key)) {
-    throw new TypeError("Malformed Pairwise key rotation request.");
+function validatePublicKey(value) {
+  if (typeof value !== "string" || !PUBLIC_KEY_RE.test(value)) {
+    throw new TypeError("Invalid Pairwise RSA public key.");
   }
-  decode64url(request.public_key);
-  return request;
+  const bytes = decode64url(value);
+  if (bytes.length < 256 || bytes.length > 512) throw new TypeError("Invalid Pairwise RSA public key size.");
+  return value;
 }
-export function validatePairwiseRotationResponse(body) {
-  if (!body || typeof body !== "object" || Array.isArray(body) ||
-      Object.keys(body).sort().join(",") !== "encrypted_key,request_id" ||
-      typeof body.request_id !== "string" || !REQUEST_ID_RE.test(body.request_id) ||
-      typeof body.encrypted_key !== "string" || !CIPHER_RE.test(body.encrypted_key)) {
-    throw new TypeError("Malformed Pairwise key rotation response.");
+function validateWrappedKey(value) {
+  if (typeof value !== "string" || !WRAPPED_KEY_RE.test(value)) {
+    throw new TypeError("Invalid wrapped Pairwise symmetric key.");
   }
-  decode64url(body.encrypted_key);
-  return body;
+  const bytes = decode64url(value);
+  if (bytes.length !== 256) throw new TypeError("Invalid RSA-OAEP wrapped key size.");
+  return value;
 }
 
-/** Create an independent RSA-OAEP keypair; the private CryptoKey is stored locally. */
-export async function createPairwiseRotationRequest() {
+/** Create a fresh RSA-OAEP 2048-bit pair. The private CryptoKey is non-extractable. */
+export async function createPairwiseRsaKeyPair() {
   requireCrypto();
   const pair = await crypto.subtle.generateKey({
     name: "RSA-OAEP", modulusLength: 2048,
@@ -59,48 +53,48 @@ export async function createPairwiseRotationRequest() {
     const privateKey = await crypto.subtle.importKey(
       "pkcs8", privateBytes, { name: "RSA-OAEP", hash: "SHA-256" }, false, ["decrypt"]
     );
-    const requestId = encode64url(crypto.getRandomValues(new Uint8Array(16)));
-    return Object.freeze({
-      request: Object.freeze({ request_id: requestId, public_key: encode64url(publicBytes) }),
-      privateKey
-    });
+    return Object.freeze({ publicKey: encode64url(publicBytes), privateKey });
   } finally {
     privateBytes.fill(0);
   }
 }
 
-/** Recipient creates one independent random 256-bit key and caches its RSA ciphertext. */
-export async function createPairwiseRotationResponse(request) {
+/** Create a random symmetric key and wrap it to the peer's current RSA public key. */
+export async function createPairwiseRotationMaterial(peerPublicKey) {
   requireCrypto();
-  validatePairwiseRotationRequest(request);
+  validatePublicKey(peerPublicKey);
   const publicKey = await crypto.subtle.importKey(
-    "spki", decode64url(request.public_key), { name: "RSA-OAEP", hash: "SHA-256" }, false, ["encrypt"]
+    "spki", decode64url(peerPublicKey),
+    { name: "RSA-OAEP", hash: "SHA-256" }, false, ["encrypt"]
   );
   const nextBytes = crypto.getRandomValues(new Uint8Array(32));
   try {
-    const encrypted = new Uint8Array(await crypto.subtle.encrypt({ name: "RSA-OAEP" }, publicKey, nextBytes));
+    const wrapped = new Uint8Array(await crypto.subtle.encrypt(
+      { name: "RSA-OAEP" }, publicKey, nextBytes
+    ));
+    const ownRsa = await createPairwiseRsaKeyPair();
     return Object.freeze({
       sharedSecret: encode64url(nextBytes),
-      response: Object.freeze({
-        request_id: request.request_id,
-        encrypted_key: encode64url(encrypted)
-      })
+      newPublicKey: ownRsa.publicKey,
+      newPrivateKey: ownRsa.privateKey,
+      wrappedSymmetricKey: encode64url(wrapped)
     });
   } finally {
     nextBytes.fill(0);
   }
 }
 
-/** Initiator unwraps the independently generated key with its local private key. */
-export async function openPairwiseRotationResponse(privateKey, body, expectedRequestId) {
+/** Unwrap a rotation key with one retained local RSA private key. */
+export async function unwrapPairwiseRotationKey(privateKey, wrappedSymmetricKey) {
   requireCrypto();
-  validatePairwiseRotationResponse(body);
-  if (!privateKey || privateKey.type !== "private" || privateKey.algorithm?.name !== "RSA-OAEP" ||
-      body.request_id !== expectedRequestId) {
-    throw new TypeError("Pairwise rotation response does not match the active request.");
+  validateWrappedKey(wrappedSymmetricKey);
+  if (!privateKey || privateKey.type !== "private" ||
+      privateKey.algorithm?.name !== "RSA-OAEP" ||
+      !privateKey.usages?.includes("decrypt")) {
+    throw new TypeError("A retained Pairwise RSA private key is required.");
   }
   const raw = new Uint8Array(await crypto.subtle.decrypt(
-    { name: "RSA-OAEP" }, privateKey, decode64url(body.encrypted_key)
+    { name: "RSA-OAEP" }, privateKey, decode64url(wrappedSymmetricKey)
   ));
   try {
     if (raw.length !== 32) throw new Error("Pairwise rotated key must be exactly 256 bits.");
@@ -108,6 +102,16 @@ export async function openPairwiseRotationResponse(privateKey, body, expectedReq
   } finally {
     raw.fill(0);
   }
+}
+
+export function validatePairwiseRotationHeader(header) {
+  if (!header || typeof header !== "object" || Array.isArray(header) ||
+      Object.keys(header).sort().join(",") !== "new_public_key,wrapped_symmetric_key") {
+    throw new TypeError("Malformed Pairwise rotation header.");
+  }
+  validatePublicKey(header.new_public_key);
+  validateWrappedKey(header.wrapped_symmetric_key);
+  return header;
 }
 
 export function isValidPairwiseRotationSecret(value) {
