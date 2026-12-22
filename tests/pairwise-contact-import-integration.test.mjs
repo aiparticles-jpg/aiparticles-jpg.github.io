@@ -260,7 +260,7 @@ test("actual app save helper forwards existing contact credentials and role to t
     contact,
     pairwiseUiPeerId: () => "peer-ui-id",
     savePairwiseContact: async record => { ui.savedRecord = record; return record; },
-    publishPairwiseTypedMessageInWorker: async (saved, type, body) => { assert.ok(ui.savedRecord, "link event must be sent after local persistence"); ui.linkMessage = { saved, type, body }; },
+    publishPairwiseTypedMessageInWorker: async (saved, type, body, dedupeKey) => { assert.ok(ui.savedRecord, "link event must be sent after local persistence"); ui.linkMessage = { saved, type, body, dedupeKey }; },
     refreshContactOptions: async () => {},
     els: {
       contactPackage: { value: "" }, contactName: { value: "" },
@@ -286,6 +286,7 @@ test("actual app save helper forwards existing contact credentials and role to t
   assert.equal(ui.savedRecord.local_is_canonical_a, true);
   assert.equal(ui.linkMessage.type, "PAIRWISE_CONTACT_LINKED");
   assert.deepEqual(ui.linkMessage.body, { invitation_id: "C".repeat(43) });
+  assert.equal(ui.linkMessage.dedupeKey, "pairwise-contact-linked:" + "C".repeat(43));
 });
 
 
