@@ -56,8 +56,8 @@ test("Inbox recovery is coordinated by the SharedWorker", async () => {
 });
 
 test("Pairwise push test harness uses current invitation, inbox and worker contracts", async () => {
- const harness=await read("../js/pairwise-v1-test.mjs");
- const page=await read("../pairwise-v1-test.html");
+ const harness=await read("../js/pairwise-test.mjs");
+ const page=await read("../pairwise-test.html");
  const e2e=await read("./pairwise-push-receipt-e2e.mjs");
  assert.match(harness,/resolveRedeemedPairwiseContact/);
  assert.match(harness,/pairwise-invitation-flow-v2\.mjs\?v=12/);
@@ -66,7 +66,7 @@ test("Pairwise push test harness uses current invitation, inbox and worker contr
  assert.match(harness,/queueAndSubmitPairwiseMessageV2/);
  assert.match(harness,/fetchPairwiseInboxV2/);
  assert.match(harness,/VL_PUSH_RECEIVED/);
- assert.match(page,/pairwise-v1-test\.mjs\?v=45/);
+ assert.match(page,/pairwise-test\.mjs\?v=45/);
  assert.match(harness,/local-store\.js\?v=64/);
  assert.match(e2e,/parsedInvite\.hash\.slice\(1\)/);
 });
