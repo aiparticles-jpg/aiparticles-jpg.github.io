@@ -80,29 +80,30 @@ async function submitEnvelope(supabase, contact, senderSeq, envelope, pushBootst
 
 const rotationPreparationByContact = new Map();
 
-async function preparePairwiseRotationForOutgoing(contact, type, body) {
-  if (type === "rotation_response") return body;
+async function preparePairwiseRotationForOutgoing(contact, type) {
+  if (type === "rotation_request" || type === "rotation_response") return null;
   const contactId = contact.contact_surrogate;
   const active = rotationPreparationByContact.get(contactId) || Promise.resolve();
   const operation = active.then(async () => {
     const stored = await getPairwiseContact(contactId);
     if (!stored) throw new Error("Pairwise contact disappeared before key rotation.");
-    const createdAt = Date.parse(stored.shared_secret_created_at || stored.created_at || "");
-    if (!Number.isFinite(createdAt) || Date.now() - createdAt < 24 * 60 * 60 * 1000) return body;
-    if (stored.rotation_request_id && stored.rotation_request_public_key && stored.rotation_request_private_key) {
-      return { ...body, rotation_request: {
+    if (stored.rotation_request_id && stored.rotation_request_public_key &&
+        stored.rotation_request_private_key) {
+      return stored.rotation_request_sent_at ? null : {
         request_id: stored.rotation_request_id,
         public_key: stored.rotation_request_public_key
-      } };
+      };
     }
-    if (stored.pending_secret) return body;
+    if (stored.pending_secret) return null;
+    const createdAt = Date.parse(stored.shared_secret_created_at || stored.created_at || "");
+    if (!Number.isFinite(createdAt) || Date.now() - createdAt < 24 * 60 * 60 * 1000) return null;
     const generated = await createPairwiseRotationRequest();
     await updatePairwiseContactRotation(contactId, {
       rotation_request_id: generated.request.request_id,
       rotation_request_public_key: generated.request.public_key,
       rotation_request_private_key: generated.privateKey
     });
-    return { ...body, rotation_request: generated.request };
+    return generated.request;
   });
   const settled = operation.finally(() => {
     if (rotationPreparationByContact.get(contactId) === settled) rotationPreparationByContact.delete(contactId);
@@ -127,8 +128,14 @@ export async function submitPairwiseMessageV2(supabase, contactInput, message) {
 export async function queueAndSubmitPairwiseMessageV2(supabase, contactInput, type, body, dedupeKey = null, pushBootstrap = null) {
   validateRpcClient(supabase);
   const contact = validateContact(contactInput);
-  const preparedBody = await preparePairwiseRotationForOutgoing(contact, type, body);
-  const queued = await enqueuePairwiseOutboxMessage(contact.contact_surrogate, type, preparedBody, dedupeKey);
+  const rotationRequest = await preparePairwiseRotationForOutgoing(contact, type);
+  if (rotationRequest) {
+    await queueAndSubmitPairwiseMessageV2(
+      supabase, contact, "rotation_request", rotationRequest,
+      "rotation-request:" + rotationRequest.request_id, pushBootstrap
+    );
+  }
+  const queued = await enqueuePairwiseOutboxMessage(contact.contact_surrogate, type, body, dedupeKey);
   if (queued.type === "text" && queued.body && typeof queued.message_id === "string") {
     await addPairwiseConversationEvent({
       id: queued.message_id, contact_surrogate: contact.contact_surrogate,
@@ -170,6 +177,11 @@ export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queu
     throw new Error("pairwise_outbox_requires_reencrypt");
   }
   const acknowledgement = await submitEnvelope(supabase, contact, senderSeq, envelope, pushBootstrap);
+  if (queued.type === "rotation_request") {
+    await updatePairwiseContactRotation(contact.contact_surrogate, {
+      rotation_request_sent_at: new Date().toISOString()
+    });
+  }
   if (pushBootstrap?.subscriptionId) await markPairwisePushBootstrapSent(contact.contact_surrogate);
   if (queued.type === "text" && typeof queued.message_id === "string") {
     await updatePairwiseConversationDeliveryStatus(
