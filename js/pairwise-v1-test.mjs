@@ -125,7 +125,7 @@ async function ensurePushReady(requestPermission = false) {
 async function collectInboxPushPermissions() {
   const contacts = await listPairwiseContacts();
   if (!contacts.length) return 0;
-  const rows = await fetchPairwiseInboxV2(supabase, contacts, "0", 500);
+  const rows = await fetchPairwiseInboxV2(supabase, contacts, "-1", 500);
   let stored = 0;
   for (const row of rows) {
     if (typeof row.push_permission_ciphertext !== "string" || !row.push_permission_ciphertext) continue;
@@ -142,7 +142,7 @@ async function restoreLinkedPairwiseContactsFromInbox() {
     typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value)))];
   if (!ids.length) return 0;
   const known = new Set(ids);
-  const rows = await fetchPairwiseInboxV2(supabase, [], "0", 500);
+  const rows = await fetchPairwiseInboxV2(supabase, [], "-1", 500);
   let restored = 0;
   for (const row of rows) {
     if (processedContactLinkedSurrogates.has(row.sender_surrogate) ||
