@@ -221,7 +221,7 @@ try {
   // through the same input path without repeating device registration on reload.
   await userB.page.locator("#invite-input").fill(invitationUrl);
   await userB.page.locator("#redeem-invite").click();
-  await userB.page.waitForFunction(() => /входящее Push-разрешение сохранено/i.test(
+  await userB.page.waitForFunction(() => /уведомление о связывании отправлено через Inbox/i.test(
     document.querySelector("#status")?.textContent || ""), null, { timeout: 20000 });
   console.log("PASS: B redeemed invitation; both directional push permissions were issued.");
 
