@@ -216,6 +216,18 @@ async function dumpFailure(pages, pageErrors, rtpSnapshots) {
         secureContext: window.isSecureContext,
         sharedWorkerAvailable: typeof SharedWorker === "function",
         sharedWorkerEvents: window.__vlSharedWorkerEvents || [],
+        issuedInvitationCount: await new Promise((resolve, reject) => {
+          const request = indexedDB.open("voicelink-pairwise");
+          request.onsuccess = () => {
+            const db = request.result;
+            if (!db.objectStoreNames.contains("pairwise_issued_invitations")) { db.close(); resolve(0); return; }
+            const tx = db.transaction("pairwise_issued_invitations", "readonly");
+            const count = tx.objectStore("pairwise_issued_invitations").count();
+            count.onsuccess = () => { db.close(); resolve(count.result); };
+            count.onerror = () => { db.close(); reject(count.error); };
+          };
+          request.onerror = () => reject(request.error);
+        }),
         pairwiseContacts: await new Promise((resolve, reject) => {
           const request = indexedDB.open("voicelink-pairwise");
           request.onsuccess = () => {
