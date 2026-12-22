@@ -26,6 +26,12 @@ The active local database is `voicelink-local-pairwise-v2`. Startup does not mig
 - Per-contact directional sequence numbers provide message ordering and duplicate detection.
 - The client recovers missed work from the durable Inbox after reconnecting.
 
+### Permanent contact deletion and silent sends
+
+- Deletion begins by blocking the contact in the SharedWorker and waiting for active Inbox processing to settle. The server then atomically removes the pair identity, pair messages, directional sender counters, matching Realtime events, and matching diagnostic snapshots. Only after server confirmation does the client atomically erase the local contact, shared secret and retained invitation secret, conversation/call history, Outbox, pending Inbox/quarantine rows, per-contact sequences, and call state.
+- The recipient-wide Inbox counter and cursor are shared across contacts and are not deleted with one pair. Because physically deleting one pair's Inbox rows leaves sequence holes, the client advances over missing global Inbox sequence values while processing the ordered authoritative Inbox query. Per-contact sender sequences still enforce message ordering and gap detection.
+- Sending to an unknown or deleted pair returns the ordinary successful submit acknowledgement but stores no message, creates no pair marker, emits no Realtime event or push, and creates no delivery state. There is no deletion tombstone or retained deleted-pair record. The sender therefore sees an ordinary send acknowledgement, while no delivery receipt arrives.
+
 ### Multi-tab processing
 
 A SharedWorker coordinates Inbox and Realtime processing across open tabs. Tabs keep independent UI state while receiving conversation and call activity updates from the shared worker. Call ownership is coordinated separately so one contact's call is not duplicated across tabs.
