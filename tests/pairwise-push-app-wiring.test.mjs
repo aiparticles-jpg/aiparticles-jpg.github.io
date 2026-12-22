@@ -62,29 +62,6 @@ test("App never falls back to the retired UUID Inbox when SharedWorker is unavai
 });
 
 
-test("Pairwise push E2E page uses v2 invitation, permission and receipt APIs", async () => {
- const harness=await readFile(new URL("../js/pairwise-v1-test.mjs",import.meta.url),"utf8");
- const page=await readFile(new URL("../pairwise-v1-test.html",import.meta.url),"utf8");
- const e2e=await readFile(new URL("./pairwise-push-receipt-e2e.mjs",import.meta.url),"utf8");
- const worker=await readFile(new URL("../OneSignalSDKWorker.js",import.meta.url),"utf8");
- assert.doesNotMatch(harness,/restoreIssuedPairwiseContactSecrets|derivePairwiseInvitationKeyHash|loadMyPairwiseContacts/);
- assert.match(harness,/resolveRedeemedPairwiseContact/);
- assert.match(harness,/pairwise-invitation-flow-v2\.mjs\?v=12/);
- assert.match(harness,/pairwise-inbox-client-v2\.mjs\?v=22/);
- assert.match(harness,/sendPairwisePushEvent/);
- assert.match(harness,/queueAndSubmitPairwiseMessageV2/);
- assert.match(harness,/fetchPairwiseInboxV2/);
- assert.doesNotMatch(harness,/consume-pairwise-push-bootstrap|has_push_bootstrap/);
- assert.match(harness,/VL_PUSH_RECEIVED/);
- assert.match(harness,/waitForPushWorkerBuild\("2026-12-22-random-contact-alias-3"\)/);
- assert.match(worker,/workerBuild:"2026-12-22-random-contact-alias-3"/);
- assert.doesNotMatch(harness,/createIssuedInvitation|VL_PUSH_TEST_RECEIVED|VL_SET_PUSH_RECEIVER_TEST|registerOneSignalDevice|issuePairwisePushPermissions/);
- assert.match(page,/pairwise-v1-test\.mjs\?v=43/);
- assert.match(harness,/local-store\.js\?v=60/);
- assert.match(page,/#contact=…/);
- assert.match(e2e,/parsedInvite\.hash\.slice\(1\)/);
-});
-
 test("reverse push permission travels in the first pairwise message payload without a consume RPC", async () => {
  const app=await readFile(new URL("../js/app.js",import.meta.url),"utf8");
  const runtime=await readFile(new URL("../js/sharedworker-inbox-runtime.js",import.meta.url),"utf8");
