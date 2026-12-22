@@ -81,6 +81,17 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
       }
       await deps.updateDelivery(contact.contact_surrogate, id, "delivered", row.created_at);
       deps.onConversationUpdated?.(contact.contact_surrogate, "delivery");
+    } else if (message.type === "PAIRWISE_CONTACT_LINKED") {
+      const keys = Object.keys(message.body).sort();
+      if (keys.length !== 1 || keys[0] !== "invitation_id" ||
+          typeof message.body.invitation_id !== "string" ||
+          !/^[A-Za-z0-9_-]{43}$/.test(message.body.invitation_id) ||
+          typeof deps.handleContactLinked !== "function" ||
+          await deps.handleContactLinked({ contact, row, message }) !== true) {
+        await quarantine("invalid_pairwise_contact_linked");
+        return false;
+      }
+      deps.onContactLinked?.(contact.contact_surrogate);
     } else if (PAIRWISE_CALL_TYPES.has(message.type) && typeof deps.handleCallMessage === "function") {
       await deps.handleCallMessage({ contact, row, message, senderSeq, inboxSeq });
       deps.onCallUpdated?.(contact.contact_surrogate, message.type, message.body.call_id);
@@ -108,7 +119,6 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
       do {
         requested = false;
         const contacts = await deps.listContacts();
-        if (!contacts.length) break;
         const bySurrogate = new Map();
         for (const contact of contacts) {
           if (!contact || !SURROGATE_RE.test(contact.contact_surrogate) ||
@@ -139,7 +149,14 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
             await deps.writeCursor(cursor);
             continue;
           }
-          const contact = bySurrogate.get(row.sender_surrogate);
+          let contact = bySurrogate.get(row.sender_surrogate);
+          if (!contact && typeof deps.resolveUnknownContact === "function") {
+            contact = await deps.resolveUnknownContact(row);
+            if (contact) {
+              bySurrogate.set(contact.contact_surrogate, contact);
+              contacts.push(contact);
+            }
+          }
           if (!contact) {
             await deps.quarantine(row, "unknown_contact");
           } else {
