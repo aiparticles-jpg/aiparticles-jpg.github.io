@@ -1426,7 +1426,7 @@ async function deleteSelectedContact(){
    workerBlocked=true;
    await setPairwiseContactDeletionPhase("BEGIN_DELETE_PAIRWISE_CONTACT",contactSurrogate);
   }
-  await deletePairwiseContactV2(getSupabaseClient(),contactSurrogate,contact?.shared_secret||null);
+  await deletePairwiseContactV2(getSupabaseClient(),contactSurrogate);
   serverDeleted=true;
   await deletePairwiseContactInWorker(contactSurrogate,contact?.shared_secret||null,ownInvitationUrlToClear);
   workerBlocked=false;
