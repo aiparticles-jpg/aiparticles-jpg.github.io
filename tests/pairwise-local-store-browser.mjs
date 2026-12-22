@@ -8,10 +8,10 @@ try{
  const page=await context.newPage();
  await page.goto(new URL("tests/pairwise-local-store-harness.html",baseUrl).href);
  const result=await page.evaluate(async()=>{
-  const name="voicelink-local";
+  const name="voicelink-local-pairwise-v2";
   const req=request=>new Promise((resolve,reject)=>{request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
   const txDone=tx=>new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);tx.onerror=()=>reject(tx.error);});
-  const open=indexedDB.open(name,11);
+  const open=indexedDB.open(name,1);
   open.onupgradeneeded=()=>{
    const db=open.result;
    const stores={
