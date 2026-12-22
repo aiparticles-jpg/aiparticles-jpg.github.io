@@ -22,6 +22,7 @@ import {
   listPairwiseContacts,
   getPairwiseContact,
   saveIssuedPairwiseInvitation,
+  listIssuedPairwiseInvitations,
   deletePairwiseContact,
   savePairwisePushPermission
 } from "./local-store.js?v=60";
