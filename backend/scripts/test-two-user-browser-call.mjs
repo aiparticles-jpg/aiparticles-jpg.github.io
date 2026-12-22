@@ -248,34 +248,30 @@ async function dumpFailure(pages, pageErrors, rtpSnapshots) {
           };
           request.onerror = () => reject(request.error);
         }),
-        async readStore(name) {
-          return new Promise((resolve, reject) => {
-            const request = indexedDB.open("voicelink-local-pairwise-v2");
-            request.onsuccess = () => {
-              const db = request.result;
-              if (!db.objectStoreNames.contains(name)) { db.close(); resolve([]); return; }
-              const tx = db.transaction(name, "readonly");
-              const get = tx.objectStore(name).getAll();
-              get.onsuccess = () => { const rows = get.result || []; db.close(); resolve(rows); };
-              get.onerror = () => { db.close(); reject(get.error); };
-            };
-            request.onerror = () => reject(request.error);
-          });
-        },
-        issuedInvitations: (await readStore("invitations")).map(item => ({
-          kind: item.kind, invitation_prefix: String(item.invitation_id || "").slice(0, 8),
-          invitation_length: String(item.invitation_id || "").length
-        })),
-        inboxPending: (await readStore("pairwise_inbox_pending")).map(item => ({
-          inbox_seq: item.inbox_seq, sender_surrogate: item.sender_surrogate,
-          sender_seq: item.sender_seq, transport_accepted: item.transport_accepted
-        })),
-        quarantine: (await readStore("pairwise_quarantine")).map(item => ({
-          inbox_seq: item.inbox_seq, contact_surrogate: item.contact_surrogate, reason: item.reason
-        })),
-        pairwiseMeta: (await readStore("pairwise_meta")).map(item => ({
-          key: item.key, value: typeof item.value === "string" ? item.value : undefined
-        })),
+        storeDiagnostics: await (async () => {
+          const names = ["invitations", "pairwise_inbox_pending", "pairwise_quarantine", "pairwise_meta"];
+          const records = {};
+          for (const name of names) {
+            records[name] = await new Promise((resolve, reject) => {
+              const request = indexedDB.open("voicelink-local-pairwise-v2");
+              request.onsuccess = () => {
+                const db = request.result;
+                if (!db.objectStoreNames.contains(name)) { db.close(); resolve([]); return; }
+                const tx = db.transaction(name, "readonly");
+                const get = tx.objectStore(name).getAll();
+                get.onsuccess = () => { const rows = get.result || []; db.close(); resolve(rows); };
+                get.onerror = () => { db.close(); reject(get.error); };
+              };
+              request.onerror = () => reject(request.error);
+            });
+          }
+          return {
+            issuedInvitations: records.invitations.map(item => ({kind:item.kind, prefix:String(item.invitation_id||"").slice(0,8), length:String(item.invitation_id||"").length})),
+            inboxPending: records.pairwise_inbox_pending.map(item => ({inbox_seq:item.inbox_seq, sender_surrogate:item.sender_surrogate, sender_seq:item.sender_seq, transport_accepted:item.transport_accepted})),
+            quarantine: records.pairwise_quarantine.map(item => ({inbox_seq:item.inbox_seq, contact_surrogate:item.contact_surrogate, reason:item.reason})),
+            pairwiseMeta: records.pairwise_meta.map(item => ({key:item.key, value:typeof item.value==="string"?item.value:undefined}))
+          };
+        })(),
         peerConnections: (window.__vlPeerConnections || []).map(pc => ({
           connectionState: pc.connectionState,
           iceConnectionState: pc.iceConnectionState,
