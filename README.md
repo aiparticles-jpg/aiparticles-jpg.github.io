@@ -25,6 +25,6 @@ Production: https://aiparticles-jpg.github.io/
 
 ## Development and verification
 
-Automated checks live in `tests/` and run through the GitHub Actions workflows in `.github/workflows/`. The pairwise browser harness is `/pairwise-v1-test.html`.
+Automated checks live in `tests/` and run through the GitHub Actions workflows in `.github/workflows/`. The pairwise browser harness is `/pairwise-test.html`.
 
 The **Export current VoiceLink Supabase schema** workflow creates a schema-only snapshot of the current `public` and `private` database schemas for fresh installations.
