@@ -82,3 +82,13 @@ test("a failed server deletion leaves the local contact untouched", async () => 
   assert.ok(!calls.includes("worker-delete"));
   assert.ok(calls.some(item => item.startsWith("error:")));
 });
+
+test("SharedWorker deletion blocks in-flight invitation relinking and serializes cleanup", async () => {
+  const worker = await readFile(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
+  const processor = await readFile(new URL("../js/pairwise-sharedworker-inbox-v2.mjs", import.meta.url), "utf8");
+  assert.match(worker, /const deletedPairwiseSurrogates = new Set\(\)/);
+  assert.match(worker, /deletedPairwiseSurrogates\.add\(contactSurrogate\)/);
+  assert.match(worker, /await enqueue\(async \(\) => \{\s*await deletePairwiseContact\(contactSurrogate\)/);
+  assert.match(worker, /if \(deletedPairwiseSurrogates\.has\(row\.sender_surrogate\)\) return null/);
+  assert.match(processor, /deps\.isContactDeleted\?\.\(contact\.contact_surrogate\)/);
+});

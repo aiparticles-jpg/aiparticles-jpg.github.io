@@ -9,7 +9,7 @@ import {
   listIssuedPairwiseInvitations, savePairwiseContact, deletePairwiseContact
 } from "./local-store.js?v=63";
 import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=24";
-import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=14";
+import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=15";
 import { decryptPairwiseEnvelopeV2 } from "./pairwise-envelope-v2.mjs?v=3";
 import { reducePairwiseCallSignal } from "./pairwise-call-domain-v2.mjs?v=2";
 import { createInboxRecoveryRetryScheduler } from "./supabase-inbox-recovery-retry.mjs";
@@ -160,19 +160,26 @@ async function resolveUnlinkedPairwiseContact(row) {
 const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
   fetchInbox: (contacts, cursor, limit) => fetchPairwiseInboxV2(client, contacts, cursor, limit),
   decryptMessage: decryptPairwiseInboxRowV2,
-  listContacts: listPairwiseContacts,
+  listContacts: async () => (await listPairwiseContacts()).filter(contact => !deletedPairwiseSurrogates.has(contact.contact_surrogate)),
   readCursor: getPairwiseInboxCursor,
   writeCursor: setPairwiseInboxCursor,
-  persistPending: persistPairwiseInboxPending,
+  persistPending: row => deletedPairwiseSurrogates.has(row.sender_surrogate)
+    ? Promise.resolve() : persistPairwiseInboxPending(row),
   acceptTransportRow: acceptPairwiseInboxTransportRow,
-  listPending: listPairwiseInboxPending,
+  listPending: contactSurrogate => deletedPairwiseSurrogates.has(contactSurrogate)
+    ? Promise.resolve([]) : listPairwiseInboxPending(contactSurrogate),
   deletePending: deletePairwiseInboxPending,
-  advanceIncomingSequence: advancePairwiseIncomingSequence,
-  persistConversationEvent: addPairwiseConversationEvent,
-  sendDeliveryReceipt: (contact, messageId) => queueAndSubmitPairwiseMessageV2(
-    client, contact, "delivered", { message_id: messageId }, "delivery-receipt:" + messageId
-  ),
-  updateDelivery: updatePairwiseConversationDeliveryStatus,
+  isContactDeleted: contactSurrogate => deletedPairwiseSurrogates.has(contactSurrogate),
+  advanceIncomingSequence: (contactSurrogate, seq) => deletedPairwiseSurrogates.has(contactSurrogate)
+    ? Promise.resolve() : advancePairwiseIncomingSequence(contactSurrogate, seq),
+  persistConversationEvent: event => deletedPairwiseSurrogates.has(event.contact_surrogate)
+    ? Promise.resolve() : addPairwiseConversationEvent(event),
+  sendDeliveryReceipt: (contact, messageId) => deletedPairwiseSurrogates.has(contact.contact_surrogate)
+    ? Promise.resolve() : queueAndSubmitPairwiseMessageV2(
+      client, contact, "delivered", { message_id: messageId }, "delivery-receipt:" + messageId
+    ),
+  updateDelivery: (contactSurrogate, messageId, status, createdAt) => deletedPairwiseSurrogates.has(contactSurrogate)
+    ? Promise.resolve() : updatePairwiseConversationDeliveryStatus(contactSurrogate, messageId, status, createdAt),
   handlePushPermission: async ({ contact, row }) => {
     const permissionCiphertext = row.push_permission_ciphertext;
     if (typeof permissionCiphertext !== "string" || !permissionCiphertext) return;
@@ -204,7 +211,8 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
     }
   },
   onCallUpdated: (contactSurrogate, kind) => broadcast("PAIRWISE_CONVERSATION_UPDATED", { contactSurrogate, kind }),
-  quarantine: (row, reason) => savePairwiseInboxQuarantine({
+  quarantine: (row, reason) => deletedPairwiseSurrogates.has(row.sender_surrogate)
+    ? Promise.resolve() : savePairwiseInboxQuarantine({
     contactSurrogate: row.sender_surrogate, inboxSeq: row.inbox_seq,
     payload: { sender_seq: row.sender_seq, conversation_context: row.conversation_context, payload: row.payload, created_at: row.created_at },
     reason
@@ -258,7 +266,7 @@ async function runPairwiseSenderHeadDiagnostics() {
 }
 async function recoverPairwiseInbox(source = "recovery") {
   if (!client || !userId || !accessToken) return { status: "not_ready", processed: 0 };
-  const result = await pairwiseInboxProcessor.drain();
+  const result = await enqueue(() => pairwiseInboxProcessor.drain());
   broadcast("WORKER_DEBUG", { message: "[Pairwise Inbox] recovery source=" + source +
     "; status=" + result.status + "; processed=" + String(result.processed || 0) +
     "; cursor=" + String(result.cursor ?? "none") + "." });
@@ -428,8 +436,10 @@ function handlePortMessage(port, message) {
       const localUserId = String(data.localUserId || "").toLowerCase();
       if (userId && localUserId && userId !== localUserId) throw new Error("SharedWorker user identity mismatch.");
       deletedPairwiseSurrogates.add(contactSurrogate);
-      await deletePairwiseContact(contactSurrogate);
-      broadcast("PAIRWISE_CONTACT_DELETED", { contactSurrogate });
+      await enqueue(async () => {
+        await deletePairwiseContact(contactSurrogate);
+        broadcast("PAIRWISE_CONTACT_DELETED", { contactSurrogate });
+      });
       return { contactSurrogate };
     }).then(result => {
       send(port, "PAIRWISE_CONTACT_DELETE_RESULT", { requestId: data.requestId, ok: true, result });
