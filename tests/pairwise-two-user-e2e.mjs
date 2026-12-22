@@ -91,7 +91,7 @@ async function waitForPairwiseContact(page, label) {
         request.onerror = () => reject(request.error);
       });
     } finally { db.close(); }
-  }, null, { timeout: 12000 });
+  }, null, { timeout: 12000, polling: 200 });
   const surrogate = await handle.jsonValue();
   await handle.dispose();
   assert.match(String(surrogate || ""), /^[0-9a-f]{16}$/i,
