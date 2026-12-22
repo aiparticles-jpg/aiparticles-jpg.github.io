@@ -53,11 +53,56 @@ try{
   await store.saveIssuedPairwiseInvitation(secondSecret);
   const deletedSecond=await store.deletePairwiseContact(second.contact_surrogate,secondSecret,ownInvitationUrl);
   const ownInvitationAfterMismatch=await store.getMyInvitation();
+  const atomicContactId="2222222222222222";
+  const atomicOldSecret="U".repeat(43);
+  const atomicNewSecret="V".repeat(43);
+  const atomicContact=await store.savePairwiseContact({
+    contact_surrogate:atomicContactId,shared_secret:atomicOldSecret,
+    current_outgoing_secret:atomicOldSecret,
+    locally_proposed_keys:[atomicOldSecret],peer_proposed_keys:[atomicOldSecret]
+  });
+  await store.persistPairwiseInboxPending({
+    message_id:"atomic-inbox-1",inbox_seq:"1",sender_seq:"1",
+    sender_surrogate:atomicContactId,created_at:new Date().toISOString(),
+    payload:{v:2,data:"A".repeat(40)}
+  });
+  await store.commitPairwiseInboxProcessing({
+    contactSurrogate:atomicContactId,innerSequence:"1",inboxSequence:"1",
+    expectedKeyStateRevision:atomicContact.key_state_revision,
+    keyStatePatch:{
+      shared_secret:atomicNewSecret,current_outgoing_secret:atomicNewSecret,
+      locally_proposed_keys:[atomicOldSecret,atomicNewSecret],
+      peer_proposed_keys:[atomicOldSecret]
+    }
+  });
+  const atomicContactAfter=await store.getPairwiseContact(atomicContactId);
+  const atomicPendingAfter=await store.listPairwiseInboxPending(atomicContactId);
+  const atomicSequenceAfter=await store.getPairwiseSequenceState(atomicContactId);
+  await store.persistPairwiseInboxPending({
+    message_id:"atomic-inbox-2",inbox_seq:"2",sender_seq:"2",
+    sender_surrogate:atomicContactId,created_at:new Date().toISOString(),
+    payload:{v:2,data:"B".repeat(40)}
+  });
+  await store.updatePairwiseContactRotation(atomicContactId,{peer_rsa_public_key:null});
+  let revisionConflict=false;
+  try {
+    await store.commitPairwiseInboxProcessing({
+      contactSurrogate:atomicContactId,innerSequence:"2",inboxSequence:"2",
+      expectedKeyStateRevision:atomicContact.key_state_revision+1,
+      keyStatePatch:{shared_secret:"W".repeat(43),current_outgoing_secret:"W".repeat(43)}
+    });
+  } catch(error) { revisionConflict=String(error?.message||error)==="pairwise_contact_state_changed"; }
+  const conflictContact=await store.getPairwiseContact(atomicContactId);
+  const conflictPending=await store.listPairwiseInboxPending(atomicContactId);
+  await store.deletePairwiseInboxPending("2");
+  await store.deletePairwiseContact(atomicContactId);
   const contactsAfter=await store.listPairwiseContacts();
   const invitationsAfter=await store.listIssuedPairwiseInvitations();
   return {version,names,expected,counts,contactsBefore:contactsBefore.length,invitationsBefore:invitationsBefore.length,
     saved:saved.contact_surrogate,invitationsWithContact:invitationsWithContact.length,deleted,
     keyRoundTrip,contactKeyRoundTrip,
+    atomicCommitSuccess:atomicContactAfter?.shared_secret===atomicNewSecret && atomicPendingAfter.length===0 && atomicSequenceAfter.incoming==="1",
+    atomicRevisionConflict:revisionConflict && conflictContact?.shared_secret===atomicNewSecret && conflictPending.length===1,
     ownInvitationAfter,deletedSecond,ownInvitationAfterMismatch,
     contactsAfter:contactsAfter.length,invitationsAfter:invitationsAfter.length};
  });
@@ -70,6 +115,8 @@ try{
  assert.equal(result.invitationsWithContact,1);
  assert.equal(result.keyRoundTrip,true,"issued invitation RSA private key must survive IndexedDB structured cloning");
  assert.equal(result.contactKeyRoundTrip,true,"contact RSA private key must survive IndexedDB structured cloning");
+ assert.equal(result.atomicCommitSuccess,true,"key state, inner sequence and pending-row deletion must commit atomically");
+ assert.equal(result.atomicRevisionConflict,true,"a concurrent key-state change must leave the encrypted pending row intact");
  assert.equal(result.deleted,true);
  assert.equal(result.contactsAfter,0,"contact deletion must erase the local contact record");
  assert.equal(result.invitationsAfter,0,"contact deletion must erase its retained invitation secret");
