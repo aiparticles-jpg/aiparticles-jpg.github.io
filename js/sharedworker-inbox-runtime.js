@@ -7,7 +7,7 @@ import {
   addPairwiseConversationEvent, updatePairwiseConversationDeliveryStatus,
   savePairwiseInboxQuarantine, getPairwiseCallState, setPairwiseCallState, savePairwisePushPermission,
   listIssuedPairwiseInvitations, savePairwiseContact, deletePairwiseContact
-} from "./local-store.js?v=64";
+} from "./local-store.js?v=65";
 import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=24";
 import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=18";
 import { decryptPairwiseEnvelopeV2 } from "./pairwise-envelope-v2.mjs?v=3";
@@ -479,6 +479,7 @@ function handlePortMessage(port, message) {
     const contactSurrogate = String(data.contactSurrogate || "");
     const localUserId = String(data.localUserId || "").toLowerCase();
     const sharedSecret = data.sharedSecret == null ? null : String(data.sharedSecret);
+    const ownInvitationUrlToClear = data.ownInvitationUrlToClear == null ? null : String(data.ownInvitationUrlToClear);
     if (!/^[0-9a-f]{16}$/.test(contactSurrogate)) {
       send(port, "PAIRWISE_CONTACT_DELETE_RESULT", {
         requestId: data.requestId, ok: false,
@@ -502,7 +503,7 @@ function handlePortMessage(port, message) {
       }
       await pairwiseInboxProcessor.drain().catch(error =>
         broadcast("WORKER_DEBUG", { message: "[Pairwise deletion] Inbox drain ended with: " + String(error?.message || error) }));
-      await deletePairwiseContact(contactSurrogate, sharedSecret);
+      await deletePairwiseContact(contactSurrogate, sharedSecret, ownInvitationUrlToClear);
       broadcast("PAIRWISE_CONTACT_DELETED", { contactSurrogate, keyFingerprint });
       return { contactSurrogate };
     }).then(result => {
