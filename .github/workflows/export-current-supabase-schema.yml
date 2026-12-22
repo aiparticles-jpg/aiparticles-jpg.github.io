@@ -2,6 +2,10 @@ name: Export current VoiceLink Supabase schema
 
 on:
   workflow_dispatch:
+  push:
+    branches: [remove-legacy-protocol-20261222]
+    paths:
+      - ".github/workflows/export-current-supabase-schema.yml"
 
 permissions:
   contents: read
