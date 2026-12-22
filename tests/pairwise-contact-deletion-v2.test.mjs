@@ -75,6 +75,8 @@ test("a failed server deletion leaves the local contact untouched", async () => 
   const context = {
     els: { peer: { value: "pairwise:" + surrogate }, confirmDeleteContact: { disabled: false } },
     state: { connecting: false, callStarted: false, peerPresent: false, outgoingCall: false, incomingCall: false },
+    sharedInboxTransportActive: true,
+    sharedInboxPort: {},
     isPairwiseUiPeer: () => true,
     getSupabaseClient: () => ({}),
     getPairwiseContact: async () => ({ shared_secret: "N".repeat(43) }),
