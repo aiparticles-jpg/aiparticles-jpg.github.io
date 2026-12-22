@@ -19,7 +19,7 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
   for (const name of required) {
     if (typeof deps?.[name] !== "function") throw new TypeError("Missing pairwise Inbox dependency: " + name);
   }
-  let running = false;
+  let runningPromise = null;
   let requested = false;
 
   const processingFailureReason = error => {
@@ -121,15 +121,15 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
     return true;
   }
 
-  async function drain() {
-    if (running) {
+  function drain() {
+    if (runningPromise) {
       requested = true;
-      return { status: "coalesced", processed: 0 };
+      const active = runningPromise;
+      return active.then(result => requested ? drain() : result);
     }
-    running = true;
-    let processed = 0;
-    let pendingGap = false;
-    try {
+    const run = (async () => {
+      let processed = 0;
+      let pendingGap = false;
       do {
         requested = false;
         const contacts = await deps.listContacts();
@@ -171,17 +171,11 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
               contacts.push(contact);
             }
           }
-          // Preserve rows from an as-yet-unlinked sender. The contact-linked
-          // message may appear later in this same Inbox page; once it is
-          // decrypted, earlier rows can be processed in sender-sequence order.
           if (!deps.isContactDeleted?.(row.sender_surrogate)) await deps.persistPending(row);
           cursor = inboxSeq;
           await deps.writeCursor(cursor);
         }
 
-        // Retry every durable pending transport row in sender-sequence order.
-        // This permits a temporarily out-of-order row to become contiguous
-        // without holding the recipient-wide Inbox cursor hostage.
         for (const contact of contacts) {
           if (deps.isContactDeleted?.(contact.contact_surrogate)) continue;
           const pending = await deps.listPending(contact.contact_surrogate);
@@ -206,8 +200,6 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
             try {
               if (await processAccepted(contact, row)) processed++;
             } catch (error) {
-              // Keep the durable pending row. A storage/processor failure must
-              // not rewind the already-accepted transport sequence or Inbox cursor.
               await deps.quarantine(row, processingFailureReason(error));
             }
           }
@@ -216,9 +208,12 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
         if (!requested) break;
       } while (requested);
       return { status: pendingGap ? "pending_gap" : "ok", processed, cursor: await deps.readCursor() };
-    } finally {
-      running = false;
-    }
+    })();
+    const wrapped = run.finally(() => {
+      if (runningPromise === wrapped) runningPromise = null;
+    });
+    runningPromise = wrapped;
+    return wrapped;
   }
   return Object.freeze({ drain });
 }

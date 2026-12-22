@@ -9,7 +9,7 @@ import {
   listIssuedPairwiseInvitations, savePairwiseContact, deletePairwiseContact
 } from "./local-store.js?v=63";
 import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=24";
-import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=15";
+import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=16";
 import { decryptPairwiseEnvelopeV2 } from "./pairwise-envelope-v2.mjs?v=3";
 import { reducePairwiseCallSignal } from "./pairwise-call-domain-v2.mjs?v=2";
 import { createInboxRecoveryRetryScheduler } from "./supabase-inbox-recovery-retry.mjs";
@@ -29,7 +29,6 @@ let channel = null;
 let userId = null;
 let accessToken = null;
 let realtimeStatus = "WAITING";
-let queueTail = Promise.resolve();
 let connectTail = Promise.resolve();
 let recoveryRequested = false;
 let recoveryRunning = false;
@@ -41,11 +40,6 @@ function send(port, type, payload = {}) {
 }
 function broadcast(type, payload = {}) {
   for (const port of ports) send(port, type, payload);
-}
-function enqueue(task) {
-  const result = queueTail.then(task);
-  queueTail = result.catch(() => {});
-  return result;
 }
 function snapshot() {
   return {
@@ -269,7 +263,7 @@ async function runPairwiseSenderHeadDiagnostics() {
 }
 async function recoverPairwiseInbox(source = "recovery") {
   if (!client || !userId || !accessToken) return { status: "not_ready", processed: 0 };
-  const result = await enqueue(() => pairwiseInboxProcessor.drain());
+  const result = await pairwiseInboxProcessor.drain();
   broadcast("WORKER_DEBUG", { message: "[Pairwise Inbox] recovery source=" + source +
     "; status=" + result.status + "; processed=" + String(result.processed || 0) +
     "; cursor=" + String(result.cursor ?? "none") + "." });
@@ -434,15 +428,27 @@ function handlePortMessage(port, message) {
     }
   } else if (data.type === "DELETE_PAIRWISE_CONTACT") {
     const contactSurrogate = String(data.contactSurrogate || "");
-    Promise.resolve().then(async () => {
-      if (!/^[0-9a-f]{16}$/.test(contactSurrogate)) throw new TypeError("Invalid pairwise contact surrogate.");
-      const localUserId = String(data.localUserId || "").toLowerCase();
-      if (userId && localUserId && userId !== localUserId) throw new Error("SharedWorker user identity mismatch.");
-      deletedPairwiseSurrogates.add(contactSurrogate);
-      await enqueue(async () => {
-        await deletePairwiseContact(contactSurrogate);
-        broadcast("PAIRWISE_CONTACT_DELETED", { contactSurrogate });
+    const localUserId = String(data.localUserId || "").toLowerCase();
+    if (!/^[0-9a-f]{16}$/.test(contactSurrogate)) {
+      send(port, "PAIRWISE_CONTACT_DELETE_RESULT", {
+        requestId: data.requestId, ok: false,
+        error: { name: "TypeError", message: "Invalid pairwise contact surrogate." }
       });
+      return;
+    }
+    if (userId && localUserId && userId !== localUserId) {
+      send(port, "PAIRWISE_CONTACT_DELETE_RESULT", {
+        requestId: data.requestId, ok: false,
+        error: { name: "Error", message: "SharedWorker user identity mismatch." }
+      });
+      return;
+    }
+    // Block the contact synchronously before any in-flight Inbox continuation resumes.
+    deletedPairwiseSurrogates.add(contactSurrogate);
+    Promise.resolve().then(async () => {
+      await pairwiseInboxProcessor.drain().catch(() => {});
+      await deletePairwiseContact(contactSurrogate);
+      broadcast("PAIRWISE_CONTACT_DELETED", { contactSurrogate });
       return { contactSurrogate };
     }).then(result => {
       send(port, "PAIRWISE_CONTACT_DELETE_RESULT", { requestId: data.requestId, ok: true, result });
