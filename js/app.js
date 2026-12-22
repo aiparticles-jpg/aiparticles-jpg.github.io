@@ -1194,7 +1194,6 @@ function requestSupabaseInboxRecovery(reason){
 
 function scheduleSupabaseInboxRecovery(){
  debug("[Pairwise Inbox] recovery deferred: SharedWorker transport is not connected.");
- }
  throw new Error("Этот браузер не поддерживает SharedWorker. Для работы VoiceLink требуется браузер с поддержкой SharedWorker.");
 }
 function formatInvitationAge(timestamp){
