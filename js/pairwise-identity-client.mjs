@@ -72,7 +72,7 @@ export async function redeemPairwiseInvitation(supabase, invitationPackage) {
     permission_ciphertext:data.permission_ciphertext||null});
 }
 
-/** Resolve legacy UUIDs through the authenticated server mapping RPC. */
+
 export async function mapLegacyPairwiseContacts(supabase, legacyPeerIds) {
   if(!supabase||typeof supabase.rpc!=="function")fail("supabase_client_required");
   if(!Array.isArray(legacyPeerIds)||legacyPeerIds.length<1||legacyPeerIds.length>500)fail("invalid_legacy_contact_batch");
