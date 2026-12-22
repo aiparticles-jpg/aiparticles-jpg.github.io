@@ -61,11 +61,11 @@ jobs:
             *) echo "::error::Unexpected token source"; exit 1 ;;
           esac
 
-          npx --yes supabase@latest functions delete issue-push-permissions --project-ref "$SUPABASE_PROJECT_REF"
-          npx --yes supabase@latest functions delete consume-pairwise-push-bootstrap --project-ref "$SUPABASE_PROJECT_REF"
-          npx --yes supabase@latest functions delete submit-pairwise-push-bootstrap --project-ref "$SUPABASE_PROJECT_REF"
+          npx --yes supabase@latest functions delete issue-push-permissions --remote="$SUPABASE_PROJECT_REF" --yes
+          npx --yes supabase@latest functions delete consume-pairwise-push-bootstrap --remote="$SUPABASE_PROJECT_REF" --yes
+          npx --yes supabase@latest functions delete submit-pairwise-push-bootstrap --remote="$SUPABASE_PROJECT_REF" --yes
 
-          npx --yes supabase@latest functions list --project-ref "$SUPABASE_PROJECT_REF" > functions-after.txt
+          npx --yes supabase@latest functions list --remote="$SUPABASE_PROJECT_REF" --yes > functions-after.txt
           if grep -E '(^|[[:space:]])(issue-push-permissions|consume-pairwise-push-bootstrap|submit-pairwise-push-bootstrap)([[:space:]]|$)' functions-after.txt; then
             echo "::error::At least one retired function is still present after deletion."
             exit 1
