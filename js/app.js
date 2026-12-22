@@ -1777,7 +1777,6 @@ function closeProfileScreen(){
  els.profileDockButton.focus();
 }
 async function closeInvitationScreen(){
- const issuedUrl=els.inviteUrl.textContent.trim();
  els.invitationScreen.classList.add("hidden");
  els.profileScreen.classList.remove("hidden");
  els.inviteContactName.value="";
@@ -1788,9 +1787,6 @@ async function closeInvitationScreen(){
  updateInviteCopyButton();
  syncContactScreenOpenClass();
  els.profileScreenBack.focus();
- if(issuedUrl){
-  try{await clearMyInvitation(issuedUrl)}catch(error){debug("Не удалось очистить указатель приглашения: "+(error.message||String(error)))}
- }
 }
 let diagnosticReturnFocus=null;
 async function refreshCameraDevices(){
