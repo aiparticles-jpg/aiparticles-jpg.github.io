@@ -25,8 +25,6 @@ try{
   const invitationsWithContact=await store.listIssuedPairwiseInvitations();
   const ownInvitationUrl="https://voicelink.example/#contact=matching-invitation";
   await store.saveMyInvitation(ownInvitationUrl);
-  const deleted=await store.deletePairwiseContact(saved.contact_surrogate,secret,ownInvitationUrl);
-  const ownInvitationAfter=await store.getMyInvitation();
   const cryptoKeys=await import("/js/pairwise-rotation-keys-v2.mjs?fresh-install-test=1");
   const invitationSecret=secret;
   const rsa=await cryptoKeys.createPairwiseRsaKeyPair();
@@ -46,6 +44,8 @@ try{
   });
   const keyContact=await store.getPairwiseContact(saved.contact_surrogate);
   const contactKeyRoundTrip=keyContact?.own_rsa_private_keys?.[0]?.private_key?.algorithm?.name==="RSA-OAEP";
+  const deleted=await store.deletePairwiseContact(saved.contact_surrogate,secret,ownInvitationUrl);
+  const ownInvitationAfter=await store.getMyInvitation();
   const secondSecret="M".repeat(43);
   const second=await store.savePairwiseContact({contact_surrogate:"fedcba9876543210",display_name:"Другой контакт",shared_secret:secondSecret});
   const currentOwnInvitationUrl="https://voicelink.example/#contact=unrelated-invitation";
