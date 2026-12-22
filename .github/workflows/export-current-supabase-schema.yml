@@ -2,6 +2,10 @@ name: Replace VoiceLink migration history with the current schema baseline
 
 on:
   workflow_dispatch:
+  push:
+    branches: [remove-legacy-protocol-20261222]
+    paths:
+      - ".github/workflows/export-current-supabase-schema.yml"
   pull_request:
     branches: [main]
     paths:
