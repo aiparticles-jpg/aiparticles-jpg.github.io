@@ -1664,7 +1664,7 @@ async function saveImportedPairwiseContact(contact,displayName,invitationId){
  const savedContact=await savePairwiseContact(record);
  // The linking notification is an ordinary encrypted Inbox message and is
  // sent only after the user's explicit Add/Update action has saved locally.
- await publishPairwiseTypedMessageInWorker(savedContact,"PAIRWISE_CONTACT_LINKED",{invitation_id:invitationId});
+ await publishPairwiseTypedMessageInWorker(savedContact,"PAIRWISE_CONTACT_LINKED",{invitation_id:invitationId},"pairwise-contact-linked:"+invitationId);
  const peerId=pairwiseUiPeerId(contact.contact_surrogate);
  await refreshContactOptions(peerId);
  els.contactPackage.value="";updatePasteContactButton();els.contactName.value="";
@@ -2290,14 +2290,14 @@ async function sendPairwisePush(contact,event,callId,expiresAt){
 async function publishPairwiseMessageInWorker(contact,text){
  return publishPairwiseTypedMessageInWorker(contact,"text",{text});
 }
-async function publishPairwiseTypedMessageInWorker(contact,messageType,body){
+async function publishPairwiseTypedMessageInWorker(contact,messageType,body,dedupeKey=null){
  if(!sharedInboxTransportActive||!sharedInboxPort)await startSupabaseInbox();
  if(!sharedInboxTransportActive||!sharedInboxPort)throw new Error("SharedWorker pairwise transport is not ready; message was not sent.");
  const requestId="pairwise-publish-"+(++sharedInboxDecryptRequestCounter);
  return new Promise((resolve,reject)=>{
   const timeout=setTimeout(()=>{sharedInboxPublishRequests.delete(requestId);reject(new Error("SharedWorker не ответил на отправку pairwise-сообщения."));},30000);
   sharedInboxPublishRequests.set(requestId,{resolve,reject,timeout});
-  void (async()=>{try{const pushBootstrapSubscriptionId=contact.push_bootstrap_sent_at?null:await getOptionalOneSignalSubscriptionId();sharedInboxPort.postMessage({type:"PUBLISH_PAIRWISE_OUTBOUND_MESSAGE",requestId,contactSurrogate:contact.contact_surrogate,localUserId:state.supabaseUserId,messageType,body,pushBootstrapSubscriptionId});}catch(error){clearTimeout(timeout);sharedInboxPublishRequests.delete(requestId);reject(error);}})();
+  void (async()=>{try{const pushBootstrapSubscriptionId=contact.push_bootstrap_sent_at?null:await getOptionalOneSignalSubscriptionId();sharedInboxPort.postMessage({type:"PUBLISH_PAIRWISE_OUTBOUND_MESSAGE",requestId,contactSurrogate:contact.contact_surrogate,localUserId:state.supabaseUserId,messageType,body,dedupeKey,pushBootstrapSubscriptionId});}catch(error){clearTimeout(timeout);sharedInboxPublishRequests.delete(requestId);reject(error);}})();
  }).then(result=>{
   if(messageType==="call_offer"){
    void sendPairwisePush(contact,"incoming_call",body?.call_id||state.pairwiseCall?.callId,Date.now()+45_000)
