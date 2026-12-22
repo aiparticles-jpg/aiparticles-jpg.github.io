@@ -1,4 +1,0 @@
-drop trigger if exists pairwise_inbox_messages_broadcast_insert on private.pairwise_inbox_messages;
-create trigger pairwise_inbox_messages_broadcast_insert
-after insert or update of payload on private.pairwise_inbox_messages
-for each row execute function private.broadcast_pairwise_inbox_message_v1();

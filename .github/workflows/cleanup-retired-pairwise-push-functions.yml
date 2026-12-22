@@ -1,9 +1,9 @@
-name: Remove retired VoiceLink push-bootstrap Edge Functions
+name: Remove retired VoiceLink push Edge Functions
 
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [remove-legacy-protocol-20261222]
     paths:
       - ".github/workflows/cleanup-retired-pairwise-push-functions.yml"
 
@@ -33,12 +33,12 @@ jobs:
           elif [ -n "$SUPABASE_MANAGEMENT_API_TOKEN" ]; then
             echo "token_source=SUPABASE_MANAGEMENT_API_TOKEN" >> "$GITHUB_OUTPUT"
           else
-            echo "::error::No Supabase Management API token found. Checked secret names: SUPABASE_ACCESS_TOKEN, SUPABASE_TOKEN, SUPABASE_PERSONAL_ACCESS_TOKEN, SUPABASE_MANAGEMENT_API_TOKEN. Existing DB credentials cannot delete deployed Edge Function registry entries."
+            echo "::error::No Supabase Management API token found."
             exit 1
           fi
-          echo "A management token is available (value is intentionally not printed)."
+          echo "Management token is available."
 
-      - name: Delete only the two retired functions and verify
+      - name: Delete retired functions and verify the active set
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_TOKEN: ${{ secrets.SUPABASE_TOKEN }}
@@ -57,12 +57,19 @@ jobs:
             *) echo "::error::Unexpected token source"; exit 1 ;;
           esac
 
-          npx --yes supabase@latest functions delete consume-pairwise-push-bootstrap --project-ref "$SUPABASE_PROJECT_REF"
+          npx --yes supabase@latest functions delete issue-push-permissions --project-ref "$SUPABASE_PROJECT_REF"
           npx --yes supabase@latest functions delete submit-pairwise-push-bootstrap --project-ref "$SUPABASE_PROJECT_REF"
+          npx --yes supabase@latest functions delete consume-pairwise-push-bootstrap --project-ref "$SUPABASE_PROJECT_REF"
 
           npx --yes supabase@latest functions list --project-ref "$SUPABASE_PROJECT_REF" > functions-after.txt
-          if grep -E '(^|[[:space:]])(consume-pairwise-push-bootstrap|submit-pairwise-push-bootstrap)([[:space:]]|$)' functions-after.txt; then
-            echo "::error::At least one retired function is still present after deletion."
+          if grep -E '(^|[[:space:]])(issue-push-permissions|submit-pairwise-push-bootstrap|consume-pairwise-push-bootstrap)([[:space:]]|$)' functions-after.txt; then
+            echo "::error::A retired function is still present."
             exit 1
           fi
-          echo "Verified: both retired functions are absent from the Supabase function registry."
+          for active in create-pairwise-invitation redeem-pairwise-invitation submit-pairwise-message; do
+            if ! grep -q "$active" functions-after.txt; then
+              echo "::error::Required active function $active is missing."
+              exit 1
+            fi
+          done
+          echo "Verified: only the three current pairwise Edge Functions remain."

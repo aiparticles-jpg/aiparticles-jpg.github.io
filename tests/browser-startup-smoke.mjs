@@ -103,7 +103,7 @@ try {
         return new NativeSharedWorker(...args);
       }
       const workerUrl = new URL("/tests/sharedworker-inbox-runtime.startup.generated.mjs", window.location.href).href;
-      const nativeWorker = new NativeSharedWorker(workerUrl, args[1] || { name: "voicelink-inbox-runtime-v1", type: "module" });
+      const nativeWorker = new NativeSharedWorker(workerUrl, args[1] || { name: "voicelink-pairwise-inbox-v2", type: "module" });
       window.__voiceLinkSharedWorkerCreated = true;
       nativeWorker.addEventListener("error", event => { window.__voiceLinkSharedWorkerError = event.message || "worker error"; });
       const trackedPort = nativeWorker.port;
@@ -155,6 +155,14 @@ try {
   }
 
   const startupFailure = await page.locator("#vl-startup-failure").isVisible();
+  if (startupFailure) {
+    const diagnostics = await page.evaluate(() => ({
+      text: document.querySelector("#vl-startup-failure")?.textContent?.slice(0, 1800) || "",
+      debugLog: document.querySelector("#debug-log")?.textContent || null,
+      bodyText: document.body?.innerText?.slice(0, 1800) || ""
+    }));
+    console.log("STARTUP_FAILURE_DIAGNOSTICS", JSON.stringify({ diagnostics, pageErrors, consoleMessages }));
+  }
   assert.equal(startupFailure, false, "VoiceLink displayed its startup-failure screen");
   assert.equal(await page.title(), "Voice Link — голосовой звонок");
   assert.equal(await page.locator("#contacts-list").count(), 1);

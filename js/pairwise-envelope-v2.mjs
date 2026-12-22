@@ -46,7 +46,7 @@ function assertNoLegacyIdentityFields(value, seen = new WeakSet()) {
   } else {
     for (const [key, item] of Object.entries(value)) {
       if (FORBIDDEN_IDENTITY_FIELDS.has(key.toLowerCase())) {
-        throw new TypeError("Pairwise message body contains a legacy identity field.");
+        throw new TypeError("Pairwise message body contains a forbidden identity-routing field.");
       }
       assertNoLegacyIdentityFields(item, seen);
     }

@@ -87,7 +87,6 @@ const VL_PUSH_DB="voicelink-push-events-v1";
 const VL_APP_EVENTS=new Set([
  "incoming_call",
  "new_message",
- "contact_request",
  "call_cancelled",
  "call_ignored",
  "call_ended"
@@ -157,7 +156,7 @@ async function vlFindActiveContact(contactSurrogate){
  let db;
  try{
   db=await new Promise((resolve,reject)=>{
-   const request=indexedDB.open("voicelink-local");
+   const request=indexedDB.open("voicelink-pairwise");
    request.onsuccess=()=>resolve(request.result);
    request.onerror=()=>reject(request.error||new Error("IndexedDB open failed"));
   });
@@ -182,7 +181,6 @@ function vlNotificationBody(data,name){
  switch(data.event){
   case "incoming_call":return "Входящий звонок от "+who+".";
   case "new_message":return "Новое сообщение от "+who+".";
-  case "contact_request":return "";
   case "call_cancelled":return "Вызов от "+who+" отменён.";
   case "call_ignored":return "Вызов от "+who+" отклонён.";
   case "call_ended":return "Звонок с "+who+" завершён.";
@@ -246,14 +244,7 @@ async function vlHandlePush(event){
    }
    return;
   }
-  // Legacy contact-request pushes belong to the retired UUID invitation protocol.
-  // Preserve receipt evidence, but never surface or act on these stale events.
-  if(data.event==="contact_request"){
-   await vlWriteLog("legacy_contact_request_ignored",{invitationIdPresent:typeof data.invitation_id==="string"});
-   return;
-  }
   // App notifications are accepted only for an active pairwise contact.
-  // Legacy UUID contact rows are deliberately not consulted.
   const activeContact=await vlFindActiveContact(data.sender_id);
   if(!activeContact){
    await vlWriteLog("notification_suppressed_unknown_contact",{

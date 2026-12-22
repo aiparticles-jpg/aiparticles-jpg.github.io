@@ -144,16 +144,16 @@ export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queu
   return Object.freeze({ ...acknowledgement, outbox_id: queued.id });
 }
 
-/** Retry every sendable item; legacy envelopes stay quarantined for explicit re-encryption. */
+/** Retry every valid pairwise Outbox item. */
 export async function retryPairwiseOutboxMessagesV2(supabase, contactInput) {
   validateRpcClient(supabase);
   const contact = validateContact(contactInput);
   const records = await listPairwiseOutboxMessages(contact.contact_surrogate);
   const results = [];
   for (const record of records) {
-    if (record.status === "legacy_requires_reencrypt" ||
+    if (record.status === "invalid_requires_recreate" ||
         (record.sender_seq == null && !(record.status === "preparing" && record.body && typeof record.body === "object"))) {
-      results.push({ id: record.id, status: "blocked", reason: "legacy_requires_reencrypt" });
+      results.push({ id: record.id, status: "blocked", reason: "invalid_outbox_record" });
       continue;
     }
     try {

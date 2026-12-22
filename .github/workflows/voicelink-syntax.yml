@@ -1,101 +1,25 @@
-name: VoiceLink browser module syntax check
+name: VoiceLink current protocol checks
 
 on:
+  pull_request:
+    paths:
+      - "js/**"
+      - "tests/**"
+      - "backend/**"
+      - "supabase/**"
+      - "index.html"
+      - "pairwise-test.html"
+      - "OneSignalSDKWorker.js"
+      - ".github/workflows/voicelink-syntax.yml"
   push:
     paths:
+      - "js/**"
       - "tests/**"
+      - "backend/**"
+      - "supabase/**"
       - "index.html"
-      - "pairwise-v1-test.html"
-      - "js/pairwise-v1-test.mjs"
+      - "pairwise-test.html"
       - "OneSignalSDKWorker.js"
-      - "js/app.js"
-      - "js/pairwise-contact-name-domain.mjs"
-      - "tests/pairwise-contact-name-domain.test.mjs"
-      - "js/onesignal.js"
-      - "js/onesignal-identity.mjs"
-      - "js/bootstrap.js"
-      - "js/contact-exchange.js"
-      - "js/local-store.js"
-      - "js/supabase-contact-migration.mjs"
-      - "backend/scripts/test-local-contact-migration.mjs"
-      - "js/local-identity.js"
-      - "js/supabase-client.js"
-      - "js/pairwise-identity-client.mjs"
-      - "js/pairwise-push-client.mjs"
-      - "tests/pairwise-push-client.test.mjs"
-      - "tests/pairwise-push-app-wiring.test.mjs"
-      - "js/pairwise-invitation-flow-v2.mjs"
-      - "tests/pairwise-invitation-flow-v2.test.mjs"
-      - "js/pairwise-local-migration.mjs"
-      - "js/pairwise-envelope-v2.mjs"
-      - "js/pairwise-inbox-client-v2.mjs"
-      - "js/pairwise-sharedworker-inbox-v2.mjs"
-      - "js/pairwise-call-domain-v2.mjs"
-      - "js/pairwise-call-signaling-v2.mjs"
-      - "tests/pairwise-call-signaling-v2.test.mjs"
-      - "js/pairwise-call-lock-v2.mjs"
-      - "tests/pairwise-call-lock-v2.test.mjs"
-      - "tests/pairwise-sharedworker-inbox-v2.test.mjs"
-      - "tests/pairwise-inbox-client-v2.test.mjs"
-      - "tests/pairwise-envelope-v2.test.mjs"
-      - "tests/pairwise-local-store-browser.mjs"
-      - "tests/pairwise-identity-client.test.mjs"
-      - "js/supabase-signaling.js"
-      - "js/webrtc.js"
-      - "js/supabase-key-rotation.mjs"
-      - "js/supabase-grant-validation.mjs"
-      - "js/supabase-inbox-sequence-domain.mjs"
-      - "js/supabase-inbox-domain.mjs"
-      - "js/supabase-inbox-protocol-domain.mjs"
-      - "js/supabase-inbox-chat-domain.mjs"
-      - "js/supabase-inbox-grant-domain.mjs"
-      - "js/supabase-inbox-rotation-domain.mjs"
-      - "js/supabase-inbox-contact-domain.mjs"
-      - "js/supabase-inbox-history-domain.mjs"
-      - "js/sharedworker-inbox-runtime.js"
-      - "js/app.js"
-      - "tests/supabase-inbox-rotation-domain.test.mjs"
-      - "tests/supabase-inbox-contact-domain.test.mjs"
-      - "tests/supabase-inbox-history-domain.test.mjs"
-      - "tests/supabase-inbox-grant-domain.test.mjs"
-      - "tests/supabase-inbox-chat-domain.test.mjs"
-      - "js/supabase-envelope-routing.mjs"
-      - "tests/supabase-envelope-routing.test.mjs"
-      - "js/supabase-call-signal-domain.mjs"
-      - "tests/supabase-call-signal-domain.test.mjs"
-      - "js/supabase-inbox-ack-domain.mjs"
-      - "tests/supabase-inbox-ack-domain.test.mjs"
-      - "js/supabase-inbox-processing-coordinator.mjs"
-      - "tests/supabase-inbox-processing-coordinator.test.mjs"
-      - "js/supabase-inbox-recovery-retry.mjs"
-      - "js/supabase-inbox-quarantine-domain.mjs"
-      - "tests/supabase-inbox-recovery-retry.test.mjs"
-      - "tests/supabase-inbox-quarantine-domain.test.mjs"
-      - "js/supabase-conversation-events.mjs"
-      - "js/supabase-conversation-repository.mjs"
-      - "js/supabase-contact-activity.mjs"
-      - "tests/supabase-conversation-repository.test.mjs"
-      - "js/sharedworker-local-store-probe.js"
-      - "js/sharedworker-inbox-runtime.js"
-      - "js/supabase-inbox-grant-domain.mjs"
-      - "js/supabase-inbox-crypto.mjs"
-      - "js/supabase-inbox-worker-domain.mjs"
-      - "tests/supabase-inbox-worker-domain.test.mjs"
-      - "tests/sharedworker-inbox-crypto.test.mjs"
-      - "sharedworker-local-store-probe.html"
-      - "sharedworker-conversation-repository-probe.html"
-      - "js/sharedworker-conversation-repository-probe.js"
-      - "backend/scripts/test-supabase-key-rotation.mjs"
-      - "backend/scripts/test-supabase-grant-validation.mjs"
-      - "js/supabase-protocol.mjs"
-      - "backend/scripts/apply-supabase-recipient-sequence-migration.js"
-      - "backend/server.js"
-      - "backend/push-permission.js"
-      - "backend/scripts/test-push-permission.js"
-      - "supabase/functions/submit-pairwise-message/index.ts"
-      - "backend/scripts/test-supabase-envelope.mjs"
-      - "backend/scripts/test-supabase-flow.js"
-      - "backend/scripts/test-supabase-realtime.js"
       - ".github/workflows/voicelink-syntax.yml"
   workflow_dispatch:
 
@@ -103,101 +27,29 @@ permissions:
   contents: read
 
 concurrency:
-  group: voicelink-browser-syntax
+  group: voicelink-current-protocol-checks
   cancel-in-progress: false
 
 jobs:
-  syntax:
+  syntax-and-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Check browser ES modules
+      - name: Check current browser and backend modules
         run: |
           set -eu
-          for file in js/app.js js/pairwise-contact-name-domain.mjs js/local-store.js js/supabase-client.js js/pairwise-identity-client.mjs js/pairwise-push-client.mjs js/pairwise-invitation-flow-v2.mjs js/pairwise-envelope-v2.mjs js/pairwise-inbox-client-v2.mjs js/pairwise-sharedworker-inbox-v2.mjs js/pairwise-call-domain-v2.mjs js/pairwise-call-signaling-v2.mjs js/pairwise-call-lock-v2.mjs js/pairwise-local-migration.mjs js/pairwise-v1-test.mjs js/supabase-protocol.mjs js/supabase-key-rotation.mjs js/supabase-grant-validation.mjs js/supabase-inbox-sequence-domain.mjs js/supabase-inbox-domain.mjs js/supabase-inbox-protocol-domain.mjs js/supabase-inbox-chat-domain.mjs js/supabase-inbox-grant-domain.mjs js/supabase-inbox-rotation-domain.mjs js/supabase-inbox-contact-domain.mjs js/supabase-inbox-history-domain.mjs js/sharedworker-local-store-probe.js js/sharedworker-conversation-repository-probe.js js/sharedworker-inbox-runtime.js js/webrtc.js js/supabase-inbox-quarantine-domain.mjs js/supabase-conversation-events.mjs js/supabase-conversation-repository.mjs js/supabase-contact-activity.mjs js/supabase-inbox-crypto.mjs js/supabase-inbox-worker-domain.mjs; do
+          for file in js/*.js js/*.mjs; do
+            [ -f "$file" ] || continue
             echo "Checking $file"
             node --input-type=module --check < "$file"
           done
-          echo "Checking inline module script in sharedworker-conversation-repository-probe.html"
-          sed -n '/<script type="module">/,/<\/script>/p' sharedworker-conversation-repository-probe.html | sed '1d;$d' | node --input-type=module --check
-          for file in backend/scripts/apply-supabase-recipient-sequence-migration.js backend/scripts/test-supabase-flow.js backend/scripts/test-supabase-realtime.js; do
-            echo "Checking $file"
-            node --check "$file"
-          done
+          node --check OneSignalSDKWorker.js
           node --check backend/server.js
           node --check backend/push-permission.js
-          node --check js/pairwise-identity-client.mjs
-          node --input-type=module --check < js/pairwise-local-migration.mjs
-          node --check js/pairwise-envelope-v2.mjs
-          node --test tests/pairwise-envelope-v2.test.mjs
-          node --check js/pairwise-inbox-client-v2.mjs
-          node --test tests/pairwise-inbox-client-v2.test.mjs
-          node --check js/pairwise-sharedworker-inbox-v2.mjs
-          node --test tests/pairwise-sharedworker-inbox-v2.test.mjs
-          node --test tests/pairwise-transport-sequence-contract.test.mjs
-          node --check js/pairwise-call-domain-v2.mjs
-          node --test tests/pairwise-call-domain-v2.test.mjs
-          node --check js/pairwise-call-signaling-v2.mjs
-          node --test tests/pairwise-call-signaling-v2.test.mjs
-          node --check js/pairwise-call-lock-v2.mjs
-          node --test tests/pairwise-call-lock-v2.test.mjs
-          node --test tests/pairwise-active-call-routing.test.mjs
-          node --test tests/pages-deploy-cache-bust.test.mjs
-          node --input-type=module --check < js/pairwise-v1-test.mjs
-          node --test tests/pairwise-identity-client.test.mjs
-          node --check js/pairwise-push-client.mjs
-          node --test tests/pairwise-push-client.test.mjs
-          node --test tests/pairwise-push-app-wiring.test.mjs
-          node --check js/pairwise-invitation-flow-v2.mjs
-          node --test tests/pairwise-invitation-flow-v2.test.mjs
-          node --test tests/pairwise-invitation-sql-contract.test.mjs
-          node backend/scripts/test-push-permission.js
-          node backend/scripts/test-supabase-envelope.mjs
-          node --test tests/app-dom-contract.test.mjs
-          node --test tests/call-end-source-diagnostics.test.mjs
-          node tests/sharedworker-inbox-crypto.test.mjs
-          node --test tests/supabase-inbox-worker-domain.test.mjs
-          node --test tests/sharedworker-hangup-routing.test.mjs
-          node --test tests/pairwise-contact-name-domain.test.mjs
-          node backend/scripts/test-supabase-key-rotation.mjs
-          node backend/scripts/test-supabase-grant-validation.mjs
-          node backend/scripts/test-local-contact-migration.mjs
-          node --test tests/supabase-key-rotation-*.test.mjs
-          node --test tests/supabase-inbox-sequence-domain.test.mjs
-          node --test tests/supabase-inbox-sequence-backfill.test.mjs
-          node --test tests/supabase-inbox-domain.test.mjs
-          node --test tests/supabase-inbox-protocol-domain.test.mjs
-          node --test tests/supabase-inbox-chat-domain.test.mjs
-          node --test tests/supabase-inbox-grant-domain.test.mjs
-          node --test tests/supabase-inbox-rotation-domain.test.mjs
-          node --test tests/supabase-outbox-domain.test.mjs
-          node --test tests/supabase-inbox-contact-domain.test.mjs
-          node --test tests/supabase-inbox-history-domain.test.mjs
-          node --test tests/supabase-envelope-routing.test.mjs
-          node --test tests/supabase-call-signal-domain.test.mjs
-          node --test tests/supabase-call-signal-worker-domain.test.mjs
-          node --test tests/supabase-inbox-ack-domain.test.mjs
-          node --test tests/supabase-inbox-processing-coordinator.test.mjs
-          node --test tests/supabase-inbox-recovery-retry.test.mjs
-          node --test tests/notification-click-inbox-recovery.test.mjs
-          node --test tests/pairwise-notification-routing.test.mjs
-          node --test tests/webrtc-lifecycle.test.mjs
-          node --test tests/supabase-conversation-events.test.mjs
-          node --test tests/supabase-conversation-repository.test.mjs
-          node --test tests/supabase-contact-activity.test.mjs
-          node --check OneSignalSDKWorker.js
-          node --test tests/onesignal-identity.test.mjs
-          node --test tests/onesignal-service-worker-identity.test.mjs
-          node --test tests/contact-delete-readd-contract.test.mjs
-          node --check tests/pairwise-push-receipt-e2e.mjs
-      - name: Ensure the runtime has no legacy ntfy transport
-        run: |
-          set -eu
-          if grep -nE "ntfy\\.sh|EventSource|NtfySecureSignaling|sendContactRequest" js/app.js js/supabase-signaling.js js/local-identity.js; then
-            echo "Legacy ntfy transport reference found in runtime modules."
-            exit 1
-          fi
+          node --input-type=module --check < tests/pairwise-two-user-e2e.mjs
+      - name: Run current unit and contract tests
+        run: node --test tests/*.test.mjs

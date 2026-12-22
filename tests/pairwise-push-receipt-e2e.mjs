@@ -8,7 +8,7 @@ import { chromium } from "playwright";
 const PROJECT_REF = "lcmccpecmtnqknthtijl";
 const SUPABASE_ORIGIN = `https://${PROJECT_REF}.supabase.co`;
 const PAGE_URL = process.env.VOICELINK_PAIRWISE_URL ||
-  "https://aiparticles-jpg.github.io/pairwise-v1-test.html";
+  "https://aiparticles-jpg.github.io/pairwise-test.html";
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY;
 const SUPABASE_DB_URL = process.env.SUPABASE_DB_URL;

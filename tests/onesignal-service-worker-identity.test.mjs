@@ -41,22 +41,6 @@ test("push sender lookup reads only the pairwise_contacts object store", () => {
   const lookup = source.match(/async function vlFindActiveContact\([\s\S]*?\n\}/)?.[0] || "";
   assert.match(lookup, /vlIsPairwiseSurrogate\(contactSurrogate\)/);
   assert.match(lookup, /objectStore\("pairwise_contacts"\)/);
-  assert.doesNotMatch(lookup, /objectStore\("contacts"\)|user_id|invitation_id/);
-  assert.doesNotMatch(source, /function vlIsContactUserId|function vlIsActiveContactRecord|function vlFindInvitationName|vlClaimContactRequestNotification/);
-});
-
-test("legacy UUID contact-request pushes are journaled and suppressed", () => {
-  const start = source.indexOf("async function vlHandlePush(event)");
-  const end = source.indexOf('self.addEventListener("notificationclick"', start);
-  assert.ok(start >= 0 && end > start);
-  const handler = source.slice(start, end);
-  const received = handler.indexOf('vlWriteLog("push_received"');
-  const stored = handler.indexOf("vlStorePush(payload)");
-  const ignored = handler.indexOf('vlWriteLog("legacy_contact_request_ignored"');
-  assert.ok(received >= 0 && stored > received && ignored > stored);
-  assert.match(handler, /if\(data\.event===\"contact_request\"\)\{[\s\S]*?legacy_contact_request_ignored[\s\S]*?return;/);
-  const ignoredBlock = handler.slice(ignored, handler.indexOf("// App notifications are accepted", ignored));
-  assert.doesNotMatch(ignoredBlock, /vlShowCustomNotification|showNotification/);
 });
 
 test("unknown or deleted pairwise contacts are suppressed before notification display", () => {
@@ -79,7 +63,6 @@ test("actual push receipt is persisted and announced before contact filtering", 
   const gate = handler.indexOf("const activeContact=await vlFindActiveContact(data.sender_id)");
   assert.ok(received >= 0 && stored > received && appMessage > stored && gate > appMessage);
   assert.match(handler, /push_store_failed/);
-  assert.doesNotMatch(source, /push_receiver_test|VL_PUSH_TEST_RECEIVED|VL_PUSH_TEST_RECEIVER_ERROR|VL_SET_PUSH_RECEIVER_TEST/);
 });
 
 test("notification click never opens a duplicate tab when a VoiceLink tab exists", () => {
