@@ -14,7 +14,7 @@ Production: https://aiparticles-jpg.github.io/
 - Messages are submitted through the pairwise Inbox RPC. Durable Inbox rows are the source of truth; Realtime is a wake-up signal.
 - One SharedWorker owns Inbox processing across tabs. Web Locks coordinate per-contact call ownership.
 - Push notifications use the current OneSignal integration and the pairwise push path.
-- WebRTC establishes direct peer-to-peer connectivity using STUN.
+- WebRTC establishes direct peer-to-peer connectivity using STUN; there is no TURN relay or TCP audio fallback.
 - Local application data lives in the fresh IndexedDB database `voicelink-pairwise` (schema version 1). 
 
 ## Edge Functions used by the application
