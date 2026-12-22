@@ -139,13 +139,6 @@
       </header>
       <div class="contact-screen-content">
         <div class="contact-call-content">
-          <div id="contact-request-actions" class="contact-request-actions hidden">
-            <p id="contact-request-detail-text" class="hint"></p>
-            <p id="contact-request-received-age" class="hint contact-request-age hidden"></p>
-            <p id="contact-request-age" class="hint contact-request-age hidden"></p>
-            <button id="accept-contact-request" class="button button-primary" type="button">Добавить контакт</button>
-            <button id="decline-contact-request" class="button button-secondary" type="button">Отклонить</button>
-          </div>
           <div id="chat-events" class="chat-events" role="log" aria-live="polite" aria-relevant="additions text"></div>
           <p id="reply-contact-invite-status" class="hint" aria-live="polite"></p>
           <p id="error-message" class="error-message hidden" role="alert"></p>
@@ -305,16 +298,6 @@
         <section class="event-log-panel secondary-event-log" aria-labelledby="sw-event-log-title">
           <div class="panel-heading"><h2 id="sw-event-log-title" class="contact-edit-screen-title">Журнал фонового обработчика</h2><button id="copy-sw-debug-log" class="button button-secondary log-copy-button" type="button" title="Скопировать журнал фонового обработчика">Копировать</button></div>
           <pre id="sw-debug-log" class="debug-log">Ожидаем событий Service Worker.</pre>
-        </section>
-        <section class="event-log-panel" aria-labelledby="supabase-local-storage-title">
-          <div class="panel-heading"><h2 id="supabase-local-storage-title" class="contact-edit-screen-title">Локальные данные Supabase</h2></div>
-          <p class="debug-meta">Только чтение IndexedDB этого браузера. Тексты и секреты не выводятся.</p>
-          <div class="panel-heading">
-            <select id="supabase-local-peer" aria-label="Контакт для локальной диагностики" class="button button-secondary"></select>
-            <button id="inspect-supabase-local-storage" class="button button-secondary log-copy-button" type="button">Снять снимок</button>
-          </div>
-          <p id="supabase-local-storage-status" class="debug-meta" aria-live="polite">Выберите контакт и нажмите «Снять снимок».</p>
-          <pre id="supabase-local-storage-output" class="debug-log" aria-live="polite">Снимок ещё не создан.</pre>
         </section>
         <section class="event-log-panel service-availability-panel" aria-label="Статусы сервисов">
           <div class="service-status-row service-status-primary">
