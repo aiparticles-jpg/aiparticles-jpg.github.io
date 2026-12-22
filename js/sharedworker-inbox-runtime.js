@@ -11,6 +11,7 @@ import {
 import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=24";
 import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=18";
 import { decryptPairwiseEnvelopeV2 } from "./pairwise-envelope-v2.mjs?v=3";
+import { fingerprintKeyMaterial } from "./key-diagnostics.mjs?v=3";
 import { reducePairwiseCallSignal } from "./pairwise-call-domain-v2.mjs?v=2";
 import { createInboxRecoveryRetryScheduler } from "./supabase-inbox-recovery-retry.mjs";
 
@@ -495,10 +496,14 @@ function handlePortMessage(port, message) {
     deletingPairwiseSurrogates.delete(contactSurrogate);
     deletedPairwiseSurrogates.add(contactSurrogate);
     Promise.resolve().then(async () => {
+      let keyFingerprint = null;
+      if (typeof sharedSecret === "string" && /^[A-Za-z0-9_-]{43}$/.test(sharedSecret)) {
+        try { keyFingerprint = await fingerprintKeyMaterial(sharedSecret, "shared-secret"); } catch {}
+      }
       await pairwiseInboxProcessor.drain().catch(error =>
         broadcast("WORKER_DEBUG", { message: "[Pairwise deletion] Inbox drain ended with: " + String(error?.message || error) }));
       await deletePairwiseContact(contactSurrogate, sharedSecret);
-      broadcast("PAIRWISE_CONTACT_DELETED", { contactSurrogate });
+      broadcast("PAIRWISE_CONTACT_DELETED", { contactSurrogate, keyFingerprint });
       return { contactSurrogate };
     }).then(result => {
       send(port, "PAIRWISE_CONTACT_DELETE_RESULT", { requestId: data.requestId, ok: true, result });
