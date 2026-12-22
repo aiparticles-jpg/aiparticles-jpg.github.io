@@ -1,6 +1,6 @@
 import { WebRtcAudio } from "./webrtc.js?v=47";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
-import { saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, listPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=64";
+import { saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, listPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=65";
 import { createPairwiseInvitation, inspectPairwiseInvitation, deletePairwiseContactV2 } from "./pairwise-identity-client.mjs?v=14";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=2";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=14";
@@ -1261,7 +1261,7 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=106",{
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=107",{
     name:"voicelink-pairwise-inbox-v2",type:"module"
    });
    sharedInboxPort=sharedInboxWorker.port;
@@ -1424,10 +1424,16 @@ async function deleteSelectedContact(){
  let workerBlocked=false;
  let serverDeleted=false;
  let keyFingerprint=null;
+ let ownInvitationUrlToClear=null;
  try{
   const contact=await getPairwiseContact(contactSurrogate);
   if(typeof contact?.shared_secret==="string"){
    try{keyFingerprint=await fingerprintKeyMaterial(contact.shared_secret,"shared-secret")}catch{}
+   try{
+    const ownInvitationUrl=await getMyInvitation();
+    if(ownInvitationUrl&&decodePairwiseInvitationInput(ownInvitationUrl).invitation_id===contact.shared_secret)
+     ownInvitationUrlToClear=ownInvitationUrl;
+   }catch{}
   }
   if(sharedInboxTransportActive&&sharedInboxPort){
    workerBlocked=true;
@@ -1436,7 +1442,7 @@ async function deleteSelectedContact(){
   await deletePairwiseContactV2(getSupabaseClient(),contactSurrogate,contact?.shared_secret||null);
   serverDeleted=true;
   scrubPairwiseContactDiagnosticTraces(contactSurrogate,keyFingerprint);
-  await deletePairwiseContactInWorker(contactSurrogate,contact?.shared_secret||null);
+  await deletePairwiseContactInWorker(contactSurrogate,contact?.shared_secret||null,ownInvitationUrlToClear);
   workerBlocked=false;
   await refreshContactOptions();
   closeContactScreen();
@@ -2059,13 +2065,13 @@ async function setPairwiseContactDeletionPhase(type,contactSurrogate){
   catch(error){clearTimeout(timeout);sharedInboxPublishRequests.delete(requestId);reject(error);}
  });
 }
-async function deletePairwiseContactInWorker(contactSurrogate,sharedSecret=null){
- if(!sharedInboxTransportActive||!sharedInboxPort)return deletePairwiseContact(contactSurrogate,sharedSecret);
+async function deletePairwiseContactInWorker(contactSurrogate,sharedSecret=null,ownInvitationUrlToClear=null){
+ if(!sharedInboxTransportActive||!sharedInboxPort)return deletePairwiseContact(contactSurrogate,sharedSecret,ownInvitationUrlToClear);
  const requestId="pairwise-delete-"+(++sharedInboxDecryptRequestCounter);
  return new Promise((resolve,reject)=>{
   const timeout=setTimeout(()=>{sharedInboxPublishRequests.delete(requestId);reject(new Error("SharedWorker не подтвердил удаление контакта."));},30000);
   sharedInboxPublishRequests.set(requestId,{resolve,reject,timeout});
-  try{sharedInboxPort.postMessage({type:"DELETE_PAIRWISE_CONTACT",requestId,contactSurrogate,sharedSecret,localUserId:state.supabaseUserId});}
+  try{sharedInboxPort.postMessage({type:"DELETE_PAIRWISE_CONTACT",requestId,contactSurrogate,sharedSecret,ownInvitationUrlToClear,localUserId:state.supabaseUserId});}
   catch(error){clearTimeout(timeout);sharedInboxPublishRequests.delete(requestId);reject(error);}
  });
 }
