@@ -630,10 +630,7 @@ export async function ensurePairwiseOutboxTransportSequence(messageId) {
     if (!record) { tx.abort(); return; }
     if (record.sender_seq != null) { result = record; return; }
     if (record.status !== "preparing" || !record.body || typeof record.body !== "object") {
-      record.status = "legacy_requires_reencrypt";
-      record.updated_at = Date.now();
-      outbox.put(record);
-      result = record;
+      tx.abort();
       return;
     }
     const stateRequest = transport.get(record.contact_surrogate);
@@ -812,7 +809,7 @@ export async function getPairwiseInboxCursor() {
   const tx = await openTransaction("pairwise_meta", "readonly");
   const done = transactionDone(tx);
   // New sequence domain after the test-data cutover: never reuse an old cursor.
-  const record = await requestValue(tx.objectStore("pairwise_meta").get("pairwise_v3_inbox_cursor"));
+  const record = await requestValue(tx.objectStore("pairwise_meta").get("pairwise_inbox_cursor"));
   await done;
   return validatePairwiseSequence(record?.inbox_seq ?? "-1", true, true);
 }
@@ -822,7 +819,7 @@ export async function setPairwiseInboxCursor(value) {
   const tx = await openTransaction("pairwise_meta", "readwrite");
   const done = transactionDone(tx);
   const store = tx.objectStore("pairwise_meta");
-  const key = "pairwise_v3_inbox_cursor";
+  const key = "pairwise_inbox_cursor";
   const existing = await requestValue(store.get(key));
   if (BigInt(cursor) < BigInt(existing?.inbox_seq ?? "-1")) {
     tx.abort(); try { await done; } catch {}
@@ -1100,51 +1097,6 @@ export async function markSupabaseIncomingSequenceHandledOutOfOrder(peerId, sequ
   return result;
 }
 
-
-
-const SUPABASE_INBOX_CURSOR_RE = /^(0|[1-9][0-9]*)$/;
-
-/** Read the last durably processed recipient_seq for this local inbox. */
-export async function getSupabaseInboxCursor(userId) {
-  const peer = validateSupabasePeerId(userId);
-  const tx = await openTransaction("meta", "readonly");
-  const done = transactionDone(tx);
-  const record = await requestValue(tx.objectStore("meta").get("supabase_inbox_cursor:" + peer));
-  await done;
-  // Legacy message_id-only cursors intentionally restart at zero during the
-  // one-time transition; per-sender seq makes replayed rows idempotent.
-  const value = String(record?.recipient_seq ?? "0");
-  if (!SUPABASE_INBOX_CURSOR_RE.test(value)) {
-    throw new Error("Stored Supabase recipient cursor is invalid.");
-  }
-  return value;
-}
-
-/** Persist a monotonically increasing recipient_seq after a row is processed. */
-export async function setSupabaseInboxCursor(userId, recipientSeqValue) {
-  const peer = validateSupabasePeerId(userId);
-  const recipientSeq = String(recipientSeqValue);
-  if (!SUPABASE_INBOX_CURSOR_RE.test(recipientSeq)) {
-    throw new TypeError("A valid Supabase recipient_seq is required.");
-  }
-  const tx = await openTransaction("meta", "readwrite");
-  const done = transactionDone(tx);
-  const store = tx.objectStore("meta");
-  const key = "supabase_inbox_cursor:" + peer;
-  const request = store.get(key);
-  request.onsuccess = () => {
-    const record = request.result || { key, recipient_seq: "0" };
-    const current = String(record.recipient_seq ?? "0");
-    if (BigInt(recipientSeq) > BigInt(current)) {
-      record.recipient_seq = recipientSeq;
-      delete record.message_id;
-      record.updated_at = Date.now();
-      store.put(record);
-    }
-  };
-  await done;
-  return recipientSeq;
-}
 
 
 const PENDING_CALL_CANCEL_PREFIX = "supabase_pending_call_cancel:";
