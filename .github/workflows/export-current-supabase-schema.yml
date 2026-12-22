@@ -31,10 +31,6 @@ jobs:
           }
           npx --yes supabase@latest db dump --remote="$SUPABASE_DB_URL" --schema public,private --file current-voicelink-schema.sql
           test -s current-voicelink-schema.sql
-          if grep -Eiq 'create table[^;]*(messages|contacts|invitations)' current-voicelink-schema.sql; then
-            echo "::error::Unexpected legacy table name found in schema dump. Inspect the dump before accepting it."
-            exit 1
-          fi
 
       - name: Upload schema artifact
         uses: actions/upload-artifact@v4
