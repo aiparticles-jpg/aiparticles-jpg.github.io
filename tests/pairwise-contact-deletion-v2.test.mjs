@@ -44,6 +44,8 @@ test("the app blocks Inbox processing, deletes on the server, then erases local 
   const context = {
     els: { peer: { value: "pairwise:" + surrogate }, confirmDeleteContact: { disabled: false } },
     state: { connecting: false, callStarted: false, peerPresent: false, outgoingCall: false, incomingCall: false },
+    sharedInboxTransportActive: true,
+    sharedInboxPort: {},
     isPairwiseUiPeer: () => true,
     getSupabaseClient: () => ({}),
     getPairwiseContact: async () => ({ shared_secret: "N".repeat(43) }),
@@ -93,6 +95,38 @@ test("a failed server deletion leaves the local contact untouched", async () => 
   assert.ok(calls.some(item => item.startsWith("error:")));
 });
 
+
+test("a local cleanup failure after server commit keeps the worker blocked", async () => {
+  const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+  const start = app.indexOf("async function deleteSelectedContact()");
+  const end = app.indexOf("\n}\n\nlet importingContact", start);
+  const source = app.slice(start, end + 2);
+  const calls = [];
+  const context = {
+    els: { peer: { value: "pairwise:" + surrogate }, confirmDeleteContact: { disabled: false } },
+    state: { connecting: false, callStarted: false, peerPresent: false, outgoingCall: false, incomingCall: false },
+    sharedInboxTransportActive: true,
+    sharedInboxPort: {},
+    isPairwiseUiPeer: () => true,
+    getSupabaseClient: () => ({}),
+    getPairwiseContact: async () => ({ shared_secret: "N".repeat(43) }),
+    setPairwiseContactDeletionPhase: async type => { calls.push(type === "BEGIN_DELETE_PAIRWISE_CONTACT" ? "block" : "abort"); },
+    deletePairwiseContactV2: async () => { calls.push("server-delete"); },
+    deletePairwiseContactInWorker: async () => { calls.push("worker-delete"); throw new Error("IndexedDB unavailable"); },
+    refreshContactOptions: async () => { calls.push("refresh"); },
+    closeContactScreen: () => calls.push("close-screen"),
+    clearError: () => calls.push("clear-error"),
+    setStatus: () => calls.push("status"),
+    showError: message => calls.push("error:" + message),
+    closeContactDeleteScreen: () => calls.push("close-delete-screen"),
+    updateCallButtons: () => calls.push("update-buttons")
+  };
+  await vm.runInNewContext(source + "\ndeleteSelectedContact()", context);
+  assert.deepEqual(calls.slice(0, 3), ["block", "server-delete", "worker-delete"]);
+  assert.ok(!calls.includes("abort"), "a committed server deletion must not unblock local processing");
+  assert.ok(calls.some(item => item.startsWith("error:Контакт удалён на сервере")));
+});
+
 test("SharedWorker deletion blocks in-flight invitation relinking and serializes cleanup", async () => {
   const worker = await readFile(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
   const processor = await readFile(new URL("../js/pairwise-sharedworker-inbox-v2.mjs", import.meta.url), "utf8");
@@ -103,9 +137,9 @@ test("SharedWorker deletion blocks in-flight invitation relinking and serializes
   assert.match(worker, /deletedPairwiseSurrogates\.add\(contactSurrogate\)/);
   const block = worker.indexOf('deletedPairwiseSurrogates.add(contactSurrogate)');
   const drain = worker.indexOf('await pairwiseInboxProcessor.drain()', block);
-  const erase = worker.indexOf('await deletePairwiseContact(contactSurrogate)', drain);
+  const erase = worker.indexOf('await deletePairwiseContact(contactSurrogate, sharedSecret)', drain);
   assert.ok(block >= 0 && drain > block && erase > drain, "block, wait for Inbox drain, then erase local state");
-  assert.match(worker, /if \(deletedPairwiseSurrogates\.has\(row\.sender_surrogate\)\) return null/);
+  assert.match(worker, /deletedPairwiseSurrogates\.has\(row\.sender_surrogate\) \|\| deletingPairwiseSurrogates\.has\(row\.sender_surrogate\)/);
   assert.match(processor, /deps\.isContactBlocked\?\.\(contact\.contact_surrogate\)/);
   assert.match(processor, /if \(!deps\.isContactDeleted\?\.\(row\.sender_surrogate\)\) await deps\.persistPending\(row\)/);
   const localStore = await readFile(new URL("../js/local-store.js", import.meta.url), "utf8");
