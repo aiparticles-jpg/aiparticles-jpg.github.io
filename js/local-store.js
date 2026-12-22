@@ -617,42 +617,6 @@ export async function enqueuePairwiseOutboxMessage(contactSurrogate, type, body,
 
 /** Assign a transport number to an older preparing Outbox item that still
  * has plaintext body. The number and Outbox update commit atomically. */
-export async function ensurePairwiseOutboxTransportSequence(messageId) {
-  if (typeof messageId !== "string" || !messageId) throw new TypeError("A pairwise Outbox message ID is required.");
-  const tx = await openTransaction(["pairwise_outbox", "pairwise_transport_sequence"], "readwrite");
-  const done = transactionDone(tx);
-  const outbox = tx.objectStore("pairwise_outbox");
-  const transport = tx.objectStore("pairwise_transport_sequence");
-  let result = null;
-  const messageRequest = outbox.get(messageId);
-  messageRequest.onsuccess = () => {
-    const record = messageRequest.result;
-    if (!record) { tx.abort(); return; }
-    if (record.sender_seq != null) { result = record; return; }
-    if (record.status !== "preparing" || !record.body || typeof record.body !== "object") {
-      tx.abort();
-      return;
-    }
-    const stateRequest = transport.get(record.contact_surrogate);
-    stateRequest.onsuccess = () => {
-      const state = stateRequest.result || { contact_surrogate: record.contact_surrogate };
-      const senderSeq = state.outgoing_sender_seq == null ? randomPairwiseUint24()
-        : (BigInt(validatePairwiseSequence(state.outgoing_sender_seq, true)) + 1n).toString();
-      if (BigInt(senderSeq) > 9223372036854775807n) { tx.abort(); return; }
-      state.outgoing_sender_seq = senderSeq;
-      state.updated_at = Date.now();
-      transport.put(state);
-      record.sender_seq = senderSeq;
-      record.updated_at = Date.now();
-      outbox.put(record);
-      result = record;
-    };
-  };
-  await done;
-  if (!result) throw new Error("Could not assign a transport sequence to the pairwise Outbox item.");
-  return result;
-}
-
 export async function listPairwiseOutboxMessages(contactSurrogate) {
   const contact = validatePairwiseSurrogate(contactSurrogate);
   const tx = await openTransaction("pairwise_outbox", "readonly");
@@ -1098,66 +1062,4 @@ export async function markSupabaseIncomingSequenceHandledOutOfOrder(peerId, sequ
 }
 
 
-
-const PENDING_CALL_CANCEL_PREFIX = "supabase_pending_call_cancel:";
-export async function savePendingSupabaseCallCancel({ userId, peerId, sid, expiresAt, receivedAt, kind = "cancel" }) {
-  const recipient = validateSupabasePeerId(userId);
-  const peer = validateSupabasePeerId(peerId);
-  if (recipient === peer || typeof sid !== "string" || !sid || sid.length > 128 ||
-      !Number.isFinite(Number(expiresAt)) || !Number.isFinite(Number(receivedAt)) || !["cancel", "reject"].includes(kind)) {
-    throw new TypeError("A valid authenticated pending call cancellation is required.");
-  }
-  const key = PENDING_CALL_CANCEL_PREFIX + recipient + ":" + peer + ":" + sid;
-  const tx = await openTransaction("meta", "readwrite");
-  const done = transactionDone(tx);
-  const store = tx.objectStore("meta");
-  const now = Date.now();
-  const records = await requestValue(store.getAll());
-  const prefix = PENDING_CALL_CANCEL_PREFIX + recipient + ":" + peer + ":";
-  const existing = records.filter(item => typeof item?.key === "string" && item.key.startsWith(prefix));
-  for (const item of existing) {
-    if (Number(item.value?.valid_until) <= now) store.delete(item.key);
-  }
-  const retained = existing.filter(item => Number(item.value?.valid_until) > now && item.key !== key)
-    .sort((a, b) => Number(a.updated_at || 0) - Number(b.updated_at || 0));
-  while (retained.length >= 50) store.delete(retained.shift().key);
-  store.put({
-    key, value: { user_id: recipient, peer_id: peer, sid,
-      expires_at: Number(expiresAt), received_at: Number(receivedAt), kind,
-      valid_until: Number(receivedAt) + 10 * 60 * 1000 },
-    updated_at: now
-  });
-  await done;
-  return key;
-}
-
-export async function getPendingSupabaseCallCancel(userId, peerId, sid) {
-  const recipient = validateSupabasePeerId(userId);
-  const peer = validateSupabasePeerId(peerId);
-  if (recipient === peer || typeof sid !== "string" || !sid || sid.length > 128) return null;
-  const key = PENDING_CALL_CANCEL_PREFIX + recipient + ":" + peer + ":" + sid;
-  const tx = await openTransaction("meta", "readwrite");
-  const done = transactionDone(tx);
-  const store = tx.objectStore("meta");
-  const record = await requestValue(store.get(key));
-  const value = record?.value;
-  if (value && Number(value.valid_until) <= Date.now()) store.delete(key);
-  await done;
-  if (!value || Number(value.valid_until) <= Date.now() ||
-      value.user_id !== recipient || value.peer_id !== peer || value.sid !== sid ||
-      !Number.isFinite(Number(value.expires_at)) || !Number.isFinite(Number(value.received_at))) return null;
-  return { sid, expiresAt: Number(value.expires_at), receivedAt: Number(value.received_at), kind: value.kind === "reject" ? "reject" : "cancel" };
-}
-
-export async function deletePendingSupabaseCallCancel(userId, peerId, sid) {
-  const recipient = validateSupabasePeerId(userId);
-  const peer = validateSupabasePeerId(peerId);
-  if (recipient === peer || typeof sid !== "string" || !sid || sid.length > 128) return false;
-  const key = PENDING_CALL_CANCEL_PREFIX + recipient + ":" + peer + ":" + sid;
-  const tx = await openTransaction("meta", "readwrite");
-  const done = transactionDone(tx);
-  tx.objectStore("meta").delete(key);
-  await done;
-  return true;
-}
 
