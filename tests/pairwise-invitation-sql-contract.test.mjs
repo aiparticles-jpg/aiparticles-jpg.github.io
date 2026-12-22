@@ -90,3 +90,15 @@ assert.match(randomNormalized,/\[0-9a-f\]\{16\}/);
 assert.match(randomNormalized,/\[0-9a-f\]\{64\}/);
 assert.doesNotMatch(randomNormalized,/voicelink:pairwise-contact:v1/);
 console.log("random 64-bit pairwise contact surrogate migration contract passed");
+
+const contactLinkedInbox = await readFile(new URL("../supabase/migrations/20261222150000_pairwise_contact_linked_inbox_message_v1.sql", import.meta.url), "utf8");
+const contactLinkedNormalized = contactLinkedInbox.toLowerCase().replace(/\\s+/g, " ");
+assert.match(contactLinkedNormalized, /drop trigger if exists pairwise_invitation_contact_linked_broadcast/);
+assert.match(contactLinkedNormalized, /drop function if exists private\\.broadcast_pairwise_contact_linked_v1/);
+assert.match(contactLinkedNormalized, /drop function if exists public\\.get_pairwise_contacts_v2/);
+assert.match(contactLinkedNormalized, /drop column if exists invitation_key_hash/);
+assert.match(contactLinkedNormalized, /pair_created boolean/);
+assert.match(contactLinkedNormalized, /local_is_canonical_a boolean/);
+assert.doesNotMatch(contactLinkedNormalized, /realtime\\.send/);
+assert.match(contactLinkedNormalized, /redeem_pairwise_invitation_for_service_v2/);
+
