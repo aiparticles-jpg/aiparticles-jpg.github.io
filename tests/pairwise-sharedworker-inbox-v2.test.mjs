@@ -326,10 +326,10 @@ test("contact-linked messages with extra body fields are quarantined", async () 
 test("runtime schema and recovery use the same pairwise transport engine", () => {
   const runtime = readFileSync(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
   assert.match(runtime, /const DB_VERSION = 1/);
-  assert.match(runtime, /persistPending: row => deletedPairwiseSurrogates\\.has/);
+  assert.match(runtime, /persistPending: row => deletedPairwiseSurrogates\.has/);
   assert.match(runtime, /decryptMessage: decryptPairwiseInboxRowV2/);
   assert.match(runtime, /acceptTransportRow: acceptPairwiseInboxTransportRow/);
-  assert.match(runtime, /listPending: contactSurrogate => deletedPairwiseSurrogates\\.has/);
+  assert.match(runtime, /listPending: contactSurrogate => deletedPairwiseSurrogates\.has/);
   assert.match(runtime, /getPairwiseSenderHeads|runPairwiseSenderHeadDiagnostics/);
   assert.match(runtime, /recoverPairwiseInbox\("Realtime"\)/);
   assert.match(runtime, /enqueue\(\(\) => pairwiseInboxProcessor\.drain\(\)\)/);
