@@ -94,6 +94,7 @@ This is the planned replacement for the existing request/response rotation imple
 - Each participant has exactly one current outgoing symmetric key.
 - Each participant retains an ordered set of incoming symmetric decryption keys. There is no fixed count limit; keys are added when learned and older keys are removed when a successfully processed message proves that a newer key is in use.
 - A normal outgoing message may carry a rotation header; there are no standalone rotation request, response, or confirmation messages.
+- The initial invitation-derived bootstrap secret is temporary. The first normal exchange should move the contact to a fresh random symmetric key as soon as practical; it must not remain the long-term active key.
 - When rotating, the sender creates a fresh random symmetric key, wraps it to the peer's current public RSA key, creates a fresh RSA key pair, includes its new public RSA key, authenticates the complete rotation header with the previously shared symmetric key, and encrypts the ordinary message body with the new symmetric key.
 - The receiver authenticates the rotation header with the prior symmetric key before trusting it, unwraps the new symmetric key with one of its retained RSA private keys, authenticates the sender's new public RSA key, then decrypts the message body. The receiver changes its outgoing key according to the rotation-priority rule below.
 - RSA key pairs are created at invitation creation and redemption, and again at every rotation. Each participant uses the newest applicable peer public key for outgoing key wraps and retains incoming RSA private keys without a fixed count limit. Successfully processing a rotation/key-wrap that proves the peer is using a newer local public RSA key allows retirement of all older private RSA keys. The same add-new / retire-older-on-proof principle applies to symmetric decryption keys.
@@ -121,6 +122,8 @@ Strict per-contact ordering is a protocol invariant, not a best-effort optimizat
 - Realtime notifications are hints to drain the durable Inbox; they do not authorize bypassing sequence order.
 
 These rules are required for safe retirement of old symmetric and RSA keys. Transport sorting alone is insufficient; the durable Outbox submit loop and Inbox cryptographic processor must both enforce stop-on-first-unresolved-item behavior.
+
+An Inbox item that blocks processing is reported as an error only on that contact's conversation screen, not on the application's main screen. The failure details are written to diagnostics. Retry behavior uses the existing processing/retry mechanism; no new recovery protocol is introduced. If the contact cannot be recovered, the user can create a new contact through a new invitation.
 
 ## Automated verification
 
