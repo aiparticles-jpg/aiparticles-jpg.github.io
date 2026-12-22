@@ -1,5 +1,6 @@
 const DB_NAME = "voicelink-pairwise";
 const DB_VERSION = 1;
+const HISTORY_LIMIT = 10;
 
 let databasePromise;
 
