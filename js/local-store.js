@@ -1,4 +1,3 @@
-import { isActiveInvitationGrant, resolveActiveInvitationGrant as resolveActiveInvitationGrantRecord } from "./supabase-grant-validation.mjs";
 const DB_NAME = "voicelink-local";
 const DB_VERSION = 12;
 const HISTORY_LIMIT = 10;
@@ -214,15 +213,6 @@ export async function updateIssuedInvitationLocalName(invitationId, localContact
   return invitation;
 }
 
-export async function getIssuedInvitation(invitationId) {
-  if (typeof invitationId !== "string" || !INVITATION_ID_RE.test(invitationId)) return null;
-  const tx = await openTransaction("invitations", "readonly");
-  const done = transactionDone(tx);
-  const record = await requestValue(tx.objectStore("invitations").get(invitationId));
-  await done;
-  return record || null;
-}
-
 export async function deleteUnusedIssuedInvitation(invitationId) {
   if (typeof invitationId !== "string" || !INVITATION_ID_RE.test(invitationId)) return false;
   const tx = await openTransaction("invitations", "readwrite");
@@ -236,7 +226,7 @@ export async function deleteUnusedIssuedInvitation(invitationId) {
   return !!invitation && !(Array.isArray(invitation.activations) && invitation.activations.length);
 }
 
-export async function listIssuedInvitations() {
+async function listIssuedInvitations() {
   const tx = await openTransaction("invitations", "readonly");
   const done = transactionDone(tx);
   const records = await requestValue(tx.objectStore("invitations").getAll());
@@ -262,54 +252,6 @@ export async function listIssuedPairwiseInvitations() {
   const records = await listIssuedInvitations();
   return records.filter(record => record?.kind === "pairwise" && typeof record.invitation_id === "string" &&
     /^[A-Za-z0-9_-]{43}$/.test(record.invitation_id));
-}
-
-export async function consumeIssuedInvitation({ invitationId, userId, requestId }) {
-  if (typeof invitationId !== "string" || !INVITATION_ID_RE.test(invitationId) ||
-      typeof userId !== "string" || !USER_ID_UUID_RE.test(userId) ||
-      typeof requestId !== "string" || !/^[0-9a-f-]{36}$/i.test(requestId)) return { accepted: false, reason: "invalid" };
-  const tx = await openTransaction("invitations", "readwrite");
-  return new Promise((resolve, reject) => {
-    const store = tx.objectStore("invitations");
-    let result = { accepted: false, reason: "unknown" };
-    const get = store.get(invitationId);
-    get.onsuccess = () => {
-      const invitation = get.result;
-      if (!invitation) { result = { accepted: false, reason: "unknown" }; return; }
-      if (invitation.revoked) { result = { accepted: false, reason: "revoked" }; return; }
-      const activations = Array.isArray(invitation.activations) ? invitation.activations : [];
-      const existing = activations.find(item => item.user_id === userId);
-      if (existing) { result = { accepted: true, duplicate: true, activation: existing, created_at: Number(invitation.created_at) }; return; }
-      if (activations.length >= Number(invitation.max_activations || 1)) { result = { accepted: false, reason: "used" }; return; }
-      const activation = { user_id: userId, request_id: requestId, activated_at: Date.now(), status: "pending" };
-      invitation.activations = [...activations, activation];
-      store.put(invitation);
-      result = { accepted: true, duplicate: false, activation, created_at: Number(invitation.created_at) };
-    };
-    tx.oncomplete = () => resolve(result);
-    tx.onabort = () => reject(tx.error || new Error("Invitation activation transaction aborted."));
-    tx.onerror = () => reject(tx.error || new Error("Invitation activation transaction failed."));
-  });
-}
-
-export async function hasActiveInvitationGrant(invitationId, userId) {
-  if (typeof invitationId !== "string" || typeof userId !== "string") return false;
-  const tx = await openTransaction("invitations", "readonly");
-  const done = transactionDone(tx);
-  const invitation = await requestValue(tx.objectStore("invitations").get(invitationId));
-  await done;
-  return isActiveInvitationGrant(invitation, userId);
-}
-
-export async function resolveActiveInvitationGrantForUser(userId, claimedId = null) {
-  if (typeof userId !== "string" || !USER_ID_UUID_RE.test(userId)) {
-    return { ok: false, code: "SENDER_NOT_ACTIVATED" };
-  }
-  const tx = await openTransaction("invitations", "readonly");
-  const done = transactionDone(tx);
-  const invitations = await requestValue(tx.objectStore("invitations").getAll());
-  await done;
-  return resolveActiveInvitationGrantRecord(invitations, userId, claimedId);
 }
 
 export async function saveMyInvitation(url) {
