@@ -14,7 +14,7 @@ import { collectKeyInventory } from "./key-diagnostics.mjs?v=2";
 import { createConversationRepositoryClient } from "./conversation-repository-client.mjs?v=2";
 import { mapLegacyPairwiseContacts } from "./pairwise-identity-client.mjs?v=12";
 import { createPairwiseCallSignalingTransport } from "./pairwise-call-signaling-v2.mjs?v=2";
-import { normalizePairwiseContactName, resolvePairwiseContactNameState, choosePairwiseContactDisplayName, hasPairwiseContactNameConflict } from "./pairwise-contact-name-domain.mjs?v=2";
+import { normalizePairwiseContactName, resolvePairwiseContactNameState, choosePairwiseContactDisplayName, hasPairwiseContactNameConflict } from "./pairwise-contact-name-domain.mjs?v=3";
 import { acquirePairwiseCallTabLock } from "./pairwise-call-lock-v2.mjs?v=2";
 import { createPairwiseOutgoingCallState } from "./pairwise-call-domain-v2.mjs?v=2";
 
