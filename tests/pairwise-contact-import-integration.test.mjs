@@ -260,7 +260,7 @@ test("actual app save helper forwards existing contact credentials and role to t
     contact,
     pairwiseUiPeerId: () => "peer-ui-id",
     savePairwiseContact: async record => { ui.savedRecord = record; return record; },
-    publishPairwiseTypedMessageInWorker: async (saved, type, body) => { ui.linkMessage = { saved, type, body }; },
+    publishPairwiseTypedMessageInWorker: async (saved, type, body) => { assert.ok(ui.savedRecord, "link event must be sent after local persistence"); ui.linkMessage = { saved, type, body }; },
     refreshContactOptions: async () => {},
     els: {
       contactPackage: { value: "" }, contactName: { value: "" },
@@ -288,6 +288,18 @@ test("actual app save helper forwards existing contact credentials and role to t
   assert.deepEqual(ui.linkMessage.body, { invitation_id: "C".repeat(43) });
 });
 
+
+test("failed local contact persistence never sends PAIRWISE_CONTACT_LINKED", async () => {
+  let sent = false;
+  const context = {
+    contact: { contact_surrogate: "a".repeat(16) },
+    savePairwiseContact: async () => { throw new Error("local_save_failed"); },
+    publishPairwiseTypedMessageInWorker: async () => { sent = true; }
+  };
+  await assert.rejects(runInContext(saveSource, context,
+    'saveImportedPairwiseContact(contact, "Контакт", "B".repeat(43))'), /local_save_failed/);
+  assert.equal(sent, false);
+});
 
 test("contact import screen exposes the agreed controls and wires real input/button handlers", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
