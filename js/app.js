@@ -1553,7 +1553,6 @@ async function importContactFromInput({keepExistingName=false}={}){
   if(!contact){
    contact=await resolveRedeemedPairwiseContact(getSupabaseClient(),invitation,name,contacts);
    pendingRedeemedPairwiseContact=contact;
-   await saveIssuedPairwiseInvitation(invitation.invitation_id);
   }
   const latestContacts=await listPairwiseContacts();
   const localMatches=latestContacts.filter(item=>item?.contact_surrogate===contact.contact_surrogate);
