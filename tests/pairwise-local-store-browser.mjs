@@ -32,7 +32,7 @@ try{
     pairwise_inbox_pending:[["contact_surrogate","contact_surrogate"]],
     pairwise_quarantine:[["contact_surrogate","contact_surrogate"]],
     pairwise_pending_call_cancel:[["contact_surrogate","contact_surrogate"],["valid_until","valid_until"]]
-   }))for(const [idx,path] of indexes)db.transaction.objectStore(store).createIndex(idx,path);
+   }))for(const [idx,path] of indexes)open.transaction.objectStore(store).createIndex(idx,path);
   };
   const db=await req(open);
   const legacy=["contacts","history","conversation","supabase_outbox","supabase_inbox_quarantine"];
