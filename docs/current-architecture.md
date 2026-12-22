@@ -13,7 +13,7 @@ This document describes the current VoiceLink implementation.
 - A single SharedWorker coordinates Inbox processing across open tabs. Web Locks prevent simultaneous calls to the same contact.
 - A stateless Render endpoint validates encrypted push permissions and forwards notifications to OneSignal. It carries no message or call signaling traffic.
 - OneSignal delivers push notifications through the current pairwise push flow.
-- WebRTC establishes direct peer-to-peer connectivity using STUN.
+- WebRTC establishes direct peer-to-peer connectivity using STUN. No TURN relay or TCP audio fallback is part of the current implementation.
 
 ## Local storage
 
