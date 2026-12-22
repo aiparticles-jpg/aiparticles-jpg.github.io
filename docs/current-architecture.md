@@ -16,7 +16,7 @@ This document describes the current VoiceLink implementation.
 
 ## Local storage
 
-The application opens a new IndexedDB database named `voicelink-pairwise`, schema version 1. It creates only pairwise-native stores. It does not inspect, copy, upgrade, or delete data from the retired `voicelink-local` database.
+The application stores local state in the `voicelink-pairwise` IndexedDB database, schema version 1, using pairwise-native stores.
 
 ## Supabase application schema
 
