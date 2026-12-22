@@ -90,7 +90,9 @@ const runtime = readFileSync(new URL("../js/sharedworker-inbox-runtime.js", impo
 
 // Regression: active recovery retries the pairwise cursor and encrypted outbox only.
 test("processor connection retry replays pairwise Inbox and outbox without legacy UUID recovery", () => {
-  assert.match(runtime, /recover:\s*async\s*\(\)\s*=>\s*\{\s*await recoverPairwiseInbox\("retry"\);\s*await retryPairwiseOutboxes\(\);\s*await runPairwiseSenderHeadDiagnostics\(\);\s*\}/s);
+  assert.match(runtime, /recover:\s*async\s*\(\)\s*=>\s*\{\s*await recoverPairwiseInbox\("retry"\);\s*void retryPairwiseOutboxes\(\)\.catch/s);
+  assert.match(runtime, /void runPairwiseSenderHeadDiagnostics\(\)\.catch/s);
+  assert.doesNotMatch(runtime, /recover:\s*async\s*\(\)\s*=>\s*\{\s*await recoverPairwiseInbox\("retry"\);\s*await retryPairwiseOutboxes\(\);/s);
   assert.doesNotMatch(runtime, /recover:\s*async\s*\(\)\s*=>\s*\{\s*await retryInboxQuarantine\(\);\s*await recoverRows\(\);\s*\}/s);
   assert.match(runtime, /scheduleRecoveryRetry\(\);\s*send\(port, "CONNECTED"/);
   assert.doesNotMatch(runtime, /processorPort|pendingProcessors/);
