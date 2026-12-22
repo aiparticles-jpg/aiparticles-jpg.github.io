@@ -33,7 +33,7 @@ assert.equal(JSON.stringify(redeemed).includes("user_id"), false);
 const oldSecret = "B".repeat(43);
 const existing = { contact_surrogate: surrogate, local_is_canonical_a: true, shared_secret: oldSecret };
 const existingSupabase = { functions: { invoke: async () => ({ data: {
-  ok: true, contact_surrogate: surrogate, local_is_canonical_a: false,
+  ok: true, contact_surrogate: surrogate, local_is_canonical_a: true,
   pair_created: false, permission_ciphertext: permission
 }, error: null }) } };
 const refreshed = await resolveRedeemedPairwiseContact(existingSupabase,
