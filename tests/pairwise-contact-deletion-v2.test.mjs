@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import vm from "node:vm";
+import { readFile } from "node:fs/promises";
 import { deletePairwiseContactV2 } from "../js/pairwise-identity-client.mjs";
 
 const surrogate = "0123456789abcdef";
@@ -24,4 +26,59 @@ test("server errors and unconfirmed results are never reported as successful del
     error => error === failure);
   await assert.rejects(deletePairwiseContactV2({ async rpc() { return { data: false, error: null }; } }, surrogate),
     /pairwise_contact_delete_not_confirmed/);
+});
+
+
+test("the app deletes on the server before erasing the local contact", async () => {
+  const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+  const start = app.indexOf("async function deleteSelectedContact()");
+  const end = app.indexOf("\\n}\\n\\nlet importingContact", start);
+  assert.ok(start >= 0 && end > start, "deleteSelectedContact must exist");
+  const source = app.slice(start, end + 2);
+  const calls = [];
+  const context = {
+    els: { peer: { value: "pairwise:" + surrogate }, confirmDeleteContact: { disabled: false } },
+    state: { connecting: false, callStarted: false, peerPresent: false, outgoingCall: false, incomingCall: false },
+    isPairwiseUiPeer: () => true,
+    getSupabaseClient: () => ({}),
+    deletePairwiseContactV2: async () => { calls.push("server-delete"); },
+    deletePairwiseContact: async () => { calls.push("local-delete"); },
+    refreshContactOptions: async () => { calls.push("refresh"); },
+    closeContactScreen: () => calls.push("close-screen"),
+    clearError: () => calls.push("clear-error"),
+    setStatus: () => calls.push("status"),
+    showError: message => calls.push("error:" + message),
+    closeContactDeleteScreen: () => calls.push("close-delete-screen"),
+    updateCallButtons: () => calls.push("update-buttons")
+  };
+  await vm.runInNewContext(source + "\\ndeleteSelectedContact()", context);
+  assert.deepEqual(calls.slice(0, 3), ["server-delete", "local-delete", "refresh"]);
+  assert.ok(!calls.some(item => item.startsWith("error:")));
+});
+
+test("a failed server deletion leaves the local contact untouched", async () => {
+  const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+  const start = app.indexOf("async function deleteSelectedContact()");
+  const end = app.indexOf("\\n}\\n\\nlet importingContact", start);
+  assert.ok(start >= 0 && end > start);
+  const source = app.slice(start, end + 2);
+  const calls = [];
+  const context = {
+    els: { peer: { value: "pairwise:" + surrogate }, confirmDeleteContact: { disabled: false } },
+    state: { connecting: false, callStarted: false, peerPresent: false, outgoingCall: false, incomingCall: false },
+    isPairwiseUiPeer: () => true,
+    getSupabaseClient: () => ({}),
+    deletePairwiseContactV2: async () => { throw new Error("network unavailable"); },
+    deletePairwiseContact: async () => { calls.push("local-delete"); },
+    refreshContactOptions: async () => { calls.push("refresh"); },
+    closeContactScreen: () => calls.push("close-screen"),
+    clearError: () => calls.push("clear-error"),
+    setStatus: () => calls.push("status"),
+    showError: message => calls.push("error:" + message),
+    closeContactDeleteScreen: () => calls.push("close-delete-screen"),
+    updateCallButtons: () => calls.push("update-buttons")
+  };
+  await vm.runInNewContext(source + "\\ndeleteSelectedContact()", context);
+  assert.ok(!calls.includes("local-delete"));
+  assert.ok(calls.some(item => item.startsWith("error:")));
 });
