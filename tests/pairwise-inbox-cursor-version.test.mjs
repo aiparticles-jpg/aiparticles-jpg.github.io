@@ -66,6 +66,6 @@ test("app, worker and harness cache versions are aligned", () => {
   assert.match(runtime, /pairwise-sharedworker-inbox-v2\.mjs\?v=12/);
   assert.match(app, /sharedworker-inbox-runtime\.js\?v=91/);
   assert.match(app, /local-store\.js\?v=64/);
-  assert.match(bootstrap, /app\.js\?v=427/);
-  assert.match(html, /bootstrap\.js\?v=76/);
+  assert.match(bootstrap, /app\.js\?v=428/);
+  assert.match(html, /bootstrap\.js\?v=77/);
 });
