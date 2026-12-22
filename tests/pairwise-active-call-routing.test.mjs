@@ -1,4 +1,3 @@
-// This assertion covers the active pairwise UI; legacy UUID call paths are intentionally excluded.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -14,6 +13,6 @@ test("outgoing and incoming call UI routes only through pairwise v2 contacts",()
  assert.match(app,/sendSignal:payload=>\{if\(!state\.pairwiseCall\?\.transport\)/);
 });
 
-test("microphone recovery supports active pairwise calls without a legacy secure session",()=>{
+test("microphone recovery supports active pairwise calls",()=>{
  assert.match(app,/state\.hangingUp\|\|!state\.peerPresent\|\|!state\.pairwiseCall\|\|!webrtc/);
 });
