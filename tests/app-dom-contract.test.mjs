@@ -57,7 +57,8 @@ test("pairwise-native contacts and v2 invitations are wired into the visible app
   const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
 
   assert.match(app, /decodePairwiseInvitationInput/);
-  assert.match(app, /restoreIssuedPairwiseContactSecrets/);
+  assert.doesNotMatch(app, /restoreIssuedPairwiseContactSecrets/);
+  assert.match(app, /publishPairwiseTypedMessageInWorker\(savedContact,"PAIRWISE_CONTACT_LINKED"/);
   assert.match(app, /resolveRedeemedPairwiseContact/);
   assert.match(app, /listPairwiseContacts\(\)/);
   assert.match(app, /function pairwiseUiPeerId\(contactSurrogate\)/);
