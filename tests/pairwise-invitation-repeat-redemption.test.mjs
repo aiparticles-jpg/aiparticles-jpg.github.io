@@ -18,6 +18,9 @@ function makeSupabase({ surrogate, role = true, pairCreated = false, permissionC
   const calls = [];
   return { calls, functions: { invoke: async (name, options) => {
     calls.push({ type: "invoke", name, options });
+    if (options?.body?.preview === true) {
+      return { data: { ok: true, contact_surrogate: pairCreated ? null : surrogate }, error: null };
+    }
     return { data: { ok: true, contact_surrogate: surrogate, local_is_canonical_a: role,
       pair_created: pairCreated, permission_ciphertext: permissionCiphertext }, error: null };
   } } };
@@ -33,7 +36,8 @@ test("repeat redemption preserves the original shared secret and updates push pe
   assert.equal(result.local_is_canonical_a, true);
   assert.equal(result.permission_ciphertext, next);
   assert.equal(Object.hasOwn(result, "invitation_key_hash"), false);
-  assert.equal(supabase.calls.length, 1);
+  assert.equal(supabase.calls.length, 2);
+  assert.equal(supabase.calls[0].options.body.preview, true);
 });
 test("repeat redemption without a new subscription preserves the old push permission", async () => {
   const secret = "S".repeat(43), surrogate = alias(2), old = permission("E");
@@ -56,12 +60,14 @@ test("first redemption accepts a random server alias and invitation ID as shared
   assert.equal(result.pending_rotation_header.new_public_key, result.pending_outgoing_rsa_public_key);
   assert.equal(result.permission_ciphertext, next);
 });
-test("repeat redemption defers secret recovery when the local contact snapshot is stale", async () => {
+test("existing server pair without local cryptographic state is rejected before redemption", async () => {
   const supabase = makeSupabase({ surrogate: alias(4), role: true });
-  const result = await resolveRedeemedPairwiseContact(supabase, await invitation("X".repeat(43)), "Контакт", []);
-  assert.equal(Object.hasOwn(result, "shared_secret"), false);
-  assert.equal(result.contact_surrogate, alias(4));
-  assert.equal(result.local_is_canonical_a, true);
+  await assert.rejects(
+    resolveRedeemedPairwiseContact(supabase, await invitation("X".repeat(43)), "Контакт", []),
+    /pairwise_existing_contact_local_state_missing/
+  );
+  assert.equal(supabase.calls.length, 1);
+  assert.equal(supabase.calls[0].options.body.preview, true);
 });
 test("role mismatch in an existing local pair fails closed", async () => {
   const supabase = makeSupabase({ surrogate: alias(5), role: true });
