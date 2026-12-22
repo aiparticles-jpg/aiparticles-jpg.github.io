@@ -280,6 +280,8 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
     if (!stored) throw new Error("Pairwise contact disappeared before key-state commit.");
     const updated = applyPairwiseIncomingKeyTransition(stored, keyTransition);
     await updatePairwiseContactRotation(contact.contact_surrogate, {
+      shared_secret: updated.shared_secret,
+      current_outgoing_secret: updated.current_outgoing_secret,
       locally_proposed_keys: updated.locally_proposed_keys,
       peer_proposed_keys: updated.peer_proposed_keys,
       own_rsa_private_keys: updated.own_rsa_private_keys,
