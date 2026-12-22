@@ -295,12 +295,16 @@ export async function savePairwisePushPermission(contactSurrogate, permissionCip
   return updated;
 }
 
-export async function deletePairwiseContact(contactSurrogate, sharedSecret = null) {
+export async function deletePairwiseContact(contactSurrogate, sharedSecret = null, ownInvitationUrlToClear = null) {
   if (typeof contactSurrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(contactSurrogate)) return false;
   if (sharedSecret !== null && (typeof sharedSecret !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(sharedSecret))) {
     throw new TypeError("A valid Pairwise v2 shared secret is required for contact deletion.");
   }
-  const stores = ["invitations", "pairwise_contacts", "pairwise_conversation", "pairwise_call_history",
+  if (ownInvitationUrlToClear !== null &&
+      (typeof ownInvitationUrlToClear !== "string" || !ownInvitationUrlToClear.startsWith("https://"))) {
+    throw new TypeError("A valid HTTPS own invitation URL is required for contact deletion.");
+  }
+  const stores = ["invitations", "meta", "pairwise_contacts", "pairwise_conversation", "pairwise_call_history",
     "pairwise_outbox", "pairwise_sequence", "pairwise_transport_sequence",
     "pairwise_inbox_pending", "pairwise_quarantine",
     "pairwise_pending_call_cancel", "pairwise_meta"];
@@ -315,6 +319,11 @@ export async function deletePairwiseContact(contactSurrogate, sharedSecret = nul
       ? existing.shared_secret : null
   ].filter(Boolean));
   for (const secret of invitationSecrets) tx.objectStore("invitations").delete("pairwise:" + secret);
+  if (ownInvitationUrlToClear !== null) {
+    const metaStore = tx.objectStore("meta");
+    const ownInvitation = await requestValue(metaStore.get("my_invitation"));
+    if (ownInvitation?.value?.url === ownInvitationUrlToClear) metaStore.delete("my_invitation");
+  }
   for (const storeName of ["pairwise_conversation", "pairwise_call_history", "pairwise_outbox",
     "pairwise_inbox_pending", "pairwise_quarantine", "pairwise_pending_call_cancel"]) {
     const store = tx.objectStore(storeName);
