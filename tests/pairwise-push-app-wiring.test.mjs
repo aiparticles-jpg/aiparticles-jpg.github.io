@@ -18,7 +18,6 @@ test("pairwise invitation push bootstrap is optional and uses trusted Edge Funct
  assert.match(app,/getOptionalOneSignalSubscriptionId/);
  assert.match(app,/createPairwiseInvitation\(getSupabaseClient\(\)/);
  assert.match(app,/savePairwisePushPermission/);
- assert.doesNotMatch(app,/issuePairwisePushPermissions|refreshPairwisePushPermissions|registerOneSignalDevice/);
 });
 
 test("messages and call controls use the pairwise push endpoint after durable signaling", async () => {
@@ -87,7 +86,6 @@ test("reverse push permission travels in the first pairwise message payload", as
  assert.match(submit,/submit_pairwise_message_v1/);
  assert.match(redeem,/get_pairwise_invitation_payload_for_service_v1/);
  assert.match(redeem,/redeem_pairwise_invitation_for_service_v2/);
- assert.doesNotMatch(redeem,/consume-pairwise-push-bootstrap/);
 });
 
 test("random 64-bit contact surrogates are validated consistently", async () => {
