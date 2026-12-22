@@ -30,11 +30,11 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
   };
 
   async function processAccepted(contact, row) {
-    if (deps.isContactDeleted?.(contact.contact_surrogate)) return false;
+    if (deps.isContactBlocked?.(contact.contact_surrogate)) return false;
     const inboxSeq = sequence(row.inbox_seq, true);
     const senderSeq = sequence(row.sender_seq, true);
     const quarantine = async reason => {
-      if (!deps.isContactDeleted?.(contact.contact_surrogate)) await deps.quarantine(row, reason);
+      if (!deps.isContactBlocked?.(contact.contact_surrogate)) await deps.quarantine(row, reason);
       await deps.deletePending(inboxSeq);
     };
     let message = row.message;
@@ -42,7 +42,7 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
       try {
         message = await deps.decryptMessage(contact, row);
       } catch (error) {
-        if (deps.isContactDeleted?.(contact.contact_surrogate)) {
+        if (deps.isContactBlocked?.(contact.contact_surrogate)) {
           await deps.deletePending(inboxSeq);
           return false;
         }
@@ -53,7 +53,7 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
         return false;
       }
     }
-    if (deps.isContactDeleted?.(contact.contact_surrogate)) return false;
+    if (deps.isContactBlocked?.(contact.contact_surrogate)) return false;
     if (!message || typeof message !== "object" || Array.isArray(message) ||
         typeof message.type !== "string" || !message.body || typeof message.body !== "object" ||
         Array.isArray(message.body)) {
@@ -63,7 +63,7 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
     let innerSeq;
     try { innerSeq = sequence(message.seq, false); }
     catch { await quarantine("invalid_internal_message_sequence"); return false; }
-    if (deps.isContactDeleted?.(contact.contact_surrogate)) return false;
+    if (deps.isContactBlocked?.(contact.contact_surrogate)) return false;
     if (typeof row.push_permission_ciphertext === "string" && typeof deps.handlePushPermission === "function") {
       await deps.handlePushPermission({ contact, row, message });
     }
@@ -74,13 +74,13 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
         await quarantine("invalid_pairwise_text");
         return false;
       }
-      if (deps.isContactDeleted?.(contact.contact_surrogate)) return false;
+      if (deps.isContactBlocked?.(contact.contact_surrogate)) return false;
       await deps.persistConversationEvent({
         id, contact_surrogate: contact.contact_surrogate, type: "text",
         direction: "incoming", text,
         created_at: new Date(row.created_at).toISOString()
       });
-      if (deps.isContactDeleted?.(contact.contact_surrogate)) return false;
+      if (deps.isContactBlocked?.(contact.contact_surrogate)) return false;
       await deps.sendDeliveryReceipt(contact, id);
       deps.onConversationUpdated?.(contact.contact_surrogate, "message");
     } else if (message.type === "delivered") {
@@ -89,11 +89,11 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
         await quarantine("invalid_pairwise_delivery_receipt");
         return false;
       }
-      if (deps.isContactDeleted?.(contact.contact_surrogate)) return false;
+      if (deps.isContactBlocked?.(contact.contact_surrogate)) return false;
       await deps.updateDelivery(contact.contact_surrogate, id, "delivered", row.created_at);
       deps.onConversationUpdated?.(contact.contact_surrogate, "delivery");
     } else if (message.type === "PAIRWISE_CONTACT_LINKED") {
-      if (deps.isContactDeleted?.(contact.contact_surrogate)) return false;
+      if (deps.isContactBlocked?.(contact.contact_surrogate)) return false;
       const keys = Object.keys(message.body).sort();
       if (keys.length !== 1 || keys[0] !== "invitation_id" ||
           typeof message.body.invitation_id !== "string" ||
@@ -105,7 +105,7 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
       }
       deps.onContactLinked?.(contact.contact_surrogate);
     } else if (PAIRWISE_CALL_TYPES.has(message.type) && typeof deps.handleCallMessage === "function") {
-      if (deps.isContactDeleted?.(contact.contact_surrogate)) return false;
+      if (deps.isContactBlocked?.(contact.contact_surrogate)) return false;
       await deps.handleCallMessage({ contact, row, message, senderSeq, inboxSeq });
       deps.onCallUpdated?.(contact.contact_surrogate, message.type, message.body.call_id);
     } else {
@@ -115,7 +115,7 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
 
     // Internal message.seq remains owned by the existing conversation logic.
     // It is never compared with or substituted for the transport sender_seq.
-    if (deps.isContactDeleted?.(contact.contact_surrogate)) return false;
+    if (deps.isContactBlocked?.(contact.contact_surrogate)) return false;
     await deps.advanceIncomingSequence(contact.contact_surrogate, innerSeq);
     await deps.deletePending(inboxSeq);
     return true;
@@ -177,7 +177,7 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
         }
 
         for (const contact of contacts) {
-          if (deps.isContactDeleted?.(contact.contact_surrogate)) continue;
+          if (deps.isContactBlocked?.(contact.contact_surrogate)) continue;
           const pending = await deps.listPending(contact.contact_surrogate);
           pending.sort((a, b) => BigInt(a.sender_seq) < BigInt(b.sender_seq) ? -1 : BigInt(a.sender_seq) > BigInt(b.sender_seq) ? 1 : 0);
           for (const row of pending) {
@@ -196,7 +196,7 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
           if (accepted.some(item => item.transport_accepted !== true)) pendingGap = true;
           for (const row of accepted.filter(item => item.transport_accepted === true)
             .sort((a, b) => BigInt(a.sender_seq) < BigInt(b.sender_seq) ? -1 : BigInt(a.sender_seq) > BigInt(b.sender_seq) ? 1 : 0)) {
-            if (deps.isContactDeleted?.(contact.contact_surrogate)) break;
+            if (deps.isContactBlocked?.(contact.contact_surrogate)) break;
             try {
               if (await processAccepted(contact, row)) processed++;
             } catch (error) {
