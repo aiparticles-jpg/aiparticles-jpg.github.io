@@ -37,7 +37,16 @@ try{
    contact_surrogate:"0123456789abcdef",display_name:"Fresh contact",shared_secret:"S".repeat(43)
   });
   const after=await store.listPairwiseContacts();
-  return {version,actual,expected:expected.sort(),counts,contactsBefore:contacts.length,saved:saved.contact_surrogate,contactsAfter:after.length};
+  for(let i=0;i<12;i++){
+   await store.addPairwiseCallHistoryEntry({
+    contact_surrogate:saved.contact_surrogate,
+    contact_name:"Fresh contact",
+    outcome:"completed",
+    created_at:new Date(1700000000000+i*1000).toISOString()
+   });
+  }
+  const history=await store.listPairwiseCallHistory();
+  return {version,actual,expected:expected.sort(),counts,contactsBefore:contacts.length,saved:saved.contact_surrogate,contactsAfter:after.length,historyCount:history.length,oldestRetained:history.at(-1)?.created_at};
  });
  assert.equal(result.version,1);
  assert.deepEqual(result.actual,result.expected);
@@ -45,6 +54,8 @@ try{
  assert.equal(result.contactsBefore,0);
  assert.equal(result.saved,"0123456789abcdef");
  assert.equal(result.contactsAfter,1);
+ assert.equal(result.historyCount,10);
+ assert.equal(result.oldestRetained,new Date(1700000002000).toISOString());
  console.log("Fresh pairwise IndexedDB schema passed:",JSON.stringify(result));
  await context.close();
 }finally{
