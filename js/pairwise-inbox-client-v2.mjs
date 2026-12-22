@@ -8,7 +8,7 @@ import {
   markPairwisePushBootstrapSent,
   getPairwiseContact,
   updatePairwiseContactRotation
-} from "./local-store.js?v=69";
+} from "./local-store.js?v=70";
 import {
   encryptPairwiseRotationEnvelopeV2,
   decryptPairwiseRotationHeaderV2,
