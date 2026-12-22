@@ -108,6 +108,8 @@ async function resolveUnlinkedPairwiseContact(row) {
   const issued = await listIssuedPairwiseInvitations();
   const invitationIds = [...new Set(issued.map(item => item?.invitation_id)
     .filter(value => typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value)))];
+  broadcast("WORKER_DEBUG", { message: "[Pairwise link] неизвестный sender=" + row.sender_surrogate.slice(0, 8) +
+    "; issued invitations=" + invitationIds.length + "; inbox_seq=" + String(row.inbox_seq) + "." });
   if (!invitationIds.length) return null;
   const issuedSet = new Set(invitationIds);
   const matches = [];
@@ -128,14 +130,21 @@ async function resolveUnlinkedPairwiseContact(row) {
       } catch {}
     }
   }
-  if (!matches.length) return null;
+  if (!matches.length) {
+    broadcast("WORKER_DEBUG", { message: "[Pairwise link] не удалось расшифровать контактное связывание; проверено вариантов=" +
+      (invitationIds.length * 2) + "; inbox_seq=" + String(row.inbox_seq) + "." });
+    return null;
+  }
   if (matches.length !== 1) throw new Error("ambiguous_pairwise_contact_linked_secret");
   const match = matches[0];
-  return savePairwiseContact({
+  const saved = await savePairwiseContact({
     contact_surrogate: row.sender_surrogate,
     shared_secret: match.secret,
     local_is_canonical_a: match.localIsCanonicalA
   });
+  broadcast("WORKER_DEBUG", { message: "[Pairwise link] контакт создан автоматически; surrogate=" +
+    saved.contact_surrogate.slice(0, 8) + "; role=" + String(saved.local_is_canonical_a) + "." });
+  return saved;
 }
 const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
   fetchInbox: (contacts, cursor, limit) => fetchPairwiseInboxV2(client, contacts, cursor, limit),
