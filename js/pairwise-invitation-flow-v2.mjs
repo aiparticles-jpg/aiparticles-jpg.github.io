@@ -65,7 +65,7 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
   if (localMatches.length > 1) fail("duplicate_local_pairwise_contact");
   const existing = localMatches[0] || null;
   if (existing) {
-    if (existing.local_is_canonical_a !== serverContact.local_is_canonical_a ||
+    if (typeof existing.local_is_canonical_a !== "boolean" ||
         typeof existing.shared_secret !== "string" ||
         !/^[A-Za-z0-9_-]{43}$/.test(existing.shared_secret)) {
       fail("existing_pairwise_contact_credentials_mismatch");
