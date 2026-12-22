@@ -374,28 +374,10 @@ function updateCallButtons(){
  els.contactScreenCall.setAttribute("aria-label",state.incomingCall?"Ответить на звонок":callBlocked?"Выберите контакт":"Позвонить");
  els.contactScreenCall.title=state.incomingCall?"Ответить на звонок":active||state.connecting?"Звонок уже устанавливается или идёт":"Позвонить";
  if(els.chatMessage)updateChatComposerState();
- const selectedContact=allContacts.find(contact=>contact.user_id===els.peer.value);
- const pendingRequest=selectedContact?.request_pending===true;
- els.contactScreenCall.classList.toggle("hidden",pendingRequest);
- els.contactRequestActions.classList.toggle("hidden",!pendingRequest);
- els.contactRequestText.textContent=pendingRequest
-  ?"Этот человек воспользовался вашим приглашением. Добавьте его в контакты, когда будете готовы. После добавления вы сможете звонить ему. Если отклонить запрос, контакт не будет добавлен, и звонки между вами будут невозможны."
-  :"";
- const requestReceivedAt=Date.parse(selectedContact?.request_received_at||"");
- const hasRequestReceivedAt=pendingRequest&&Number.isFinite(requestReceivedAt)&&requestReceivedAt>0;
- els.contactRequestReceivedAge.textContent=hasRequestReceivedAt
-  ?"Запрос на добавление получен "+formatInvitationAge(requestReceivedAt)+"."
-  :"";
- els.contactRequestReceivedAge.classList.toggle("hidden",!hasRequestReceivedAt);
- const invitationCreatedAt=Number(selectedContact?.invitation_created_at);
- const hasInvitationDate=pendingRequest&&Number.isFinite(invitationCreatedAt)&&invitationCreatedAt>0;
- els.contactRequestAge.textContent=hasInvitationDate
-  ?"Ваше приглашение, которым он воспользовался, создано "+formatInvitationAge(invitationCreatedAt)+"."
-  :"";
- els.contactRequestAge.classList.toggle("hidden",!hasInvitationDate);
- els.contactEditTools.classList.toggle("hidden",!selectedPeer);
+ els.contactScreenCall.classList.remove("hidden");
+  els.contactEditTools.classList.toggle("hidden",!selectedPeer);
  els.openContactEdit.classList.toggle("hidden",!selectedPeer);
- els.openContactDelete.classList.toggle("hidden",!selectedPeer||pendingRequest);
+ els.openContactDelete.classList.toggle("hidden",!selectedPeer);
  els.confirmDeleteContact.disabled=!selectedPeer||state.connecting||state.callStarted||state.peerPresent||state.outgoingCall||state.incomingCall;
  els.saveContactName.disabled=!selectedPeer||state.connecting||state.callStarted||state.peerPresent||state.outgoingCall||state.incomingCall||!els.editContactName.value.trim()||els.editContactName.value.trim()===originalEditContactName;
  els.replyInvite.classList.add("hidden");
@@ -1031,17 +1013,16 @@ function renderContactList(contacts){
  els.contactListEmpty.classList.toggle("hidden",!contactsLoaded||visibleContacts.length>0);
  for(const contact of visibleContacts){
   const item=document.createElement("button");
-  const isPendingRequest=contact.request_pending===true;
-  item.type="button";item.className="contact-list-item"+(isPendingRequest?" contact-list-item-pending":"");item.dataset.peer=contact.user_id;item.setAttribute("role","listitem");
-  item.setAttribute("aria-pressed",String(els.peer.value===contact.user_id));
+  item.type="button";item.className="contact-list-item";item.dataset.peer=contact.peer_id;item.setAttribute("role","listitem");
+  item.setAttribute("aria-pressed",String(els.peer.value===contact.peer_id));
   const avatar=document.createElement("span");
   avatar.className="contact-avatar";avatar.textContent=contactInitials(contact.name);
-  avatar.style.backgroundColor=isPendingRequest?"#80602f":contactAvatarColor(contact.pairwise?contact.contact_surrogate:contact.user_id);
+  avatar.style.backgroundColor=contactAvatarColor(contact.contact_surrogate);
   const details=document.createElement("span");details.className="contact-list-details";
   const name=document.createElement("span");name.className="contact-list-name";name.textContent=contact.name;
   const status=document.createElement("span");status.className="contact-list-status";
-  status.textContent=isPendingRequest?"Новый запрос · "+formatLastInteraction(contact.request_received_at):contact.pairwise?"Защищённый контакт · v2":"Контакт добавлен";
-  status.dataset.statusType=isPendingRequest?"pending":"normal";
+  status.textContent="Защищённый контакт";
+  status.dataset.statusType="normal";
   details.append(name,status);
   const last=document.createElement("span");last.className="contact-list-last";last.textContent=formatLastInteraction(contact.last_interaction_at);
   item.append(avatar,details,last);
@@ -1073,7 +1054,7 @@ async function refreshContactOptions(selectUserId=""){
   els.editContactName.value=els.peer.selectedOptions[0]?.textContent||"";
   originalEditContactName=els.editContactName.value.trim();
  }
- updateReplyInviteStatus();
+
  updateCallButtons();
 }
 
@@ -1679,8 +1660,7 @@ function updateSaveResponseDisplayNameOption(){const hasName=!!els.responseDispl
  updateSaveResponseDisplayNameOption();
 els.importContact.addEventListener("click",importContactFromInput);
 updateImportContactButton();
-els.acceptContactRequest.addEventListener("click",acceptContactRequest);
-els.declineContactRequest.addEventListener("click",declineContactRequest);
+
 async function handleCreateInvitationClick(){
  clearInlineStatus(els.inviteStatus);
  clearInlineStatus(els.invitationScreenStatus);
@@ -2192,8 +2172,8 @@ function syncChatVisualViewport(){
  root.style.setProperty("--vl-chat-viewport-top",Math.max(0,top)+"px");
 }
 function updateChatComposerState(){
- const contact=allContacts.find(item=>item.user_id===els.peer.value);
- const allowed=!!contact&&!contact.request_pending;
+ const contact=allContacts.find(item=>item.peer_id===els.peer.value);
+ const allowed=!!contact;
  els.chatMessage.disabled=!allowed;
  els.sendChatMessage.disabled=!allowed||!els.chatMessage.value.trim();
  els.chatMessage.placeholder=allowed?"Сообщение…":"Добавьте контакт, чтобы переписываться";
@@ -2366,7 +2346,7 @@ document.addEventListener("keydown",event=>{
 els.peer.addEventListener("change",()=>{
  els.editContactName.value=els.peer.selectedOptions[0]?.textContent||"";
  originalEditContactName=els.editContactName.value.trim();
- updateReplyInviteStatus();
+
  updateCallButtons();
  updateChatComposerState();
  const peer=els.peer.value;
