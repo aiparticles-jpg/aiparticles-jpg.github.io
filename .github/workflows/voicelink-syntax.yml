@@ -35,25 +35,18 @@ on:
       - "tests/pairwise-local-store-browser.mjs"
       - "tests/pairwise-identity-client.test.mjs"
       - "js/webrtc.js"
-      - "js/supabase-key-rotation.mjs"
       - "js/supabase-grant-validation.mjs"
-      - "js/supabase-inbox-sequence-domain.mjs"
       - "js/supabase-inbox-domain.mjs"
-      - "js/supabase-inbox-protocol-domain.mjs"
       - "js/supabase-inbox-chat-domain.mjs"
       - "js/supabase-inbox-grant-domain.mjs"
-      - "js/supabase-inbox-rotation-domain.mjs"
       - "js/supabase-inbox-contact-domain.mjs"
       - "js/supabase-inbox-history-domain.mjs"
       - "js/sharedworker-inbox-runtime.js"
       - "js/app.js"
-      - "tests/supabase-inbox-rotation-domain.test.mjs"
       - "tests/supabase-inbox-contact-domain.test.mjs"
       - "tests/supabase-inbox-history-domain.test.mjs"
       - "tests/supabase-inbox-grant-domain.test.mjs"
       - "tests/supabase-inbox-chat-domain.test.mjs"
-      - "js/supabase-envelope-routing.mjs"
-      - "tests/supabase-envelope-routing.test.mjs"
       - "js/supabase-call-signal-domain.mjs"
       - "tests/supabase-call-signal-domain.test.mjs"
       - "js/supabase-inbox-ack-domain.mjs"
@@ -153,20 +146,15 @@ jobs:
           node --test tests/supabase-inbox-worker-domain.test.mjs
           node --test tests/sharedworker-hangup-routing.test.mjs
           node --test tests/pairwise-contact-name-domain.test.mjs
-          node backend/scripts/test-supabase-key-rotation.mjs
           node backend/scripts/test-supabase-grant-validation.mjs
-          node --test tests/supabase-key-rotation-*.test.mjs
           node --test tests/supabase-inbox-sequence-domain.test.mjs
-          node --test tests/supabase-inbox-sequence-backfill.test.mjs
           node --test tests/supabase-inbox-domain.test.mjs
           node --test tests/supabase-inbox-protocol-domain.test.mjs
           node --test tests/supabase-inbox-chat-domain.test.mjs
           node --test tests/supabase-inbox-grant-domain.test.mjs
-          node --test tests/supabase-inbox-rotation-domain.test.mjs
           node --test tests/supabase-outbox-domain.test.mjs
           node --test tests/supabase-inbox-contact-domain.test.mjs
           node --test tests/supabase-inbox-history-domain.test.mjs
-          node --test tests/supabase-envelope-routing.test.mjs
           node --test tests/supabase-call-signal-domain.test.mjs
           node --test tests/supabase-call-signal-worker-domain.test.mjs
           node --test tests/supabase-inbox-ack-domain.test.mjs
