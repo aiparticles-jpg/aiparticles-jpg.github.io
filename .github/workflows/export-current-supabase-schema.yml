@@ -35,7 +35,7 @@ jobs:
             echo "::error::Missing GitHub Actions secret SUPABASE_DB_URL"
             exit 1
           }
-          npx --yes supabase@latest db dump --db-url "$SUPABASE_DB_URL" --schema public,private --file supabase/migrations/20261222120000_current_schema.sql
+          npx --yes supabase@latest db dump --remote="$SUPABASE_DB_URL" --schema public,private --file supabase/migrations/20261222120000_current_schema.sql
           test -s supabase/migrations/20261222120000_current_schema.sql
 
       - name: Commit the schema baseline to this branch
@@ -50,6 +50,7 @@ jobs:
             exit 0
           fi
           git commit -m "Replace historical SQL migrations with current schema baseline"
+          git pull --rebase origin "${{ github.ref_name }}"
           git push origin "HEAD:${{ github.ref_name }}"
 
       - name: Upload schema artifact
