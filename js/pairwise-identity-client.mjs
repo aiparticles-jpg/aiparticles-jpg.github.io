@@ -1,4 +1,5 @@
-const INVITATION_VERSION = "2026-12-17";
+import { createPairwiseRsaKeyPair, encryptPairwiseInvitationPublicKey } from "./pairwise-rotation-keys-v2.mjs?v=2";
+const INVITATION_VERSION = "2026-12-23";
 const INVITATION_ID_RE = /^[A-Za-z0-9_-]{43}$/;
 const SURROGATE_RE = /^[0-9a-f]{16}$/;
 const PERMISSION_RE = /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}$/;
@@ -14,14 +15,21 @@ function validateDisplayName(value) {
 
 export function parsePairwiseInvitationPackage(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) fail("invalid_invitation_package");
-  const allowed = new Set(["version", "invitation_id", "display_name"]);
+  const allowed = new Set(["version", "invitation_id", "display_name", "creator_public_key_ciphertext"]);
   if (Object.keys(value).some(key => !allowed.has(key)) ||
       typeof value.version !== "string" || value.version !== INVITATION_VERSION ||
-      typeof value.invitation_id !== "string" || !INVITATION_ID_RE.test(value.invitation_id)) {
+      typeof value.invitation_id !== "string" || !INVITATION_ID_RE.test(value.invitation_id) ||
+      typeof value.creator_public_key_ciphertext !== "string" ||
+      !/^[A-Za-z0-9_-]{300,800}$/.test(value.creator_public_key_ciphertext)) {
     fail("invalid_invitation_package");
   }
   const displayName = validateDisplayName(value.display_name);
-  return Object.freeze({version:value.version,invitation_id:value.invitation_id,...(displayName?{display_name:displayName}:{})});
+  return Object.freeze({
+    version: value.version,
+    invitation_id: value.invitation_id,
+    creator_public_key_ciphertext: value.creator_public_key_ciphertext,
+    ...(displayName ? { display_name: displayName } : {})
+  });
 }
 
 export async function createPairwiseInvitation(supabase, options = {}) {
@@ -32,12 +40,28 @@ export async function createPairwiseInvitation(supabase, options = {}) {
     !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(subscriptionId))) {
     fail("invalid_subscription_id");
   }
+  const creatorKeys = await createPairwiseRsaKeyPair();
   const {data,error}=await supabase.functions.invoke("create-pairwise-invitation",{body:{subscription_id:subscriptionId}});
   if(error)throw error;
   if(data?.ok!==true||typeof data.invitation_id!=="string"||!INVITATION_ID_RE.test(data.invitation_id)) {
     fail(data?.error||"invalid_server_invitation_response");
   }
-  return Object.freeze({version:INVITATION_VERSION,invitation_id:data.invitation_id,...(displayName?{display_name:displayName}:{})});
+  const publicKeyCiphertext = await encryptPairwiseInvitationPublicKey(data.invitation_id, creatorKeys.publicKey);
+  const invitation = {
+    version: INVITATION_VERSION,
+    invitation_id: data.invitation_id,
+    creator_public_key_ciphertext: publicKeyCiphertext,
+    ...(displayName ? { display_name: displayName } : {})
+  };
+  Object.defineProperty(invitation, "creator_key_material", {
+    value: Object.freeze({
+      publicKey: creatorKeys.publicKey,
+      privateKey: creatorKeys.privateKey,
+      publicKeyCiphertext
+    }),
+    enumerable: false
+  });
+  return Object.freeze(invitation);
 }
 
 export async function inspectPairwiseInvitation(supabase, invitationPackage) {
