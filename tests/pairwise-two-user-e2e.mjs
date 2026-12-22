@@ -416,7 +416,7 @@ try {
   console.log("PASS: User A created a one-time invitation; no contact exists before redemption.");
 
   // User B imports the exact invitation through the production UI. This redeems
-  // the invitation and sends the encrypted first contact_accept Inbox message.
+  // the invitation and sends the encrypted PAIRWISE_CONTACT_LINKED Inbox message.
   await userB.page.locator("#add-contact-fab").click();
   await userB.page.locator("#contact-package").fill(invitationUrl);
   await userB.page.locator("#contact-invitation-details").waitFor({ state: "visible", timeout: 10000 });
@@ -440,6 +440,19 @@ try {
   const redemptionStatus = await userB.page.locator("#qr-status").textContent();
   assert.equal((await userB.page.locator("#contact-package").inputValue()).trim(), "",
     "Recipient invitation import failed: " + (redemptionStatus || "no UI error reported"));
+  // Inspect the durable row before waiting for the inviter's asynchronous
+  // SharedWorker reconciliation. This distinguishes a send failure from a wakeup
+  // or unknown-contact resolution failure without logging plaintext payloads.
+  const linkRows = await db.query(
+    `select sender_seq::text, inbox_seq::text, payload->>'v' as envelope_version,
+            length(payload->>'data') as ciphertext_length
+       from private.pairwise_inbox_messages
+      where sender_id = $1 and recipient_id = $2
+      order by inbox_seq desc limit 5`,
+    [userB.userId, userA.userId]
+  );
+  console.log("Durable Inbox rows from User B to User A:", JSON.stringify(linkRows.rows));
+
   // Confirm the recipient actually completed redemption before checking the
   // inviter's asynchronous reconciliation path.
   const surrogateB = await waitForPairwiseContact(userB.page, "User B");
