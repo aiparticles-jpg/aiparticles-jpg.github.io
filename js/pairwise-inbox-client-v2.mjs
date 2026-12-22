@@ -279,6 +279,34 @@ export async function decryptPairwiseInboxRowV2(contactInput, row) {
   const attempts = [];
   const successful = [];
   let lastCause = null;
+  const decryptFailure = reason => {
+    const causeName = String(lastCause?.name || "Error").replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 40) || "Error";
+    const causeMessage = String(lastCause?.message || "").replace(/[\\r\\n\\t]/g, " ").slice(0, 120);
+    const detail = [
+      "pairwise_inbox_decrypt_failed",
+      "reason=" + reason,
+      "key_sha256=" + (attempts.join(",") || "none"),
+      "direction=" + direction,
+      "inbox_seq=" + inboxSeq,
+      "sender_seq=" + senderSeq,
+      "message_id=" + String(row.message_id).slice(0, 32),
+      "sender_surrogate=" + row.sender_surrogate,
+      "envelope_v=" + String(payload.v),
+      "data_length=" + payload.data.length,
+      "contact_role=" + (contact.local_is_canonical_a ? "canonical_a" : "canonical_b"),
+      "error_name=" + causeName,
+      "error_message=" + (causeMessage || "unavailable")
+    ].join(" ");
+    const error = new Error(detail);
+    error.name = "PairwiseInboxDecryptError";
+    error.code = "pairwise_inbox_decrypt_failed";
+    error.inbox_seq = inboxSeq;
+    error.sender_seq = senderSeq;
+    error.message_id = String(row.message_id);
+    error.sender_surrogate = row.sender_surrogate;
+    error.cause_name = causeName;
+    return error;
+  };
 
   if (payload.rotation !== undefined) {
     if (typeof payload.rotation !== "string") throw new TypeError("Malformed Pairwise rotation block.");
@@ -299,7 +327,7 @@ export async function decryptPairwiseInboxRowV2(contactInput, row) {
       }
     }
     if (successful.length !== 1) {
-      throw new Error(successful.length ? "pairwise_rotation_header_ambiguous" : "pairwise_rotation_header_authentication_failed");
+      throw decryptFailure(successful.length ? "rotation_header_ambiguous" : "rotation_header_authentication_failed");
     }
     const { candidate, header } = successful[0];
     const privateKeys = state.own_rsa_private_keys;
@@ -311,15 +339,21 @@ export async function decryptPairwiseInboxRowV2(contactInput, row) {
       } catch (cause) { lastCause = cause; }
     }
     if (unwrapped.length !== 1) {
-      throw new Error(unwrapped.length ? "pairwise_rotation_rsa_key_ambiguous" : "pairwise_rotation_rsa_unwrap_failed");
+      throw decryptFailure(unwrapped.length ? "rotation_rsa_key_ambiguous" : "rotation_rsa_unwrap_failed");
     }
     const next = unwrapped[0];
-    const message = await decryptPairwiseRotationBodyV2({
-      sharedSecret: next.secret,
-      localIsCanonicalA: contact.local_is_canonical_a,
-      senderSeq,
-      envelope: payload
-    });
+    let message;
+    try {
+      message = await decryptPairwiseRotationBodyV2({
+        sharedSecret: next.secret,
+        localIsCanonicalA: contact.local_is_canonical_a,
+        senderSeq,
+        envelope: payload
+      });
+    } catch (cause) {
+      lastCause = cause;
+      throw decryptFailure("rotation_body_authentication_failed");
+    }
     Object.defineProperty(message, "__pairwise_key_transition", {
       value: Object.freeze({
         authenticatedSecret: next.secret,
@@ -358,7 +392,7 @@ export async function decryptPairwiseInboxRowV2(contactInput, row) {
     }
   }
   if (successful.length !== 1) {
-    throw new Error(successful.length ? "pairwise_message_key_ambiguous" : "pairwise_message_decrypt_failed");
+    throw decryptFailure(successful.length ? "message_key_ambiguous" : "message_decrypt_failed");
   }
   const { candidate, message } = successful[0];
   Object.defineProperty(message, "__pairwise_key_transition", {
