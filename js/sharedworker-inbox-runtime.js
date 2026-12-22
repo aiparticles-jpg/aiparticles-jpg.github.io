@@ -19,7 +19,6 @@ import { unwrapPairwiseRotationKey } from "./pairwise-rotation-keys-v2.mjs?v=2";
 import { applyPairwiseIncomingKeyTransition } from "./pairwise-key-state-v2.mjs?v=1";
 import { reducePairwiseCallSignal } from "./pairwise-call-domain-v2.mjs?v=2";
 import { createInboxRecoveryRetryScheduler } from "./supabase-inbox-recovery-retry.mjs";
-import { fingerprintKeyMaterial } from "./key-diagnostics.mjs?v=3";
 
 
 const INSTANCE_ID = crypto.randomUUID();
@@ -190,19 +189,6 @@ async function resolveUnlinkedPairwiseContact(row) {
   return saved;
 }
 
-async function logPairwiseRotation(contactSurrogate, event, currentSecret, previousSecret = null, pendingSecret = null) {
-  const fingerprint = async secret => secret ? fingerprintKeyMaterial(secret, "shared-secret") : "none";
-  const [current, previous, pending] = await Promise.all([
-    fingerprint(currentSecret), fingerprint(previousSecret), fingerprint(pendingSecret)
-  ]);
-  broadcast("WORKER_DEBUG", { message:
-    "[Pairwise key rotation] " + event +
-    "; contact=" + contactSurrogate +
-    "; current_key_sha256=" + current +
-    "; previous_key_sha256=" + previous +
-    "; pending_key_sha256=" + pending + "."
-  });
-}
 
 const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
   fetchInbox: (contacts, cursor, limit) => fetchPairwiseInboxV2(client, contacts, cursor, limit),
