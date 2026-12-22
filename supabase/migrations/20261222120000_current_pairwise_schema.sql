@@ -527,7 +527,7 @@ CREATE TABLE IF NOT EXISTS "private"."pairwise_inbox_messages" (
 ALTER TABLE "private"."pairwise_inbox_messages" OWNER TO "postgres";
 
 
-COMMENT ON TABLE "private"."pairwise_inbox_messages" IS 'Durable pairwise inbox v2. Peer UUIDs are server-only; client-facing RPCs and Broadcast payloads expose only recipient-view surrogates.';
+COMMENT ON TABLE "private"."pairwise_inbox_messages" IS 'Durable pairwise Inbox. Peer UUIDs are server-only; client-facing RPCs expose only recipient-view surrogates.';
 
 
 
@@ -564,7 +564,7 @@ CREATE TABLE IF NOT EXISTS "private"."pairwise_invitation_bindings" (
 ALTER TABLE "private"."pairwise_invitation_bindings" OWNER TO "postgres";
 
 
-COMMENT ON TABLE "private"."pairwise_invitation_bindings" IS 'Server-only one-time pairwise invitation hashes and redeemed pair bindings. Legacy invitation tokens are never stored or accepted here.';
+COMMENT ON TABLE "private"."pairwise_invitation_bindings" IS 'Server-only one-time pairwise invitation hashes and redeemed pair bindings.';
 
 
 
