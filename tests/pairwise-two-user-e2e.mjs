@@ -548,7 +548,30 @@ try {
   }
   console.log("PASS: pairwise IndexedDB stores contain no peer raw Auth UUID.");
 
+  const callButtonState = await userA.page.evaluate(() => ({
+    disabled: document.querySelector("#contact-screen-call")?.disabled ?? null,
+    selectedPeer: document.querySelector("#peer-contact")?.value || "",
+    contactScreenVisible: !document.querySelector("#contact-screen")?.classList.contains("hidden"),
+    callScreenVisible: !document.querySelector("#call-screen")?.classList.contains("hidden")
+  }));
+  assert.equal(callButtonState.disabled, false,
+    "Outgoing pairwise call button is disabled: " + JSON.stringify(callButtonState));
   await userA.page.locator("#contact-screen-call").click();
+  try {
+    await userA.page.waitForFunction(
+      () => !document.querySelector("#call-screen")?.classList.contains("hidden"),
+      null, { timeout: 5000 }
+    );
+  } catch {
+    const state = await userA.page.evaluate(() => ({
+      selectedPeer: document.querySelector("#peer-contact")?.value || "",
+      buttonDisabled: document.querySelector("#contact-screen-call")?.disabled ?? null,
+      appNotice: document.querySelector("#app-notice")?.textContent || "",
+      callError: document.querySelector("#call-error-message")?.textContent || "",
+      status: document.querySelector("#status-text")?.textContent || ""
+    }));
+    throw new Error("Outgoing pairwise call did not start: " + JSON.stringify({ callButtonState, state }));
+  }
 
   // The callee must receive the real durable Inbox hello before accepting.
   await userB.page.locator("#answer-incoming").waitFor({ state: "visible", timeout: 12000 });
