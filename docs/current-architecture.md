@@ -1,6 +1,6 @@
 # VoiceLink — current architecture and verification
 
-This document describes only the current implementation. It is not a migration plan or historical change log.
+This document describes the current VoiceLink implementation.
 
 ## Runtime
 
@@ -20,7 +20,7 @@ The application opens a new IndexedDB database named `voicelink-pairwise`, schem
 
 ## Supabase application schema
 
-Application-owned tables are in the `private` schema, except `public.diagnostic_sessions`, which stores user-scoped diagnostics. Supabase-managed schemas such as `auth`, `realtime`, `storage`, and `vault` are platform infrastructure and are not application migration targets.
+Application-owned tables are in the `private` schema, except `public.diagnostic_sessions`, which stores user-scoped diagnostics. Supabase-managed schemas such as `auth`, `realtime`, `storage`, and `vault` are platform infrastructure.
 
 The current database schema baseline is the only schema definition intended for a fresh VoiceLink installation.
 
@@ -33,4 +33,4 @@ The current database schema baseline is the only schema definition intended for 
 - Fresh IndexedDB schema creation.
 - Browser startup and deployment cache-busting.
 
-Tests must not create or depend on UUID-era contacts, message tables, legacy invitation records, or old IndexedDB stores.
+
