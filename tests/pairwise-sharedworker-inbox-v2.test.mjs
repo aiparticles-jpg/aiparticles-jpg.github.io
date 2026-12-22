@@ -16,7 +16,7 @@ function fixture(rows, options = {}) {
   let failOnce = options.failOnce || false;
   const processor = createPairwiseSharedWorkerInboxProcessor({
     fetchInbox: async (_contacts, after) => rows.filter(row => options.includeCursorSentinel || BigInt(row.inbox_seq) > BigInt(after)),
-    listContacts: async () => contacts,
+    listContacts: async () => options.contacts || contacts,
     readCursor: async () => inboxCursor,
     writeCursor: async value => { inboxCursor = value; },
     persistPending: async row => {
@@ -53,7 +53,10 @@ function fixture(rows, options = {}) {
       if (failOnce) { failOnce = false; throw new Error("permission store unavailable"); }
     },
     handleCallMessage: async () => {},
-    ...(options.decryptMessage ? { decryptMessage: options.decryptMessage } : {})
+    ...(options.decryptMessage ? { decryptMessage: options.decryptMessage } : {}),
+    ...(options.resolveUnknownContact ? { resolveUnknownContact: options.resolveUnknownContact } : {}),
+    ...(options.handleContactLinked ? { handleContactLinked: options.handleContactLinked } : {}),
+    ...(options.onContactLinked ? { onContactLinked: options.onContactLinked } : {})
   });
   return {
     processor, events, deliveries, quarantine, pending, transport, inner,
@@ -224,6 +227,56 @@ test("call handler failure leaves the accepted transport row durable for retry",
   assert.equal(pending, true);
   assert.match(quarantined[0].reason, /call state write failed/);
 });
+test("unknown sender is initialized only by a valid encrypted contact-linked Inbox message", async () => {
+  const sender = "c".repeat(16);
+  const raw = {
+    message_id: "link-1", inbox_seq: "0", sender_surrogate: sender, sender_seq: "9000000",
+    payload: { v: 2, data: "encrypted-link" }, created_at: stamp
+  };
+  const saved = { contact_surrogate: sender, shared_secret: "A".repeat(43), local_is_canonical_a: false };
+  let linked = null, resolved = 0;
+  const f = fixture([raw], {
+    contacts: [],
+    resolveUnknownContact: async row => {
+      resolved++;
+      assert.equal(row.sender_surrogate, sender);
+      return saved;
+    },
+    decryptMessage: async () => ({
+      type: "PAIRWISE_CONTACT_LINKED", seq: "1",
+      body: { invitation_id: "B".repeat(43) }
+    }),
+    handleContactLinked: async ({ contact, message }) => {
+      assert.equal(contact.contact_surrogate, sender);
+      assert.deepEqual(message.body, { invitation_id: "B".repeat(43) });
+      linked = contact.contact_surrogate;
+      return true;
+    },
+    onContactLinked: value => { linked = value; }
+  });
+  const result = await f.processor.drain();
+  assert.equal(result.status, "ok");
+  assert.equal(result.processed, 1);
+  assert.equal(resolved, 1);
+  assert.equal(linked, sender);
+  assert.equal(f.cursor, "0");
+  assert.equal(f.transport.get(sender), "9000000");
+  assert.equal(f.inner.get(sender), "1");
+  assert.equal(f.pending.size, 0);
+  assert.equal(f.quarantine.length, 0);
+});
+
+test("contact-linked messages with extra body fields are quarantined", async () => {
+  const f = fixture([{
+    message_id: "bad-link", inbox_seq: "0", sender_surrogate: a, sender_seq: "10",
+    message: { type: "PAIRWISE_CONTACT_LINKED", seq: "1",
+      body: { invitation_id: "B".repeat(43), extra: "not-allowed" } }, created_at: stamp
+  }], { handleContactLinked: async () => true });
+  await f.processor.drain();
+  assert.equal(f.pending.size, 0);
+  assert.equal(f.quarantine[0].reason, "invalid_pairwise_contact_linked");
+});
+
 test("runtime schema and recovery use the same pairwise transport engine", () => {
   const runtime = readFileSync(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
   assert.match(runtime, /const DB_VERSION = 11/);
@@ -233,4 +286,6 @@ test("runtime schema and recovery use the same pairwise transport engine", () =>
   assert.match(runtime, /listPending: listPairwiseInboxPending/);
   assert.match(runtime, /getPairwiseSenderHeads|runPairwiseSenderHeadDiagnostics/);
   assert.match(runtime, /recoverPairwiseInbox\("Realtime"\)/);
+  assert.doesNotMatch(runtime, /event: "PAIRWISE_CONTACT_LINKED"/);
+  assert.match(runtime, /resolveUnlinkedPairwiseContact/);
 });
