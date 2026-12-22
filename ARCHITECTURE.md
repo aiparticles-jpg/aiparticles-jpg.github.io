@@ -110,7 +110,7 @@ This is the implemented Pairwise v2 rotation protocol. Legacy request/response r
 
 The Pairwise v2 plaintext message shape remains `{ type, seq, body }`. The encrypted outer envelope is `{ v: 2, rotation?, data }`: `rotation` is optional, and `data` is required. Both encrypted fields frame the AES-GCM nonce alongside the ciphertext and authentication tag. Transport metadata remains outside the encrypted envelope: `sender_seq`, recipient `inbox_seq`, server `created_at`, sender/recipient surrogates, and `payload`. The AAD binds the protocol, version, direction, transport `sender_seq`, and purpose; the body AAD additionally binds the exact rotation frame when present.
 
-The format is finalized for implementation with the following concrete encoding:
+The implemented format uses the following concrete encoding:
 
 - The outer envelope remains Pairwise protocol version 2: `{ v: 2, rotation?, data }`. The optional `rotation` and required `data` values are unpadded Base64URL binary frames. Each frame is exactly a 12-byte AES-GCM nonce followed by ciphertext and the 16-byte authentication tag.
 - `rotation` is encrypted with an AES-GCM key derived from the previously shared symmetric key using HKDF-SHA-256 and the purpose label `rotation-header`.
