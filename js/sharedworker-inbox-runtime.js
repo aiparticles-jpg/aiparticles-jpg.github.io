@@ -294,17 +294,18 @@ async function connect(port, id, token) {
         broadcast("WORKER_DEBUG", { message: "[Pairwise Inbox] Realtime INSERT received; eventKeys=" +
           Object.keys(event || {}).sort().join(",") + "; payloadKeys=" +
           Object.keys(payload || {}).sort().join(",") + "." });
-        enqueue(() => recoverPairwiseInbox("Realtime"))
-          .catch(error => {
-            broadcast("WORKER_ERROR", { message: "Pairwise Realtime queue: " + String(error?.message || error).slice(0, 300) });
-            scheduleRecoveryRetry();
-          });
+        // The processor itself coalesces concurrent drains. Invoke it directly:
+        // a diagnostic/retry queue must never delay a new recipient Inbox event.
+        void recoverPairwiseInbox("Realtime").catch(error => {
+          broadcast("WORKER_ERROR", { message: "Pairwise Realtime recovery: " + String(error?.message || error).slice(0, 300) });
+          scheduleRecoveryRetry();
+        });
       })
       .subscribe(status => {
         realtimeStatus = status;
         broadcast("REALTIME_STATUS", { status, snapshot: snapshot() });
         if (status === "SUBSCRIBED") {
-          enqueue(() => recoverPairwiseInbox("SUBSCRIBED")).catch(error => {
+          void recoverPairwiseInbox("SUBSCRIBED").catch(error => {
             broadcast("WORKER_ERROR", { message: "Initial pairwise Inbox recovery: " + String(error?.message || error).slice(0, 300) });
             scheduleRecoveryRetry();
           });
@@ -438,7 +439,7 @@ function handlePortMessage(port, message) {
       });
     });
   } else if (data.type === "RECOVER") {
-    enqueue(() => recoverPairwiseInbox("page-request")).catch(error =>
+    void recoverPairwiseInbox("page-request").catch(error =>
       send(port, "WORKER_ERROR", { message: "Pairwise Inbox recovery: " + String(error?.message || error).slice(0, 300) }));
     void retryPairwiseOutboxes().catch(error => broadcast("WORKER_ERROR", {
       message: "Pairwise outbox retry: " + String(error?.message || error).slice(0, 300)
