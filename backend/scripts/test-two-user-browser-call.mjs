@@ -34,7 +34,7 @@ function requireConfig() {
 async function readPairwiseContactSurrogate(page) {
   return page.evaluate(async () => {
     const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open("voicelink-local");
+      const request = indexedDB.open("voicelink-local-pairwise-v2");
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
@@ -55,7 +55,7 @@ async function readPairwiseContactSurrogate(page) {
 async function readPairwiseSequenceState(page, contactSurrogate) {
   return page.evaluate(async surrogate => {
     const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open("voicelink-local");
+      const request = indexedDB.open("voicelink-local-pairwise-v2");
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
@@ -75,7 +75,7 @@ async function readPairwiseSequenceState(page, contactSurrogate) {
 async function waitForPairwiseContact(page, label) {
   const handle = await page.waitForFunction(async () => {
     const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open("voicelink-local");
+      const request = indexedDB.open("voicelink-local-pairwise-v2");
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
@@ -224,7 +224,7 @@ async function dumpFailure(pages, pageErrors, rtpSnapshots) {
         sharedWorkerAvailable: typeof SharedWorker === "function",
         sharedWorkerEvents: window.__vlSharedWorkerEvents || [],
         pairwiseContacts: await new Promise((resolve, reject) => {
-          const request = indexedDB.open("voicelink-local");
+          const request = indexedDB.open("voicelink-local-pairwise-v2");
           request.onsuccess = () => {
             const db = request.result;
             if (!db.objectStoreNames.contains("pairwise_contacts")) { db.close(); resolve([]); return; }
@@ -496,7 +496,7 @@ try {
   for (const [label, page, peerAuthId] of [["A", userA.page, userB.userId], ["B", userB.page, userA.userId]]) {
     const serialized = await page.evaluate(async () => {
       const db = await new Promise((resolve, reject) => {
-        const request = indexedDB.open("voicelink-local");
+        const request = indexedDB.open("voicelink-local-pairwise-v2");
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
       });
