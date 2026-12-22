@@ -91,14 +91,10 @@ test("incoming transport acceptance and pending Inbox persistence are independen
   assert.match(store, /persistPairwiseInboxPending/);
   assert.match(store, /acceptPairwiseInboxTransportRow/);
   assert.match(store, /pairwise_inbox_pending/);
-  assert.match(store, /deleteIndex\("recipient_seq"\)/);
   assert.match(store, /createIndex\("inbox_seq", "inbox_seq"\)/);
-  assert.match(store, /record\.inbox_seq = record\.recipient_seq/);
-  assert.match(store, /if \(oldVersion < 10\)/);
-  assert.match(store, /objectStore\("pairwise_transport_sequence"\)\.clear\(\)/);
-  assert.match(store, /objectStore\("pairwise_inbox_pending"\)\.clear\(\)/);
-  assert.match(store, /delete\("pairwise_v3_inbox_cursor"\)/);
-  assert.match(store, /record\.status = canReencrypt \? "preparing" : "legacy_requires_reencrypt"/);
+  assert.doesNotMatch(store, /recipient_seq|oldVersion|legacy_requires_reencrypt|pairwise_v3_inbox_cursor/);
+  assert.match(store, /const DB_NAME = "voicelink-local-pairwise-v2"/);
+  assert.match(store, /const DB_VERSION = 1/);
   assert.doesNotMatch(store, /objectStore\("pairwise_sequence"\)\.clear\(\)/);
   assert.match(store, /incoming_sender_seq/);
   assert.match(processor, /persistPending\(row\)/);
