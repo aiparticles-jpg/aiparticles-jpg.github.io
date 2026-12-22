@@ -83,7 +83,6 @@ on:
       - "backend/scripts/test-supabase-key-rotation.mjs"
       - "backend/scripts/test-supabase-grant-validation.mjs"
       - "js/supabase-protocol.mjs"
-      - "backend/scripts/apply-supabase-recipient-sequence-migration.js"
       - "backend/server.js"
       - "backend/push-permission.js"
       - "backend/scripts/test-push-permission.js"
