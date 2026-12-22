@@ -27,4 +27,4 @@ Production: https://aiparticles-jpg.github.io/
 
 Automated checks live in `tests/` and run through the GitHub Actions workflows in `.github/workflows/`. The pairwise browser harness is `/pairwise-test.html`.
 
-The **Export current VoiceLink Supabase schema** workflow creates a schema-only snapshot of the current `public` and `private` database schemas for fresh installations.
+The current database definition is kept in one schema baseline: `supabase/migrations/20261222120000_current_pairwise_schema.sql`. It contains the active `public` and `private` schema for fresh installations.
