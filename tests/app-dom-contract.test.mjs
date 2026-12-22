@@ -97,7 +97,7 @@ test("pairwise calls use the v2 Inbox transport and same-contact tab ownership",
 
 test("active app starts with pairwise contacts and SharedWorker Inbox", async () => {
   const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
-  assert.match(app, /async function refreshContactOptions\(selectUserId=""\)[\s\S]*?const pairwiseContacts=await listPairwiseContacts\(\)/);
+  assert.match(app, /async function refreshContactOptions\(selectPeerId=""\)[\s\S]*?const pairwiseContacts=await listPairwiseContacts\(\)/);
   assert.match(app, /async function startSupabaseInbox\(\)[\s\S]*?new SharedWorker/);
   assert.match(app, /publishPairwiseTypedMessageInWorker\(contact,messageType,body,dedupeKey=null\)/);
   const notificationRouter = app.slice(app.indexOf("async function openChatFromNotification"), app.indexOf("function closeContactEditScreen"));
