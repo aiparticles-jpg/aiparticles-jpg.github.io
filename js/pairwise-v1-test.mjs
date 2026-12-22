@@ -10,27 +10,22 @@ import {
 } from "./onesignal.js?v=9";
 import {
   createPairwiseInvitation,
-  parsePairwiseInvitationPackage,
-  derivePairwiseInvitationKeyHash,
-  loadMyPairwiseContacts
-} from "./pairwise-identity-client.mjs?v=11";
+  parsePairwiseInvitationPackage
+} from "./pairwise-identity-client.mjs?v=12";
 import {
   decodePairwiseInvitationInput,
   encodePairwiseInvitationUrl,
-  resolveRedeemedPairwiseContact,
-  restoreIssuedPairwiseContactSecrets
-} from "./pairwise-invitation-flow-v2.mjs?v=11";
+  resolveRedeemedPairwiseContact
+} from "./pairwise-invitation-flow-v2.mjs?v=12";
 import {
   savePairwiseContact,
-  getPairwiseContact,
   listPairwiseContacts,
   saveIssuedPairwiseInvitation,
-  listIssuedPairwiseInvitations,
   deletePairwiseContact,
   savePairwisePushPermission
-} from "./local-store.js?v=59";
+} from "./local-store.js?v=60";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=2";
-import { fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2 } from "./pairwise-inbox-client-v2.mjs?v=21";
+import { fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2 } from "./pairwise-inbox-client-v2.mjs?v=22";
 
 const $ = id => document.getElementById(id);
 const supabase = getSupabaseClient();
@@ -141,12 +136,6 @@ async function collectInboxPushPermissions() {
 
 async function refreshPairwiseContacts() {
   await ensureIdentity();
-  const issuedPairwiseInvitations = await listIssuedPairwiseInvitations();
-  const restored = await restoreIssuedPairwiseContactSecrets(supabase, issuedPairwiseInvitations);
-  for (const created of restored) {
-    const existing = await getPairwiseContact(created.contact_surrogate);
-    if (!existing) await saveTestPairwiseContact(created, "issued-invitation-contact-refresh");
-  }
   const receivedPermissions = await collectInboxPushPermissions();
   await renderContacts();
   const contacts = await listPairwiseContacts();
@@ -336,14 +325,12 @@ $("redeem-invite").addEventListener("click", async () => {
       invitation.display_name
     );
     await saveIssuedPairwiseInvitation(invitation.invitation_id);
-    if (!contact.shared_secret) {
-      const expectedHash = await derivePairwiseInvitationKeyHash(invitation.invitation_id);
-      const serverContacts = await loadMyPairwiseContacts(supabase);
-      const serverContact = serverContacts.find(item => item.contact_surrogate === contact.contact_surrogate);
-      throw new Error("pairwise_invitation_key_hash_mismatch:" + expectedHash + ":" + (serverContact?.invitation_key_hash || "missing"));
-    }
+    if (!contact.shared_secret) throw new Error("existing_pairwise_contact_not_found_locally");
     await saveTestPairwiseContact(contact, "redeemed-contact");
-    setStatus("Приглашение принято. Направленное разрешение отправителя сохранено; обратное будет получено через первое pairwise-сообщение.");
+    await queueAndSubmitPairwiseMessageV2(supabase, contact, "PAIRWISE_CONTACT_LINKED", {
+      invitation_id: invitation.invitation_id
+    });
+    setStatus("Приглашение принято. Направленное разрешение отправителя сохранено; уведомление о связывании отправлено через Inbox.");
     await refreshPairwiseContacts();
     history.replaceState({}, "", location.pathname);
     setStatus("Приглашение принято; входящее Push-разрешение сохранено в IndexedDB. Surrogate …" +
