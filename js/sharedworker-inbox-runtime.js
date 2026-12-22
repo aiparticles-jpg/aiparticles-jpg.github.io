@@ -79,6 +79,12 @@ function openExistingDb() {
     };
   });
 }
+let queueTail = Promise.resolve();
+function enqueue(task) {
+  const result = queueTail.then(task);
+  queueTail = result.catch(() => {});
+  return result;
+}
 const recoveryRetryScheduler = createInboxRecoveryRetryScheduler({
   enqueue,
   // Keep the serialized queue dedicated to durable Inbox recovery. Optional
