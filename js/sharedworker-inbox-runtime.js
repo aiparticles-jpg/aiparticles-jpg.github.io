@@ -6,7 +6,7 @@ import {
   acceptPairwiseInboxTransportRow, listPairwiseInboxPending, deletePairwiseInboxPending,
   addPairwiseConversationEvent, updatePairwiseConversationDeliveryStatus,
   savePairwiseInboxQuarantine, getPairwiseCallState, setPairwiseCallState, savePairwisePushPermission,
-  listIssuedPairwiseInvitations, savePairwiseContact
+  listIssuedPairwiseInvitations, savePairwiseContact, deletePairwiseContact
 } from "./local-store.js?v=63";
 import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=24";
 import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=14";
@@ -21,6 +21,7 @@ const DB_NAME = "voicelink-local-pairwise-v2";
 const DB_VERSION = 1;
 const AUTH_KEY = "voicelink-supabase-auth-v1";
 const ports = new Set();
+const deletedPairwiseSurrogates = new Set();
 const pendingSessionUpdates = new Map();
 const connectedPorts = new Set();
 let client = null;
@@ -109,6 +110,7 @@ async function resolveUnlinkedPairwiseContact(row) {
   if (!row || typeof row.sender_surrogate !== "string" ||
       !/^[0-9a-f]{16}$/.test(row.sender_surrogate) ||
       row.payload?.v !== 2 || typeof row.payload?.data !== "string") return null;
+  if (deletedPairwiseSurrogates.has(row.sender_surrogate)) return null;
   const issued = await listIssuedPairwiseInvitations();
   const invitationIds = [...new Set(issued.map(item => item?.invitation_id)
     .filter(value => typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value)))];
@@ -140,12 +142,17 @@ async function resolveUnlinkedPairwiseContact(row) {
     return null;
   }
   if (matches.length !== 1) throw new Error("ambiguous_pairwise_contact_linked_secret");
+  if (deletedPairwiseSurrogates.has(row.sender_surrogate)) return null;
   const match = matches[0];
   const saved = await savePairwiseContact({
     contact_surrogate: row.sender_surrogate,
     shared_secret: match.secret,
     local_is_canonical_a: match.localIsCanonicalA
   });
+  if (deletedPairwiseSurrogates.has(row.sender_surrogate)) {
+    await deletePairwiseContact(row.sender_surrogate);
+    return null;
+  }
   broadcast("WORKER_DEBUG", { message: "[Pairwise link] контакт создан автоматически; surrogate=" +
     saved.contact_surrogate.slice(0, 8) + "; role=" + String(saved.local_is_canonical_a) + "." });
   return saved;
@@ -364,7 +371,8 @@ const PAIRWISE_CLIENT_REQUESTS = new Set([
   "AUTH_UNAVAILABLE",
   "STATUS",
   "RECOVER",
-  "PUBLISH_PAIRWISE_OUTBOUND_MESSAGE"
+  "PUBLISH_PAIRWISE_OUTBOUND_MESSAGE",
+  "DELETE_PAIRWISE_CONTACT"
 ]);
 
 function handlePortMessage(port, message) {
@@ -413,6 +421,24 @@ function handlePortMessage(port, message) {
         broadcast("WORKER_ERROR", { message: "Realtime auth update: " + message });
       });
     }
+  } else if (data.type === "DELETE_PAIRWISE_CONTACT") {
+    const contactSurrogate = String(data.contactSurrogate || "");
+    Promise.resolve().then(async () => {
+      if (!/^[0-9a-f]{16}$/.test(contactSurrogate)) throw new TypeError("Invalid pairwise contact surrogate.");
+      const localUserId = String(data.localUserId || "").toLowerCase();
+      if (userId && localUserId && userId !== localUserId) throw new Error("SharedWorker user identity mismatch.");
+      deletedPairwiseSurrogates.add(contactSurrogate);
+      await deletePairwiseContact(contactSurrogate);
+      broadcast("PAIRWISE_CONTACT_DELETED", { contactSurrogate });
+      return { contactSurrogate };
+    }).then(result => {
+      send(port, "PAIRWISE_CONTACT_DELETE_RESULT", { requestId: data.requestId, ok: true, result });
+    }).catch(error => {
+      send(port, "PAIRWISE_CONTACT_DELETE_RESULT", {
+        requestId: data.requestId, ok: false,
+        error: { name: String(error?.name || "Error"), message: String(error?.message || error).slice(0, 240) }
+      });
+    });
   } else if (data.type === "PUBLISH_PAIRWISE_OUTBOUND_MESSAGE") {
     const contactSurrogate = String(data.contactSurrogate || "");
     Promise.resolve().then(async () => {

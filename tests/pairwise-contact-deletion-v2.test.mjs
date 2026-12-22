@@ -42,7 +42,7 @@ test("the app deletes on the server before erasing the local contact", async () 
     isPairwiseUiPeer: () => true,
     getSupabaseClient: () => ({}),
     deletePairwiseContactV2: async () => { calls.push("server-delete"); },
-    deletePairwiseContact: async () => { calls.push("local-delete"); },
+    deletePairwiseContactInWorker: async () => { calls.push("worker-delete"); },
     refreshContactOptions: async () => { calls.push("refresh"); },
     closeContactScreen: () => calls.push("close-screen"),
     clearError: () => calls.push("clear-error"),
@@ -52,7 +52,7 @@ test("the app deletes on the server before erasing the local contact", async () 
     updateCallButtons: () => calls.push("update-buttons")
   };
   await vm.runInNewContext(source + "\ndeleteSelectedContact()", context);
-  assert.deepEqual(calls.slice(0, 3), ["server-delete", "local-delete", "refresh"]);
+  assert.deepEqual(calls.slice(0, 3), ["server-delete", "worker-delete", "refresh"]);
   assert.ok(!calls.some(item => item.startsWith("error:")));
 });
 
@@ -69,7 +69,7 @@ test("a failed server deletion leaves the local contact untouched", async () => 
     isPairwiseUiPeer: () => true,
     getSupabaseClient: () => ({}),
     deletePairwiseContactV2: async () => { throw new Error("network unavailable"); },
-    deletePairwiseContact: async () => { calls.push("local-delete"); },
+    deletePairwiseContactInWorker: async () => { calls.push("worker-delete"); },
     refreshContactOptions: async () => { calls.push("refresh"); },
     closeContactScreen: () => calls.push("close-screen"),
     clearError: () => calls.push("clear-error"),
@@ -79,6 +79,6 @@ test("a failed server deletion leaves the local contact untouched", async () => 
     updateCallButtons: () => calls.push("update-buttons")
   };
   await vm.runInNewContext(source + "\ndeleteSelectedContact()", context);
-  assert.ok(!calls.includes("local-delete"));
+  assert.ok(!calls.includes("worker-delete"));
   assert.ok(calls.some(item => item.startsWith("error:")));
 });
