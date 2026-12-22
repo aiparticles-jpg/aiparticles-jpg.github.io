@@ -85,10 +85,6 @@ function openDatabase() {
         db.createObjectStore("pairwise_meta", { keyPath: "key" });
       }
 
-          cursor.continue();
-        };
-      }
-    };
 
     request.onsuccess = () => {
       const db = request.result;
