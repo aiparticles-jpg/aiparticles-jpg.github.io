@@ -24,6 +24,7 @@ const calls = [];
 const supabase = {
   functions: { async invoke(name, args) {
     calls.push({ name, args });
+    if (args?.body?.preview === true) return { data: { ok: true, contact_surrogate: null }, error: null };
     return { data: { ok: true, contact_surrogate: surrogate, local_is_canonical_a: false,
       pair_created: true, permission_ciphertext: permission }, error: null };
   } }
@@ -42,9 +43,11 @@ assert.equal(redeemed.pending_outgoing_rsa_private_key.type, "private");
 assert.equal(redeemed.pending_rotation_header.new_public_key, redeemed.pending_outgoing_rsa_public_key);
 assert.equal(redeemed.permission_ciphertext, permission);
 assert.equal(redeemed.display_name, "Local Damir");
-assert.equal(calls.length, 1);
+assert.equal(calls.length, 2);
 assert.equal(calls[0].name, "redeem-pairwise-invitation");
-assert.deepEqual(calls[0].args, { body: { invitation_id: invitationId } });
+assert.deepEqual(calls[0].args, { body: { invitation_id: invitationId, preview: true } });
+assert.equal(calls[1].name, "redeem-pairwise-invitation");
+assert.deepEqual(calls[1].args, { body: { invitation_id: invitationId } });
 assert.equal(JSON.stringify(redeemed).includes("user_id"), false);
 
 const oldSecret = "B".repeat(43);
@@ -59,10 +62,9 @@ assert.equal(refreshed.shared_secret, oldSecret);
 assert.equal(refreshed.local_is_canonical_a, true);
 assert.equal(refreshed.permission_ciphertext, permission);
 
-const missingExisting = await resolveRedeemedPairwiseContact(existingSupabase,
-  { ...invitation, invitation_id: "C".repeat(43) }, "Contact", []);
-assert.equal(missingExisting.shared_secret, undefined);
-assert.equal(missingExisting.pair_created, undefined);
+await assert.rejects(resolveRedeemedPairwiseContact(existingSupabase,
+  { ...invitation, invitation_id: "C".repeat(43) }, "Contact", []),
+  /pairwise_existing_contact_local_state_missing/);
 
 await assert.rejects(resolveRedeemedPairwiseContact({
   functions: { invoke: async () => ({ data: { ok: false, error: "failed" }, error: null }) }
