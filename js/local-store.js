@@ -305,6 +305,7 @@ export async function savePairwiseContact(contact) {
     contact_surrogate: contact.contact_surrogate,
     created_at: existing?.created_at || new Date().toISOString(),
     updated_at: new Date().toISOString(),
+    key_state_revision: Number.isSafeInteger(existing?.key_state_revision) ? existing.key_state_revision + 1 : 0,
     ...(existing?.last_interaction_at ? { last_interaction_at: existing.last_interaction_at } : {})
   };
   const displayName = contact.display_name === undefined ? existing?.display_name : (contact.display_name || undefined);
@@ -401,7 +402,11 @@ export async function updatePairwiseContactRotation(contactSurrogate, patch) {
     try { await done; } catch {}
     throw new Error("Pairwise contact disappeared during key rotation.");
   }
-  const updated = { ...existing, updated_at: new Date().toISOString() };
+  const updated = {
+    ...existing,
+    updated_at: new Date().toISOString(),
+    key_state_revision: Number.isSafeInteger(existing.key_state_revision) ? existing.key_state_revision + 1 : 1
+  };
   for (const [key, value] of Object.entries(patch)) {
     if (value === null) delete updated[key];
     else updated[key] = value;
@@ -417,7 +422,7 @@ export async function updatePairwiseContactRotation(contactSurrogate, patch) {
  * never observe pruned keys while the corresponding Inbox row is still pending.
  */
 export async function commitPairwiseInboxProcessing({
-  contactSurrogate, innerSequence, inboxSequence, keyStatePatch = {}
+  contactSurrogate, innerSequence, inboxSequence, keyStatePatch = {}, expectedKeyStateRevision
 }) {
   const contact = validatePairwiseSurrogate(contactSurrogate);
   const innerSeq = validatePairwiseSequence(innerSequence, false);
@@ -476,13 +481,24 @@ export async function commitPairwiseInboxProcessing({
     try { await done; } catch {}
     throw new Error("Pairwise contact disappeared before Inbox commit.");
   }
+  if (expectedKeyStateRevision !== undefined &&
+      contactRecord.key_state_revision !== expectedKeyStateRevision) {
+    tx.abort();
+    try { await done; } catch {}
+    throw new Error("pairwise_contact_state_changed");
+  }
   if (!pendingRecord) {
     tx.abort();
     try { await done; } catch {}
     return Object.freeze({ alreadyCommitted: true, advanced: false });
   }
 
-  const updatedContact = { ...contactRecord, updated_at: new Date().toISOString() };
+  const updatedContact = {
+    ...contactRecord,
+    updated_at: new Date().toISOString(),
+    key_state_revision: Number.isSafeInteger(contactRecord.key_state_revision)
+      ? contactRecord.key_state_revision + 1 : 1
+  };
   for (const [key, value] of Object.entries(keyStatePatch)) {
     if (value === null) delete updatedContact[key];
     else updatedContact[key] = value;
