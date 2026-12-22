@@ -1,4 +1,4 @@
-name: Export current VoiceLink Supabase schema
+name: Replace VoiceLink migration history with the current schema baseline
 
 on:
   workflow_dispatch:
@@ -11,21 +11,22 @@ permissions:
   contents: write
 
 jobs:
-  export-current-schema:
+  replace-migration-history:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      - name: Check out repository
+      - name: Check out the cleanup branch
         uses: actions/checkout@v4
         with:
           ref: ${{ github.ref_name }}
+          fetch-depth: 0
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "22"
 
-      - name: Dump current VoiceLink schema only
+      - name: Export current schema and replace local migration chain
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         shell: bash
@@ -35,28 +36,73 @@ jobs:
             echo "::error::Missing GitHub Actions secret SUPABASE_DB_URL"
             exit 1
           }
-          npx --yes supabase@latest db dump --remote="$SUPABASE_DB_URL" --schema public,private --file supabase/migrations/20261222120000_current_schema.sql
-          test -s supabase/migrations/20261222120000_current_schema.sql
 
-      - name: Commit the schema baseline to this branch
+          baseline="supabase/migrations/20261222120000_current_pairwise_schema.sql"
+          mkdir -p supabase/migrations
+          npx --yes supabase@latest db dump --db-url "$SUPABASE_DB_URL" --schema public,private --file /tmp/current-voicelink-schema.sql
+          test -s /tmp/current-voicelink-schema.sql
+
+          {
+            echo "create schema if not exists extensions;"
+            echo "create extension if not exists pgcrypto with schema extensions;"
+            cat /tmp/current-voicelink-schema.sql
+          } > "$baseline"
+          rm /tmp/current-voicelink-schema.sql
+
+          find supabase/migrations -maxdepth 1 -type f -name '*.sql' ! -name '20261222120000_current_pairwise_schema.sql' -delete
+          test "$(find supabase/migrations -maxdepth 1 -type f -name '*.sql' | wc -l | tr -d ' ')" = "1"
+          test -s "$baseline"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A supabase/migrations
+          if ! git diff --cached --quiet; then
+            git commit -m "Replace historical migrations with current pairwise schema baseline"
+            git push origin "HEAD:${{ github.ref_name }}"
+          fi
+
+      - name: Reset remote migration history to the single baseline
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         shell: bash
         run: |
           set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add supabase/migrations/20261222120000_current_schema.sql
-          if git diff --cached --quiet; then
-            echo "Current schema baseline is unchanged."
-            exit 0
-          fi
-          git commit -m "Replace historical SQL migrations with current schema baseline"
-          git pull --rebase origin "${{ github.ref_name }}"
-          git push origin "HEAD:${{ github.ref_name }}"
-
-      - name: Upload schema artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: current-voicelink-schema
-          path: supabase/migrations/20261222120000_current_schema.sql
-          if-no-files-found: error
-          retention-days: 3
+          npm install --no-save --no-package-lock pg@8.16.3
+          node <<'NODE'
+          const { Client } = require("pg");
+          const version = "20261222120000";
+          const name = "current_pairwise_schema";
+          (async () => {
+            const db = new Client({
+              connectionString: process.env.SUPABASE_DB_URL,
+              ssl: { rejectUnauthorized: false },
+              connectionTimeoutMillis: 15000
+            });
+            await db.connect();
+            try {
+              await db.query("BEGIN");
+              await db.query("LOCK TABLE supabase_migrations.schema_migrations IN ACCESS EXCLUSIVE MODE");
+              await db.query("DELETE FROM supabase_migrations.schema_migrations");
+              await db.query(
+                "INSERT INTO supabase_migrations.schema_migrations(version, statements, name, created_by) VALUES ($1, ARRAY[]::text[], $2, $3)",
+                [version, name, "VoiceLink current pairwise schema baseline"]
+              );
+              await db.query("COMMIT");
+              const result = await db.query(
+                "SELECT version, name FROM supabase_migrations.schema_migrations ORDER BY version"
+              );
+              if (result.rowCount !== 1 || result.rows[0].version !== version || result.rows[0].name !== name) {
+                throw new Error("Remote migration history does not contain exactly the current baseline.");
+              }
+              console.log("Verified one remote migration-history entry:", JSON.stringify(result.rows[0]));
+            } catch (error) {
+              try { await db.query("ROLLBACK"); } catch {}
+              throw error;
+            } finally {
+              await db.end();
+            }
+          })().catch(error => {
+            console.error("Could not replace remote migration history:", error.message);
+            process.exitCode = 1;
+          });
+          NODE
