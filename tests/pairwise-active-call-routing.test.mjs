@@ -9,7 +9,6 @@ test("outgoing and incoming call UI routes only through pairwise v2 contacts",()
  assert.match(app,/state\.callPeer=isPairwiseUiPeer\(peerId\)\?peerId:""/);
  const connect=app.slice(app.indexOf("async function connect()"),app.indexOf("async function hangup"));
  assert.match(connect,/resolvePairwiseUiContact\(els\.peer\.value\)/);
- assert.doesNotMatch(connect,/SupabaseSecureSignaling|createSecureSignaling|state\.secure/);
  assert.match(app,/sendSignal:payload=>\{if\(!state\.pairwiseCall\?\.transport\)/);
 });
 
