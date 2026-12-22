@@ -330,7 +330,7 @@ test("unknown sender rows are retained until the encrypted contact-linked messag
       linked = contact.contact_surrogate;
       return true;
     },
-    onContactLinked: value => { linked = value; }
+    onContactLinked: value => { linked = value.contact.contact_surrogate; }
   });
   const result = await f.processor.drain();
   assert.equal(result.status, "ok");
