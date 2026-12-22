@@ -2193,7 +2193,7 @@ async function sendChatMessage(){
    await refreshContactOptions(peer);
    debug("[pairwise] Исходящее сообщение передано SharedWorker; contact_surrogate="+pairwiseContact.contact_surrogate.slice(0,12)+"…");
    await renderConversation(peer);
-  }else{throw new Error("Контакт не переведён на pairwise v2. Старый протокол отправки отключён; требуется новое приглашение.");}
+  }else{throw new Error("Действующий pairwise-контакт не найден. Добавьте собеседника заново по актуальному приглашению.");}
   if(els.chatMessage.value.trim()===text)els.chatMessage.value="";
   updateChatComposerState();
  }catch(error){
