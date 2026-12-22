@@ -146,15 +146,11 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
         for (const row of rows) {
           const inboxSeq = sequence(row?.inbox_seq, true);
           if (BigInt(inboxSeq) <= BigInt(cursor)) continue;
-          if (cursor !== "-1" && BigInt(inboxSeq) !== BigInt(cursor) + 1n) {
-            throw new Error("pairwise_inbox_inbox_sequence_gap");
-          }
-          if (cursor === "-1" && BigInt(inboxSeq) > 16777215n) {
-            await deps.quarantine(row, "invalid_initial_inbox_sequence");
-            cursor = inboxSeq;
-            await deps.writeCursor(cursor);
-            continue;
-          }
+          // The recipient Inbox sequence is global across contacts. Permanent
+          // pair deletion physically removes that pair's rows, so gaps are
+          // expected. fetchInbox is an ordered authoritative DB query: every
+          // surviving row after the cursor is returned, and the cursor may
+          // safely advance to the next surviving row.
           try {
             sequence(row.sender_seq, true);
           } catch {
