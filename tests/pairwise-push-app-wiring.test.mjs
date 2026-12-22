@@ -24,7 +24,7 @@ test("pairwise message and outgoing call paths send v2 pushes after durable sign
  assert.match(app,/sendPairwisePush\(contact,"incoming_call"/);
  assert.match(app,/const pushEvent=type==="call_cancel"\?"call_cancelled":type==="call_reject"\?"call_ignored":"call_ended"/);
  assert.match(app,/sendPairwisePush\(pairwiseCall\.contact,pushEvent,pairwiseCall\.callId/);
- assert.match(app,/publishPairwiseTypedMessageInWorker\(contact,messageType,body\)/);
+ assert.match(app,/publishPairwiseTypedMessageInWorker\(contact,messageType,body,dedupeKey=null\)/);
 });
 
 test("Service Worker push receipt explicitly wakes the pairwise SharedWorker Inbox",()=>{
@@ -67,10 +67,10 @@ test("Pairwise push E2E page uses v2 invitation, permission and receipt APIs", a
  const page=await readFile(new URL("../pairwise-v1-test.html",import.meta.url),"utf8");
  const e2e=await readFile(new URL("./pairwise-push-receipt-e2e.mjs",import.meta.url),"utf8");
  const worker=await readFile(new URL("../OneSignalSDKWorker.js",import.meta.url),"utf8");
- assert.match(harness,/restoreIssuedPairwiseContactSecrets/);
+ assert.doesNotMatch(harness,/restoreIssuedPairwiseContactSecrets|derivePairwiseInvitationKeyHash|loadMyPairwiseContacts/);
  assert.match(harness,/resolveRedeemedPairwiseContact/);
- assert.match(harness,/pairwise-invitation-flow-v2\.mjs\?v=11/);
- assert.match(harness,/pairwise-inbox-client-v2\.mjs\?v=21/);
+ assert.match(harness,/pairwise-invitation-flow-v2\.mjs\?v=12/);
+ assert.match(harness,/pairwise-inbox-client-v2\.mjs\?v=22/);
  assert.match(harness,/sendPairwisePushEvent/);
  assert.match(harness,/queueAndSubmitPairwiseMessageV2/);
  assert.match(harness,/fetchPairwiseInboxV2/);
@@ -79,8 +79,8 @@ test("Pairwise push E2E page uses v2 invitation, permission and receipt APIs", a
  assert.match(harness,/waitForPushWorkerBuild\("2026-12-22-random-contact-alias-3"\)/);
  assert.match(worker,/workerBuild:"2026-12-22-random-contact-alias-3"/);
  assert.doesNotMatch(harness,/createIssuedInvitation|VL_PUSH_TEST_RECEIVED|VL_SET_PUSH_RECEIVER_TEST|registerOneSignalDevice|issuePairwisePushPermissions/);
- assert.match(page,/pairwise-v1-test\.mjs\?v=40/);
- assert.match(harness,/local-store\.js\?v=59/);
+ assert.match(page,/pairwise-v1-test\.mjs\?v=42/);
+ assert.match(harness,/local-store\.js\?v=60/);
  assert.match(page,/#contact=…/);
  assert.match(e2e,/parsedInvite\.hash\.slice\(1\)/);
 });
@@ -112,7 +112,7 @@ test("reverse push permission travels in the first pairwise message payload with
  assert.match(redeem,/sender_surrogate_for_recipient:row\.redeemer_surrogate_for_owner/);
  assert.doesNotMatch(redeem,/p_expected_redeemer_surrogate_for_owner/);
  assert.match(redeem,/permission_ciphertext/);
- assert.match(redeem,/return json\(\{ok:true,contact_surrogate:row\.contact_surrogate,permission_ciphertext:permissionCiphertext\}\)/);
+ assert.match(redeem,/return json\(\{ok:true,contact_surrogate:row\.contact_surrogate,local_is_canonical_a:row\.local_is_canonical_a,pair_created:row\.pair_created,permission_ciphertext:permissionCiphertext\}\)/);
  assert.match(redeem,/redeem_pairwise_invitation_for_service_v2/);
 });
 

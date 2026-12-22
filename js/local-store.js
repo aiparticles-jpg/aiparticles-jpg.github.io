@@ -492,7 +492,7 @@ const PAIRWISE_SECRET_RE = /^[A-Za-z0-9_-]{43}$/;
 
 export async function savePairwiseContact(contact) {
   if (!contact || typeof contact !== "object" || Array.isArray(contact)) throw new TypeError("A pairwise contact object is required.");
-  const allowedKeys = new Set(["contact_surrogate", "display_name", "permission_ciphertext", "shared_secret", "local_is_canonical_a", "invitation_key_hash"]);
+  const allowedKeys = new Set(["contact_surrogate", "display_name", "permission_ciphertext", "shared_secret", "local_is_canonical_a"]);
   if (Object.keys(contact).some(key => !allowedKeys.has(key)) ||
       typeof contact.contact_surrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(contact.contact_surrogate)) {
     throw new TypeError("A pairwise contact requires a 64-bit contact surrogate.");
@@ -515,10 +515,6 @@ export async function savePairwiseContact(contact) {
   if (contact.local_is_canonical_a !== undefined && typeof contact.local_is_canonical_a !== "boolean") {
     throw new TypeError("Pairwise canonical role must be boolean.");
   }
-  if (contact.invitation_key_hash !== undefined && contact.invitation_key_hash !== null &&
-      (typeof contact.invitation_key_hash !== "string" || !/^[0-9a-f]{64}$/.test(contact.invitation_key_hash))) {
-    throw new TypeError("Pairwise invitation key hash must be a 256-bit SHA-256 value.");
-  }
   const tx = await openTransaction("pairwise_contacts", "readwrite");
   const done = transactionDone(tx);
   const store = tx.objectStore("pairwise_contacts");
@@ -534,8 +530,6 @@ export async function savePairwiseContact(contact) {
   if (permission) record.permission_ciphertext = permission;
   if (sharedSecret) record.shared_secret = sharedSecret;
   if (canonicalRole !== undefined) record.local_is_canonical_a = canonicalRole;
-  const invitationKeyHash = contact.invitation_key_hash === undefined ? existing?.invitation_key_hash : contact.invitation_key_hash;
-  if (invitationKeyHash) record.invitation_key_hash = invitationKeyHash;
   if (existing && Object.prototype.hasOwnProperty.call(existing, "push_bootstrap_sent_at")) record.push_bootstrap_sent_at = existing.push_bootstrap_sent_at;
   store.put(record);
   await done;
@@ -557,8 +551,10 @@ export async function listPairwiseContacts() {
   const store = tx.objectStore("pairwise_contacts");
   const records = await requestValue(store.getAll());
   for (const record of records) {
-    if (Object.prototype.hasOwnProperty.call(record, "conversation_context")) {
+    if (Object.prototype.hasOwnProperty.call(record, "conversation_context") ||
+        Object.prototype.hasOwnProperty.call(record, "invitation_key_hash")) {
       delete record.conversation_context;
+      delete record.invitation_key_hash;
       store.put(record);
     }
   }
@@ -886,7 +882,7 @@ function randomPairwiseUint24() {
  * per-contact outgoing transport sender_seq with the durable outbox record. */
 export async function enqueuePairwiseOutboxMessage(contactSurrogate, type, body, dedupeKey = null) {
   const contact = validatePairwiseSurrogate(contactSurrogate);
-  if (typeof type !== "string" || !/^[a-z][a-z0-9_]{0,63}$/.test(type) ||
+  if (typeof type !== "string" || !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(type) ||
       (dedupeKey !== null && (typeof dedupeKey !== "string" || !dedupeKey || dedupeKey.length > 256))) {
     throw new TypeError("Invalid pairwise outbox message type or dedupe key.");
   }

@@ -50,6 +50,7 @@ try{
   await txDone(seed);db.close();
 
   const store=await import("/js/local-store.js?pairwise-random-surrogate-v11=1");
+  await store.listPairwiseContacts(); // Trigger the lazy IndexedDB v10 -> v11 migration.
   const migrated=await req(indexedDB.open(name));
   const read=migrated.transaction(names,"readonly");
   const readDone=txDone(read);
@@ -58,7 +59,7 @@ try{
   const counts=Object.fromEntries(names.map((n,i)=>[n,countValues[i]]));
   await readDone;const version=migrated.version;migrated.close();
 
-  const contact=await store.savePairwiseContact({contact_surrogate:"0123456789abcdef",display_name:"Новый контакт",shared_secret:"N".repeat(43),invitation_key_hash:"b".repeat(64)});
+  const contact=await store.savePairwiseContact({contact_surrogate:"0123456789abcdef",display_name:"Новый контакт",shared_secret:"N".repeat(43)});
   const loaded=await store.getPairwiseContact("0123456789abcdef");
   const listed=(await store.listPairwiseContacts())[0];
   let oldAliasRejected=false;
@@ -71,7 +72,7 @@ try{
  assert.equal(result.contact,"0123456789abcdef");
  assert.equal(result.loaded,"Новый контакт");
  assert.equal(result.oldAliasRejected,true);
- assert.equal(result.invitationHash,"b".repeat(64));
- console.log("pairwise IndexedDB v11 contact reset and 64-bit alias tests passed");
+ assert.equal(result.invitationHash,undefined);
+ console.log("pairwise IndexedDB v11 contact reset and 64-bit alias/hash-removal tests passed");
  await context.close();
 }finally{await browser.close();}

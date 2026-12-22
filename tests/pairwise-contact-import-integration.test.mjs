@@ -32,11 +32,11 @@ function makeRefreshContext({ contacts, state, invitation = { invitation_id: "in
     listPairwiseContacts: async () => contacts,
     inspectPairwiseInvitation: async () => previewSurrogate,
     getSupabaseClient: () => ({}),
-    resolvePairwiseContactNameState: async () => {
+    resolvePairwiseContactNameState: ({ targetSurrogate }) => {
       if (state instanceof Error) throw state;
-      return state;
+      const bySurrogate = targetSurrogate ? contacts.find(item => item.contact_surrogate === targetSurrogate) : null;
+      return bySurrogate ? { existingContact: bySurrogate, nameConflict: false } : state;
     },
-    derivePairwiseInvitationKeyHash: async () => "hash:invite",
     setContactNameStatus: (message, error = false) => { ui.status = message; ui.error = error; },
     updateImportContactButton: () => { ui.buttonUpdates++; },
     debug: message => ui.debug.push(message)
@@ -100,7 +100,6 @@ function makeImportContext({ contacts, latestContacts = contacts, redeemedContac
       ui.listCalls = (ui.listCalls || 0) + 1;
       return ui.listCalls === 1 ? contacts : latestContacts;
     },
-    derivePairwiseInvitationKeyHash: async id => "hash:" + id,
     choosePairwiseContactDisplayName: ({ requestedName, existingContact, keepExistingName }) =>
       keepExistingName ? existingContact.display_name : requestedName,
     resolveRedeemedPairwiseContact: async (...args) => { ui.redemptionCalls++; ui.resolutionLocalContacts = args[3]; return redeemedContact; },
@@ -117,10 +116,9 @@ function makeImportContext({ contacts, latestContacts = contacts, redeemedContac
 test("actual app import function updates the same contact instead of redeeming again", async () => {
   const existing = {
     contact_surrogate: "existing-surrogate",
-    invitation_key_hash: "hash:own-invite",
-    display_name: "Дамир",
+        display_name: "Дамир",
     local_is_canonical_a: true,
-    shared_secret: "A".repeat(43),
+    shared_secret: "own-invite",
     permission_ciphertext: "encrypted-permission"
   };
   const { context, ui } = makeImportContext({ contacts: [existing], redeemedContact: null, invitation: { invitation_id: "own-invite" }, name: "Новое имя" });
@@ -132,7 +130,7 @@ test("actual app import function updates the same contact instead of redeeming a
 });
 
 test("actual app import function supports keep-existing-name action", async () => {
-  const existing = { contact_surrogate: "existing-surrogate", invitation_key_hash: "hash:own-invite", display_name: "Дамир", local_is_canonical_a: true };
+  const existing = { contact_surrogate: "existing-surrogate", display_name: "Дамир", local_is_canonical_a: true, shared_secret: "own-invite" };
   const { context, ui } = makeImportContext({ contacts: [existing], redeemedContact: null, invitation: { invitation_id: "own-invite" }, name: "Новое имя" });
   await runInContext(importSource, context, "importContactFromInput({keepExistingName:true})");
   assert.equal(ui.saved.length, 1);
@@ -154,8 +152,7 @@ test("actual app import function redeems and saves a new contact when its name i
 test("actual app passes its local contact snapshot to redemption resolution", async () => {
   const existing = {
     contact_surrogate: "stable-existing-surrogate",
-    invitation_key_hash: "hash:new-invite",
-    local_is_canonical_a: false,
+        local_is_canonical_a: false,
     shared_secret: "S".repeat(43),
     permission_ciphertext: "old-permission"
   };
@@ -198,7 +195,6 @@ test("actual app excludes the resolved existing contact from the final name-coll
 test("actual app rebases a redeemed pair on the latest local E2EE secret before saving", async () => {
   const existing = {
     contact_surrogate: "stable-existing-surrogate",
-    invitation_key_hash: "hash:new-invite",
     local_is_canonical_a: true,
     shared_secret: "O".repeat(43),
     permission_ciphertext: "old-permission",
@@ -258,13 +254,13 @@ test("actual app save helper forwards existing contact credentials and role to t
     permission_ciphertext: "encrypted-permission",
     shared_secret: "B".repeat(43),
     local_is_canonical_a: true,
-    invitation_key_hash: "a".repeat(64)
   };
   const ui = { savedRecord: null };
   const context = {
     contact,
     pairwiseUiPeerId: () => "peer-ui-id",
-    savePairwiseContact: async record => { ui.savedRecord = record; },
+    savePairwiseContact: async record => { ui.savedRecord = record; return record; },
+    publishPairwiseTypedMessageInWorker: async (saved, type, body, dedupeKey) => { assert.ok(ui.savedRecord, "link event must be sent after local persistence"); ui.linkMessage = { saved, type, body, dedupeKey }; },
     refreshContactOptions: async () => {},
     els: {
       contactPackage: { value: "" }, contactName: { value: "" },
@@ -280,16 +276,32 @@ test("actual app save helper forwards existing contact credentials and role to t
     pairwiseNameConflict: false,
     pendingRedeemedPairwiseContact: null
   };
-  await runInContext(saveSource, context, 'saveImportedPairwiseContact(contact, "Новое имя")');
+  await runInContext(saveSource, context, 'saveImportedPairwiseContact(contact, "Новое имя", "C".repeat(43))');
   assert.deepEqual(
     Object.keys(ui.savedRecord).sort(),
-    ["contact_surrogate", "display_name", "local_is_canonical_a", "permission_ciphertext", "shared_secret", "invitation_key_hash"].sort()
+    ["contact_surrogate", "display_name", "local_is_canonical_a", "permission_ciphertext", "shared_secret"].sort()
   );
   assert.equal(ui.savedRecord.permission_ciphertext, "encrypted-permission");
   assert.equal(ui.savedRecord.shared_secret, "B".repeat(43));
   assert.equal(ui.savedRecord.local_is_canonical_a, true);
+  assert.equal(ui.linkMessage.type, "PAIRWISE_CONTACT_LINKED");
+  assert.equal(ui.linkMessage.body.invitation_id, "C".repeat(43));
+  assert.equal(Object.keys(ui.linkMessage.body).length, 1);
+  assert.equal(ui.linkMessage.dedupeKey, "pairwise-contact-linked:" + "C".repeat(43));
 });
 
+
+test("failed local contact persistence never sends PAIRWISE_CONTACT_LINKED", async () => {
+  let sent = false;
+  const context = {
+    contact: { contact_surrogate: "a".repeat(16) },
+    savePairwiseContact: async () => { throw new Error("local_save_failed"); },
+    publishPairwiseTypedMessageInWorker: async () => { sent = true; }
+  };
+  await assert.rejects(runInContext(saveSource, context,
+    'saveImportedPairwiseContact(contact, "Контакт", "B".repeat(43))'), /local_save_failed/);
+  assert.equal(sent, false);
+});
 
 test("contact import screen exposes the agreed controls and wires real input/button handlers", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
@@ -313,6 +325,6 @@ test("local-store update merges existing credentials and push bootstrap state in
   assert.ok(implementation.includes("existing?.permission_ciphertext"));
   assert.ok(implementation.includes("existing?.shared_secret"));
   assert.ok(implementation.includes("existing?.local_is_canonical_a"));
-  assert.ok(implementation.includes("existing?.invitation_key_hash"));
+  assert.ok(!implementation.includes("invitation_key_hash"));
   assert.ok(implementation.includes("push_bootstrap_sent_at"));
 });

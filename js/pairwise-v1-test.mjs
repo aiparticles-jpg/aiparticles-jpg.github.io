@@ -10,27 +10,24 @@ import {
 } from "./onesignal.js?v=9";
 import {
   createPairwiseInvitation,
-  parsePairwiseInvitationPackage,
-  derivePairwiseInvitationKeyHash,
-  loadMyPairwiseContacts
-} from "./pairwise-identity-client.mjs?v=11";
+  parsePairwiseInvitationPackage
+} from "./pairwise-identity-client.mjs?v=12";
 import {
   decodePairwiseInvitationInput,
   encodePairwiseInvitationUrl,
-  resolveRedeemedPairwiseContact,
-  restoreIssuedPairwiseContactSecrets
-} from "./pairwise-invitation-flow-v2.mjs?v=11";
+  resolveRedeemedPairwiseContact
+} from "./pairwise-invitation-flow-v2.mjs?v=12";
 import {
   savePairwiseContact,
-  getPairwiseContact,
   listPairwiseContacts,
+  getPairwiseContact,
   saveIssuedPairwiseInvitation,
-  listIssuedPairwiseInvitations,
   deletePairwiseContact,
   savePairwisePushPermission
-} from "./local-store.js?v=59";
+} from "./local-store.js?v=60";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=2";
-import { fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2 } from "./pairwise-inbox-client-v2.mjs?v=21";
+import { fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2 } from "./pairwise-inbox-client-v2.mjs?v=22";
+import { decryptPairwiseEnvelopeV2 } from "./pairwise-envelope-v2.mjs?v=3";
 
 const $ = id => document.getElementById(id);
 const supabase = getSupabaseClient();
@@ -56,7 +53,6 @@ async function saveTestPairwiseContact(contact, stage) {
       contextType: typeof contact?.conversation_context,
       contextLength: typeof contact?.conversation_context === "string" ? contact.conversation_context.length : null,
       contextHex: typeof contact?.conversation_context === "string" && /^[0-9a-f]+$/i.test(contact.conversation_context),
-      invitationHashLength: typeof contact?.invitation_key_hash === "string" ? contact.invitation_key_hash.length : null,
       sharedSecretLength: typeof contact?.shared_secret === "string" ? contact.shared_secret.length : null,
       displayNameType: typeof contact?.display_name
     };
@@ -129,7 +125,7 @@ async function ensurePushReady(requestPermission = false) {
 async function collectInboxPushPermissions() {
   const contacts = await listPairwiseContacts();
   if (!contacts.length) return 0;
-  const rows = await fetchPairwiseInboxV2(supabase, contacts, "0", 500);
+  const rows = await fetchPairwiseInboxV2(supabase, contacts, "-1", 500);
   let stored = 0;
   for (const row of rows) {
     if (typeof row.push_permission_ciphertext !== "string" || !row.push_permission_ciphertext) continue;
@@ -139,18 +135,57 @@ async function collectInboxPushPermissions() {
   return stored;
 }
 
+const processedContactLinkedSurrogates = new Set();
+async function restoreLinkedPairwiseContactsFromInbox() {
+  const issued = await listIssuedPairwiseInvitations();
+  const ids = [...new Set(issued.map(item => item?.invitation_id).filter(value =>
+    typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value)))];
+  if (!ids.length) return 0;
+  const known = new Set(ids);
+  const rows = await fetchPairwiseInboxV2(supabase, [], "-1", 500);
+  let restored = 0;
+  for (const row of rows) {
+    if (processedContactLinkedSurrogates.has(row.sender_surrogate) ||
+        await getPairwiseContact(row.sender_surrogate)) continue;
+    let match = null;
+    for (const secret of ids) {
+      for (const localIsCanonicalA of [false, true]) {
+        try {
+          const message = await decryptPairwiseEnvelopeV2({
+            sharedSecret: secret,
+            localIsCanonicalA,
+            envelope: { v: row.payload.v, data: row.payload.data }
+          });
+          const keys = Object.keys(message.body || {}).sort();
+          if (message.type === "PAIRWISE_CONTACT_LINKED" &&
+              keys.length === 1 && keys[0] === "invitation_id" &&
+              known.has(message.body.invitation_id)) {
+            match = { secret, localIsCanonicalA };
+            break;
+          }
+        } catch {}
+      }
+      if (match) break;
+    }
+    if (!match) continue;
+    await saveTestPairwiseContact({
+      contact_surrogate: row.sender_surrogate,
+      shared_secret: match.secret,
+      local_is_canonical_a: match.localIsCanonicalA
+    }, "contact-linked-inbox");
+    processedContactLinkedSurrogates.add(row.sender_surrogate);
+    restored++;
+  }
+  return restored;
+}
+
 async function refreshPairwiseContacts() {
   await ensureIdentity();
-  const issuedPairwiseInvitations = await listIssuedPairwiseInvitations();
-  const restored = await restoreIssuedPairwiseContactSecrets(supabase, issuedPairwiseInvitations);
-  for (const created of restored) {
-    const existing = await getPairwiseContact(created.contact_surrogate);
-    if (!existing) await saveTestPairwiseContact(created, "issued-invitation-contact-refresh");
-  }
+  const restored = await restoreLinkedPairwiseContactsFromInbox();
   const receivedPermissions = await collectInboxPushPermissions();
   await renderContacts();
   const contacts = await listPairwiseContacts();
-  setStatus("Обновлено локально: " + contacts.length + " pairwise-контактов; получено разрешений из payload: " + receivedPermissions + ".");
+  setStatus("Обновлено локально: " + contacts.length + " pairwise-контактов; новых связей из Inbox: " + restored + "; получено разрешений из payload: " + receivedPermissions + ".");
 }
 
 async function renderContacts() {
@@ -336,14 +371,15 @@ $("redeem-invite").addEventListener("click", async () => {
       invitation.display_name
     );
     await saveIssuedPairwiseInvitation(invitation.invitation_id);
-    if (!contact.shared_secret) {
-      const expectedHash = await derivePairwiseInvitationKeyHash(invitation.invitation_id);
-      const serverContacts = await loadMyPairwiseContacts(supabase);
-      const serverContact = serverContacts.find(item => item.contact_surrogate === contact.contact_surrogate);
-      throw new Error("pairwise_invitation_key_hash_mismatch:" + expectedHash + ":" + (serverContact?.invitation_key_hash || "missing"));
-    }
+    if (!contact.shared_secret) throw new Error("existing_pairwise_contact_not_found_locally");
     await saveTestPairwiseContact(contact, "redeemed-contact");
-    setStatus("Приглашение принято. Направленное разрешение отправителя сохранено; обратное будет получено через первое pairwise-сообщение.");
+    const subscriptionId = await getOptionalOneSignalSubscriptionId();
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError || !sessionData?.session?.access_token) throw new Error("Нет активной Auth-сессии для contact-linked Inbox message.");
+    await queueAndSubmitPairwiseMessageV2(supabase, contact, "PAIRWISE_CONTACT_LINKED", {
+      invitation_id: invitation.invitation_id
+    }, null, subscriptionId ? { subscriptionId, accessToken: sessionData.session.access_token } : null);
+    setStatus("Приглашение принято; уведомление о связывании отправлено через Inbox.");
     await refreshPairwiseContacts();
     history.replaceState({}, "", location.pathname);
     setStatus("Приглашение принято; входящее Push-разрешение сохранено в IndexedDB. Surrogate …" +

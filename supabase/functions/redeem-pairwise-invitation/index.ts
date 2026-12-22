@@ -74,7 +74,8 @@ Deno.serve(async req=>{
  });
  const row=Array.isArray(rows)?rows[0]:rows;
  if(error||!row||typeof row.contact_surrogate!=="string"||!/^[0-9a-f]{16}$/.test(row.contact_surrogate)||
-    typeof row.redeemer_surrogate_for_owner!=="string"||!/^[0-9a-f]{16}$/.test(row.redeemer_surrogate_for_owner))
+    typeof row.redeemer_surrogate_for_owner!=="string"||!/^[0-9a-f]{16}$/.test(row.redeemer_surrogate_for_owner)||
+    typeof row.local_is_canonical_a!=="boolean"||typeof row.pair_created!=="boolean")
   return json({ok:false,error:"invitation_invalid_or_already_used"},409);
 
  let permissionCiphertext:string|null=null;
@@ -86,5 +87,5 @@ Deno.serve(async req=>{
    permissionCiphertext=await seal(key,permission,"voicelink:push-permission:v1");
   }catch(error){console.error("invitation_push_permission_seal_failed",error);return json({ok:false,error:"invitation_push_bootstrap_failed"},500)}
  }
- return json({ok:true,contact_surrogate:row.contact_surrogate,permission_ciphertext:permissionCiphertext});
+ return json({ok:true,contact_surrogate:row.contact_surrogate,local_is_canonical_a:row.local_is_canonical_a,pair_created:row.pair_created,permission_ciphertext:permissionCiphertext});
 });

@@ -44,7 +44,7 @@ async function readPairwiseContactSurrogate(page) {
         const request = tx.objectStore("pairwise_contacts").getAll();
         request.onsuccess = () => {
           const record = (request.result || []).find(item =>
-            /^[0-9a-f]{64}$/i.test(String(item?.contact_surrogate || "")));
+            /^[0-9a-f]{16}$/i.test(String(item?.contact_surrogate || "")));
           resolve(record?.contact_surrogate || null);
         };
         request.onerror = () => reject(request.error);
@@ -85,7 +85,7 @@ async function waitForPairwiseContact(page, label) {
         const request = tx.objectStore("pairwise_contacts").getAll();
         request.onsuccess = () => {
           const record = (request.result || []).find(item =>
-            /^[0-9a-f]{64}$/i.test(String(item?.contact_surrogate || "")));
+            /^[0-9a-f]{16}$/i.test(String(item?.contact_surrogate || "")));
           resolve(record?.contact_surrogate || false);
         };
         request.onerror = () => reject(request.error);
@@ -94,7 +94,7 @@ async function waitForPairwiseContact(page, label) {
   }, null, { timeout: 12000 });
   const surrogate = await handle.jsonValue();
   await handle.dispose();
-  assert.match(String(surrogate || ""), /^[0-9a-f]{64}$/i,
+  assert.match(String(surrogate || ""), /^[0-9a-f]{16}$/i,
     label + " did not persist a pairwise contact surrogate.");
   await page.waitForFunction(value =>
     !!document.querySelector('.contact-list-item[data-peer="pairwise:' + value + '"]'),
@@ -434,8 +434,16 @@ try {
   await userB.page.locator("#contact-package").fill(invitationUrl);
   await userB.page.locator("#contact-invitation-details").waitFor({ state: "visible", timeout: 10000 });
   await userB.page.locator("#contact-name").fill("CI User A");
+  // New-pair and existing-pair detection includes an asynchronous non-consuming
+  // invitation preview; wait for that result before asserting the button state.
+  await userB.page.waitForFunction(() => {
+    const button = document.querySelector("#import-contact");
+    const status = document.querySelector("#contact-name-status")?.textContent || "";
+    return button && (!button.disabled || /Не удалось проверить имя контакта|Контакт с таким именем/i.test(status));
+  }, null, { timeout: 15000 });
   assert.equal(await userB.page.locator("#import-contact").isDisabled(), false,
-    "Recipient import button remained disabled after valid invitation input.");
+    "Recipient import button remained disabled after invitation preview: " +
+    (await userB.page.locator("#contact-name-status").textContent()));
   await userB.page.locator("#import-contact").click();
   await userB.page.waitForFunction(() => {
     const packageValue = document.querySelector("#contact-package")?.value || "";
