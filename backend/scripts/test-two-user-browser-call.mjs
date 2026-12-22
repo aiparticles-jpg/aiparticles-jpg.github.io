@@ -480,6 +480,11 @@ try {
   // Confirm the recipient actually completed redemption before checking the
   // inviter's asynchronous reconciliation path.
   const surrogateB = await waitForPairwiseContact(userB.page, "User B");
+  await userA.page.waitForFunction(() =>
+    (window.__vlSharedWorkerEvents || []).some(event => event.type === "PAIRWISE_RECOVERY_DONE"),
+    null, { timeout: 12000 }
+  );
+  console.log("PASS: inviter processed the durable contact-linked Inbox message.");
   const surrogateA = await waitForPairwiseContact(userA.page, "User A");
   assert.notEqual(surrogateA, surrogateB,
     "Each viewer must receive a distinct directional contact surrogate.");
