@@ -50,6 +50,12 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
     : parsePairwiseInvitationPackage(invitationInput);
   if (!Array.isArray(localContacts)) fail("invalid_local_pairwise_contacts");
 
+  // Finish local cryptographic preparation before consuming the one-time
+  // server invitation, so a WebCrypto failure cannot strand a redeemed pair.
+  const creatorPublicKey = await decryptPairwiseInvitationPublicKey(
+    invitation.invitation_id, invitation.creator_public_key_ciphertext
+  );
+  const rotation = await createPairwiseRotationMaterial(creatorPublicKey);
   const redemption = await redeemPairwiseInvitation(supabase, invitation);
   if (!SURROGATE_RE.test(redemption.contact_surrogate) ||
       typeof redemption.local_is_canonical_a !== "boolean" ||
@@ -93,10 +99,6 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
     });
   }
 
-  const creatorPublicKey = await decryptPairwiseInvitationPublicKey(
-    invitation.invitation_id, invitation.creator_public_key_ciphertext
-  );
-  const rotation = await createPairwiseRotationMaterial(creatorPublicKey);
   const bootstrap = invitation.invitation_id;
   return Object.freeze({
     contact_surrogate: redemption.contact_surrogate,
