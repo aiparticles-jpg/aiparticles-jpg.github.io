@@ -8,7 +8,7 @@ const contacts = [{ contact_surrogate: a }, { contact_surrogate: b }];
 const stamp = "2026-12-21T10:00:00.000Z";
 
 function fixture(rows, options = {}) {
-  let inboxCursor = "-1";
+  let inboxCursor = options.cursor ?? "-1";
   const transport = new Map();
   const inner = new Map();
   const pending = new Map();
@@ -138,14 +138,26 @@ test("malformed sender sequence is quarantined without blocking global Inbox rec
   assert.equal(f.quarantine[0].reason, "invalid_sender_sequence");
 });
 
-test("first Inbox sequence must be a uint24 origin", async () => {
-  const f = fixture([row(16777216, a, 0, 1)]);
+test("global Inbox cursor skips holes left by permanent pair deletion", async () => {
+  const f = fixture([row(16777216, b, 0, 1)], { cursor: "16777214" });
   const result = await f.processor.drain();
   assert.equal(result.status, "ok");
   assert.equal(f.cursor, "16777216");
-  assert.equal(f.transport.has(a), false);
-  assert.equal(f.pending.size, 0);
-  assert.equal(f.quarantine[0].reason, "invalid_initial_inbox_sequence");
+  assert.equal(f.transport.get(b), "0");
+  assert.equal(f.inner.get(b), "1");
+  assert.equal(f.events.length, 1);
+  assert.equal(f.quarantine.length, 0);
+});
+
+test("first surviving Inbox row may be above uint24 after earlier pair rows were deleted", async () => {
+  const f = fixture([row(16777216, b, 0, 1)]);
+  const result = await f.processor.drain();
+  assert.equal(result.status, "ok");
+  assert.equal(f.cursor, "16777216");
+  assert.equal(f.transport.get(b), "0");
+  assert.equal(f.inner.get(b), "1");
+  assert.equal(f.events.length, 1);
+  assert.equal(f.quarantine.length, 0);
 });
 
 test("first sender sequence must be a uint24 origin", async () => {
