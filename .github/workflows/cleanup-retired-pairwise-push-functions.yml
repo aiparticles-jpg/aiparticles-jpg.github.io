@@ -3,7 +3,7 @@ name: Remove retired VoiceLink push-bootstrap Edge Functions
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, remove-legacy-protocol-20261222]
     paths:
       - ".github/workflows/cleanup-retired-pairwise-push-functions.yml"
 
