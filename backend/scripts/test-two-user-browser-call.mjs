@@ -34,7 +34,7 @@ function requireConfig() {
 async function readPairwiseContactSurrogate(page) {
   return page.evaluate(async () => {
     const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open("voicelink-local");
+      const request = indexedDB.open("voicelink-local-pairwise-v2");
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
@@ -55,7 +55,7 @@ async function readPairwiseContactSurrogate(page) {
 async function readPairwiseSequenceState(page, contactSurrogate) {
   return page.evaluate(async surrogate => {
     const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open("voicelink-local");
+      const request = indexedDB.open("voicelink-local-pairwise-v2");
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
@@ -75,7 +75,7 @@ async function readPairwiseSequenceState(page, contactSurrogate) {
 async function waitForPairwiseContact(page, label) {
   const handle = await page.waitForFunction(async () => {
     const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open("voicelink-local");
+      const request = indexedDB.open("voicelink-local-pairwise-v2");
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
@@ -224,7 +224,7 @@ async function dumpFailure(pages, pageErrors, rtpSnapshots) {
         sharedWorkerAvailable: typeof SharedWorker === "function",
         sharedWorkerEvents: window.__vlSharedWorkerEvents || [],
         pairwiseContacts: await new Promise((resolve, reject) => {
-          const request = indexedDB.open("voicelink-local");
+          const request = indexedDB.open("voicelink-local-pairwise-v2");
           request.onsuccess = () => {
             const db = request.result;
             if (!db.objectStoreNames.contains("pairwise_contacts")) { db.close(); resolve([]); return; }
@@ -248,6 +248,30 @@ async function dumpFailure(pages, pageErrors, rtpSnapshots) {
           };
           request.onerror = () => reject(request.error);
         }),
+        storeDiagnostics: await (async () => {
+          const names = ["invitations", "pairwise_inbox_pending", "pairwise_quarantine", "pairwise_meta"];
+          const records = {};
+          for (const name of names) {
+            records[name] = await new Promise((resolve, reject) => {
+              const request = indexedDB.open("voicelink-local-pairwise-v2");
+              request.onsuccess = () => {
+                const db = request.result;
+                if (!db.objectStoreNames.contains(name)) { db.close(); resolve([]); return; }
+                const tx = db.transaction(name, "readonly");
+                const get = tx.objectStore(name).getAll();
+                get.onsuccess = () => { const rows = get.result || []; db.close(); resolve(rows); };
+                get.onerror = () => { db.close(); reject(get.error); };
+              };
+              request.onerror = () => reject(request.error);
+            });
+          }
+          return {
+            issuedInvitations: records.invitations.map(item => ({kind:item.kind, prefix:String(item.invitation_id||"").slice(0,8), length:String(item.invitation_id||"").length})),
+            inboxPending: records.pairwise_inbox_pending.map(item => ({inbox_seq:item.inbox_seq, sender_surrogate:item.sender_surrogate, sender_seq:item.sender_seq, transport_accepted:item.transport_accepted})),
+            quarantine: records.pairwise_quarantine.map(item => ({inbox_seq:item.inbox_seq, contact_surrogate:item.contact_surrogate, reason:item.reason})),
+            pairwiseMeta: records.pairwise_meta.map(item => ({key:item.key, value:typeof item.value==="string"?item.value:undefined}))
+          };
+        })(),
         peerConnections: (window.__vlPeerConnections || []).map(pc => ({
           connectionState: pc.connectionState,
           iceConnectionState: pc.iceConnectionState,
@@ -366,8 +390,8 @@ try {
             });
             worker.port.addEventListener("message", event => {
               const data = event.data || {};
-              if (["READY", "CONNECTED", "WORKER_ERROR", "REALTIME_STATUS",
-                   "CONVERSATION_REPOSITORY_RESULT", "RECOVERY_DONE"].includes(data.type)) {
+              if (["READY", "CONNECTED", "WORKER_ERROR", "WORKER_DEBUG", "REALTIME_STATUS",
+                   "PAIRWISE_RECOVERY_DONE", "STATUS", "CONVERSATION_REPOSITORY_RESULT", "RECOVERY_DONE"].includes(data.type)) {
                 window.__vlSharedWorkerEvents.push({
                   worker: name, type: data.type, status: data.status || null,
                   message: String(data.message || data.error || "").slice(0, 300),
@@ -456,6 +480,11 @@ try {
   // Confirm the recipient actually completed redemption before checking the
   // inviter's asynchronous reconciliation path.
   const surrogateB = await waitForPairwiseContact(userB.page, "User B");
+  await userA.page.waitForFunction(() =>
+    (window.__vlSharedWorkerEvents || []).some(event => event.type === "PAIRWISE_RECOVERY_DONE"),
+    null, { timeout: 12000 }
+  );
+  console.log("PASS: inviter processed the durable contact-linked Inbox message.");
   const surrogateA = await waitForPairwiseContact(userA.page, "User A");
   assert.notEqual(surrogateA, surrogateB,
     "Each viewer must receive a distinct directional contact surrogate.");
@@ -496,7 +525,7 @@ try {
   for (const [label, page, peerAuthId] of [["A", userA.page, userB.userId], ["B", userB.page, userA.userId]]) {
     const serialized = await page.evaluate(async () => {
       const db = await new Promise((resolve, reject) => {
-        const request = indexedDB.open("voicelink-local");
+        const request = indexedDB.open("voicelink-local-pairwise-v2");
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
       });

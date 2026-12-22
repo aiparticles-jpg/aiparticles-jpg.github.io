@@ -1,3 +1,27 @@
+const CLEAN_INSTALL_MARKER = "voicelink-clean-install-pairwise-v2";
+
+function resetBrowserStorageOnce() {
+  let firstRun = false;
+  try {
+    firstRun = localStorage.getItem(CLEAN_INSTALL_MARKER) !== "done";
+    if (firstRun) {
+      localStorage.clear();
+      localStorage.setItem(CLEAN_INSTALL_MARKER, "done");
+    }
+  } catch {}
+  if (firstRun) {
+    try { sessionStorage.clear(); } catch {}
+    try {
+      if (typeof caches !== "undefined") {
+        caches.keys().then(keys => Promise.all(keys.map(key => caches.delete(key)))).catch(() => {});
+      }
+    } catch {}
+  }
+  try { indexedDB.deleteDatabase("voicelink-local"); } catch {}
+}
+
+resetBrowserStorageOnce();
+
 const STARTUP_LOCK = "voicelink-app-instance-v1";
 
 function showStartupMessage(title, message, details = "") {
@@ -25,7 +49,7 @@ async function startVoiceLink() {
   const sharedMultiTabSupported = typeof SharedWorker === "function" && !!navigator.locks?.request;
   if (testMultiTab || sharedMultiTabSupported) {
     try {
-      await import("./app.js?v=420");
+      await import("./app.js?v=424");
     } catch (error) {
       showStartupMessage(
         "Не удалось запустить тестовую вкладку VoiceLink",
@@ -58,7 +82,7 @@ async function startVoiceLink() {
           return;
         }
 
-        await import("./app.js?v=420");
+        await import("./app.js?v=424");
         await new Promise(resolve => window.addEventListener("pagehide", resolve, { once: true }));
       }
     );

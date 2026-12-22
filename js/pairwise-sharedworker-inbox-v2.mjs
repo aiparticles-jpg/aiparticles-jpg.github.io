@@ -196,8 +196,8 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
             }
           }
         }
-        if (rows.length < 500) break;
-        requested = true;
+        if (rows.length >= 500) requested = true;
+        if (!requested) break;
       } while (requested);
       return { status: pendingGap ? "pending_gap" : "ok", processed, cursor: await deps.readCursor() };
     } finally {

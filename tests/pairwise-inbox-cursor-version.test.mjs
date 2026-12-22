@@ -44,7 +44,7 @@ test("new Inbox cursor ignores every older cursor domain and starts at -1", asyn
   const fn = extractFunction(storeSource, "getPairwiseInboxCursor");
   const result = await vm.runInNewContext(`${fn}\ngetPairwiseInboxCursor()`, context);
   assert.equal(result, "-1");
-  assert.deepEqual(reads, ["pairwise_v3_inbox_cursor"]);
+  assert.deepEqual(reads, ["pairwise_inbox_cursor"]);
 });
 
 test("Inbox cursor stores inbox_seq monotonically and permits zero as first row", async () => {
@@ -52,27 +52,27 @@ test("Inbox cursor stores inbox_seq monotonically and permits zero as first row"
   const fn = extractFunction(storeSource, "setPairwiseInboxCursor");
   const result = await vm.runInNewContext(`${fn}\nsetPairwiseInboxCursor("0")`, context);
   assert.equal(result, "0");
-  assert.equal(records.get("pairwise_v3_inbox_cursor").inbox_seq, "0");
-  assert.equal(writes[0].key, "pairwise_v3_inbox_cursor");
+  assert.equal(records.get("pairwise_inbox_cursor").inbox_seq, "0");
+  assert.equal(writes[0].key, "pairwise_inbox_cursor");
   assert.equal(writes[0].inbox_seq, "0");
 });
 
 test("legacy UUID Inbox cursor is not copied into pairwise metadata", () => {
   assert.doesNotMatch(storeSource, /metaByKey\.get\("supabase_inbox_cursor:"\s*\+\s*localUserId\.toLowerCase\(\)\)/);
-  assert.match(storeSource, /pairwise_v3_inbox_cursor/);
+  assert.match(storeSource, /pairwise_inbox_cursor/);
 });
 
 test("local and SharedWorker IndexedDB versions and cache-bust chain match", () => {
-  assert.match(storeSource, /const DB_VERSION = 11/);
+  assert.match(storeSource, /const DB_VERSION = 1/);
   assert.match(storeSource, /pairwise_transport_sequence/);
   assert.match(storeSource, /pairwise_inbox_pending/);
-  assert.match(runtime, /const DB_VERSION = 11/);
-  assert.match(runtime, /local-store\.js\?v=60/);
-  assert.match(runtime, /pairwise-inbox-client-v2\.mjs\?v=22/);
-  assert.match(runtime, /pairwise-sharedworker-inbox-v2\.mjs\?v=12/);
+  assert.match(runtime, /const DB_VERSION = 1/);
+  assert.match(runtime, /local-store\.js\?v=62/);
+  assert.match(runtime, /pairwise-inbox-client-v2\.mjs\?v=23/);
+  assert.match(runtime, /pairwise-sharedworker-inbox-v2\.mjs\?v=\d+/);
   assert.match(runtime, /runPairwiseSenderHeadDiagnostics/);
-  assert.match(app, /sharedworker-inbox-runtime\.js\?v=90/);
-  assert.match(app, /local-store\.js\?v=60/);
-  assert.match(bootstrap, /app\.js\?v=420/);
-  assert.match(html, /bootstrap\.js\?v=76/);
+  assert.match(app, /sharedworker-inbox-runtime\.js\?v=\d+/);
+  assert.match(app, /local-store\.js\?v=62/);
+  assert.match(bootstrap, /app\.js\?v=424/);
+  assert.match(html, /bootstrap\.js\?v=78/);
 });

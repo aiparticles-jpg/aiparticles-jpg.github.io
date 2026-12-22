@@ -155,7 +155,8 @@ try {
   }
 
   const startupFailure = await page.locator("#vl-startup-failure").isVisible();
-  assert.equal(startupFailure, false, "VoiceLink displayed its startup-failure screen");
+  const startupFailureDetails = startupFailure ? await page.locator("#vl-startup-failure").innerText() : "";
+  assert.equal(startupFailure, false, "VoiceLink displayed its startup-failure screen: " + startupFailureDetails);
   assert.equal(await page.title(), "Voice Link — голосовой звонок");
   assert.equal(await page.locator("#contacts-list").count(), 1);
   try {

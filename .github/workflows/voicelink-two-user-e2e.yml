@@ -26,7 +26,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: voicelink-two-user-e2e
+  group: voicelink-two-user-e2e-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:

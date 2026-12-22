@@ -7,9 +7,9 @@ import {
   addPairwiseConversationEvent, updatePairwiseConversationDeliveryStatus,
   savePairwiseInboxQuarantine, getPairwiseCallState, setPairwiseCallState, savePairwisePushPermission,
   listIssuedPairwiseInvitations, savePairwiseContact
-} from "./local-store.js?v=60";
-import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=22";
-import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=12";
+} from "./local-store.js?v=62";
+import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=23";
+import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=13";
 import { decryptPairwiseEnvelopeV2 } from "./pairwise-envelope-v2.mjs?v=3";
 import { reducePairwiseCallSignal } from "./pairwise-call-domain-v2.mjs?v=2";
 import { createInboxRecoveryRetryScheduler } from "./supabase-inbox-recovery-retry.mjs";
@@ -17,8 +17,8 @@ import { createInboxRecoveryRetryScheduler } from "./supabase-inbox-recovery-ret
 const INSTANCE_ID = crypto.randomUUID();
 const SUPABASE_URL = "https://lcmccpecmtnqknthtijl.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_GEu1s4k6b44_2km0_9w1gw_3RuiN_S9";
-const DB_NAME = "voicelink-local";
-const DB_VERSION = 11;
+const DB_NAME = "voicelink-local-pairwise-v2";
+const DB_VERSION = 1;
 const AUTH_KEY = "voicelink-supabase-auth-v1";
 const ports = new Set();
 const pendingSessionUpdates = new Map();
@@ -86,12 +86,16 @@ function openExistingDb() {
 }
 const recoveryRetryScheduler = createInboxRecoveryRetryScheduler({
   enqueue,
-  // Pairwise v2 is the only active Inbox protocol. Retry its durable cursor
-  // and encrypted outbox; the retired v1 quarantine/recovery path is no longer loaded.
+  // Keep the serialized queue dedicated to durable Inbox recovery. Optional
+  // outbox retries and diagnostics must never hold up a later Inbox INSERT.
   recover: async () => {
     await recoverPairwiseInbox("retry");
-    await retryPairwiseOutboxes();
-    await runPairwiseSenderHeadDiagnostics();
+    void retryPairwiseOutboxes().catch(error => broadcast("WORKER_ERROR", {
+      message: "Pairwise outbox retry: " + String(error?.message || error).slice(0, 300)
+    }));
+    void runPairwiseSenderHeadDiagnostics().catch(error => broadcast("WORKER_ERROR", {
+      message: "Pairwise sender-head diagnostic: " + String(error?.message || error).slice(0, 300)
+    }));
   },
   onError: error => broadcast("WORKER_ERROR", {
     message: "Повтор pairwise Inbox recovery: " + String(error?.message || error).slice(0, 300)
@@ -108,6 +112,8 @@ async function resolveUnlinkedPairwiseContact(row) {
   const issued = await listIssuedPairwiseInvitations();
   const invitationIds = [...new Set(issued.map(item => item?.invitation_id)
     .filter(value => typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value)))];
+  broadcast("WORKER_DEBUG", { message: "[Pairwise link] неизвестный sender=" + row.sender_surrogate.slice(0, 8) +
+    "; issued invitations=" + invitationIds.length + "; inbox_seq=" + String(row.inbox_seq) + "." });
   if (!invitationIds.length) return null;
   const issuedSet = new Set(invitationIds);
   const matches = [];
@@ -128,14 +134,21 @@ async function resolveUnlinkedPairwiseContact(row) {
       } catch {}
     }
   }
-  if (!matches.length) return null;
+  if (!matches.length) {
+    broadcast("WORKER_DEBUG", { message: "[Pairwise link] не удалось расшифровать контактное связывание; проверено вариантов=" +
+      (invitationIds.length * 2) + "; inbox_seq=" + String(row.inbox_seq) + "." });
+    return null;
+  }
   if (matches.length !== 1) throw new Error("ambiguous_pairwise_contact_linked_secret");
   const match = matches[0];
-  return savePairwiseContact({
+  const saved = await savePairwiseContact({
     contact_surrogate: row.sender_surrogate,
     shared_secret: match.secret,
     local_is_canonical_a: match.localIsCanonicalA
   });
+  broadcast("WORKER_DEBUG", { message: "[Pairwise link] контакт создан автоматически; surrogate=" +
+    saved.contact_surrogate.slice(0, 8) + "; role=" + String(saved.local_is_canonical_a) + "." });
+  return saved;
 }
 const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
   fetchInbox: (contacts, cursor, limit) => fetchPairwiseInboxV2(client, contacts, cursor, limit),
@@ -236,6 +249,9 @@ async function runPairwiseSenderHeadDiagnostics() {
 async function recoverPairwiseInbox(source = "recovery") {
   if (!client || !userId || !accessToken) return { status: "not_ready", processed: 0 };
   const result = await pairwiseInboxProcessor.drain();
+  broadcast("WORKER_DEBUG", { message: "[Pairwise Inbox] recovery source=" + source +
+    "; status=" + result.status + "; processed=" + String(result.processed || 0) +
+    "; cursor=" + String(result.cursor ?? "none") + "." });
   if (result.status === "pending_gap") scheduleRecoveryRetry();
   if (result.status === "ok" && result.processed) {
     broadcast("PAIRWISE_RECOVERY_DONE", { source, processed: result.processed, cursor: result.cursor });
@@ -271,31 +287,34 @@ async function connect(port, id, token) {
   if (!channel) {
     channel = client.channel("inbox:" + userId, { config: { private: true } })
       .on("broadcast", { event: "INSERT" }, event => {
-        const record = event?.payload?.record || event?.record || null;
-        if (!record) return;
+        // The authenticated recipient channel is the routing boundary.
+        // Do not gate durable recovery on an SDK-specific nested payload shape.
         stats.realtime++;
-        if (typeof record.sender_surrogate !== "string") {
-          broadcast("WORKER_DEBUG", { message: "[Pairwise Inbox] Non-pairwise Realtime row ignored; only v2 events are accepted." });
-          return;
-        }
-        enqueue(() => recoverPairwiseInbox("Realtime"))
-          .catch(error => {
-            broadcast("WORKER_ERROR", { message: "Pairwise Realtime queue: " + String(error?.message || error).slice(0, 300) });
-            scheduleRecoveryRetry();
-          });
+        const payload = event?.payload;
+        broadcast("WORKER_DEBUG", { message: "[Pairwise Inbox] Realtime INSERT received; eventKeys=" +
+          Object.keys(event || {}).sort().join(",") + "; payloadKeys=" +
+          Object.keys(payload || {}).sort().join(",") + "." });
+        // The processor itself coalesces concurrent drains. Invoke it directly:
+        // a diagnostic/retry queue must never delay a new recipient Inbox event.
+        void recoverPairwiseInbox("Realtime").catch(error => {
+          broadcast("WORKER_ERROR", { message: "Pairwise Realtime recovery: " + String(error?.message || error).slice(0, 300) });
+          scheduleRecoveryRetry();
+        });
       })
       .subscribe(status => {
         realtimeStatus = status;
         broadcast("REALTIME_STATUS", { status, snapshot: snapshot() });
         if (status === "SUBSCRIBED") {
-          enqueue(async () => {
-            await recoverPairwiseInbox("SUBSCRIBED");
-            await retryPairwiseOutboxes();
-            await runPairwiseSenderHeadDiagnostics();
-          }).catch(error => {
+          void recoverPairwiseInbox("SUBSCRIBED").catch(error => {
             broadcast("WORKER_ERROR", { message: "Initial pairwise Inbox recovery: " + String(error?.message || error).slice(0, 300) });
             scheduleRecoveryRetry();
           });
+          void retryPairwiseOutboxes().catch(error => broadcast("WORKER_ERROR", {
+            message: "Initial pairwise outbox retry: " + String(error?.message || error).slice(0, 300)
+          }));
+          void runPairwiseSenderHeadDiagnostics().catch(error => broadcast("WORKER_ERROR", {
+            message: "Initial pairwise sender-head diagnostic: " + String(error?.message || error).slice(0, 300)
+          }));
         }
       });
   }
@@ -420,11 +439,11 @@ function handlePortMessage(port, message) {
       });
     });
   } else if (data.type === "RECOVER") {
-    enqueue(async () => {
-      await recoverPairwiseInbox("page-request");
-      await retryPairwiseOutboxes();
-    }).catch(error =>
+    void recoverPairwiseInbox("page-request").catch(error =>
       send(port, "WORKER_ERROR", { message: "Pairwise Inbox recovery: " + String(error?.message || error).slice(0, 300) }));
+    void retryPairwiseOutboxes().catch(error => broadcast("WORKER_ERROR", {
+      message: "Pairwise outbox retry: " + String(error?.message || error).slice(0, 300)
+    }));
   } else if (data.type === "STATUS") {
     send(port, "STATUS", { snapshot: snapshot() });
   } else if (data.type === "DISCONNECT") {

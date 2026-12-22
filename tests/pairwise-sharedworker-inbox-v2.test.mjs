@@ -15,7 +15,9 @@ function fixture(rows, options = {}) {
   const events = [], deliveries = [], quarantine = [];
   let failOnce = options.failOnce || false;
   const processor = createPairwiseSharedWorkerInboxProcessor({
-    fetchInbox: async (_contacts, after) => rows.filter(row => options.includeCursorSentinel || BigInt(row.inbox_seq) > BigInt(after)),
+    fetchInbox: async (_contacts, after) => options.fetchInbox
+      ? options.fetchInbox(_contacts, after, rows)
+      : rows.filter(row => options.includeCursorSentinel || BigInt(row.inbox_seq) > BigInt(after)),
     listContacts: async () => options.contacts || contacts,
     readCursor: async () => inboxCursor,
     writeCursor: async value => { inboxCursor = value; },
@@ -68,6 +70,39 @@ function row(inbox_seq, sender_surrogate, sender_seq, innerSeq, body = {}) {
     sender_seq: String(sender_seq), message: { type: "text", seq: String(innerSeq),
       body: { message_id: "m"+inbox_seq, text: "hello "+inbox_seq, ...body } }, created_at: stamp };
 }
+
+test("a coalesced Inbox event arriving during a short page forces another durable read", async () => {
+  const rows = [row(0, a, 0, 1)];
+  let releaseFirstFetch;
+  let firstFetchStarted;
+  const started = new Promise(resolve => { firstFetchStarted = resolve; });
+  let fetchCount = 0;
+  const f = fixture(rows, {
+    fetchInbox: async (_contacts, after, allRows) => {
+      const batch = allRows.filter(item => BigInt(item.inbox_seq) > BigInt(after));
+      if (fetchCount++ === 0) {
+        firstFetchStarted();
+        await new Promise(resolve => { releaseFirstFetch = resolve; });
+      }
+      return batch;
+    }
+  });
+  const firstDrain = f.processor.drain();
+  await started;
+  rows.push(row(1, b, 0, 1));
+  const coalesced = await f.processor.drain();
+  assert.equal(coalesced.status, "coalesced");
+  releaseFirstFetch();
+  const result = await firstDrain;
+  assert.equal(result.status, "ok");
+  assert.equal(result.processed, 2);
+  assert.equal(fetchCount, 2);
+  assert.equal(f.cursor, "1");
+  assert.equal(f.inner.get(a), "1");
+  assert.equal(f.inner.get(b), "1");
+  assert.equal(f.pending.size, 0);
+  assert.equal(f.quarantine.length, 0);
+});
 
 test("first random Inbox and sender sequence may both be zero", async () => {
   const f = fixture([row(0, a, 0, 1)]);
@@ -282,7 +317,7 @@ test("contact-linked messages with extra body fields are quarantined", async () 
 
 test("runtime schema and recovery use the same pairwise transport engine", () => {
   const runtime = readFileSync(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
-  assert.match(runtime, /const DB_VERSION = 11/);
+  assert.match(runtime, /const DB_VERSION = 1/);
   assert.match(runtime, /persistPending: persistPairwiseInboxPending/);
   assert.match(runtime, /decryptMessage: decryptPairwiseInboxRowV2/);
   assert.match(runtime, /acceptTransportRow: acceptPairwiseInboxTransportRow/);
