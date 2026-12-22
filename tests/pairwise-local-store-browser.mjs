@@ -19,8 +19,16 @@ try{
   const countRequests=names.map(name=>req(tx.objectStore(name).count()));
   const counts=await Promise.all(countRequests);
   const version=db.version;db.close();
-  const saved=await store.savePairwiseContact({contact_surrogate:"0123456789abcdef",display_name:"Новый контакт",shared_secret:"N".repeat(43)});
-  return {version,names,expected,counts,contactsBefore:contactsBefore.length,invitationsBefore:invitationsBefore.length,saved:saved.contact_surrogate};
+  const secret="N".repeat(43);
+  const saved=await store.savePairwiseContact({contact_surrogate:"0123456789abcdef",display_name:"Новый контакт",shared_secret:secret});
+  await store.saveIssuedPairwiseInvitation(secret);
+  const invitationsWithContact=await store.listIssuedPairwiseInvitations();
+  const deleted=await store.deletePairwiseContact(saved.contact_surrogate);
+  const contactsAfter=await store.listPairwiseContacts();
+  const invitationsAfter=await store.listIssuedPairwiseInvitations();
+  return {version,names,expected,counts,contactsBefore:contactsBefore.length,invitationsBefore:invitationsBefore.length,
+    saved:saved.contact_surrogate,invitationsWithContact:invitationsWithContact.length,deleted,
+    contactsAfter:contactsAfter.length,invitationsAfter:invitationsAfter.length};
  });
  assert.equal(result.version,1);
  assert.deepEqual(result.names,result.expected);
@@ -28,6 +36,10 @@ try{
  assert.equal(result.contactsBefore,0);
  assert.equal(result.invitationsBefore,0);
  assert.equal(result.saved,"0123456789abcdef");
- console.log("fresh pairwise v2 database starts empty and accepts new contacts");
+ assert.equal(result.invitationsWithContact,1);
+ assert.equal(result.deleted,true);
+ assert.equal(result.contactsAfter,0,"contact deletion must erase the local contact record");
+ assert.equal(result.invitationsAfter,0,"contact deletion must erase its retained invitation secret");
+ console.log("fresh pairwise v2 database starts empty and contact deletion erases its invitation secret");
  await context.close();
 }finally{await browser.close();}
