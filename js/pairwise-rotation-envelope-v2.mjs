@@ -149,6 +149,7 @@ export async function encryptPairwiseRotationEnvelopeV2({
   if (rotationHeader !== null) {
     validateRotationHeader(rotationHeader);
     if (typeof rotationSecret !== "string") throw new TypeError("The prior shared secret is required for rotation.");
+    if (rotationSecret === sharedSecret) throw new TypeError("A rotation must introduce a fresh symmetric key.");
     rotation = await encryptLayer({
       secret: rotationSecret, direction, senderSeq, purpose: "rotation-header",
       plaintext: encoder.encode(JSON.stringify(rotationHeader))
