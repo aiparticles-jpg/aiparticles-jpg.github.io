@@ -6,6 +6,10 @@ on:
     branches: [main, remove-legacy-protocol-20261222]
     paths:
       - ".github/workflows/cleanup-retired-pairwise-push-functions.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/cleanup-retired-pairwise-push-functions.yml"
 
 permissions:
   contents: read
