@@ -27,6 +27,26 @@ try{
   await store.saveMyInvitation(ownInvitationUrl);
   const deleted=await store.deletePairwiseContact(saved.contact_surrogate,secret,ownInvitationUrl);
   const ownInvitationAfter=await store.getMyInvitation();
+  const cryptoKeys=await import("/js/pairwise-rotation-keys-v2.mjs?fresh-install-test=1");
+  const invitationSecret="R".repeat(43);
+  const rsa=await cryptoKeys.createPairwiseRsaKeyPair();
+  const publicKeyCiphertext=await cryptoKeys.encryptPairwiseInvitationPublicKey(invitationSecret,rsa.publicKey);
+  await store.saveIssuedPairwiseInvitation(invitationSecret,{
+    publicKey:rsa.publicKey,privateKey:rsa.privateKey,publicKeyCiphertext
+  });
+  const [issuedKeyRecord]=await store.listIssuedPairwiseInvitations();
+  const keyRoundTrip=issuedKeyRecord.creator_private_key?.algorithm?.name==="RSA-OAEP" &&
+    issuedKeyRecord.creator_private_key?.usages?.includes("decrypt");
+  const contactSecret="T".repeat(43);
+  await store.savePairwiseContact({
+    contact_surrogate:"1111111111111111",shared_secret:contactSecret,
+    locally_proposed_keys:[contactSecret],peer_proposed_keys:[contactSecret],
+    own_rsa_public_key:rsa.publicKey,own_rsa_private_key:rsa.privateKey,
+    own_rsa_private_keys:[{public_key:rsa.publicKey,private_key:rsa.privateKey}],
+    peer_rsa_public_key:rsa.publicKey
+  });
+  const keyContact=await store.getPairwiseContact("1111111111111111");
+  const contactKeyRoundTrip=keyContact?.own_rsa_private_keys?.[0]?.private_key?.algorithm?.name==="RSA-OAEP";
   const secondSecret="M".repeat(43);
   const second=await store.savePairwiseContact({contact_surrogate:"fedcba9876543210",display_name:"Другой контакт",shared_secret:secondSecret});
   const currentOwnInvitationUrl="https://voicelink.example/#contact=unrelated-invitation";
@@ -38,6 +58,7 @@ try{
   const invitationsAfter=await store.listIssuedPairwiseInvitations();
   return {version,names,expected,counts,contactsBefore:contactsBefore.length,invitationsBefore:invitationsBefore.length,
     saved:saved.contact_surrogate,invitationsWithContact:invitationsWithContact.length,deleted,
+    keyRoundTrip,contactKeyRoundTrip,
     ownInvitationAfter,deletedSecond,ownInvitationAfterMismatch,
     contactsAfter:contactsAfter.length,invitationsAfter:invitationsAfter.length};
  });
@@ -48,6 +69,8 @@ try{
  assert.equal(result.invitationsBefore,0);
  assert.equal(result.saved,"0123456789abcdef");
  assert.equal(result.invitationsWithContact,1);
+ assert.equal(result.keyRoundTrip,true,"issued invitation RSA private key must survive IndexedDB structured cloning");
+ assert.equal(result.contactKeyRoundTrip,true,"contact RSA private key must survive IndexedDB structured cloning");
  assert.equal(result.deleted,true);
  assert.equal(result.contactsAfter,0,"contact deletion must erase the local contact record");
  assert.equal(result.invitationsAfter,0,"contact deletion must erase its retained invitation secret");
