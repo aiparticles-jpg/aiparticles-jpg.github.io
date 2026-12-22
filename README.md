@@ -6,7 +6,7 @@ Production: https://aiparticles-jpg.github.io/
 
 ## Current architecture
 
-- GitHub Pages hosts the browser application. There is no application server or Cloudflare signaling Worker.
+- GitHub Pages hosts the browser application. A small stateless Render service delivers push notifications only; it is not a signaling or message server. There is no Cloudflare signaling Worker.
 - Supabase Anonymous Auth supplies the server-assigned identity used by invitations and Inbox authorization.
 - Pairwise invitations contain a 256-bit shared secret. Supabase stores only its SHA-256 hash and consumes each invitation once.
 - Each contact pair receives two random 64-bit directional surrogates. Surrogates are transport addresses, not encryption keys.
