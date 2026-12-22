@@ -132,7 +132,7 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
     if (typeof deps.onAuthenticatedMessage === "function") {
       await deps.onAuthenticatedMessage({
         contact, row, message,
-        keySlot: message.__pairwise_key_slot || "current",
+        keyTransition: message.__pairwise_key_transition || null,
         keyDiagnostic: message.__pairwise_key_diagnostic || null
       });
     }
