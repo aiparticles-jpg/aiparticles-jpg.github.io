@@ -105,7 +105,7 @@ async function preparePairwiseRotationForOutgoing(contact) {
       return true;
     }
     const lastRotation = Date.parse(stored.last_outgoing_rotation_created_at || "");
-    if (!Number.isFinite(lastRotation) || Date.now() - lastRotation < 24 * 60 * 60 * 1000) return false;
+    if (Number.isFinite(lastRotation) && Date.now() - lastRotation < 24 * 60 * 60 * 1000) return false;
     if (typeof stored.peer_rsa_public_key !== "string") {
       throw new Error("pairwise_peer_rsa_public_key_missing");
     }
