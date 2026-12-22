@@ -106,7 +106,7 @@ This is the planned replacement for the existing request/response rotation imple
 - The existing `sender_seq` remains solely the transport ordering/deduplication sequence; it does not establish key priority.
 - When a rotation is triggered, it is carried by an ordinary outgoing message. Rotation fields are grouped in one authenticated rotation header. The precise binary/JSON envelope encoding and AAD fields are specified in the proposed envelope format section below.
 
-### Proposed cryptographic envelope format (to be finalized)
+### Pairwise v2 cryptographic envelope format
 
 The current Pairwise v2 plaintext message shape is `{ type, seq, body }`. The current encrypted outer envelope is `{ v: 2, data }`; `data` frames the AES-GCM nonce and ciphertext/tag. Transport metadata remains outside the encrypted envelope: `sender_seq`, recipient `inbox_seq`, server `created_at`, sender/recipient surrogates, and `payload`. The current envelope AAD binds protocol name, envelope version, and direction; it does not yet bind `sender_seq`.
 
@@ -120,7 +120,22 @@ Proposed replacement shape for a message carrying a rotation:
 - Proposed AAD for each layer includes protocol identifier, envelope version, direction, `sender_seq`, and a purpose label (`rotation-header` or `message-body`). The body AAD also cryptographically binds it to the rotation-header ciphertext when a rotation block is present, preventing a header from one message being paired with another message's body.
 - `created_at` and recipient `inbox_seq` are not included in AAD: they are assigned by the server after the sender has prepared/encrypted the message. `sender_seq` is already allocated before encryption and can be included in AAD.
 
-This is a design proposal, not yet an implemented format. Non-rotation messages retain the ordinary body-encryption path. The proposed header field names are `wrapped_symmetric_key` and `new_public_key`. The nonce must remain available outside the ciphertext it authenticates (for example, in the rotation block's binary framing); putting the nonce only inside ciphertext encrypted with that nonce would make decryption impossible. Exact framing, canonical AAD encoding, key-derivation labels, and whether the outer envelope needs a new version number must be settled before implementation.
+The format is finalized for implementation with the following concrete encoding:
+
+- The outer envelope remains Pairwise protocol version 2: `{ v: 2, rotation?, data }`. The optional `rotation` and required `data` values are unpadded Base64URL binary frames. Each frame is exactly a 12-byte AES-GCM nonce followed by ciphertext and the 16-byte authentication tag.
+- `rotation` is encrypted with an AES-GCM key derived from the previously shared symmetric key using HKDF-SHA-256 and the purpose label `rotation-header`.
+- `data` is encrypted with an AES-GCM key derived from the body symmetric key using HKDF-SHA-256 and the purpose label `message-body`.
+- HKDF uses a SHA-256 digest of the fixed Pairwise v2 envelope protocol identifier as salt. The info value is the fixed protocol identifier, envelope version, direction, and purpose label, separated by ASCII `|`.
+- AAD is UTF-8 encoding of the canonical ASCII fields, separated by ASCII `|`: protocol identifier, envelope version, direction, decimal transport `sender_seq`, and purpose label. For `data`, when `rotation` is present, append `rotation=` followed by the exact Base64URL rotation frame. The rotation header AAD does not include the rotation frame itself.
+- `sender_seq` is allocated before encryption and is included in AAD. Server-assigned `created_at` and recipient `inbox_seq` are not included.
+- A receiver stages all key and RSA changes while decrypting. It first authenticates/decrypts `rotation` with a retained symmetric key, unwraps and validates the new symmetric key with a retained local RSA private key, then decrypts `data` with that new key. It commits the staged key-queue/RSA state only after the complete message has been decrypted and its Inbox effects have completed successfully. If any stage fails, the encrypted Inbox row remains pending and no key state is changed.
+- For an incoming message with no rotation block, the receiver tries the retained symmetric keys from both independent queues. After successful message processing, it prunes only older entries in the queue containing the key that authenticated the message. With a rotation block, the newly unwrapped key is appended to the queue belonging to the sender of that rotation; the same queue-pruning rule applies after the body is successfully processed.
+- The initial invitation-derived secret seeds both queues as the common bootstrap key. It remains available in the other queue when one queue independently retires its older entries; no cross-queue pruning occurs.
+- The invitation creator generates an RSA key pair when creating the invitation and encrypts its public key locally with the invitation-derived key before storing only that ciphertext in the invitation payload. The redeemer decrypts the public key locally and creates its own RSA key pair when redeeming. The first contact-link message carries a normal rotation header: it wraps a fresh symmetric key to the invitation creator's public key and includes the redeemer's new public key. Thus the first normal exchange moves off the invitation-derived key without a separate rotation message type.
+- Every later rotation creates a fresh symmetric key and RSA key pair. The sender wraps the symmetric key to the peer's current public RSA key and includes its new public RSA key. The receiver retains its RSA private keys until a successful unwrap proves that the peer has started using a newer local public key; then older private keys can be retired.
+- Rotation scheduling uses the server `created_at` of the participant's previous outgoing rotation message. This timestamp affects only that participant's next 24-hour rotation deadline, not key ordering or pruning.
+
+The inner message shape remains `{ type, seq, body }`; rotation is never a separate inner message type.
 ### Mandatory strict Outbox and Inbox ordering
 
 Strict per-contact ordering is a protocol invariant, not a best-effort optimization.
