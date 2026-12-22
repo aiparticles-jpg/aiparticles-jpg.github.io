@@ -22,7 +22,7 @@ The application stores local state in the `voicelink-pairwise` IndexedDB databas
 
 Application-owned tables are in the `private` schema, except `public.diagnostic_sessions`, which stores user-scoped diagnostics. Supabase-managed schemas such as `auth`, `realtime`, `storage`, and `vault` are platform infrastructure.
 
-The **Export current VoiceLink Supabase schema** workflow produces a schema-only snapshot of the current `public` and `private` schemas for fresh installations.
+The current database definition is kept in one schema baseline: `supabase/migrations/20261222120000_current_pairwise_schema.sql`. It contains the active `public` and `private` schema for fresh installations.
 
 ## Automated checks
 
