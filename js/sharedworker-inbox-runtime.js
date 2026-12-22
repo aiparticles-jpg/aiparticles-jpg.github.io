@@ -86,12 +86,16 @@ function openExistingDb() {
 }
 const recoveryRetryScheduler = createInboxRecoveryRetryScheduler({
   enqueue,
-  // Pairwise v2 is the only active Inbox protocol. Retry its durable cursor
-  // and encrypted outbox; the retired v1 quarantine/recovery path is no longer loaded.
+  // Keep the serialized queue dedicated to durable Inbox recovery. Optional
+  // outbox retries and diagnostics must never hold up a later Inbox INSERT.
   recover: async () => {
     await recoverPairwiseInbox("retry");
-    await retryPairwiseOutboxes();
-    await runPairwiseSenderHeadDiagnostics();
+    void retryPairwiseOutboxes().catch(error => broadcast("WORKER_ERROR", {
+      message: "Pairwise outbox retry: " + String(error?.message || error).slice(0, 300)
+    }));
+    void runPairwiseSenderHeadDiagnostics().catch(error => broadcast("WORKER_ERROR", {
+      message: "Pairwise sender-head diagnostic: " + String(error?.message || error).slice(0, 300)
+    }));
   },
   onError: error => broadcast("WORKER_ERROR", {
     message: "Повтор pairwise Inbox recovery: " + String(error?.message || error).slice(0, 300)
@@ -300,14 +304,16 @@ async function connect(port, id, token) {
         realtimeStatus = status;
         broadcast("REALTIME_STATUS", { status, snapshot: snapshot() });
         if (status === "SUBSCRIBED") {
-          enqueue(async () => {
-            await recoverPairwiseInbox("SUBSCRIBED");
-            await retryPairwiseOutboxes();
-            await runPairwiseSenderHeadDiagnostics();
-          }).catch(error => {
+          enqueue(() => recoverPairwiseInbox("SUBSCRIBED")).catch(error => {
             broadcast("WORKER_ERROR", { message: "Initial pairwise Inbox recovery: " + String(error?.message || error).slice(0, 300) });
             scheduleRecoveryRetry();
           });
+          void retryPairwiseOutboxes().catch(error => broadcast("WORKER_ERROR", {
+            message: "Initial pairwise outbox retry: " + String(error?.message || error).slice(0, 300)
+          }));
+          void runPairwiseSenderHeadDiagnostics().catch(error => broadcast("WORKER_ERROR", {
+            message: "Initial pairwise sender-head diagnostic: " + String(error?.message || error).slice(0, 300)
+          }));
         }
       });
   }
@@ -432,11 +438,11 @@ function handlePortMessage(port, message) {
       });
     });
   } else if (data.type === "RECOVER") {
-    enqueue(async () => {
-      await recoverPairwiseInbox("page-request");
-      await retryPairwiseOutboxes();
-    }).catch(error =>
+    enqueue(() => recoverPairwiseInbox("page-request")).catch(error =>
       send(port, "WORKER_ERROR", { message: "Pairwise Inbox recovery: " + String(error?.message || error).slice(0, 300) }));
+    void retryPairwiseOutboxes().catch(error => broadcast("WORKER_ERROR", {
+      message: "Pairwise outbox retry: " + String(error?.message || error).slice(0, 300)
+    }));
   } else if (data.type === "STATUS") {
     send(port, "STATUS", { snapshot: snapshot() });
   } else if (data.type === "DISCONNECT") {
