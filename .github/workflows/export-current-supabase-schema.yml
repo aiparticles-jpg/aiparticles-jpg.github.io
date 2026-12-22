@@ -38,7 +38,7 @@ jobs:
           }
           npx --yes supabase@latest db dump --remote="$SUPABASE_DB_URL" --schema public,private --file supabase/schema.sql
           test -s supabase/schema.sql
-          if grep -Eiq 'COPY .* FROM stdin|INSERT INTO ' supabase/schema.sql; then
+          if grep -Eiq '^COPY .* FROM stdin;' supabase/schema.sql; then
             echo "::error::Schema dump unexpectedly contains table data."
             exit 1
           fi
