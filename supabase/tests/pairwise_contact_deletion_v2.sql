@@ -7,6 +7,7 @@ declare
   v_b uuid;
   v_a_surrogate text := encode(extensions.gen_random_bytes(8), 'hex');
   v_b_surrogate text := encode(extensions.gen_random_bytes(8), 'hex');
+  v_key_fingerprint text := repeat('a', 64);
   v_ack record;
   v_after_delete record;
 begin
@@ -22,7 +23,8 @@ begin
     values(v_a,v_b,v_b_surrogate,v_a_surrogate);
     insert into public.diagnostic_sessions(user_id,captured_at,app_version,metadata,app_log,service_worker_log)
     values (v_a,clock_timestamp(),'test','{}'::jsonb,'pairwise contact '||v_a_surrogate,''),
-           (v_b,clock_timestamp(),'test','{}'::jsonb,'pairwise contact '||v_b_surrogate,'');
+           (v_b,clock_timestamp(),'test','{}'::jsonb,'pairwise contact '||v_b_surrogate,''),
+           (v_b,clock_timestamp(),'test','{}'::jsonb,'key_sha256='||v_key_fingerprint,'');
 
     perform set_config('request.jwt.claim.sub',v_a::text,true);
     perform set_config('request.jwt.claims',jsonb_build_object('sub',v_a::text,'role','authenticated','is_anonymous',true)::text,true);
@@ -36,7 +38,7 @@ begin
       raise exception 'live_pair_realtime_event_not_persisted';
     end if;
 
-    if public.delete_pairwise_contact_v1(v_a_surrogate) is not true then raise exception 'pair_delete_not_confirmed'; end if;
+    if public.delete_pairwise_contact_v1(v_a_surrogate,v_key_fingerprint) is not true then raise exception 'pair_delete_not_confirmed'; end if;
     if exists(select 1 from private.pairwise_contacts where user_a=v_a and user_b=v_b) then raise exception 'pair_identity_row_survived_delete'; end if;
     if exists(select 1 from private.pairwise_inbox_messages where (sender_id=v_a and recipient_id=v_b) or (sender_id=v_b and recipient_id=v_a)) then
       raise exception 'pair_messages_survived_delete';
@@ -50,7 +52,8 @@ begin
       raise exception 'pair_realtime_trace_survived_delete';
     end if;
     if exists(select 1 from public.diagnostic_sessions where user_id in (v_a,v_b)
-      and (app_log like '%'||v_a_surrogate||'%' or app_log like '%'||v_b_surrogate||'%')) then
+      and (app_log like '%'||v_a_surrogate||'%' or app_log like '%'||v_b_surrogate||'%'
+        or app_log like '%'||v_key_fingerprint||'%')) then
       raise exception 'pair_diagnostic_trace_survived_delete';
     end if;
 

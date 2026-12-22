@@ -9,13 +9,18 @@ const surrogate = "0123456789abcdef";
 test("pair deletion calls the server RPC and accepts only a generic success result", async () => {
   const calls = [];
   const supabase = { async rpc(name, args) { calls.push({ name, args }); return { data: true, error: null }; } };
-  assert.equal(await deletePairwiseContactV2(supabase, surrogate), true);
-  assert.deepEqual(calls, [{ name: "delete_pairwise_contact_v1", args: { p_contact_surrogate: surrogate } }]);
+  const secret = "N".repeat(43);
+  assert.equal(await deletePairwiseContactV2(supabase, surrogate, secret), true);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].name, "delete_pairwise_contact_v1");
+  assert.equal(calls[0].args.p_contact_surrogate, surrogate);
+  assert.match(calls[0].args.p_key_fingerprint, /^[0-9a-f]{64}$/);
+  assert.notEqual(calls[0].args.p_key_fingerprint, secret);
 });
 
 test("invalid local identifiers are rejected before contacting Supabase", async () => {
   let called = false;
-  await assert.rejects(deletePairwiseContactV2({ async rpc() { called = true; } }, "invalid"),
+  await assert.rejects(deletePairwiseContactV2({ async rpc() { called = true; } }, "invalid", "N".repeat(43)),
     /invalid_pairwise_contact_surrogate/);
   assert.equal(called, false);
 });
@@ -41,6 +46,7 @@ test("the app deletes on the server before erasing the local contact", async () 
     state: { connecting: false, callStarted: false, peerPresent: false, outgoingCall: false, incomingCall: false },
     isPairwiseUiPeer: () => true,
     getSupabaseClient: () => ({}),
+    getPairwiseContact: async () => ({ shared_secret: "N".repeat(43) }),
     deletePairwiseContactV2: async () => { calls.push("server-delete"); },
     deletePairwiseContactInWorker: async () => { calls.push("worker-delete"); },
     refreshContactOptions: async () => { calls.push("refresh"); },
@@ -68,6 +74,7 @@ test("a failed server deletion leaves the local contact untouched", async () => 
     state: { connecting: false, callStarted: false, peerPresent: false, outgoingCall: false, incomingCall: false },
     isPairwiseUiPeer: () => true,
     getSupabaseClient: () => ({}),
+    getPairwiseContact: async () => ({ shared_secret: "N".repeat(43) }),
     deletePairwiseContactV2: async () => { throw new Error("network unavailable"); },
     deletePairwiseContactInWorker: async () => { calls.push("worker-delete"); },
     refreshContactOptions: async () => { calls.push("refresh"); },
