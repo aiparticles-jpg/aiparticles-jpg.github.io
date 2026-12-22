@@ -61,11 +61,11 @@ test("local storage uses the current pairwise database schema", () => {
 });
 
 test("app, worker and harness cache versions are aligned", () => {
-  assert.match(runtime, /local-store\.js\?v=64/);
+  assert.match(runtime, /local-store\.js\?v=65/);
   assert.match(runtime, /pairwise-inbox-client-v2\.mjs\?v=22/);
   assert.match(runtime, /pairwise-sharedworker-inbox-v2\.mjs\?v=12/);
   assert.match(app, /sharedworker-inbox-runtime\.js\?v=91/);
-  assert.match(app, /local-store\.js\?v=64/);
+  assert.match(app, /local-store\.js\?v=65/);
   assert.match(bootstrap, /app\.js\?v=428/);
   assert.match(html, /bootstrap\.js\?v=77/);
 });
