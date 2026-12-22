@@ -298,8 +298,15 @@ export async function savePairwiseContact(contact) {
   };
   const displayName = contact.display_name === undefined ? existing?.display_name : (contact.display_name || undefined);
   const permission = contact.permission_ciphertext === undefined ? existing?.permission_ciphertext : (contact.permission_ciphertext || undefined);
+  const sharedSecret = contact.shared_secret === undefined ? existing?.shared_secret : contact.shared_secret;
+  const canonicalRole = contact.local_is_canonical_a === undefined ? existing?.local_is_canonical_a : contact.local_is_canonical_a;
   if (displayName) record.display_name = displayName; else delete record.display_name;
   if (permission) record.permission_ciphertext = permission; else delete record.permission_ciphertext;
+  if (sharedSecret) record.shared_secret = sharedSecret; else delete record.shared_secret;
+  if (canonicalRole !== undefined) record.local_is_canonical_a = canonicalRole;
+  if (existing && Object.prototype.hasOwnProperty.call(existing, "push_bootstrap_sent_at")) {
+    record.push_bootstrap_sent_at = existing.push_bootstrap_sent_at;
+  }
   for (const key of allowedKeys) {
     if (["contact_surrogate", "display_name", "permission_ciphertext"].includes(key)) continue;
     if (Object.prototype.hasOwnProperty.call(contact, key)) {
