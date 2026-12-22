@@ -113,6 +113,35 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
       return false;
     }
 
+    if (message.type === "rotation_response") {
+      if (typeof deps.handleRotationResponse !== "function") {
+        await quarantine("unsupported_pairwise_rotation_response");
+        return false;
+      }
+      if (await deps.handleRotationResponse({ contact, row, message }) !== true) {
+        await quarantine("invalid_pairwise_rotation_response");
+        return false;
+      }
+    }
+
+    // A request is carried inside the sender's next ordinary authenticated
+    // message, so it shares that message's strictly ordered sender sequence.
+    if (message.body.rotation_request !== undefined) {
+      if (typeof deps.handleRotationRequest !== "function" ||
+          await deps.handleRotationRequest({ contact, row, message }) !== true) {
+        await quarantine("invalid_pairwise_rotation_request");
+        return false;
+      }
+    }
+
+    if (typeof deps.onAuthenticatedMessage === "function") {
+      await deps.onAuthenticatedMessage({
+        contact, row, message,
+        keySlot: message.__pairwise_key_slot || "current",
+        keyDiagnostic: message.__pairwise_key_diagnostic || null
+      });
+    }
+
     // Internal message.seq remains owned by the existing conversation logic.
     // It is never compared with or substituted for the transport sender_seq.
     if (deps.isContactBlocked?.(contact.contact_surrogate)) return false;
