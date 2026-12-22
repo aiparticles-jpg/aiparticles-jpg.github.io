@@ -317,7 +317,10 @@ export async function getPairwiseContact(contactSurrogate) {
 export async function updatePairwiseContactRotation(contactSurrogate, patch) {
   const contact = validatePairwiseSurrogate(contactSurrogate);
   const allowed = new Set([
-    "shared_secret", "previous_secret", "pending_secret",
+    "shared_secret", "current_outgoing_secret", "locally_proposed_keys", "peer_proposed_keys",
+    "own_rsa_public_key", "own_rsa_private_key", "own_rsa_private_keys", "peer_rsa_public_key",
+    "last_outgoing_rotation_created_at", "pending_rotation_header", "pending_rotation_secret",
+    "previous_secret", "pending_secret",
     "shared_secret_created_at", "previous_secret_created_at", "previous_secret_fingerprint", "rotation_request_sent_at",
     "pending_rotation_request_id", "rotation_request_id",
     "rotation_request_public_key", "rotation_request_private_key",
@@ -327,10 +330,36 @@ export async function updatePairwiseContactRotation(contactSurrogate, patch) {
       Object.keys(patch).length === 0 || Object.keys(patch).some(key => !allowed.has(key))) {
     throw new TypeError("Invalid Pairwise rotation state update.");
   }
-  for (const key of ["shared_secret", "previous_secret", "pending_secret"]) {
+  for (const key of ["shared_secret", "current_outgoing_secret", "pending_rotation_secret", "previous_secret", "pending_secret"]) {
     if (Object.prototype.hasOwnProperty.call(patch, key) &&
-        patch[key] !== null && !/^[A-Za-z0-9_-]{43}$/.test(patch[key])) {
+        patch[key] !== null && (typeof patch[key] !== "string" || !PAIRWISE_SECRET_RE.test(patch[key]))) {
       throw new TypeError("Pairwise rotation key slot must contain a 256-bit Base64URL secret.");
+    }
+  }
+  for (const key of ["locally_proposed_keys", "peer_proposed_keys"]) {
+    if (Object.prototype.hasOwnProperty.call(patch, key) && patch[key] !== null) {
+      validatePairwiseKeyQueue(patch[key], key);
+    }
+  }
+  for (const key of ["own_rsa_public_key", "peer_rsa_public_key"]) {
+    if (Object.prototype.hasOwnProperty.call(patch, key) && patch[key] !== null &&
+        (typeof patch[key] !== "string" || !PAIRWISE_RSA_PUBLIC_RE.test(patch[key]))) {
+      throw new TypeError("Invalid Pairwise RSA public key.");
+    }
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, "own_rsa_private_key") && patch.own_rsa_private_key !== null) {
+    validatePairwisePrivateKey(patch.own_rsa_private_key);
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, "own_rsa_private_keys") && patch.own_rsa_private_keys !== null) {
+    validatePairwiseRsaPrivateKeys(patch.own_rsa_private_keys);
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, "pending_rotation_header") && patch.pending_rotation_header !== null) {
+    const header = patch.pending_rotation_header;
+    if (!header || typeof header !== "object" || Array.isArray(header) ||
+        Object.keys(header).sort().join(",") !== "new_public_key,wrapped_symmetric_key" ||
+        !PAIRWISE_RSA_PUBLIC_RE.test(header.new_public_key) ||
+        typeof header.wrapped_symmetric_key !== "string" || !/^[A-Za-z0-9_-]{300,800}$/.test(header.wrapped_symmetric_key)) {
+      throw new TypeError("Invalid pending Pairwise rotation header.");
     }
   }
   for (const key of ["pending_rotation_request_id", "rotation_request_id", "rotation_response_id"]) {
@@ -346,12 +375,10 @@ export async function updatePairwiseContactRotation(contactSurrogate, patch) {
     }
   }
   if (Object.prototype.hasOwnProperty.call(patch, "rotation_request_private_key") &&
-      patch.rotation_request_private_key !== null &&
-      (patch.rotation_request_private_key.type !== "private" ||
-       patch.rotation_request_private_key.algorithm?.name !== "RSA-OAEP")) {
-    throw new TypeError("Invalid local Pairwise RSA private key.");
+      patch.rotation_request_private_key !== null) {
+    validatePairwisePrivateKey(patch.rotation_request_private_key);
   }
-  for (const key of ["shared_secret_created_at", "previous_secret_created_at", "previous_secret_fingerprint", "rotation_request_sent_at"]) {
+  for (const key of ["shared_secret_created_at", "previous_secret_created_at", "last_outgoing_rotation_created_at", "previous_secret_fingerprint", "rotation_request_sent_at"]) {
     if (Object.prototype.hasOwnProperty.call(patch, key) && patch[key] !== null &&
         (typeof patch[key] !== "string" || (key.endsWith("_at")
           ? !Number.isFinite(Date.parse(patch[key])) : !/^[0-9a-f]{64}$/.test(patch[key])))) {
