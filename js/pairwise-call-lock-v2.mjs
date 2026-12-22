@@ -1,4 +1,4 @@
-const SURROGATE_RE = /^[0-9a-f]{64}$/;
+const SURROGATE_RE = /^[0-9a-f]{16}$/;
 
  /**
   * Best-effort exclusive per-contact call ownership across same-origin tabs.
