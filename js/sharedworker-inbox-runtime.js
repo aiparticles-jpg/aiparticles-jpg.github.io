@@ -188,6 +188,11 @@ async function handlePairwiseRotationRequest({ contact, message }) {
   }
   let stored = await getPairwiseContact(contact.contact_surrogate);
   if (!stored) return false;
+  if (message.__pairwise_key_slot === "pending") {
+    await promotePairwiseDecryptionKey({ contact, keySlot: "pending" });
+    stored = await getPairwiseContact(contact.contact_surrogate);
+    if (!stored) return false;
+  }
 
   if (stored.rotation_request_id && stored.rotation_request_private_key) {
     if (contact.local_is_canonical_a) {
