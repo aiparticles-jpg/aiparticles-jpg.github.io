@@ -133,7 +133,6 @@ async function resolveUnlinkedPairwiseContact(row) {
   const match = matches[0];
   return savePairwiseContact({
     contact_surrogate: row.sender_surrogate,
-    display_name: "Контакт",
     shared_secret: match.secret,
     local_is_canonical_a: match.localIsCanonicalA
   });
