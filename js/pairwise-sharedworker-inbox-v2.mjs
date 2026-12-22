@@ -108,25 +108,9 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
       if (deps.isContactBlocked?.(contact.contact_surrogate)) return false;
       await deps.handleCallMessage({ contact, row, message, senderSeq, inboxSeq });
       deps.onCallUpdated?.(contact.contact_surrogate, message.type, message.body.call_id);
-    } else if (message.type === "rotation_request" || message.type === "rotation_response") {
-      // Rotation bodies are validated and applied below, in sender sequence.
     } else {
       await quarantine("unsupported_pairwise_message_type");
       return false;
-    }
-
-    if (message.type === "rotation_request") {
-      if (typeof deps.handleRotationRequest !== "function" ||
-          await deps.handleRotationRequest({ contact, row, message }) !== true) {
-        await quarantine("invalid_pairwise_rotation_request");
-        return false;
-      }
-    } else if (message.type === "rotation_response") {
-      if (typeof deps.handleRotationResponse !== "function" ||
-          await deps.handleRotationResponse({ contact, row, message }) !== true) {
-        await quarantine("invalid_pairwise_rotation_response");
-        return false;
-      }
     }
 
     if (typeof deps.onAuthenticatedMessage === "function") {
