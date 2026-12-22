@@ -3,129 +3,159 @@ const SECRET_RE = /^[A-Za-z0-9_-]{43}$/;
 function validSecret(value) {
   return typeof value === "string" && SECRET_RE.test(value);
 }
-function validateQueue(value, name) {
-  if (!Array.isArray(value) || value.some(item => !validSecret(item))) {
+function queue(value, name, fallback) {
+  const result = value === undefined ? fallback.slice() : value;
+  if (!Array.isArray(result) || result.some(item => !validSecret(item)) ||
+      new Set(result).size !== result.length) {
     throw new TypeError("Invalid Pairwise " + name + " key queue.");
   }
-  return value.slice();
+  return result.slice();
 }
-
-/** Normalize the two independent proposal histories without comparing them. */
-export function normalizePairwiseKeyState(contact) {
-  if (!contact || typeof contact !== "object" || !validSecret(contact.shared_secret)) {
-    throw new TypeError("A Pairwise bootstrap secret is required.");
-  }
-  const bootstrap = contact.shared_secret;
-  const locallyProposed = contact.locally_proposed_keys === undefined
-    ? [bootstrap] : validateQueue(contact.locally_proposed_keys, "locally-proposed");
-  const peerProposed = contact.peer_proposed_keys === undefined
-    ? [bootstrap] : validateQueue(contact.peer_proposed_keys, "peer-proposed");
-  const outgoing = contact.current_outgoing_secret === undefined
-    ? bootstrap : contact.current_outgoing_secret;
-  if (!validSecret(outgoing)) throw new TypeError("Invalid Pairwise current outgoing secret.");
-  const retained = contact.retained_rsa_private_keys === undefined
+function rsaKeyList(contact) {
+  const list = contact.own_rsa_private_keys === undefined
     ? (contact.own_rsa_private_key && contact.own_rsa_public_key
       ? [{ public_key: contact.own_rsa_public_key, private_key: contact.own_rsa_private_key }]
       : [])
-    : contact.retained_rsa_private_keys;
-  if (!Array.isArray(retained) || retained.some(item =>
-    !item || typeof item !== "object" || typeof item.public_key !== "string" ||
+    : contact.own_rsa_private_keys;
+  if (!Array.isArray(list) || list.some(item =>
+    !item || typeof item.public_key !== "string" ||
     !item.private_key || item.private_key.type !== "private" ||
-    item.private_key.algorithm?.name !== "RSA-OAEP")) {
+    item.private_key.algorithm?.name !== "RSA-OAEP" ||
+    !item.private_key.usages?.includes("decrypt"))) {
     throw new TypeError("Invalid retained Pairwise RSA private-key list.");
   }
+  return list.slice();
+}
+
+/**
+ * One current outgoing key plus two independent inbound key histories.
+ * No timestamp, counter, or cross-queue comparison is used for key selection.
+ */
+export function normalizePairwiseKeyState(contact) {
+  if (!contact || typeof contact !== "object" || !validSecret(contact.shared_secret)) {
+    throw new TypeError("A Pairwise bootstrap/current outgoing secret is required.");
+  }
+  const bootstrap = contact.shared_secret;
+  const locallyProposed = queue(contact.locally_proposed_keys, "locally-proposed", [bootstrap]);
+  const peerProposed = queue(contact.peer_proposed_keys, "peer-proposed", [bootstrap]);
+  const outgoing = contact.current_outgoing_secret === undefined
+    ? bootstrap : contact.current_outgoing_secret;
+  if (!validSecret(outgoing)) throw new TypeError("Invalid Pairwise current outgoing secret.");
   return Object.freeze({
     locally_proposed_keys: locallyProposed,
     peer_proposed_keys: peerProposed,
     current_outgoing_secret: outgoing,
-    retained_rsa_private_keys: retained.slice(),
-    peer_rsa_public_key: contact.peer_rsa_public_key || null,
-    own_rsa_public_key: contact.own_rsa_public_key || null,
-    own_rsa_private_key: contact.own_rsa_private_key || null
+    own_rsa_private_keys: rsaKeyList(contact),
+    peer_rsa_public_key: contact.peer_rsa_public_key || null
   });
 }
 
-/** Incoming messages may use a key from either independent queue. */
+/**
+ * Return every distinct candidate. A bootstrap secret present in both queues
+ * is represented once with both locations; callers must test every candidate
+ * and must not invent a cross-queue priority.
+ */
 export function getPairwiseDecryptionCandidates(contact) {
   const state = normalizePairwiseKeyState(contact);
-  const result = [];
-  for (const [queue, name] of [
-    [state.peer_proposed_keys, "peer-proposed"],
-    [state.locally_proposed_keys, "locally-proposed"]
+  const bySecret = new Map();
+  for (const [name, keys] of [
+    ["locally-proposed", state.locally_proposed_keys],
+    ["peer-proposed", state.peer_proposed_keys]
   ]) {
-    for (let index = queue.length - 1; index >= 0; index--) {
-      result.push(Object.freeze({ queue: name, index, secret: queue[index] }));
-    }
+    keys.forEach((secret, index) => {
+      const existing = bySecret.get(secret);
+      if (existing) existing.locations.push({ queue: name, index });
+      else bySecret.set(secret, { secret, locations: [{ queue: name, index }] });
+    });
   }
-  return result;
+  return [...bySecret.values()].map(item => Object.freeze({
+    secret: item.secret,
+    locations: Object.freeze(item.locations.map(location => Object.freeze(location)))
+  }));
 }
 
-/** Build a new immutable key state after a fully processed incoming message. */
+/**
+ * Commit only after the whole incoming envelope and its application effects
+ * have succeeded. A rotation body is authenticated with the newly appended
+ * peer-proposed key; it prunes older entries in that queue only.
+ */
 export function applyPairwiseIncomingKeyTransition(contact, transition) {
   const state = normalizePairwiseKeyState(contact);
   if (!transition || typeof transition !== "object" ||
-      !["peer-proposed", "locally-proposed"].includes(transition.queue) ||
-      !Number.isInteger(transition.index) || transition.index < 0) {
-    throw new TypeError("Invalid Pairwise authenticated-key transition.");
+      !validSecret(transition.authenticatedSecret)) {
+    throw new TypeError("Invalid authenticated Pairwise key transition.");
   }
   let local = state.locally_proposed_keys.slice();
   let peer = state.peer_proposed_keys.slice();
-  const selected = transition.queue === "peer-proposed" ? peer : local;
-  if (transition.rotation) {
-    if (transition.queue !== "peer-proposed" ||
-        !validSecret(transition.newSecret) ||
+  let ownRsa = state.own_rsa_private_keys.slice();
+  let peerPublic = state.peer_rsa_public_key;
+
+  if (transition.rotation === true) {
+    if (!validSecret(transition.newSecret) ||
         typeof transition.newPublicKey !== "string" ||
         !Number.isInteger(transition.rsaPrivateKeyIndex) ||
         transition.rsaPrivateKeyIndex < 0 ||
-        transition.rsaPrivateKeyIndex >= state.retained_rsa_private_keys.length) {
+        transition.rsaPrivateKeyIndex >= ownRsa.length) {
       throw new TypeError("Invalid authenticated Pairwise rotation transition.");
     }
+    if (peer.includes(transition.newSecret)) throw new Error("pairwise_rotation_key_reuse");
     peer.push(transition.newSecret);
-    peer = peer.slice(peer.length - 1);
-  } else {
-    if (transition.index >= selected.length) throw new TypeError("Authenticated Pairwise key index is outside its queue.");
-    const pruned = selected.slice(transition.index);
-    if (transition.queue === "peer-proposed") peer = pruned;
-    else local = pruned;
-  }
-  let retained = state.retained_rsa_private_keys;
-  let peerPublic = state.peer_rsa_public_key;
-  if (transition.rotation) {
-    retained = retained.slice(transition.rsaPrivateKeyIndex);
+    // Successful body decryption used the just-appended key. Retire only
+    // older peer-proposed keys; locally-proposed history is untouched.
+    peer = peer.slice(-1);
+    ownRsa = ownRsa.slice(transition.rsaPrivateKeyIndex);
     peerPublic = transition.newPublicKey;
+  } else {
+    const localIndexes = local.map((key, index) => key === transition.authenticatedSecret ? index : -1).filter(index => index >= 0);
+    const peerIndexes = peer.map((key, index) => key === transition.authenticatedSecret ? index : -1).filter(index => index >= 0);
+    if (!localIndexes.length && !peerIndexes.length) throw new Error("pairwise_authenticated_key_not_in_queue");
+    // The bootstrap key starts in both queues. Until the histories diverge,
+    // its use cannot identify which independent queue should be pruned.
+    if (localIndexes.length && peerIndexes.length) {
+      return Object.freeze({ ...contact, locally_proposed_keys: local, peer_proposed_keys: peer });
+    }
+    if (localIndexes.length) local = local.slice(localIndexes[0]);
+    else peer = peer.slice(peerIndexes[0]);
   }
+
   return Object.freeze({
     ...contact,
     locally_proposed_keys: local,
     peer_proposed_keys: peer,
-    current_outgoing_secret: state.current_outgoing_secret,
-    retained_rsa_private_keys: retained,
+    own_rsa_private_keys: ownRsa,
+    own_rsa_public_key: ownRsa.length ? ownRsa[ownRsa.length - 1].public_key : contact.own_rsa_public_key,
+    own_rsa_private_key: ownRsa.length ? ownRsa[ownRsa.length - 1].private_key : contact.own_rsa_private_key,
     peer_rsa_public_key: peerPublic
   });
 }
 
-/** Apply a locally-created rotation only after its exact Outbox ciphertext is accepted. */
+/** Commit a local rotation only after the exact prepared Outbox item is accepted. */
 export function applyPairwiseOutgoingKeyTransition(contact, transition) {
   const state = normalizePairwiseKeyState(contact);
   if (!transition || !validSecret(transition.newSecret) ||
       typeof transition.newPublicKey !== "string" ||
       !transition.newPrivateKey || transition.newPrivateKey.type !== "private" ||
-      transition.newPrivateKey.algorithm?.name !== "RSA-OAEP") {
+      transition.newPrivateKey.algorithm?.name !== "RSA-OAEP" ||
+      !transition.newPrivateKey.usages?.includes("decrypt")) {
     throw new TypeError("Invalid prepared Pairwise outgoing rotation.");
   }
-  const local = state.locally_proposed_keys.concat(transition.newSecret);
-  const retained = state.retained_rsa_private_keys.slice();
-  if (state.own_rsa_private_key && state.own_rsa_public_key) {
-    retained.push({ public_key: state.own_rsa_public_key, private_key: state.own_rsa_private_key });
+  if (state.locally_proposed_keys.includes(transition.newSecret) ||
+      state.peer_proposed_keys.includes(transition.newSecret)) {
+    throw new Error("pairwise_rotation_key_reuse");
   }
-  retained.push({ public_key: transition.newPublicKey, private_key: transition.newPrivateKey });
+  const ownRsa = state.own_rsa_private_keys.concat([{
+    public_key: transition.newPublicKey,
+    private_key: transition.newPrivateKey
+  }]);
   return Object.freeze({
     ...contact,
-    locally_proposed_keys: local,
-    peer_proposed_keys: state.peer_proposed_keys,
+    shared_secret: transition.newSecret,
     current_outgoing_secret: transition.newSecret,
+    locally_proposed_keys: state.locally_proposed_keys.concat(transition.newSecret),
+    peer_proposed_keys: state.peer_proposed_keys,
+    own_rsa_private_keys: ownRsa,
     own_rsa_public_key: transition.newPublicKey,
     own_rsa_private_key: transition.newPrivateKey,
-    retained_rsa_private_keys: retained
+    ...(transition.serverCreatedAt ? { last_outgoing_rotation_created_at: transition.serverCreatedAt } : {})
   });
 }
