@@ -1237,6 +1237,10 @@ async function startSupabaseInbox(){
     debug("[SharedWorker Inbox] pairwise transport подключён; instance="+message.instanceId+"; cursor="+String(message.cursor||"0")+".");
    }else if(message.type==="SESSION_UPDATE_RESULT"){
     debug("[SharedWorker Auth] обновление JWT "+(message.ok?"принято":"не принято")+"; realtime="+String(message.realtimeStatus||"unknown")+(message.reason?"; причина="+String(message.reason):"")+".");
+   }else if(message.type==="PAIRWISE_CONTACT_LINKED"){
+    void refreshContactOptions(els.peer.value).catch(error=>
+     debug("[pairwise invitations] не удалось обновить адресную книгу после сообщения о связывании: "+(error.message||String(error))+".")
+    );
    }else if(message.type==="PAIRWISE_PUSH_PERMISSION_UPDATED"){
     void refreshContactOptions(els.peer.value).catch(error=>
      debug("[pairwise push] не удалось обновить разрешение контакта: "+(error.message||String(error))+".")
