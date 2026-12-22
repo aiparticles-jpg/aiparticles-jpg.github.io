@@ -65,7 +65,7 @@ test("Pairwise push test harness uses current invitation, inbox and worker contr
  assert.match(harness,/queueAndSubmitPairwiseMessageV2/);
  assert.match(harness,/fetchPairwiseInboxV2/);
  assert.match(harness,/VL_PUSH_RECEIVED/);
- assert.match(page,/pairwise-test\.mjs\?v=45/);
+ assert.match(page,/pairwise-test\.mjs\?v=46/);
  assert.match(harness,/local-store\.js\?v=65/);
  assert.match(e2e,/parsedInvite\.hash\.slice\(1\)/);
 });
