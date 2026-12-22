@@ -1,15 +1,21 @@
-name: VoiceLink Chromium startup smoke test
-# Pairwise migration gate: browser startup plus IndexedDB v7-to-v8 migration.
+name: VoiceLink Chromium startup and fresh storage test
 
 on:
+  pull_request:
+    paths:
+      - "index.html"
+      - "css/**"
+      - "js/**"
+      - "tests/browser-startup-smoke.mjs"
+      - "tests/pairwise-local-store-browser.mjs"
+      - "tests/pairwise-local-store-harness.html"
+      - ".github/workflows/voicelink-browser-smoke.yml"
   push:
     paths:
       - "index.html"
       - "css/**"
       - "js/**"
       - "tests/browser-startup-smoke.mjs"
-      - "tests/sharedworker-supabase-client-mock.mjs"
-      - "tests/sharedworker-supabase-realtime-mock.mjs"
       - "tests/pairwise-local-store-browser.mjs"
       - "tests/pairwise-local-store-harness.html"
       - ".github/workflows/voicelink-browser-smoke.yml"
@@ -31,26 +37,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.x"
       - name: Install Playwright and Chromium
         run: |
-          npm install --no-save playwright
+          npm install --no-save --no-package-lock playwright
           npx playwright install --with-deps chromium
       - name: Serve VoiceLink
         run: |
           python3 -m http.server 4173 --bind 127.0.0.1 > /tmp/voicelink-http.log 2>&1 &
           echo $! > /tmp/voicelink-http.pid
           for attempt in $(seq 1 30); do
-            if curl --fail --silent http://127.0.0.1:4173/ > /dev/null; then
-              exit 0
-            fi
+            if curl --fail --silent http://127.0.0.1:4173/ > /dev/null; then exit 0; fi
             sleep 1
           done
           cat /tmp/voicelink-http.log
           exit 1
-      - name: Launch app and verify browser startup
+      - name: Verify current app startup
         run: node tests/browser-startup-smoke.mjs
-      - name: Verify pairwise local store migration, activity, and deletion
+      - name: Verify fresh pairwise IndexedDB schema
         run: node tests/pairwise-local-store-browser.mjs
