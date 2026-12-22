@@ -2,7 +2,7 @@
   "name": "voicelink-pairwise-push",
   "version": "2.0.0",
   "private": true,
-  "description": "Pairwise push delivery service for VoiceLink",
+  "description": "Pairwise push delivery service and isolated E2E database client",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
@@ -11,6 +11,7 @@
     "node": ">=20"
   },
   "dependencies": {
-    "express": "4.21.2"
+    "express": "4.21.2",
+    "pg": "8.16.3"
   }
 }
