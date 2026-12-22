@@ -1,18 +1,17 @@
 import {
   enqueuePairwiseOutboxMessage,
-  ensurePairwiseOutboxTransportSequence,
   savePairwiseOutboxEnvelope,
   deletePairwiseOutboxMessage,
   listPairwiseOutboxMessages,
   addPairwiseConversationEvent,
   updatePairwiseConversationDeliveryStatus,
   markPairwisePushBootstrapSent
-} from "./local-store.js?v=60";
+} from "./local-store.js?v=62";
 import {
   encryptPairwiseEnvelopeV2,
   decryptPairwiseEnvelopeV2
 } from "./pairwise-envelope-v2.mjs?v=3";
-import { fingerprintKeyMaterial, fingerprintPairwiseDerivedKey } from "./key-diagnostics.mjs?v=2";
+import { fingerprintKeyMaterial, fingerprintPairwiseDerivedKey } from "./key-diagnostics.mjs?v=3";
 
 const SURROGATE_RE = /^[0-9a-f]{16}$/;
 
