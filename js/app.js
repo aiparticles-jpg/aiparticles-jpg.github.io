@@ -1027,7 +1027,7 @@ function renderContactList(contacts){
   els.contactListItems.append(item);
  }
 }
-async function refreshContactOptions(selectUserId=""){
+async function refreshContactOptions(selectPeerId=""){
  const pairwiseContacts=await listPairwiseContacts();
  let contacts=pairwiseContacts.filter(contact=>typeof contact.shared_secret==="string"&&typeof contact.local_is_canonical_a==="boolean").map(contact=>({peer_id:pairwiseUiPeerId(contact.contact_surrogate),name:contact.display_name||"Контакт",contact_surrogate:contact.contact_surrogate,last_interaction_at:contact.last_interaction_at||contact.updated_at||contact.created_at||null}));
  const callOverlayOpen=!els.callScreen.classList.contains("hidden");
@@ -1040,8 +1040,8 @@ async function refreshContactOptions(selectUserId=""){
  els.peer.disabled=contacts.length===0;
  if(callOverlayOpen){
   if(previousPeer&&contacts.some(contact=>contact.peer_id===previousPeer))els.peer.value=previousPeer;
- }else if(selectUserId&&contacts.some(contact=>contact.peer_id===selectUserId)){
-  els.peer.value=selectUserId;
+ }else if(selectPeerId&&contacts.some(contact=>contact.peer_id===selectPeerId)){
+  els.peer.value=selectPeerId;
  }
  contactsLoaded=true;
  renderContactList(contacts);
