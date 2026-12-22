@@ -108,6 +108,8 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
       if (deps.isContactBlocked?.(contact.contact_surrogate)) return false;
       await deps.handleCallMessage({ contact, row, message, senderSeq, inboxSeq });
       deps.onCallUpdated?.(contact.contact_surrogate, message.type, message.body.call_id);
+    } else if (message.type === "rotation_response") {
+      // The exact response body is checked by the rotation handler below.
     } else {
       await quarantine("unsupported_pairwise_message_type");
       return false;
