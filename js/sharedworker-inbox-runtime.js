@@ -9,14 +9,14 @@ import {
   listIssuedPairwiseInvitations, deleteIssuedPairwiseInvitation, savePairwiseContact, deletePairwiseContact,
   getPairwiseContact, updatePairwiseContactRotation
 } from "./local-store.js?v=68";
-import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=27";
+import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=28";
 import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=20";
 import {
   decryptPairwiseRotationHeaderV2,
   decryptPairwiseRotationBodyV2
-} from "./pairwise-rotation-envelope-v2.mjs?v=1";
+} from "./pairwise-rotation-envelope-v2.mjs?v=2";
 import { unwrapPairwiseRotationKey } from "./pairwise-rotation-keys-v2.mjs?v=2";
-import { applyPairwiseIncomingKeyTransition } from "./pairwise-key-state-v2.mjs?v=1";
+import { applyPairwiseIncomingKeyTransition } from "./pairwise-key-state-v2.mjs?v=2";
 import { reducePairwiseCallSignal } from "./pairwise-call-domain-v2.mjs?v=2";
 import { createInboxRecoveryRetryScheduler } from "./supabase-inbox-recovery-retry.mjs";
 
