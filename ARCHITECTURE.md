@@ -87,9 +87,9 @@ The browser may also keep a local record of already-used invitation hashes/ident
 
 AES-GCM authentication must bind the encrypted public key to the specific invitation and its purpose using authenticated associated data (AAD). Nonces must be generated and managed according to AES-GCM requirements. Replaying the same unchanged authenticated ciphertext for the same invitation does not disclose the invitation ID or permit public-key substitution; do not add a separate cryptographic rollback mechanism solely for that replay case. One-time redemption remains enforced by the existing consume mechanism.
 
-### Pairwise symmetric-key and RSA-key rotation target
+### Pairwise symmetric-key and RSA-key rotation
 
-This is the planned replacement for the existing request/response rotation implementation. Do not treat the older `rotation_request` / `rotation_response` handlers or `current/previous/pending` slot model as the target design.
+This is the implemented Pairwise v2 rotation protocol. Legacy request/response rotation messages and the `current/previous/pending` slot model are removed and must not be reintroduced.
 
 - Each participant has exactly one current outgoing symmetric key.
 - Each participant retains two separate ordered queues of symmetric decryption keys: (1) keys proposed by this participant, ordered by the local order in which they were created; and (2) keys proposed by the peer, ordered by the order in which the proposals are received and processed. There is no fixed count limit.
