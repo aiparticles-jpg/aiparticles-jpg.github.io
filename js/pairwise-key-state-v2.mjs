@@ -98,7 +98,7 @@ export function applyPairwiseIncomingKeyTransition(contact, transition) {
         transition.rsaPrivateKeyIndex >= ownRsa.length) {
       throw new TypeError("Invalid authenticated Pairwise rotation transition.");
     }
-    if (peer.includes(transition.newSecret)) throw new Error("pairwise_rotation_key_reuse");
+    if (local.includes(transition.newSecret) || peer.includes(transition.newSecret)) throw new Error("pairwise_rotation_key_reuse");
     peer.push(transition.newSecret);
     // Successful body decryption used the just-appended key. Retire only
     // older peer-proposed keys; locally-proposed history is untouched.
