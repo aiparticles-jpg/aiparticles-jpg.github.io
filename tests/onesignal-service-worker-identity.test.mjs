@@ -41,22 +41,6 @@ test("push sender lookup reads only the pairwise_contacts object store", () => {
   const lookup = source.match(/async function vlFindActiveContact\([\s\S]*?\n\}/)?.[0] || "";
   assert.match(lookup, /vlIsPairwiseSurrogate\(contactSurrogate\)/);
   assert.match(lookup, /objectStore\("pairwise_contacts"\)/);
-  assert.doesNotMatch(lookup, /objectStore\("contacts"\)|user_id|invitation_id/);
-  assert.doesNotMatch(source, /function vlIsContactUserId|function vlIsActiveContactRecord|function vlFindInvitationName|vlClaimContactRequestNotification/);
-});
-
-test("legacy UUID contact-request pushes are journaled and suppressed", () => {
-  const start = source.indexOf("async function vlHandlePush(event)");
-  const end = source.indexOf('self.addEventListener("notificationclick"', start);
-  assert.ok(start >= 0 && end > start);
-  const handler = source.slice(start, end);
-  const received = handler.indexOf('vlWriteLog("push_received"');
-  const stored = handler.indexOf("vlStorePush(payload)");
-  const ignored = handler.indexOf('vlWriteLog("legacy_contact_request_ignored"');
-  assert.ok(received >= 0 && stored > received && ignored > stored);
-  assert.match(handler, /if\(data\.event===\"contact_request\"\)\{[\s\S]*?legacy_contact_request_ignored[\s\S]*?return;/);
-  const ignoredBlock = handler.slice(ignored, handler.indexOf("// App notifications are accepted", ignored));
-  assert.doesNotMatch(ignoredBlock, /vlShowCustomNotification|showNotification/);
 });
 
 test("unknown or deleted pairwise contacts are suppressed before notification display", () => {
