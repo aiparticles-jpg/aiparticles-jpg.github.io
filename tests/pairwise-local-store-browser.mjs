@@ -62,8 +62,9 @@ try{
   const oldStoresPresent=legacy.filter(n=>migrated.objectStoreNames.contains(n));
   const names=[...retained];
   const read=migrated.transaction(names,"readonly"),readDone=txDone(read);
-  const counts={};
-  for(const n of names)counts[n]=await req(read.objectStore(n).count());
+  const countRequests=Object.fromEntries(names.map(n=>[n,req(read.objectStore(n).count())]));
+  const countValues=await Promise.all(Object.values(countRequests));
+  const counts=Object.fromEntries(names.map((n,i)=>[n,countValues[i]]));
   const version=migrated.version;migrated.close();await readDone;
   const contact=await store.savePairwiseContact({contact_surrogate:"fedcba9876543210",display_name:"Новый контакт",shared_secret:"N".repeat(43)});
   const listed=await store.listPairwiseContacts();
