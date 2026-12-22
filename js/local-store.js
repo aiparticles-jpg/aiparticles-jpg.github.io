@@ -1,5 +1,5 @@
-const DB_NAME = "voicelink-local";
-const DB_VERSION = 12;
+const DB_NAME = "voicelink-local-pairwise-v2";
+const DB_VERSION = 1;
 const HISTORY_LIMIT = 10;
 
 let databasePromise;
@@ -11,85 +11,38 @@ function openDatabase() {
   openingPromise = new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
 
-    request.onupgradeneeded = event => {
+    request.onupgradeneeded = () => {
       const db = request.result;
+      for (const name of [...db.objectStoreNames]) db.deleteObjectStore(name);
 
-      if (!db.objectStoreNames.contains("meta")) {
-        db.createObjectStore("meta", { keyPath: "key" });
-      }
-      for (const name of ["contacts", "history", "conversation", "supabase_outbox", "supabase_inbox_quarantine"]) {
-        if (db.objectStoreNames.contains(name)) db.deleteObjectStore(name);
-      }
-      if (!db.objectStoreNames.contains("invitations")) db.createObjectStore("invitations", { keyPath: "id" });
-      if (!db.objectStoreNames.contains("pairwise_contacts")) {
-        const pairwise = db.createObjectStore("pairwise_contacts", { keyPath: "contact_surrogate" });
-        pairwise.createIndex("updated_at", "updated_at");
-      }
-      if (!db.objectStoreNames.contains("pairwise_conversation")) {
-        const store = db.createObjectStore("pairwise_conversation", { keyPath: "id" });
-        store.createIndex("contact_surrogate", "contact_surrogate");
-        store.createIndex("created_at", "created_at");
-      }
-      if (!db.objectStoreNames.contains("pairwise_call_history")) {
-        const store = db.createObjectStore("pairwise_call_history", { keyPath: "id" });
-        store.createIndex("contact_surrogate", "contact_surrogate");
-        store.createIndex("created_at", "created_at");
-      }
-      if (!db.objectStoreNames.contains("pairwise_outbox")) {
-        const store = db.createObjectStore("pairwise_outbox", { keyPath: "id" });
-        store.createIndex("contact_surrogate", "contact_surrogate");
-        store.createIndex("status", "status");
-      }
-      if (!db.objectStoreNames.contains("pairwise_sequence")) {
-        db.createObjectStore("pairwise_sequence", { keyPath: "contact_surrogate" });
-      }
-      if (!db.objectStoreNames.contains("pairwise_transport_sequence")) {
-        db.createObjectStore("pairwise_transport_sequence", { keyPath: "contact_surrogate" });
-      }
-      if (!db.objectStoreNames.contains("pairwise_inbox_pending")) {
-        const store = db.createObjectStore("pairwise_inbox_pending", { keyPath: "id" });
-        store.createIndex("contact_surrogate", "contact_surrogate");
-      }
-      let pairwiseQuarantine;
-      if (!db.objectStoreNames.contains("pairwise_quarantine")) {
-        pairwiseQuarantine = db.createObjectStore("pairwise_quarantine", { keyPath: "id" });
-        pairwiseQuarantine.createIndex("contact_surrogate", "contact_surrogate");
-      } else {
-        pairwiseQuarantine = request.transaction.objectStore("pairwise_quarantine");
-      }
-      if (pairwiseQuarantine.indexNames.contains("recipient_seq")) {
-        pairwiseQuarantine.deleteIndex("recipient_seq");
-      }
-      if (!pairwiseQuarantine.indexNames.contains("inbox_seq")) {
-        pairwiseQuarantine.createIndex("inbox_seq", "inbox_seq");
-      }
-      // Rename the local diagnostic field with the server Inbox sequence.
-      const quarantineCursor = pairwiseQuarantine.openCursor();
-      quarantineCursor.onsuccess = () => {
-        const cursor = quarantineCursor.result;
-        if (!cursor) return;
-        const record = cursor.value;
-        if (record.recipient_seq !== undefined && record.inbox_seq === undefined) {
-          record.inbox_seq = record.recipient_seq;
-          delete record.recipient_seq;
-          cursor.update(record);
-        }
-        cursor.continue();
-      };
-      if (!db.objectStoreNames.contains("pairwise_pending_call_cancel")) {
-        const store = db.createObjectStore("pairwise_pending_call_cancel", { keyPath: "id" });
-        store.createIndex("contact_surrogate", "contact_surrogate");
-        store.createIndex("valid_until", "valid_until");
-      }
-      if (!db.objectStoreNames.contains("pairwise_meta")) {
-        db.createObjectStore("pairwise_meta", { keyPath: "key" });
-      }
-
+      db.createObjectStore("meta", { keyPath: "key" });
+      db.createObjectStore("invitations", { keyPath: "id" });
+      const contacts = db.createObjectStore("pairwise_contacts", { keyPath: "contact_surrogate" });
+      contacts.createIndex("updated_at", "updated_at");
+      const conversation = db.createObjectStore("pairwise_conversation", { keyPath: "id" });
+      conversation.createIndex("contact_surrogate", "contact_surrogate");
+      conversation.createIndex("created_at", "created_at");
+      const calls = db.createObjectStore("pairwise_call_history", { keyPath: "id" });
+      calls.createIndex("contact_surrogate", "contact_surrogate");
+      calls.createIndex("created_at", "created_at");
+      const outbox = db.createObjectStore("pairwise_outbox", { keyPath: "id" });
+      outbox.createIndex("contact_surrogate", "contact_surrogate");
+      outbox.createIndex("status", "status");
+      db.createObjectStore("pairwise_sequence", { keyPath: "contact_surrogate" });
+      db.createObjectStore("pairwise_transport_sequence", { keyPath: "contact_surrogate" });
+      const pending = db.createObjectStore("pairwise_inbox_pending", { keyPath: "id" });
+      pending.createIndex("contact_surrogate", "contact_surrogate");
+      const quarantine = db.createObjectStore("pairwise_quarantine", { keyPath: "id" });
+      quarantine.createIndex("contact_surrogate", "contact_surrogate");
+      quarantine.createIndex("inbox_seq", "inbox_seq");
+      const pendingCancel = db.createObjectStore("pairwise_pending_call_cancel", { keyPath: "id" });
+      pendingCancel.createIndex("contact_surrogate", "contact_surrogate");
+      pendingCancel.createIndex("valid_until", "valid_until");
+      db.createObjectStore("pairwise_meta", { keyPath: "key" });
+    };
 
     request.onsuccess = () => {
       const db = request.result;
-      // A browser may close an idle connection (or another tab may request
-      // a schema upgrade). Never keep a closed connection in the shared cache.
       const invalidateConnection = () => {
         if (databasePromise === openingPromise) databasePromise = null;
       };
@@ -106,7 +59,7 @@ function openDatabase() {
     };
     request.onblocked = () => {
       if (databasePromise === openingPromise) databasePromise = null;
-      reject(new Error("Local storage upgrade is blocked by another open tab."));
+      reject(new Error("Local storage reset is blocked by another open tab."));
     };
   });
 
