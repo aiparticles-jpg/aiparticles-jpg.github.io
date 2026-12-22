@@ -1257,7 +1257,8 @@ async function startSupabaseInbox(){
    sharedInboxTransportActive=true;
    sharedInboxPort.addEventListener("message",async event=>{
     const message=event.data||{};
-    if(message.type==="PAIRWISE_OUTBOUND_MESSAGE_RESULT"||message.type==="PAIRWISE_CONTACT_DELETE_RESULT"){
+    if(message.type==="PAIRWISE_OUTBOUND_MESSAGE_RESULT"||message.type==="PAIRWISE_CONTACT_DELETE_RESULT"||
+       message.type==="PAIRWISE_CONTACT_DELETE_PHASE_RESULT"){
      const pending=sharedInboxPublishRequests.get(message.requestId);
      if(pending){
       clearTimeout(pending.timeout);sharedInboxPublishRequests.delete(message.requestId);
@@ -1408,16 +1409,29 @@ async function deleteSelectedContact(){
  }
  const contactSurrogate=peer.slice("pairwise:".length);
  els.confirmDeleteContact.disabled=true;
+ let workerBlocked=false;
+ let serverDeleted=false;
  try{
   const contact=await getPairwiseContact(contactSurrogate);
+  if(sharedInboxTransportActive&&sharedInboxPort){
+   workerBlocked=true;
+   await setPairwiseContactDeletionPhase("BEGIN_DELETE_PAIRWISE_CONTACT",contactSurrogate);
+  }
   await deletePairwiseContactV2(getSupabaseClient(),contactSurrogate,contact?.shared_secret||null);
-  await deletePairwiseContactInWorker(contactSurrogate);
+  serverDeleted=true;
+  await deletePairwiseContactInWorker(contactSurrogate,contact?.shared_secret||null);
+  workerBlocked=false;
   await refreshContactOptions();
   closeContactScreen();
   clearError();
   setStatus("Контакт удалён","Чтобы снова связаться, нужно будет заново обменяться приглашениями.","idle");
  }catch(error){
-  showError("Не удалось удалить контакт: "+(error.message||String(error)));
+  if(workerBlocked&&!serverDeleted){
+   await setPairwiseContactDeletionPhase("ABORT_DELETE_PAIRWISE_CONTACT",contactSurrogate).catch(abortError=>
+    debug("[pairwise deletion] Не удалось снять временную блокировку: "+(abortError.message||String(abortError))));
+   workerBlocked=false;
+  }
+  showError((serverDeleted?"Контакт удалён на сервере, но локальная очистка не завершилась: ":"Не удалось удалить контакт: ")+(error.message||String(error)));
   closeContactDeleteScreen();
  }finally{updateCallButtons()}
 }
@@ -2018,20 +2032,24 @@ async function publishPairwiseMessageInWorker(contact,text){
  return publishPairwiseTypedMessageInWorker(contact,"text",{text});
 }
 
-async function deletePairwiseContactInWorker(contactSurrogate){
- if(!sharedInboxTransportActive||!sharedInboxPort)return deletePairwiseContact(contactSurrogate);
+async function setPairwiseContactDeletionPhase(type,contactSurrogate){
+ if(!sharedInboxTransportActive||!sharedInboxPort)return false;
+ const requestId="pairwise-delete-phase-"+(++sharedInboxDecryptRequestCounter);
+ return new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>{sharedInboxPublishRequests.delete(requestId);reject(new Error("SharedWorker не подтвердил фазу удаления контакта."));},30000);
+  sharedInboxPublishRequests.set(requestId,{resolve,reject,timeout});
+  try{sharedInboxPort.postMessage({type,requestId,contactSurrogate,localUserId:state.supabaseUserId});}
+  catch(error){clearTimeout(timeout);sharedInboxPublishRequests.delete(requestId);reject(error);}
+ });
+}
+async function deletePairwiseContactInWorker(contactSurrogate,sharedSecret=null){
+ if(!sharedInboxTransportActive||!sharedInboxPort)return deletePairwiseContact(contactSurrogate,sharedSecret);
  const requestId="pairwise-delete-"+(++sharedInboxDecryptRequestCounter);
  return new Promise((resolve,reject)=>{
-  const timeout=setTimeout(()=>{
-   sharedInboxPublishRequests.delete(requestId);
-   reject(new Error("SharedWorker не подтвердил удаление контакта."));
-  },30000);
+  const timeout=setTimeout(()=>{sharedInboxPublishRequests.delete(requestId);reject(new Error("SharedWorker не подтвердил удаление контакта."));},30000);
   sharedInboxPublishRequests.set(requestId,{resolve,reject,timeout});
-  try{
-   sharedInboxPort.postMessage({type:"DELETE_PAIRWISE_CONTACT",requestId,contactSurrogate,localUserId:state.supabaseUserId});
-  }catch(error){
-   clearTimeout(timeout);sharedInboxPublishRequests.delete(requestId);reject(error);
-  }
+  try{sharedInboxPort.postMessage({type:"DELETE_PAIRWISE_CONTACT",requestId,contactSurrogate,sharedSecret,localUserId:state.supabaseUserId});}
+  catch(error){clearTimeout(timeout);sharedInboxPublishRequests.delete(requestId);reject(error);}
  });
 }
 async function publishPairwiseTypedMessageInWorker(contact,messageType,body,dedupeKey=null){
