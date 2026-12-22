@@ -57,16 +57,18 @@ test("Inbox cursor stores inbox_seq monotonically and permits zero as first row"
   assert.equal(writes[0].inbox_seq, "0");
 });
 
-test("legacy UUID Inbox cursor is not copied into pairwise metadata", () => {
-  assert.doesNotMatch(storeSource, /metaByKey\.get\("supabase_inbox_cursor:"\s*\+\s*localUserId\.toLowerCase\(\)\)/);
-  assert.match(storeSource, /pairwise_v3_inbox_cursor/);
+test("fresh local database has no upgrade or data-copy path", () => {
+  assert.match(storeSource, /const DB_NAME = "voicelink-pairwise"/);
+  assert.match(storeSource, /const DB_VERSION = 1/);
+  assert.doesNotMatch(storeSource, /oldVersion|deleteObjectStore|copyAndDropLegacyStores/);
+  assert.doesNotMatch(storeSource, /conversation_context|invitation_key_hash|legacy UUID/);
 });
 
 test("local and SharedWorker IndexedDB versions and cache-bust chain match", () => {
-  assert.match(storeSource, /const DB_VERSION = 12/);
+  assert.match(storeSource, /const DB_VERSION = 1/);
   assert.match(storeSource, /pairwise_transport_sequence/);
   assert.match(storeSource, /pairwise_inbox_pending/);
-  assert.match(runtime, /const DB_VERSION = 12/);
+  assert.match(runtime, /const DB_VERSION = 1/);
   assert.match(runtime, /local-store\.js\?v=63/);
   assert.match(runtime, /pairwise-inbox-client-v2\.mjs\?v=22/);
   assert.match(runtime, /pairwise-sharedworker-inbox-v2\.mjs\?v=12/);
