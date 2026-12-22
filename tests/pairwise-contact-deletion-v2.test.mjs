@@ -138,15 +138,15 @@ test("a local cleanup failure after server commit keeps the worker blocked", asy
 test("deleted contact identifiers and key fingerprints are scrubbed from diagnostic buffers", async () => {
   const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
   const start = app.indexOf("function scrubPairwiseContactDiagnosticTraces(");
-  const end = app.indexOf("\\n}", start);
+  const end = app.indexOf("\n}", start);
   assert.ok(start >= 0 && end > start, "diagnostic scrubber must exist");
   const source = app.slice(start, end + 2);
-  const appLog = { textContent: "unrelated event\\ncontact=0123456789abcdef\\nshort=01234567\\nsha256=" + "f".repeat(64) };
-  const workerLog = { textContent: "other contact\\nworker=0123456789ab\\nkeep this" };
+  const appLog = { textContent: "unrelated event\ncontact=0123456789abcdef\nshort=01234567\nsha256=" + "f".repeat(64) };
+  const workerLog = { textContent: "other contact\nworker=0123456789ab\nkeep this" };
   const context = { els: { debugLog: appLog, swDebugLog: workerLog } };
-  vm.runInNewContext(source + '\\nscrubPairwiseContactDiagnosticTraces("0123456789abcdef","' + "f".repeat(64) + '")', context);
+  vm.runInNewContext(source + '\nscrubPairwiseContactDiagnosticTraces("0123456789abcdef","' + "f".repeat(64) + '")', context);
   assert.equal(appLog.textContent, "unrelated event");
-  assert.equal(workerLog.textContent, "other contact\\nkeep this");
+  assert.equal(workerLog.textContent, "other contact\nkeep this");
 });
 
 test("SharedWorker deletion blocks in-flight invitation relinking and serializes cleanup", async () => {
@@ -155,8 +155,8 @@ test("SharedWorker deletion blocks in-flight invitation relinking and serializes
   assert.match(worker, /const deletedPairwiseSurrogates = new Set\(\)/);
   assert.match(worker, /const deletingPairwiseSurrogates = new Set\(\)/);
   assert.match(worker, /BEGIN_DELETE_PAIRWISE_CONTACT/);
-  assert.match(worker, /fingerprintKeyMaterial\\(sharedSecret, "shared-secret"\\)/);
-  assert.match(worker, /broadcast\\("PAIRWISE_CONTACT_DELETED", \\{ contactSurrogate, keyFingerprint \\}\\)/);
+  assert.match(worker, /fingerprintKeyMaterial\(sharedSecret, "shared-secret"\)/);
+  assert.match(worker, /broadcast\("PAIRWISE_CONTACT_DELETED", \{ contactSurrogate, keyFingerprint \}\)/);
   assert.match(worker, /ABORT_DELETE_PAIRWISE_CONTACT/);
   assert.match(worker, /deletedPairwiseSurrogates\.add\(contactSurrogate\)/);
   const block = worker.indexOf('deletedPairwiseSurrogates.add(contactSurrogate)');
@@ -166,6 +166,9 @@ test("SharedWorker deletion blocks in-flight invitation relinking and serializes
   assert.match(worker, /deletedPairwiseSurrogates\.has\(row\.sender_surrogate\) \|\| deletingPairwiseSurrogates\.has\(row\.sender_surrogate\)/);
   assert.match(processor, /deps\.isContactBlocked\?\.\(contact\.contact_surrogate\)/);
   assert.match(processor, /if \(!deps\.isContactDeleted\?\.\(row\.sender_surrogate\)\) await deps\.persistPending\(row\)/);
+  const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+  assert.match(app, /function scrubPairwiseContactDiagnosticTraces/);
+  assert.match(app, /scrubPairwiseContactDiagnosticTraces\(message\.contactSurrogate,message\.keyFingerprint\|\|null\)/);
   const localStore = await readFile(new URL("../js/local-store.js", import.meta.url), "utf8");
   assert.match(localStore, /deletePairwiseContact\(contactSurrogate, sharedSecret = null\)/);
   assert.match(localStore, /for \(const secret of invitationSecrets\) tx\.objectStore\("invitations"\)\.delete\("pairwise:" \+ secret\)/);
