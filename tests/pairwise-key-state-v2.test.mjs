@@ -42,6 +42,8 @@ test("ordinary authenticated message prunes only its unique queue", () => {
   const updated = applyPairwiseIncomingKeyTransition(contact, { authenticatedSecret: key("C") });
   assert.deepEqual(updated.locally_proposed_keys, [key("C")]);
   assert.deepEqual(updated.peer_proposed_keys, [key("A"), key("D")]);
+  assert.equal(updated.shared_secret, key("C"));
+  assert.equal(updated.current_outgoing_secret, key("C"));
 });
 
 test("bootstrap authentication present in both queues does not cross-prune", () => {
@@ -76,7 +78,8 @@ test("incoming rotation advances peer queue without changing local outgoing key/
   });
   assert.deepEqual(updated.locally_proposed_keys, [key("A"), key("B")]);
   assert.deepEqual(updated.peer_proposed_keys, [key("E")]);
-  assert.equal(updated.shared_secret, key("A"));
+  assert.equal(updated.shared_secret, key("E"));
+  assert.equal(updated.current_outgoing_secret, key("E"));
   assert.equal(updated.peer_rsa_public_key, "peer-new-public");
   assert.equal(updated.own_rsa_private_keys.length, 1);
   assert.equal(updated.own_rsa_private_keys[0].public_key, "pub-current");
