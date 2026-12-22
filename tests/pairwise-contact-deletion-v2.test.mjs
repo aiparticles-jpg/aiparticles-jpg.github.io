@@ -49,6 +49,7 @@ test("the app blocks Inbox processing, deletes on the server, then erases local 
     isPairwiseUiPeer: () => true,
     getSupabaseClient: () => ({}),
     getPairwiseContact: async () => ({ shared_secret: "N".repeat(43) }),
+    getMyInvitation: async () => "",
     fingerprintKeyMaterial: async () => "f".repeat(64),
     scrubPairwiseContactDiagnosticTraces: () => calls.push("scrub"),
     setPairwiseContactDeletionPhase: async type => { calls.push(type === "BEGIN_DELETE_PAIRWISE_CONTACT" ? "block" : "abort"); },
@@ -82,6 +83,7 @@ test("a failed server deletion leaves the local contact untouched", async () => 
     isPairwiseUiPeer: () => true,
     getSupabaseClient: () => ({}),
     getPairwiseContact: async () => ({ shared_secret: "N".repeat(43) }),
+    getMyInvitation: async () => "",
     fingerprintKeyMaterial: async () => "f".repeat(64),
     scrubPairwiseContactDiagnosticTraces: () => calls.push("scrub"),
     setPairwiseContactDeletionPhase: async type => { calls.push(type === "BEGIN_DELETE_PAIRWISE_CONTACT" ? "block" : "abort"); },
@@ -116,6 +118,7 @@ test("a local cleanup failure after server commit keeps the worker blocked", asy
     isPairwiseUiPeer: () => true,
     getSupabaseClient: () => ({}),
     getPairwiseContact: async () => ({ shared_secret: "N".repeat(43) }),
+    getMyInvitation: async () => "",
     fingerprintKeyMaterial: async () => "f".repeat(64),
     scrubPairwiseContactDiagnosticTraces: () => calls.push("scrub"),
     setPairwiseContactDeletionPhase: async type => { calls.push(type === "BEGIN_DELETE_PAIRWISE_CONTACT" ? "block" : "abort"); },
@@ -133,6 +136,65 @@ test("a local cleanup failure after server commit keeps the worker blocked", asy
   assert.deepEqual(calls.slice(0, 4), ["block", "server-delete", "scrub", "worker-delete"]);
   assert.ok(!calls.includes("abort"), "a committed server deletion must not unblock local processing");
   assert.ok(calls.some(item => item.startsWith("error:Контакт удалён на сервере")));
+});
+
+test("deletion clears only the own invitation whose ID matches the pair secret", async () => {
+  const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+  const start = app.indexOf("async function deleteSelectedContact()");
+  const end = app.indexOf("\\n}\\n\\nlet importingContact", start);
+  const source = app.slice(start, end + 2);
+  const ownUrl = "https://voicelink.example/#contact=matching";
+  const secret = "N".repeat(43);
+  const calls = [];
+  const context = {
+    els: { peer: { value: "pairwise:" + surrogate }, confirmDeleteContact: { disabled: false } },
+    state: { connecting: false, callStarted: false, peerPresent: false, outgoingCall: false, incomingCall: false },
+    sharedInboxTransportActive: true, sharedInboxPort: {},
+    isPairwiseUiPeer: () => true, getSupabaseClient: () => ({}),
+    getPairwiseContact: async () => ({ shared_secret: secret }),
+    getMyInvitation: async () => ownUrl,
+    decodePairwiseInvitationInput: () => ({ invitation_id: secret }),
+    fingerprintKeyMaterial: async () => "f".repeat(64),
+    scrubPairwiseContactDiagnosticTraces: () => {},
+    setPairwiseContactDeletionPhase: async () => {},
+    deletePairwiseContactV2: async () => {},
+    deletePairwiseContactInWorker: async (...args) => { calls.push(args); },
+    refreshContactOptions: async () => {},
+    closeContactScreen: () => {}, clearError: () => {}, setStatus: () => {},
+    showError: message => { throw new Error(message); },
+    closeContactDeleteScreen: () => {}, updateCallButtons: () => {}
+  };
+  await vm.runInNewContext(source + "\\ndeleteSelectedContact()", context);
+  assert.deepEqual(calls[0], [surrogate, secret, ownUrl]);
+});
+
+test("deletion preserves an unrelated current own invitation", async () => {
+  const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+  const start = app.indexOf("async function deleteSelectedContact()");
+  const end = app.indexOf("\\n}\\n\\nlet importingContact", start);
+  const source = app.slice(start, end + 2);
+  const ownUrl = "https://voicelink.example/#contact=other";
+  const calls = [];
+  const context = {
+    els: { peer: { value: "pairwise:" + surrogate }, confirmDeleteContact: { disabled: false } },
+    state: { connecting: false, callStarted: false, peerPresent: false, outgoingCall: false, incomingCall: false },
+    sharedInboxTransportActive: true, sharedInboxPort: {},
+    isPairwiseUiPeer: () => true, getSupabaseClient: () => ({}),
+    getPairwiseContact: async () => ({ shared_secret: "N".repeat(43) }),
+    getMyInvitation: async () => ownUrl,
+    decodePairwiseInvitationInput: () => ({ invitation_id: "M".repeat(43) }),
+    fingerprintKeyMaterial: async () => "f".repeat(64),
+    scrubPairwiseContactDiagnosticTraces: () => {},
+    setPairwiseContactDeletionPhase: async () => {},
+    deletePairwiseContactV2: async () => {},
+    deletePairwiseContactInWorker: async (...args) => { calls.push(args); },
+    refreshContactOptions: async () => {},
+    closeContactScreen: () => {}, clearError: () => {}, setStatus: () => {},
+    showError: message => { throw new Error(message); },
+    closeContactDeleteScreen: () => {}, updateCallButtons: () => {}
+  };
+  await vm.runInNewContext(source + "\\ndeleteSelectedContact()", context);
+  assert.deepEqual(calls[0], [surrogate, "N".repeat(43), null]);
 });
 
 test("deleted contact identifiers and key fingerprints are scrubbed from diagnostic buffers", async () => {
@@ -161,7 +223,7 @@ test("SharedWorker deletion blocks in-flight invitation relinking and serializes
   assert.match(worker, /deletedPairwiseSurrogates\.add\(contactSurrogate\)/);
   const block = worker.indexOf('deletedPairwiseSurrogates.add(contactSurrogate)');
   const drain = worker.indexOf('await pairwiseInboxProcessor.drain()', block);
-  const erase = worker.indexOf('await deletePairwiseContact(contactSurrogate, sharedSecret)', drain);
+  const erase = worker.indexOf('await deletePairwiseContact(contactSurrogate, sharedSecret, ownInvitationUrlToClear)', drain);
   assert.ok(block >= 0 && drain > block && erase > drain, "block, wait for Inbox drain, then erase local state");
   assert.match(worker, /deletedPairwiseSurrogates\.has\(row\.sender_surrogate\) \|\| deletingPairwiseSurrogates\.has\(row\.sender_surrogate\)/);
   assert.match(processor, /deps\.isContactBlocked\?\.\(contact\.contact_surrogate\)/);
@@ -172,6 +234,7 @@ test("SharedWorker deletion blocks in-flight invitation relinking and serializes
   const localStore = await readFile(new URL("../js/local-store.js", import.meta.url), "utf8");
   assert.match(localStore, /deletePairwiseContact\(contactSurrogate, sharedSecret = null\)/);
   assert.match(localStore, /for \(const secret of invitationSecrets\) tx\.objectStore\("invitations"\)\.delete\("pairwise:" \+ secret\)/);
+  assert.match(localStore, /metaStore\.delete\("my_invitation"\)/);
 });
 
 test("missing server sender-head diagnostics stay silent for deleted pairs", async () => {
