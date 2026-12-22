@@ -434,8 +434,16 @@ try {
   await userB.page.locator("#contact-package").fill(invitationUrl);
   await userB.page.locator("#contact-invitation-details").waitFor({ state: "visible", timeout: 10000 });
   await userB.page.locator("#contact-name").fill("CI User A");
+  // New-pair and existing-pair detection includes an asynchronous non-consuming
+  // invitation preview; wait for that result before asserting the button state.
+  await userB.page.waitForFunction(() => {
+    const button = document.querySelector("#import-contact");
+    const status = document.querySelector("#contact-name-status")?.textContent || "";
+    return button && (!button.disabled || /Не удалось проверить имя контакта|Контакт с таким именем/i.test(status));
+  }, null, { timeout: 15000 });
   assert.equal(await userB.page.locator("#import-contact").isDisabled(), false,
-    "Recipient import button remained disabled after valid invitation input.");
+    "Recipient import button remained disabled after invitation preview: " +
+    (await userB.page.locator("#contact-name-status").textContent()));
   await userB.page.locator("#import-contact").click();
   await userB.page.waitForFunction(() => {
     const packageValue = document.querySelector("#contact-package")?.value || "";
