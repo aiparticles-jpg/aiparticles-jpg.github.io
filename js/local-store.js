@@ -225,6 +225,70 @@ export async function getPairwiseContact(contactSurrogate) {
   return record || null;
 }
 
+/** Update the bounded local Pairwise key slots and rotation handshake state. */
+export async function updatePairwiseContactRotation(contactSurrogate, patch) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  const allowed = new Set([
+    "shared_secret", "previous_secret", "pending_secret",
+    "shared_secret_created_at", "previous_secret_fingerprint",
+    "pending_rotation_request_id", "rotation_request_id",
+    "rotation_request_public_key", "rotation_request_private_key",
+    "rotation_response_id", "rotation_response_ciphertext"
+  ]);
+  if (!patch || typeof patch !== "object" || Array.isArray(patch) ||
+      Object.keys(patch).length === 0 || Object.keys(patch).some(key => !allowed.has(key))) {
+    throw new TypeError("Invalid Pairwise rotation state update.");
+  }
+  for (const key of ["shared_secret", "previous_secret", "pending_secret"]) {
+    if (Object.prototype.hasOwnProperty.call(patch, key) &&
+        patch[key] !== null && !/^[A-Za-z0-9_-]{43}$/.test(patch[key])) {
+      throw new TypeError("Pairwise rotation key slot must contain a 256-bit Base64URL secret.");
+    }
+  }
+  for (const key of ["pending_rotation_request_id", "rotation_request_id", "rotation_response_id"]) {
+    if (Object.prototype.hasOwnProperty.call(patch, key) &&
+        patch[key] !== null && !/^[A-Za-z0-9_-]{22}$/.test(patch[key])) {
+      throw new TypeError("Invalid Pairwise rotation request identifier.");
+    }
+  }
+  for (const key of ["rotation_request_public_key", "rotation_response_ciphertext"]) {
+    if (Object.prototype.hasOwnProperty.call(patch, key) &&
+        patch[key] !== null && (typeof patch[key] !== "string" || !/^[A-Za-z0-9_-]{300,800}$/.test(patch[key]))) {
+      throw new TypeError("Invalid Pairwise RSA rotation material.");
+    }
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, "rotation_request_private_key") &&
+      patch.rotation_request_private_key !== null &&
+      (patch.rotation_request_private_key.type !== "private" ||
+       patch.rotation_request_private_key.algorithm?.name !== "RSA-OAEP")) {
+    throw new TypeError("Invalid local Pairwise RSA private key.");
+  }
+  for (const key of ["shared_secret_created_at", "previous_secret_fingerprint"]) {
+    if (Object.prototype.hasOwnProperty.call(patch, key) && patch[key] !== null &&
+        (typeof patch[key] !== "string" || (key.endsWith("_at")
+          ? !Number.isFinite(Date.parse(patch[key])) : !/^[0-9a-f]{64}$/.test(patch[key])))) {
+      throw new TypeError("Invalid Pairwise rotation metadata.");
+    }
+  }
+  const tx = await openTransaction("pairwise_contacts", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_contacts");
+  const existing = await requestValue(store.get(contact));
+  if (!existing) {
+    tx.abort();
+    try { await done; } catch {}
+    throw new Error("Pairwise contact disappeared during key rotation.");
+  }
+  const updated = { ...existing, updated_at: new Date().toISOString() };
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === null) delete updated[key];
+    else updated[key] = value;
+  }
+  store.put(updated);
+  await done;
+  return updated;
+}
+
 export async function listPairwiseContacts() {
   const tx = await openTransaction("pairwise_contacts", "readwrite");
   const done = transactionDone(tx);
