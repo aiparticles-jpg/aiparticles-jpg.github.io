@@ -108,30 +108,23 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
       if (deps.isContactBlocked?.(contact.contact_surrogate)) return false;
       await deps.handleCallMessage({ contact, row, message, senderSeq, inboxSeq });
       deps.onCallUpdated?.(contact.contact_surrogate, message.type, message.body.call_id);
-    } else if (message.type === "rotation_response") {
-      // The exact response body is checked by the rotation handler below.
+    } else if (message.type === "rotation_request" || message.type === "rotation_response") {
+      // Rotation bodies are validated and applied below, in sender sequence.
     } else {
       await quarantine("unsupported_pairwise_message_type");
       return false;
     }
 
-    if (message.type === "rotation_response") {
-      if (typeof deps.handleRotationResponse !== "function") {
-        await quarantine("unsupported_pairwise_rotation_response");
-        return false;
-      }
-      if (await deps.handleRotationResponse({ contact, row, message }) !== true) {
-        await quarantine("invalid_pairwise_rotation_response");
-        return false;
-      }
-    }
-
-    // A request is carried inside the sender's next ordinary authenticated
-    // message, so it shares that message's strictly ordered sender sequence.
-    if (message.body.rotation_request !== undefined) {
+    if (message.type === "rotation_request") {
       if (typeof deps.handleRotationRequest !== "function" ||
           await deps.handleRotationRequest({ contact, row, message }) !== true) {
         await quarantine("invalid_pairwise_rotation_request");
+        return false;
+      }
+    } else if (message.type === "rotation_response") {
+      if (typeof deps.handleRotationResponse !== "function" ||
+          await deps.handleRotationResponse({ contact, row, message }) !== true) {
+        await quarantine("invalid_pairwise_rotation_response");
         return false;
       }
     }
