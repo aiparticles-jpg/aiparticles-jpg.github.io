@@ -132,6 +132,17 @@ export async function listIssuedPairwiseInvitations() {
     /^[A-Za-z0-9_-]{43}$/.test(record.invitation_id));
 }
 
+export async function deleteIssuedPairwiseInvitation(invitationId) {
+  if (typeof invitationId !== "string" || !PAIRWISE_SECRET_RE.test(invitationId)) {
+    throw new TypeError("A 256-bit pairwise invitation ID is required.");
+  }
+  const tx = await openTransaction("invitations", "readwrite");
+  const done = transactionDone(tx);
+  tx.objectStore("invitations").delete("pairwise:" + invitationId);
+  await done;
+  return true;
+}
+
 export async function saveMyInvitation(url) {
   if (typeof url !== "string" || !url.startsWith("https://")) {
     throw new TypeError("A valid HTTPS invitation URL is required.");
