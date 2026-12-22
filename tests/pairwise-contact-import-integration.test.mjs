@@ -93,7 +93,7 @@ function makeImportContext({ contacts, latestContacts = contacts, redeemedContac
     currentPairwiseInvitation: invitation,
     pendingRedeemedPairwiseContact: null,
     els: { contactName: { value: name }, contactPackage: { value: "https://example.test/#contact=payload" }, qrStatus: {} },
-    getCurrentSignalingIdentity: async () => ({}),
+    getSupabaseIdentity: async () => ({}),
     decodePairwiseInvitationInput: () => invitation,
     saveIssuedPairwiseInvitation: async id => { ui.savedInvitations = [...(ui.savedInvitations || []), id]; },
     listPairwiseContacts: async () => {
