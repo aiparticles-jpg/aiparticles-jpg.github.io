@@ -2438,7 +2438,7 @@ async function initializeApp(){
   try{
    const supabaseIdentity=await getSupabaseIdentity();
    state.supabaseUserId=supabaseIdentity.user_id;
-   debug("Supabase Anonymous Auth готов; UUID="+state.supabaseUserId+".");
+   debug("Supabase Anonymous Auth готов; внутренняя идентичность получена.");
    const fragment=new URLSearchParams(window.location.hash.slice(1));
    deepLinkInvitation=fragment.has("contact");
    if(deepLinkInvitation){
