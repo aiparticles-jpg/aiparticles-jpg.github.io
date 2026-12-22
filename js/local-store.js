@@ -1432,11 +1432,6 @@ export async function clearCallHistory() {
 }
 
 
-/**
- * Copy legacy UUID-keyed local data to pairwise-native stores.
- * The mapping must come from map_legacy_pairwise_contacts_v1 after Auth.
- * Legacy stores are intentionally retained; this operation is idempotent.
- */
 const SUPABASE_UUID_SEQUENCE_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SUPABASE_MAX_SEQUENCE = 18446744073709551615n;
 
