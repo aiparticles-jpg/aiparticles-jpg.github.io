@@ -1,7 +1,7 @@
 import {
   getSupabaseClient,
   getSupabaseIdentity
-} from "./supabase-client.js?v=19";
+} from "./supabase-client.js?v=21";
 import {
   enableOneSignalPush,
   getOptionalOneSignalSubscriptionId,
