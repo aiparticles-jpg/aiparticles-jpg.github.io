@@ -157,13 +157,10 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
               contacts.push(contact);
             }
           }
-          if (!contact) {
-            await deps.quarantine(row, "unknown_contact");
-          } else {
-            // Persist the complete decrypted row first. A crash before cursor
-            // commit merely causes an idempotent replay from the server.
-            await deps.persistPending(row);
-          }
+          // Preserve rows from an as-yet-unlinked sender. The contact-linked
+          // message may appear later in this same Inbox page; once it is
+          // decrypted, earlier rows can be processed in sender-sequence order.
+          await deps.persistPending(row);
           cursor = inboxSeq;
           await deps.writeCursor(cursor);
         }
