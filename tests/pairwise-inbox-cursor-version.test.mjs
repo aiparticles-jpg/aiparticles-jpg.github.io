@@ -44,7 +44,7 @@ test("new Inbox cursor ignores every older cursor domain and starts at -1", asyn
   const fn = extractFunction(storeSource, "getPairwiseInboxCursor");
   const result = await vm.runInNewContext(`${fn}\ngetPairwiseInboxCursor()`, context);
   assert.equal(result, "-1");
-  assert.deepEqual(reads, ["pairwise_v3_inbox_cursor"]);
+  assert.deepEqual(reads, ["pairwise_inbox_cursor"]);
 });
 
 test("Inbox cursor stores inbox_seq monotonically and permits zero as first row", async () => {
@@ -52,14 +52,14 @@ test("Inbox cursor stores inbox_seq monotonically and permits zero as first row"
   const fn = extractFunction(storeSource, "setPairwiseInboxCursor");
   const result = await vm.runInNewContext(`${fn}\nsetPairwiseInboxCursor("0")`, context);
   assert.equal(result, "0");
-  assert.equal(records.get("pairwise_v3_inbox_cursor").inbox_seq, "0");
-  assert.equal(writes[0].key, "pairwise_v3_inbox_cursor");
+  assert.equal(records.get("pairwise_inbox_cursor").inbox_seq, "0");
+  assert.equal(writes[0].key, "pairwise_inbox_cursor");
   assert.equal(writes[0].inbox_seq, "0");
 });
 
 test("legacy UUID Inbox cursor is not copied into pairwise metadata", () => {
   assert.doesNotMatch(storeSource, /metaByKey\.get\("supabase_inbox_cursor:"\s*\+\s*localUserId\.toLowerCase\(\)\)/);
-  assert.match(storeSource, /pairwise_v3_inbox_cursor/);
+  assert.match(storeSource, /pairwise_inbox_cursor/);
 });
 
 test("local and SharedWorker IndexedDB versions and cache-bust chain match", () => {
