@@ -2318,7 +2318,7 @@ function syncChatVisualViewport(){
 }
 function updateChatComposerState(){
  const contact=allContacts.find(item=>item.user_id===els.peer.value);
- const allowed=!!contact&&!contact.request_pending;
+ const allowed=!!contact;
  els.chatMessage.disabled=!allowed;
  els.sendChatMessage.disabled=!allowed||!els.chatMessage.value.trim();
  els.chatMessage.placeholder=allowed?"Сообщение…":"Добавьте контакт, чтобы переписываться";
