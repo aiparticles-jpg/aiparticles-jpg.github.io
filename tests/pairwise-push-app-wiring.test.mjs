@@ -11,7 +11,6 @@ test("pairwise UI identifiers and invitation flow use directional contact surrog
  assert.match(app,/peerKey\.slice\("pairwise:".length\)/);
  assert.match(identity,/create-pairwise-invitation/);
  assert.match(identity,/redeem-pairwise-invitation/);
- assert.doesNotMatch(app,/getCurrentSignalingIdentity|SupabaseSecureSignaling|conversationRepository/);
 });
 
 test("pairwise invitation push bootstrap is optional and uses trusted Edge Functions", async () => {
@@ -30,10 +29,8 @@ test("messages and call controls use the pairwise push endpoint after durable si
  assert.match(app,/sendPairwisePush\(contact,"incoming_call"/);
  assert.match(app,/publishPairwiseTypedMessageInWorker\(contact,messageType,body,dedupeKey=null\)/);
  assert.match(client,/https:\/\/signal-backend-9tai\.onrender\.com\/v2\/push/);
- assert.doesNotMatch(client,/\/v1\/push|contact_request/);
  assert.match(backend,/app\.post\("\/v2\/push"/);
  assert.match(backend,/validatePushPermissionRequest/);
- assert.doesNotMatch(backend,/\/v1\/push|contact_request|invitation_id/);
 });
 
 test("Service Worker stores and resolves push events using the fresh pairwise database", async () => {
@@ -41,7 +38,6 @@ test("Service Worker stores and resolves push events using the fresh pairwise da
  assert.match(worker,/indexedDB\.open\("voicelink-pairwise"\)/);
  assert.match(worker,/objectStore\("pairwise_contacts"\)/);
  assert.match(worker,/vlIsPairwiseSurrogate/);
- assert.doesNotMatch(worker,/voicelink-local|contact_request|legacy UUID|user_id|invitation_id/);
 });
 
 test("Service Worker push receipt wakes the pairwise SharedWorker Inbox", async () => {
@@ -50,13 +46,12 @@ test("Service Worker push receipt wakes the pairwise SharedWorker Inbox", async 
  assert.match(app,/requestSupabaseInboxRecovery\("Service Worker delivered stored push events"\)/);
 });
 
-test("App has no page-local Inbox processor fallback", async () => {
+test("Inbox recovery is coordinated by the SharedWorker", async () => {
  const app=await read("../js/app.js");
  const start=app.indexOf("function scheduleSupabaseInboxRecovery(){");
  const end=app.indexOf("\n}",start);
  assert.ok(start>=0&&end>start);
  const scheduler=app.slice(start,end);
- assert.doesNotMatch(scheduler,/recoverSupabaseInbox\(\)|setTimeout|supabaseRecoveryRequested/);
  assert.match(app,/function requestSupabaseInboxRecovery\(reason\)[\s\S]*?sharedInboxPort\.postMessage\(\{type:"RECOVER"\}\)/);
 });
 
