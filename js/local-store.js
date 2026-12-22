@@ -297,7 +297,7 @@ export async function savePairwisePushPermission(contactSurrogate, permissionCip
 
 export async function deletePairwiseContact(contactSurrogate) {
   if (typeof contactSurrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(contactSurrogate)) return false;
-  const stores = ["pairwise_contacts", "pairwise_conversation", "pairwise_call_history",
+  const stores = ["invitations", "pairwise_contacts", "pairwise_conversation", "pairwise_call_history",
     "pairwise_outbox", "pairwise_sequence", "pairwise_transport_sequence",
     "pairwise_inbox_pending", "pairwise_quarantine",
     "pairwise_pending_call_cancel", "pairwise_meta"];
@@ -305,7 +305,12 @@ export async function deletePairwiseContact(contactSurrogate) {
   const done = transactionDone(tx);
   const contactStore = tx.objectStore("pairwise_contacts");
   const existing = await requestValue(contactStore.get(contactSurrogate));
-  if (existing) contactStore.delete(contactSurrogate);
+  if (existing) {
+    contactStore.delete(contactSurrogate);
+    if (typeof existing.shared_secret === "string" && PAIRWISE_SECRET_RE.test(existing.shared_secret)) {
+      tx.objectStore("invitations").delete("pairwise:" + existing.shared_secret);
+    }
+  }
   for (const storeName of ["pairwise_conversation", "pairwise_call_history", "pairwise_outbox",
     "pairwise_inbox_pending", "pairwise_quarantine", "pairwise_pending_call_cancel"]) {
     const store = tx.objectStore(storeName);

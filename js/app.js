@@ -1,9 +1,9 @@
 import { WebRtcAudio } from "./webrtc.js?v=47";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
-import { saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, listPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=62";
-import { createPairwiseInvitation, inspectPairwiseInvitation } from "./pairwise-identity-client.mjs?v=12";
+import { saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, listPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=63";
+import { createPairwiseInvitation, inspectPairwiseInvitation, deletePairwiseContactV2 } from "./pairwise-identity-client.mjs?v=13";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=2";
-import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=12";
+import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=13";
 import { loginOneSignalUser, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics } from "./onesignal.js?v=9";
 import { getSupabaseIdentity, getSupabaseClient, submitSupabaseDiagnosticSnapshot } from "./supabase-client.js?v=21";
 import { collectKeyInventory } from "./key-diagnostics.mjs?v=3";
@@ -1402,14 +1402,14 @@ async function deleteSelectedContact(){
   showError("Сначала завершите текущий вызов, чтобы удалить контакт.");
   return;
  }
- const name=els.peer.selectedOptions[0]?.textContent||"контакт";
+ const contactSurrogate=peer.slice("pairwise:".length);
  els.confirmDeleteContact.disabled=true;
  try{
-  await deletePairwiseContact(peer.slice("pairwise:".length));
+  await deletePairwiseContactV2(getSupabaseClient(),contactSurrogate);
+  await deletePairwiseContact(contactSurrogate);
   await refreshContactOptions();
   closeContactScreen();
   clearError();
-  debug("Контакт "+name+" и все его сохранённые данные удалены из локальной адресной книги.");
   setStatus("Контакт удалён","Чтобы снова связаться, нужно будет заново обменяться приглашениями.","idle");
  }catch(error){
   showError("Не удалось удалить контакт: "+(error.message||String(error)));

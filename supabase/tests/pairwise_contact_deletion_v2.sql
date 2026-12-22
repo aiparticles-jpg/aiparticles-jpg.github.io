@@ -1,0 +1,68 @@
+-- Transactional integration test for permanent pair deletion and silent post-delete sends.
+-- Uses two existing anonymous Auth users and rolls back every test write.
+begin;
+do $test$
+declare
+  v_a uuid;
+  v_b uuid;
+  v_a_surrogate text := encode(extensions.gen_random_bytes(8), 'hex');
+  v_b_surrogate text := encode(extensions.gen_random_bytes(8), 'hex');
+  v_ack record;
+  v_after_delete record;
+begin
+  begin
+    select a.id, b.id into v_a, v_b
+    from auth.users a join auth.users b on a.id < b.id
+    where a.is_anonymous is true and b.is_anonymous is true
+      and not exists (select 1 from private.pairwise_contacts p where p.user_a=a.id and p.user_b=b.id)
+    limit 1;
+    if v_a is null or v_b is null then raise exception 'test_requires_two_unpaired_anonymous_users'; end if;
+
+    insert into private.pairwise_contacts(user_a,user_b,user_a_surrogate_for_b,user_b_surrogate_for_a)
+    values(v_a,v_b,v_a_surrogate,v_b_surrogate);
+    insert into public.diagnostic_sessions(user_id,app_version,metadata,app_log,service_worker_log)
+    values (v_a,'test','{}'::jsonb,'pairwise contact '||v_a_surrogate,''),
+           (v_b,'test','{}'::jsonb,'pairwise contact '||v_b_surrogate,'');
+
+    perform set_config('request.jwt.claim.sub',v_a::text,true);
+    perform set_config('request.jwt.claims',jsonb_build_object('sub',v_a::text,'role','authenticated','is_anonymous',true)::text,true);
+    select * into v_ack from public.submit_pairwise_message_v1(v_a_surrogate,0,jsonb_build_object('v',2,'data','encrypted-test-envelope'));
+    if v_ack.message_id is null or v_ack.inbox_seq is null or v_ack.created_at is null then raise exception 'live_pair_submit_ack_missing'; end if;
+    if not exists(select 1 from private.pairwise_inbox_messages where sender_id=v_a and recipient_id=v_b and sender_seq=0) then
+      raise exception 'live_pair_message_not_persisted';
+    end if;
+
+    if public.delete_pairwise_contact_v1(v_a_surrogate) is not true then raise exception 'pair_delete_not_confirmed'; end if;
+    if exists(select 1 from private.pairwise_contacts where user_a=v_a and user_b=v_b) then raise exception 'pair_identity_row_survived_delete'; end if;
+    if exists(select 1 from private.pairwise_inbox_messages where (sender_id=v_a and recipient_id=v_b) or (sender_id=v_b and recipient_id=v_a)) then
+      raise exception 'pair_messages_survived_delete';
+    end if;
+    if exists(select 1 from private.pairwise_sender_counters where (sender_id=v_a and recipient_id=v_b) or (sender_id=v_b and recipient_id=v_a)) then
+      raise exception 'pair_sender_counters_survived_delete';
+    end if;
+    if exists(select 1 from public.diagnostic_sessions where user_id in (v_a,v_b)
+      and (app_log like '%'||v_a_surrogate||'%' or app_log like '%'||v_b_surrogate||'%')) then
+      raise exception 'pair_diagnostic_trace_survived_delete';
+    end if;
+
+    perform set_config('request.jwt.claim.sub',v_b::text,true);
+    perform set_config('request.jwt.claims',jsonb_build_object('sub',v_b::text,'role','authenticated','is_anonymous',true)::text,true);
+    select * into v_after_delete from public.submit_pairwise_message_v1(v_b_surrogate,0,jsonb_build_object('v',2,'data','another-encrypted-envelope'));
+    if v_after_delete.message_id is null or v_after_delete.inbox_seq is null or v_after_delete.created_at is null then
+      raise exception 'deleted_pair_did_not_return_normal_ack';
+    end if;
+    if exists(select 1 from private.pairwise_inbox_messages where (sender_id=v_a and recipient_id=v_b) or (sender_id=v_b and recipient_id=v_a)) then
+      raise exception 'deleted_pair_silently_persisted_message';
+    end if;
+
+    perform set_config('request.jwt.claim.sub',v_a::text,true);
+    perform set_config('request.jwt.claims',jsonb_build_object('sub',v_a::text,'role','authenticated','is_anonymous',true)::text,true);
+    if public.delete_pairwise_contact_v1(v_a_surrogate) is not true then raise exception 'repeat_delete_not_idempotent'; end if;
+
+    raise exception 'pairwise_contact_delete_test_rollback';
+  exception when sqlstate 'P0001' then
+    if sqlerrm <> 'pairwise_contact_delete_test_rollback' then raise; end if;
+  end;
+end;
+$test$;
+rollback;

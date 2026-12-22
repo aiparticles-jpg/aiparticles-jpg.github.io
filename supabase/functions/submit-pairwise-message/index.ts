@@ -28,8 +28,17 @@ Deno.serve(async req=>{
   p_sender_id:user.id,p_contact_surrogate:body.contact_surrogate
  });
  const target=Array.isArray(targetRows)?targetRows[0]:targetRows;
- if(targetError||!target||!uuid.test(target.recipient_id)) {
-  return json({ok:false,error:"pairwise_push_target_unavailable"},409);
+ if(targetError && targetError.code!=="P0002") {
+  return json({ok:false,error:"pairwise_push_target_unavailable"},503);
+ }
+ if(!target||!uuid.test(target.recipient_id)) {
+  // A deleted/unknown pair receives the normal acknowledgement; no message is stored.
+  const {data:rows,error}=await userClient.rpc("submit_pairwise_message_v1",{
+   p_contact_surrogate:body.contact_surrogate,p_sender_seq:body.sender_seq,p_payload:body.payload
+  });
+  const row=Array.isArray(rows)?rows[0]:rows;
+  if(error||!row)return json({ok:false,error:"pairwise_message_submit_failed"},409);
+  return json({ok:true,message_id:String(row.message_id),inbox_seq:String(row.inbox_seq),created_at:row.created_at});
  }
  const {data:key,error:keyError}=await admin.rpc("get_push_permission_key_for_service_v1");
  if(keyError||typeof key!=="string"||!/^[0-9a-f]{64}$/i.test(key))return json({ok:false,error:"push_key_unavailable"},503);
