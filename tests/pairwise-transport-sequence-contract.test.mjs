@@ -7,7 +7,7 @@ const [migration, projectionMigration, contactLinkedMigration, contactLinkedInbo
   read("supabase/migrations/20261221122535_pairwise_transport_and_inbox_sequences_v1.sql"),
   read("supabase/migrations/20261221123451_pairwise_inbox_surrogate_projection_v1.sql"),
   read("supabase/migrations/20261221124117_pairwise_contact_linked_notification_v1.sql"),
-  read("supabase/migrations/20261222150000_pairwise_contact_linked_inbox_message_v1.sql"),
+  read("supabase/migrations/20261222002915_pairwise_contact_linked_inbox_message_v1.sql"),
   read("js/local-store.js"),
   read("js/pairwise-inbox-client-v2.mjs"),
   read("js/pairwise-sharedworker-inbox-v2.mjs"),
