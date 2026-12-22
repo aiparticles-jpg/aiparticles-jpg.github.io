@@ -1,7 +1,5 @@
 import { WebRtcAudio } from "./webrtc.js?v=47";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
-import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=33";
-import { getCurrentSignalingIdentity } from "./local-identity.js?v=4";
 import { saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, listPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=61";
 import { createPairwiseInvitation, inspectPairwiseInvitation } from "./pairwise-identity-client.mjs?v=12";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=2";
@@ -1128,7 +1126,7 @@ async function createContactInvitationNow({expectedRevision=null}={}){
  els.profileDisplayName.disabled=true;els.inviteContactName.disabled=true;
  setInlineStatus(els.inviteStatus,"Создаём одноразовое pairwise-приглашение…");clearError();
  try{
-  await getCurrentSignalingIdentity();
+  
   let ownSubscriptionId=null;
   try{ownSubscriptionId=await getOptionalOneSignalSubscriptionId()}catch(error){debug("Push ID пока недоступен; приглашение будет создано без push: "+(error.message||String(error)))}
   const invitationPackage=await createPairwiseInvitation(getSupabaseClient(),{display_name:displayName||undefined,subscription_id:ownSubscriptionId||null});
@@ -1508,7 +1506,7 @@ async function importContactFromInput({keepExistingName=false}={}){
  if(importingContact||pairwiseNameConflict)return;
  importingContact=true;updateImportContactButton();
  try{
-  await getCurrentSignalingIdentity();
+  
   const invitation=currentPairwiseInvitation||decodePairwiseInvitationInput(els.contactPackage.value);
   const name=els.contactName.value.trim();
   if(!name)throw Error("Укажите имя контакта.");
@@ -2137,7 +2135,7 @@ async function startPairwiseCall(contact,peerId,answering=false){
 }
 
 async function renderConversation(contactUserId){
- if(!els.chatEvents||(!isPairwiseUiPeer(contactUserId)&&!SupabaseSecureSignaling.validUserId(contactUserId)))return;
+ if(!els.chatEvents||!isPairwiseUiPeer(contactUserId))return;
  const pairwiseContact=await resolvePairwiseUiContact(contactUserId);
  let events=pairwiseContact?await listPairwiseConversationEvents(pairwiseContact.contact_surrogate):await conversationRepository.listEvents(contactUserId);
  if(pairwiseContact){
@@ -2528,8 +2526,6 @@ async function initializeApp(){
    state.supabaseUserId=null;
    throw new Error("Supabase Auth недоступен: "+(error.message||String(error)));
   }
-  const identity=await getCurrentSignalingIdentity();
-  state.me=identity.user_id;
   await refreshContactOptions();
    if(deepLinkInvitation)await validateContactInvitation(els.contactPackage.value,"Ссылка-приглашение");
   if(!state.supabaseUserId)throw Error("Supabase Auth не инициализирован.");
