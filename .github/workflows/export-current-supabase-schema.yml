@@ -2,10 +2,6 @@ name: Replace VoiceLink migration history with the current schema baseline
 
 on:
   workflow_dispatch:
-  push:
-    branches: [remove-legacy-protocol-20261222]
-    paths:
-      - ".github/workflows/export-current-supabase-schema.yml"
   pull_request:
     branches: [main]
     paths:
@@ -17,12 +13,12 @@ permissions:
 jobs:
   replace-migration-history:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Check out the cleanup branch
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref_name }}
+          ref: ${{ github.head_ref || github.ref_name }}
           fetch-depth: 0
 
       - name: Set up Node.js
@@ -67,6 +63,14 @@ jobs:
             git rebase "origin/$CLEANUP_BRANCH"
             git push origin "HEAD:refs/heads/$CLEANUP_BRANCH"
           fi
+
+      - name: Upload current schema baseline
+        uses: actions/upload-artifact@v4
+        with:
+          name: current-voicelink-schema
+          path: supabase/migrations/20261222120000_current_pairwise_schema.sql
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Reset remote migration history to the single baseline
         env:
