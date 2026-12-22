@@ -219,16 +219,6 @@ function debug(message){
  if(diagnosticLogAutoFollow.main)scrollDiagnosticLogToBottom(els.debugLog);
 }
 
-function scrubPairwiseContactDiagnosticTraces(contactSurrogate,keyFingerprint=null){
- if(typeof contactSurrogate!=="string"||!/^[0-9a-f]{16}$/.test(contactSurrogate))return;
- const markers=[contactSurrogate,contactSurrogate.slice(0,8),contactSurrogate.slice(0,12),
-  typeof keyFingerprint==="string"&&/^[0-9a-f]{64}$/.test(keyFingerprint)?keyFingerprint:""].filter(Boolean);
- for(const element of [els.debugLog,els.swDebugLog]){
-  if(!element)continue;
-  element.textContent=(element.textContent||"").split("\n")
-   .filter(line=>!markers.some(marker=>line.includes(marker))).join("\n");
- }
-}
 window.addEventListener("voicelink:onesignal-status",event=>{
  if(els.oneSignalStatus&&event.detail?.text)els.oneSignalStatus.textContent=event.detail.text;
  updateWebPushStatus();
@@ -1277,7 +1267,6 @@ async function startSupabaseInbox(){
       else pending.reject(Object.assign(new Error(message.error?.message||"SharedWorker pairwise outbound publish failed."),{name:message.error?.name||"Error"}));
      }
     }else if(message.type==="PAIRWISE_CONTACT_DELETED"){
-     scrubPairwiseContactDiagnosticTraces(message.contactSurrogate,message.keyFingerprint||null);
      const wasSelected=els.peer.value==="pairwise:"+message.contactSurrogate;
      void refreshContactOptions().then(()=>{if(wasSelected){closeContactScreen();clearError();}})
       .catch(error=>debug("[pairwise] Не удалось обновить вкладку после удаления контакта: "+(error.message||String(error))));
@@ -1423,12 +1412,10 @@ async function deleteSelectedContact(){
  els.confirmDeleteContact.disabled=true;
  let workerBlocked=false;
  let serverDeleted=false;
- let keyFingerprint=null;
  let ownInvitationUrlToClear=null;
  try{
   const contact=await getPairwiseContact(contactSurrogate);
   if(typeof contact?.shared_secret==="string"){
-   try{keyFingerprint=await fingerprintKeyMaterial(contact.shared_secret,"shared-secret")}catch{}
    try{
     const ownInvitationUrl=await getMyInvitation();
     if(ownInvitationUrl&&decodePairwiseInvitationInput(ownInvitationUrl).invitation_id===contact.shared_secret)
@@ -1441,7 +1428,6 @@ async function deleteSelectedContact(){
   }
   await deletePairwiseContactV2(getSupabaseClient(),contactSurrogate,contact?.shared_secret||null);
   serverDeleted=true;
-  scrubPairwiseContactDiagnosticTraces(contactSurrogate,keyFingerprint);
   await deletePairwiseContactInWorker(contactSurrogate,contact?.shared_secret||null,ownInvitationUrlToClear);
   workerBlocked=false;
   await refreshContactOptions();
