@@ -6,7 +6,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
   <meta name="theme-color" content="#101827">
-  <meta name="description" content="Приватный голосовой звонок через WebRTC с TCP-резервом.">
+  <meta name="description" content="Приватные сообщения и голосовые звонки с защитой сквозным шифрованием.">
   <title>Voice Link — голосовой звонок</title>
   <link rel="stylesheet" href="./css/style.css?v=131">
   
@@ -260,12 +260,6 @@
            <button id="create-invite" class="button button-primary" type="button">Поделиться</button>
            <p id="invite-status" class="hint" aria-live="polite"></p>
          </div>
-         <div class="contact-tools invite-tools">
-           <h3 class="invite-section-title">Новый формат приглашений</h3>
-           <p class="hint">Pairwise-приглашения не раскрывают UUID и Subscription ID. Здесь можно проверить новые push-уведомления отдельно от действующих контактов.</p>
-           <a class="button button-secondary" href="/pairwise-v1-test.html" target="_blank" rel="noopener">Открыть новые приглашения и push</a>
-           <p class="hint">Пока доступны обмен приглашениями и проверка push. Сообщения и звонки продолжают работать через текущий формат контактов.</p>
-         </div>
        </div>
      </section>
      <section id="invitation-screen" class="contact-edit-screen hidden" role="dialog" aria-modal="true" aria-labelledby="invitation-screen-title">
@@ -287,10 +281,6 @@
       <div class="contact-edit-screen-content diagnostic-screen-content">
       <div class="diagnostic-content">
         <p id="diagnostic-upload-status" class="debug-meta" role="status" aria-live="polite">Диагностические записи накапливаются локально; при открытии этого экрана они автоматически отправляются в Supabase.</p>
-        <div class="actions">
-          <button id="tcp-fallback" class="button button-secondary hidden" type="button" disabled>TCP-аудио недоступно</button>
-        </div>
-
         <section class="event-log-panel camera-devices-panel" aria-labelledby="camera-devices-title">
           <div class="panel-heading"><h2 id="camera-devices-title" class="contact-edit-screen-title">Камеры</h2><button id="refresh-camera-devices" class="button button-secondary log-copy-button" type="button">Обновить</button></div>
           <p id="camera-devices-status" class="debug-meta" aria-live="polite">Список ещё не проверялся.</p>
@@ -306,20 +296,9 @@
           <div class="panel-heading"><h2 id="sw-event-log-title" class="contact-edit-screen-title">Журнал фонового обработчика</h2><button id="copy-sw-debug-log" class="button button-secondary log-copy-button" type="button" title="Скопировать журнал фонового обработчика">Копировать</button></div>
           <pre id="sw-debug-log" class="debug-log">Ожидаем событий Service Worker.</pre>
         </section>
-        <section class="event-log-panel" aria-labelledby="supabase-local-storage-title">
-          <div class="panel-heading"><h2 id="supabase-local-storage-title" class="contact-edit-screen-title">Локальные данные Supabase</h2></div>
-          <p class="debug-meta">Только чтение IndexedDB этого браузера. Тексты и секреты не выводятся.</p>
-          <div class="panel-heading">
-            <select id="supabase-local-peer" aria-label="Контакт для локальной диагностики" class="button button-secondary"></select>
-            <button id="inspect-supabase-local-storage" class="button button-secondary log-copy-button" type="button">Снять снимок</button>
-          </div>
-          <p id="supabase-local-storage-status" class="debug-meta" aria-live="polite">Выберите контакт и нажмите «Снять снимок».</p>
-          <pre id="supabase-local-storage-output" class="debug-log" aria-live="polite">Снимок ещё не создан.</pre>
-        </section>
         <section class="event-log-panel service-availability-panel" aria-label="Статусы сервисов">
           <div class="service-status-row service-status-primary">
             <div class="debug-meta">OneSignal: <strong id="onesignal-status">Не запускался</strong></div>
-            <div class="service-status-item"><div class="debug-meta">Push-сервис (Render): <strong id="render-status">Не проверялся</strong></div><small class="service-status-note">Отправка push-уведомлений.</small></div>
           </div>
           <div class="service-status-row service-status-secondary">
             <div class="service-status-item"><div class="debug-meta">Supabase Realtime: <strong id="supabase-status">Ожидает запуска</strong></div><small class="service-status-note">Подписка на входящие события; отсутствие новых сообщений — нормально.</small></div>
