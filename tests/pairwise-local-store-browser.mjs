@@ -23,11 +23,22 @@ try{
   const saved=await store.savePairwiseContact({contact_surrogate:"0123456789abcdef",display_name:"Новый контакт",shared_secret:secret});
   await store.saveIssuedPairwiseInvitation(secret);
   const invitationsWithContact=await store.listIssuedPairwiseInvitations();
-  const deleted=await store.deletePairwiseContact(saved.contact_surrogate);
+  const ownInvitationUrl="https://voicelink.example/#contact=matching-invitation";
+  await store.saveMyInvitation(ownInvitationUrl);
+  const deleted=await store.deletePairwiseContact(saved.contact_surrogate,secret,ownInvitationUrl);
+  const ownInvitationAfter=await store.getMyInvitation();
+  const secondSecret="M".repeat(43);
+  const second=await store.savePairwiseContact({contact_surrogate:"fedcba9876543210",display_name:"Другой контакт",shared_secret:secondSecret});
+  const currentOwnInvitationUrl="https://voicelink.example/#contact=unrelated-invitation";
+  await store.saveMyInvitation(currentOwnInvitationUrl);
+  await store.saveIssuedPairwiseInvitation(secondSecret);
+  const deletedSecond=await store.deletePairwiseContact(second.contact_surrogate,secondSecret,ownInvitationUrl);
+  const ownInvitationAfterMismatch=await store.getMyInvitation();
   const contactsAfter=await store.listPairwiseContacts();
   const invitationsAfter=await store.listIssuedPairwiseInvitations();
   return {version,names,expected,counts,contactsBefore:contactsBefore.length,invitationsBefore:invitationsBefore.length,
     saved:saved.contact_surrogate,invitationsWithContact:invitationsWithContact.length,deleted,
+    ownInvitationAfter,deletedSecond,ownInvitationAfterMismatch,
     contactsAfter:contactsAfter.length,invitationsAfter:invitationsAfter.length};
  });
  assert.equal(result.version,1);
@@ -40,6 +51,10 @@ try{
  assert.equal(result.deleted,true);
  assert.equal(result.contactsAfter,0,"contact deletion must erase the local contact record");
  assert.equal(result.invitationsAfter,0,"contact deletion must erase its retained invitation secret");
+ assert.equal(result.ownInvitationAfter,"","deletion must clear a matching own invitation URL");
+ assert.equal(result.deletedSecond,true);
+ assert.equal(result.ownInvitationAfterMismatch,"https://voicelink.example/#contact=unrelated-invitation",
+  "deletion must preserve a different current own invitation");
  console.log("fresh pairwise v2 database starts empty and contact deletion erases its invitation secret");
  await context.close();
 }finally{await browser.close();}
