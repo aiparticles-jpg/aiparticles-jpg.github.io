@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { acquirePairwiseCallTabLock } from "../js/pairwise-call-lock-v2.mjs";
 
-const surrogate = "a".repeat(64);
+const surrogate = "a".repeat(16);
 
 test("acquires an exclusive contact-scoped lock and releases it", async () => {
   let held = false;
@@ -41,5 +41,6 @@ test("returns null when another tab owns the contact lock", async () => {
 
 test("rejects malformed surrogates and missing Web Locks support", async () => {
   await assert.rejects(acquirePairwiseCallTabLock("uuid", { locks: { request() {} } }), /surrogate/);
+  await assert.rejects(acquirePairwiseCallTabLock("a".repeat(64), { locks: { request() {} } }), /surrogate/);
   await assert.rejects(acquirePairwiseCallTabLock(surrogate, { locks: null }), /Web Locks/);
 });
