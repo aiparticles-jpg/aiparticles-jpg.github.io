@@ -2,14 +2,12 @@ import { WebRtcAudio } from "./webrtc.js?v=47";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
 import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=33";
 import { getCurrentSignalingIdentity } from "./local-identity.js?v=4";
-import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, getMyInvitation, clearMyInvitation, getIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, getSupabaseSequenceState, getPairwiseInboxCursor, listSupabaseInboxQuarantine, getPairwiseContact, listPairwiseContacts, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=60";
+import { saveMyInvitation, getMyInvitation, clearMyInvitation, getIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, getPairwiseContact, listPairwiseContacts, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=60";
 import { createPairwiseInvitation, inspectPairwiseInvitation } from "./pairwise-identity-client.mjs?v=12";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=2";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=12";
-import { isSupabaseContactActive } from "./supabase-contact-migration.mjs?v=1";
 import { loginOneSignalUser, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics } from "./onesignal.js?v=9";
 import { getSupabaseIdentity, getSupabaseClient, submitSupabaseDiagnosticSnapshot } from "./supabase-client.js?v=20";
-import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { collectKeyInventory } from "./key-diagnostics.mjs?v=2";
 import { createConversationRepositoryClient } from "./conversation-repository-client.mjs?v=2";
 import { createPairwiseCallSignalingTransport } from "./pairwise-call-signaling-v2.mjs?v=2";
@@ -20,12 +18,12 @@ import { createPairwiseOutgoingCallState } from "./pairwise-call-domain-v2.mjs?v
 const conversationRepository=createConversationRepositoryClient();
 const $=id=>document.getElementById(id);
 const els={
- contactList:$("contacts-list"),appNotice:$("app-notice"),supabaseStatus:$("supabase-status"),renderStatus:$("render-status"),serviceWorkerStatus:$("service-worker-status"),webPushStatus:$("web-push-status"),profileDockButton:$("profile-dock-button"),profileDockLabel:$("profile-dock-label"),profileScreen:$("profile-screen"),profileScreenBack:$("profile-screen-back"),invitationScreen:$("invitation-screen"),invitationScreenBack:$("invitation-screen-back"),invitationScreenStatus:$("invitation-screen-status"),diagnosticDockButton:$("diagnostic-dock-button"),contactDiagnosticButton:$("contact-diagnostic-button"),contactDiagnosticsFooter:$("contact-diagnostics-footer"),debugMode:$("debug-mode"),diagnosticScreen:$("diagnostic-screen"),diagnosticScreenBack:$("diagnostic-screen-back"),diagnosticUploadStatus:$("diagnostic-upload-status"),supabaseLocalPeer:$("supabase-local-peer"),inspectSupabaseLocalStorage:$("inspect-supabase-local-storage"),supabaseLocalStorageStatus:$("supabase-local-storage-status"),supabaseLocalStorageOutput:$("supabase-local-storage-output"),addContactFab:$("add-contact-fab"),addContactScreen:$("add-contact-screen"),addContactScreenBack:$("add-contact-screen-back"),firstContactWelcome:$("first-contact-welcome"),contactListItems:$("contacts-list-items"),contactSearch:$("contact-search"),contactSearchClear:$("contact-search-clear"),contactListEmpty:$("contacts-list-empty"),contactsCount:$("contacts-count"),contactScreen:$("contact-screen"),contactScreenBack:$("contact-screen-back"),contactScreenHeader:$("contact-screen-header"),contactScreenHeaderPlaceholder:$("contact-screen-header-placeholder"),callScreen:$("call-screen"),callScreenAvatar:$("call-screen-avatar"),callScreenName:$("call-screen-name"),callScreenStatus:$("call-screen-status"),contactDiagnosticsPlaceholder:$("contact-diagnostics-placeholder"),contactScreenAvatar:$("contact-screen-avatar"),contactScreenName:$("contact-screen-name"),contactScreenCall:$("contact-screen-call"),callError:$("call-error-message"),answerIncoming:$("answer-incoming"),contactScreenMenu:$("contact-screen-menu"),openContactEdit:$("open-contact-edit"),openContactDelete:$("open-contact-delete"),contactEditScreen:$("contact-edit-screen"),contactEditScreenBack:$("contact-edit-screen-back"),contactDeleteScreen:$("contact-delete-screen"),contactDeleteScreenBack:$("contact-delete-screen-back"),contactDeleteName:$("contact-delete-name"),confirmDeleteContact:$("confirm-delete-contact"),cancelDeleteContact:$("cancel-delete-contact"),brandAbout:$("brand-about"),headerMenu:$("header-menu"),openAboutScreen:$("open-about-screen"),openSettingsScreen:$("open-settings-screen"),aboutScreen:$("about-screen"),aboutScreenBack:$("about-screen-back"),settingsScreen:$("settings-screen"),settingsScreenBack:$("settings-screen-back"),peer:$("peer-contact"),connect:$("connect"),dismissIncoming:$("dismiss-incoming"),rejectIncoming:$("reject-incoming"),contactEditTools:$("contact-edit-tools"),editContactName:$("edit-contact-name"),saveContactName:$("save-contact-name"),indicator:$("connection-indicator"),
+ contactList:$("contacts-list"),appNotice:$("app-notice"),supabaseStatus:$("supabase-status"),renderStatus:$("render-status"),serviceWorkerStatus:$("service-worker-status"),webPushStatus:$("web-push-status"),profileDockButton:$("profile-dock-button"),profileDockLabel:$("profile-dock-label"),profileScreen:$("profile-screen"),profileScreenBack:$("profile-screen-back"),invitationScreen:$("invitation-screen"),invitationScreenBack:$("invitation-screen-back"),invitationScreenStatus:$("invitation-screen-status"),diagnosticDockButton:$("diagnostic-dock-button"),contactDiagnosticButton:$("contact-diagnostic-button"),contactDiagnosticsFooter:$("contact-diagnostics-footer"),debugMode:$("debug-mode"),diagnosticScreen:$("diagnostic-screen"),diagnosticScreenBack:$("diagnostic-screen-back"),diagnosticUploadStatus:$("diagnostic-upload-status"),addContactFab:$("add-contact-fab"),addContactScreen:$("add-contact-screen"),addContactScreenBack:$("add-contact-screen-back"),firstContactWelcome:$("first-contact-welcome"),contactListItems:$("contacts-list-items"),contactSearch:$("contact-search"),contactSearchClear:$("contact-search-clear"),contactListEmpty:$("contacts-list-empty"),contactsCount:$("contacts-count"),contactScreen:$("contact-screen"),contactScreenBack:$("contact-screen-back"),contactScreenHeader:$("contact-screen-header"),contactScreenHeaderPlaceholder:$("contact-screen-header-placeholder"),callScreen:$("call-screen"),callScreenAvatar:$("call-screen-avatar"),callScreenName:$("call-screen-name"),callScreenStatus:$("call-screen-status"),contactDiagnosticsPlaceholder:$("contact-diagnostics-placeholder"),contactScreenAvatar:$("contact-screen-avatar"),contactScreenName:$("contact-screen-name"),contactScreenCall:$("contact-screen-call"),callError:$("call-error-message"),answerIncoming:$("answer-incoming"),contactScreenMenu:$("contact-screen-menu"),openContactEdit:$("open-contact-edit"),openContactDelete:$("open-contact-delete"),contactEditScreen:$("contact-edit-screen"),contactEditScreenBack:$("contact-edit-screen-back"),contactDeleteScreen:$("contact-delete-screen"),contactDeleteScreenBack:$("contact-delete-screen-back"),contactDeleteName:$("contact-delete-name"),confirmDeleteContact:$("confirm-delete-contact"),cancelDeleteContact:$("cancel-delete-contact"),brandAbout:$("brand-about"),headerMenu:$("header-menu"),openAboutScreen:$("open-about-screen"),openSettingsScreen:$("open-settings-screen"),aboutScreen:$("about-screen"),aboutScreenBack:$("about-screen-back"),settingsScreen:$("settings-screen"),settingsScreenBack:$("settings-screen-back"),peer:$("peer-contact"),connect:$("connect"),dismissIncoming:$("dismiss-incoming"),rejectIncoming:$("reject-incoming"),contactEditTools:$("contact-edit-tools"),editContactName:$("edit-contact-name"),saveContactName:$("save-contact-name"),indicator:$("connection-indicator"),
  statusIcon:$("status-icon"),statusTitle:$("status-title"),statusText:$("status-text"),
  transport:$("transport-label"),tcp:$("tcp-fallback"),hangup:$("hangup"),micToggle:$("mic-toggle"),speakerToggle:$("speaker-toggle"),cameraToggle:$("camera-toggle"),cameraSwitch:$("camera-switch"),
  audio:$("remote-audio"),remoteVideo:$("remote-video"),localVideo:$("local-video"),callVideoStage:$("call-video-stage"),remoteVideoPlaceholder:$("remote-video-placeholder"),pilot:$("diagnostic-pilot"),cameraPilot:$("diagnostic-camera-pilot"),error:$("error-message"),debugLog:$("debug-log"),swDebugLog:$("sw-debug-log"),
  copyDebugLog:$("copy-debug-log"),copySwDebugLog:$("copy-sw-debug-log"),debugUrl:$("debug-url"),debugState:$("debug-state"),oneSignalStatus:$("onesignal-status"),cameraDevicesStatus:$("camera-devices-status"),cameraDevicesList:$("camera-devices-list"),microphoneDevicesStatus:$("microphone-devices-status"),microphoneDevicesList:$("microphone-devices-list"),refreshCameraDevices:$("refresh-camera-devices"),
-  contactTools:$("contact-tools"),contactInvitationEntry:$("contact-invitation-entry"),contactInvitationDetails:$("contact-invitation-details"),contactPackage:$("contact-package"),pasteContact:$("paste-contact"),contactName:$("contact-name"),contactNameStatus:$("contact-name-status"),responseDisplayName:$("response-display-name"),saveResponseDisplayName:$("save-response-display-name"),saveResponseDisplayNameLabel:$("save-response-display-name-label"),responseDisplayNameSection:$("response-display-name-section"),importContact:$("import-contact"),scanQr:$("scan-qr"),qrVideo:$("qr-video"),qrStatus:$("qr-status"),profileDisplayName:$("profile-display-name"),inviteContactName:$("invite-contact-name"),inviteStatus:$("invite-status"),invitePushHint:$("invite-push-hint"),createInvite:$("create-invite"),inviteUrl:$("invite-url"),copyInviteInline:$("copy-invite-inline"),inviteQr:$("invite-qr"),replyInvite:$("reply-contact-invite"),replyInviteStatus:$("reply-contact-invite-status"),contactRequestText:$("contact-request-detail-text"),contactRequestReceivedAge:$("contact-request-received-age"),contactRequestAge:$("contact-request-age"),contactRequestActions:$("contact-request-actions"),acceptContactRequest:$("accept-contact-request"),declineContactRequest:$("decline-contact-request"),chatEvents:$("chat-events"),chatComposer:$("chat-composer"),chatMessage:$("chat-message"),sendChatMessage:$("send-chat-message")
+  contactTools:$("contact-tools"),contactInvitationEntry:$("contact-invitation-entry"),contactInvitationDetails:$("contact-invitation-details"),contactPackage:$("contact-package"),pasteContact:$("paste-contact"),contactName:$("contact-name"),contactNameStatus:$("contact-name-status"),responseDisplayName:$("response-display-name"),saveResponseDisplayName:$("save-response-display-name"),saveResponseDisplayNameLabel:$("save-response-display-name-label"),responseDisplayNameSection:$("response-display-name-section"),importContact:$("import-contact"),scanQr:$("scan-qr"),qrVideo:$("qr-video"),qrStatus:$("qr-status"),profileDisplayName:$("profile-display-name"),inviteContactName:$("invite-contact-name"),inviteStatus:$("invite-status"),invitePushHint:$("invite-push-hint"),createInvite:$("create-invite"),inviteUrl:$("invite-url"),copyInviteInline:$("copy-invite-inline"),inviteQr:$("invite-qr"),replyInvite:$("reply-contact-invite"),replyInviteStatus:$("reply-contact-invite-status"),chatEvents:$("chat-events"),chatComposer:$("chat-composer"),chatMessage:$("chat-message"),sendChatMessage:$("send-chat-message")
 };
 const contactOverlayScreens=[
  els.profileScreen,els.invitationScreen,els.diagnosticScreen,els.addContactScreen,
@@ -513,24 +511,6 @@ function updateCallButtons(){
  els.contactScreenCall.title=state.incomingCall?"Ответить на звонок":active||state.connecting?"Звонок уже устанавливается или идёт":"Позвонить";
  if(els.chatMessage)updateChatComposerState();
  const selectedContact=allContacts.find(contact=>contact.user_id===els.peer.value);
- const pendingRequest=selectedContact?.request_pending===true;
- els.contactScreenCall.classList.toggle("hidden",pendingRequest);
- els.contactRequestActions.classList.toggle("hidden",!pendingRequest);
- els.contactRequestText.textContent=pendingRequest
-  ?"Этот человек воспользовался вашим приглашением. Добавьте его в контакты, когда будете готовы. После добавления вы сможете звонить ему. Если отклонить запрос, контакт не будет добавлен, и звонки между вами будут невозможны."
-  :"";
- const requestReceivedAt=Date.parse(selectedContact?.request_received_at||"");
- const hasRequestReceivedAt=pendingRequest&&Number.isFinite(requestReceivedAt)&&requestReceivedAt>0;
- els.contactRequestReceivedAge.textContent=hasRequestReceivedAt
-  ?"Запрос на добавление получен "+formatInvitationAge(requestReceivedAt)+"."
-  :"";
- els.contactRequestReceivedAge.classList.toggle("hidden",!hasRequestReceivedAt);
- const invitationCreatedAt=Number(selectedContact?.invitation_created_at);
- const hasInvitationDate=pendingRequest&&Number.isFinite(invitationCreatedAt)&&invitationCreatedAt>0;
- els.contactRequestAge.textContent=hasInvitationDate
-  ?"Ваше приглашение, которым он воспользовался, создано "+formatInvitationAge(invitationCreatedAt)+"."
-  :"";
- els.contactRequestAge.classList.toggle("hidden",!hasInvitationDate);
  els.contactEditTools.classList.toggle("hidden",!selectedPeer);
  els.openContactEdit.classList.toggle("hidden",!selectedPeer);
  els.openContactDelete.classList.toggle("hidden",!selectedPeer||pendingRequest);
@@ -1169,7 +1149,6 @@ function renderContactList(contacts){
  els.contactListEmpty.classList.toggle("hidden",!contactsLoaded||visibleContacts.length>0);
  for(const contact of visibleContacts){
   const item=document.createElement("button");
-  const isPendingRequest=contact.request_pending===true;
   item.type="button";item.className="contact-list-item"+(isPendingRequest?" contact-list-item-pending":"");item.dataset.peer=contact.user_id;item.setAttribute("role","listitem");
   item.setAttribute("aria-pressed",String(els.peer.value===contact.user_id));
   const avatar=document.createElement("span");
@@ -1178,7 +1157,7 @@ function renderContactList(contacts){
   const details=document.createElement("span");details.className="contact-list-details";
   const name=document.createElement("span");name.className="contact-list-name";name.textContent=contact.name;
   const status=document.createElement("span");status.className="contact-list-status";
-  status.textContent=isPendingRequest?"Новый запрос · "+formatLastInteraction(contact.request_received_at):contact.pairwise?"Защищённый контакт · v2":"Контакт добавлен";
+  status.textContent="Защищённый контакт · v2";
   status.dataset.statusType=isPendingRequest?"pending":"normal";
   details.append(name,status);
   const last=document.createElement("span");last.className="contact-list-last";last.textContent=formatLastInteraction(contact.last_interaction_at);
@@ -1472,62 +1451,19 @@ let generatedContactNameNumber=null;
 let generatedContactNameInitialization=null;
 async function nextGeneratedContactName(){
  if(generatedContactNameNumber===null){
-  if(!generatedContactNameInitialization){
-   generatedContactNameInitialization=listContacts().then(contacts=>{
-    let maxNumber=0;
-    for(const contact of contacts){
-     const match=/^Новый контакт\s+(\d+)$/i.exec(String(contact.name||"").trim());
-     if(match)maxNumber=Math.max(maxNumber,Number(match[1])||0);
-    }
-    generatedContactNameNumber=maxNumber;
-   }).catch(error=>{generatedContactNameInitialization=null;throw error});
-  }
-  await generatedContactNameInitialization;
+  const contacts=await listPairwiseContacts();
+  generatedContactNameNumber=contacts.reduce((max,contact)=>{
+   const match=/^Новый контакт\s+(\d+)$/i.exec(String(contact.display_name||"").trim());
+   return match?Math.max(max,Number(match[1])||0):max;
+  },0);
  }
  generatedContactNameNumber++;
  return "Новый контакт "+generatedContactNameNumber;
 }
-async function acceptContactRequest(){
- const peer=els.peer.value;
- const contact=await getContact(peer);
- if(!contact?.request_pending)return;
- els.acceptContactRequest.disabled=true;
- try{
-  await saveContact({...contact,request_pending:false,last_interaction_at:new Date().toISOString()});
-  await refreshContactOptions(peer);
-  setStatus("Контакт добавлен","Теперь можно звонить этому контакту.","idle");
-  debug("Запрос принят; контакт "+contact.name+" поднят на первое место в списке.");
- }catch(error){
-  showError("Не удалось добавить контакт: "+(error.message||String(error)));
- }finally{
-  els.acceptContactRequest.disabled=false;
-  updateCallButtons();
- }
-}
-
-async function declineContactRequest(){
- const peer=els.peer.value;
- const contact=await getContact(peer);
- if(!contact?.request_pending)return;
- els.declineContactRequest.disabled=true;
- try{
-  await deleteContact(peer);
- 
-  await refreshContactOptions();
-  closeContactScreen();
-  clearError();
-  debug("Запрос от "+contact.name+" отклонён и удалён из локального списка.");
- }catch(error){
-  showError("Не удалось отклонить запрос: "+(error.message||String(error)));
- }finally{
-  els.declineContactRequest.disabled=false;
- }
-}
-
 async function saveSelectedContactName(){
  const peer=els.peer.value;
  const name=els.editContactName.value.trim();
- if(!isPairwiseUiPeer(peer)&&(!SupabaseSecureSignaling.validUserId(peer)||peer===state.me)){showError("Сначала выберите сохранённый контакт.");return}
+ if(!isPairwiseUiPeer(peer)){showError("Сначала выберите сохранённый контакт.");return}
  if(!name){showError("Укажите имя контакта.");els.editContactName.focus();return}
  if(state.connecting||state.callStarted||state.peerPresent||state.outgoingCall||state.incomingCall){showError("Завершите текущий вызов, чтобы изменить имя контакта.");return}
  els.saveContactName.disabled=true;
@@ -1542,10 +1478,6 @@ async function saveSelectedContactName(){
     shared_secret:contact.shared_secret,
     local_is_canonical_a:contact.local_is_canonical_a,
    });
-  }else{
-   const contact=await getContact(peer);
-   if(!contact)throw Error("Контакт не найден в локальной адресной книге.");
-   await saveContact({...contact,name});
   }
   await refreshContactOptions(peer);
   els.contactScreenName.textContent=name;
@@ -1568,7 +1500,7 @@ async function saveSelectedContactName(){
 
 async function deleteSelectedContact(){
  const peer=els.peer.value;
- if(!isPairwiseUiPeer(peer)&&!SupabaseSecureSignaling.validUserId(peer)){
+ if(!isPairwiseUiPeer(peer)){
   showError("Сначала выберите сохранённый контакт.");
   return;
  }
@@ -1579,8 +1511,7 @@ async function deleteSelectedContact(){
  const name=els.peer.selectedOptions[0]?.textContent||"контакт";
  els.confirmDeleteContact.disabled=true;
  try{
-  if(isPairwiseUiPeer(peer))await deletePairwiseContact(peer.slice("pairwise:".length));
-  else{await deleteContact(peer);clearSentContactRequest(peer);}
+  await deletePairwiseContact(peer.slice("pairwise:".length));
   await refreshContactOptions();
   closeContactScreen();
   clearError();
@@ -1872,8 +1803,6 @@ function updateSaveResponseDisplayNameOption(){const hasName=!!els.responseDispl
  updateSaveResponseDisplayNameOption();
 els.importContact.addEventListener("click",importContactFromInput);
 updateImportContactButton();
-els.acceptContactRequest.addEventListener("click",acceptContactRequest);
-els.declineContactRequest.addEventListener("click",declineContactRequest);
 async function handleCreateInvitationClick(){
  clearInlineStatus(els.inviteStatus);
  clearInlineStatus(els.invitationScreenStatus);
@@ -1989,105 +1918,6 @@ async function refreshCameraDevices(){
   button.disabled=false;
  }
 }
-async function refreshSupabaseLocalDiagnosticPeers(){
- const contacts=(await listContacts()).filter(isSupabaseContactActive);
- const selected=els.peer.value||els.supabaseLocalPeer.value;
- els.supabaseLocalPeer.replaceChildren();
- for(const contact of contacts){
-  const option=new Option(contact.name+" · "+contact.user_id.slice(0,8),contact.user_id);
-  els.supabaseLocalPeer.add(option);
- }
- if(contacts.some(contact=>contact.user_id===selected))els.supabaseLocalPeer.value=selected;
- else if(contacts.length)els.supabaseLocalPeer.value=contacts[0].user_id;
-}
-async function inspectSupabaseLocalStorage(){
- const peer=els.supabaseLocalPeer.value;
- if(!SupabaseSecureSignaling.validUserId(peer)){
-  els.supabaseLocalStorageStatus.textContent="Сначала выберите контакт.";
-  return;
- }
- els.inspectSupabaseLocalStorage.disabled=true;
- els.supabaseLocalStorageStatus.textContent="Читаем локальную базу…";
- els.supabaseLocalStorageOutput.textContent="Чтение…";
- try{
-  const [contact,sequence,cursor,outbox,quarantine,conversation]=await Promise.all([
-   getContact(peer),getSupabaseSequenceState(peer),getPairwiseInboxCursor(),
-   listSupabaseOutboxMessages(peer),listSupabaseInboxQuarantine(state.supabaseUserId),
-   conversationRepository.listEvents(peer)
-  ]);
-  const peerQuarantine=quarantine.filter(item=>item.sender_id===peer);
-  const keySlots=[
-   ["pending_secret",contact?.pending_secret],
-   ["invitation_id",contact?.invitation_id],
-   ["previous_secret",contact?.previous_secret],
-   ...(Array.isArray(contact?.historical_secrets)?contact.historical_secrets.map((item,index)=>["historical_secret_"+index,item?.secret]):[])
-  ];
-  const fingerprints=[];
-  for(const [slot,secret] of keySlots){
-   if(typeof secret!=="string"||!secret)continue;
-   try{
-    fingerprints.push({slot,fingerprint:await fingerprintSupabaseSharedSecret({
-     sharedSecret:secret,senderId:state.supabaseUserId,recipientId:peer
-    })});
-   }catch(error){fingerprints.push({slot,fingerprint_error:String(error?.name||"unknown")})}
-  }
-  const snapshot={
-   captured_at:new Date().toISOString(),
-   local_user_id:state.supabaseUserId,
-   peer:{user_id:peer,name:contact?.name||"контакт не найден"},
-   sequence_counters:sequence,
-   inbox:{recipient_seq_cursor:cursor},
-   outbox:{
-    count:outbox.length,
-    records:outbox.map(item=>({
-     sequence:String(item.sequence),type:String(item.type||"unknown"),
-     status:String(item.status||"unknown"),
-     created_at:item.created_at?new Date(item.created_at).toISOString():null,
-     encrypted_at:item.encrypted_at?new Date(item.encrypted_at).toISOString():null,
-     key_slot:item.key_slot||null,key_fingerprint:item.key_fingerprint||null,
-     encrypted_payload_present:!!item.payload
-    }))
-   },
-   quarantine:{
-    count:peerQuarantine.length,
-    records:peerQuarantine.map(item=>({
-     recipient_seq:String(item.recipient_seq),
-     sender_id:String(item.sender_id||"").slice(0,8),
-     sender_seq:item.record?.seq==null?null:String(item.record.seq),
-     created_at:item.record?.created_at||null,
-     reason:String(item.reason||"unknown"),
-     attempts:Number(item.attempts||0),
-     key_fingerprints:Array.isArray(item.key_fingerprints)?item.key_fingerprints:[]
-    }))
-   },
-   key_rotation:{
-    pending_secret_present:!!contact?.pending_secret,
-    current_secret_present:!!contact?.invitation_id,
-    previous_secret_present:!!contact?.previous_secret,
-    historical_secret_count:Array.isArray(contact?.historical_secrets)?contact.historical_secrets.length:0,
-    rotation_id_present:!!contact?.rotation_id,
-    pending_rotation_id_present:!!contact?.pending_rotation_id,
-    rotation_response_id_present:!!contact?.rotation_response_id,
-    shared_secret_created_at:contact?.shared_secret_created_at||null,
-    previous_secret_at:contact?.previous_secret_at||null,
-    key_fingerprints:fingerprints
-   },
-   local_conversation:{
-    event_count:conversation.length,
-    events:conversation.map(item=>({
-     type:String(item.type||"unknown"),direction:item.direction||null,
-     created_at:item.created_at||null,delivery_status:item.delivery_status||null
-    }))
-   },
-   note:"Только локальные данные этого браузера. Успешно отправленные записи удаляются из outbox."
-  };
-  els.supabaseLocalStorageOutput.textContent=JSON.stringify(snapshot,null,2);
-  els.supabaseLocalStorageStatus.textContent="Снимок готов. Записей очереди: "+outbox.length+"; записей карантина: "+quarantine.length+".";
- }catch(error){
-  els.supabaseLocalStorageStatus.textContent="Не удалось прочитать локальные данные: "+String(error?.message||error);
-  els.supabaseLocalStorageOutput.textContent="";
- }finally{els.inspectSupabaseLocalStorage.disabled=false}
-}
 async function uploadAccumulatedDiagnostics(){
  const status=els.diagnosticUploadStatus;
  if(status)status.textContent="Отправляем накопленные диагностические журналы в Supabase…";
@@ -2120,7 +1950,7 @@ async function uploadAccumulatedDiagnostics(){
   debug("ОШИБКА отправки диагностики в Supabase: "+message);
  }
 }
-function openDiagnosticScreen(){diagnosticReturnFocus=document.activeElement;els.diagnosticScreen.classList.remove("hidden");document.body.classList.add("contact-screen-open");resetDiagnosticLogAutoFollow();els.diagnosticScreenBack.focus();refreshCameraDevices();refreshSupabaseLocalDiagnosticPeers().catch(error=>{els.supabaseLocalStorageStatus.textContent="Ошибка списка контактов: "+String(error?.message||error)});void uploadAccumulatedDiagnostics();}
+function openDiagnosticScreen(){diagnosticReturnFocus=document.activeElement;els.diagnosticScreen.classList.remove("hidden");document.body.classList.add("contact-screen-open");resetDiagnosticLogAutoFollow();els.diagnosticScreenBack.focus();refreshCameraDevices();void uploadAccumulatedDiagnostics();}
 function closeDiagnosticScreen(){els.diagnosticScreen.classList.add("hidden");syncContactScreenOpenClass();if(diagnosticReturnFocus?.isConnected&&!diagnosticReturnFocus.classList.contains("hidden"))diagnosticReturnFocus.focus();else els.brandAbout.focus();diagnosticReturnFocus=null;}
 window.addEventListener("focus",()=>{if(!els.profileScreen.classList.contains("hidden"))updateInvitePushHint();});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&!els.profileScreen.classList.contains("hidden"))updateInvitePushHint();});
@@ -2132,7 +1962,6 @@ els.invitationScreenBack.addEventListener("click",closeInvitationScreen);
 els.profileDisplayName.addEventListener("input",persistProfileDisplayName);
 els.inviteContactName.addEventListener("input",updateInviteUrlLabel);
 els.diagnosticScreenBack.addEventListener("click",closeDiagnosticScreen);
-els.inspectSupabaseLocalStorage.addEventListener("click",inspectSupabaseLocalStorage);
 els.refreshCameraDevices.addEventListener("click",refreshCameraDevices);
 els.copyDebugLog.addEventListener("click",()=>copyDiagnosticLog(els.debugLog,els.copyDebugLog));
 els.copySwDebugLog.addEventListener("click",()=>copyDiagnosticLog(els.swDebugLog,els.copySwDebugLog));
@@ -2778,8 +2607,7 @@ els.dismissIncoming.classList.add("hidden");
 async function initializeApp(){
  debug("Браузер: "+getBrowserDiagnosticName()+"; платформа: "+(navigator.userAgentData?.platform||navigator.platform||"не определена")+"; UA: "+(navigator.userAgent||"нет"));
  let deepLinkInvitation=false;
- const legacyLocalStorageKeySnapshot=[];
- try{
+  try{
   // Capture legacy key records for fingerprint diagnostics before removing obsolete values.
   try{
    for(let i=localStorage.length-1;i>=0;i--){
@@ -2820,16 +2648,10 @@ async function initializeApp(){
   const savedOwnInvitation=await getMyInvitation();
   if(savedOwnInvitation){try{const savedPackage=decodePairwiseInvitationInput(savedOwnInvitation);await saveIssuedPairwiseInvitation(savedPackage.invitation_id)}catch{}}
   try{
-   const [pairwiseKeyContacts,legacyKeyContacts,issuedKeyRecords]=await Promise.all([
-    listPairwiseContacts(),listContacts(),listIssuedInvitations()
-   ]);
-   const keyInventory=await collectKeyInventory({
-    pairwiseContacts:pairwiseKeyContacts,legacyContacts:legacyKeyContacts,issuedInvitations:issuedKeyRecords,
-    legacyLocalStorageEntries:legacyLocalStorageKeySnapshot
-   });
+   const [pairwiseKeyContacts,issuedKeyRecords]=await Promise.all([listPairwiseContacts(),listIssuedInvitations()]);
+   const keyInventory=await collectKeyInventory({pairwiseContacts:pairwiseKeyContacts,issuedInvitations:issuedKeyRecords});
    debug("[key diagnostics] inventory started; pairwise_contacts="+pairwiseKeyContacts.length+
-    "; legacy_contacts="+legacyKeyContacts.length+"; issued_invitations="+issuedKeyRecords.length+
-    "; key_records="+keyInventory.length+".");
+    "; issued_invitations="+issuedKeyRecords.length+"; key_records="+keyInventory.length+".");
    for(const item of keyInventory){
     debug("[key diagnostics] source="+item.source+"; slot="+item.slot+
      "; contact_ref="+String(item.contact_ref||"none")+
