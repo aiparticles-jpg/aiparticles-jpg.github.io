@@ -295,8 +295,11 @@ export async function savePairwisePushPermission(contactSurrogate, permissionCip
   return updated;
 }
 
-export async function deletePairwiseContact(contactSurrogate) {
+export async function deletePairwiseContact(contactSurrogate, sharedSecret = null) {
   if (typeof contactSurrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(contactSurrogate)) return false;
+  if (sharedSecret !== null && (typeof sharedSecret !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(sharedSecret))) {
+    throw new TypeError("A valid Pairwise v2 shared secret is required for contact deletion.");
+  }
   const stores = ["invitations", "pairwise_contacts", "pairwise_conversation", "pairwise_call_history",
     "pairwise_outbox", "pairwise_sequence", "pairwise_transport_sequence",
     "pairwise_inbox_pending", "pairwise_quarantine",
@@ -305,12 +308,13 @@ export async function deletePairwiseContact(contactSurrogate) {
   const done = transactionDone(tx);
   const contactStore = tx.objectStore("pairwise_contacts");
   const existing = await requestValue(contactStore.get(contactSurrogate));
-  if (existing) {
-    contactStore.delete(contactSurrogate);
-    if (typeof existing.shared_secret === "string" && PAIRWISE_SECRET_RE.test(existing.shared_secret)) {
-      tx.objectStore("invitations").delete("pairwise:" + existing.shared_secret);
-    }
-  }
+  if (existing) contactStore.delete(contactSurrogate);
+  const invitationSecrets = new Set([
+    sharedSecret,
+    typeof existing?.shared_secret === "string" && /^[A-Za-z0-9_-]{43}$/.test(existing.shared_secret)
+      ? existing.shared_secret : null
+  ].filter(Boolean));
+  for (const secret of invitationSecrets) tx.objectStore("invitations").delete("pairwise:" + secret);
   for (const storeName of ["pairwise_conversation", "pairwise_call_history", "pairwise_outbox",
     "pairwise_inbox_pending", "pairwise_quarantine", "pairwise_pending_call_cancel"]) {
     const store = tx.objectStore(storeName);
