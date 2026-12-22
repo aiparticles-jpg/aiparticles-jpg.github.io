@@ -137,6 +137,8 @@ test("durable Outbox stores and reuses sender_seq separately from the encrypted 
   const source = await import("node:fs").then(fs => fs.readFileSync(new URL("../js/pairwise-inbox-client-v2.mjs", import.meta.url), "utf8"));
   assert.match(source, /const senderSeq = decimal\(queued\.sender_seq, "sender sequence", true\)/);
   assert.match(source, /seq: queued\.sequence/);
+  assert.match(source, /const latestContact = await getPairwiseContact\(contact\.contact_surrogate\)/);
+  assert.match(source, /applyPairwiseOutgoingKeyTransition\(latestContact/);
   assert.doesNotMatch(source, /decimal\(queued\.sequence, "sender sequence"/);
   assert.equal(typeof client.submitPairwiseOutboxMessageV2, "function");
 });
