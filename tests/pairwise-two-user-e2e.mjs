@@ -73,27 +73,31 @@ async function readPairwiseSequenceState(page, contactSurrogate) {
   }, contactSurrogate);
 }
 async function waitForPairwiseContact(page, label) {
-  const handle = await page.waitForFunction(async () => {
-    const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open("voicelink-pairwise");
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    try {
-      return await new Promise((resolve, reject) => {
-        const tx = db.transaction("pairwise_contacts", "readonly");
-        const request = tx.objectStore("pairwise_contacts").getAll();
-        request.onsuccess = () => {
-          const record = (request.result || []).find(item =>
-            /^[0-9a-f]{16}$/i.test(String(item?.contact_surrogate || "")));
-          resolve(record?.contact_surrogate || false);
-        };
+  const deadline = Date.now() + 12000;
+  let surrogate = "";
+  while (Date.now() < deadline) {
+    surrogate = await page.evaluate(async () => {
+      const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open("voicelink-pairwise");
+        request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
       });
-    } finally { db.close(); }
-  }, null, { timeout: 12000, polling: 200 });
-  const surrogate = await handle.jsonValue();
-  await handle.dispose();
+      try {
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction("pairwise_contacts", "readonly");
+          const request = tx.objectStore("pairwise_contacts").getAll();
+          request.onsuccess = () => {
+            const record = (request.result || []).find(item =>
+              /^[0-9a-f]{16}$/i.test(String(item?.contact_surrogate || "")));
+            resolve(record?.contact_surrogate || "");
+          };
+          request.onerror = () => reject(request.error);
+        });
+      } finally { db.close(); }
+    });
+    if (/^[0-9a-f]{16}$/i.test(String(surrogate || ""))) break;
+    await page.waitForTimeout(200);
+  }
   assert.match(String(surrogate || ""), /^[0-9a-f]{16}$/i,
     label + " did not persist a pairwise contact surrogate.");
   await page.waitForFunction(value =>
