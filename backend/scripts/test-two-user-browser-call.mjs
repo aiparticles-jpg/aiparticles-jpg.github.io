@@ -44,7 +44,7 @@ async function readPairwiseContactSurrogate(page) {
         const request = tx.objectStore("pairwise_contacts").getAll();
         request.onsuccess = () => {
           const record = (request.result || []).find(item =>
-            /^[0-9a-f]{64}$/i.test(String(item?.contact_surrogate || "")));
+            /^[0-9a-f]{16}$/i.test(String(item?.contact_surrogate || "")));
           resolve(record?.contact_surrogate || null);
         };
         request.onerror = () => reject(request.error);
@@ -85,7 +85,7 @@ async function waitForPairwiseContact(page, label) {
         const request = tx.objectStore("pairwise_contacts").getAll();
         request.onsuccess = () => {
           const record = (request.result || []).find(item =>
-            /^[0-9a-f]{64}$/i.test(String(item?.contact_surrogate || "")));
+            /^[0-9a-f]{16}$/i.test(String(item?.contact_surrogate || "")));
           resolve(record?.contact_surrogate || false);
         };
         request.onerror = () => reject(request.error);
@@ -94,7 +94,7 @@ async function waitForPairwiseContact(page, label) {
   }, null, { timeout: 12000 });
   const surrogate = await handle.jsonValue();
   await handle.dispose();
-  assert.match(String(surrogate || ""), /^[0-9a-f]{64}$/i,
+  assert.match(String(surrogate || ""), /^[0-9a-f]{16}$/i,
     label + " did not persist a pairwise contact surrogate.");
   await page.waitForFunction(value =>
     !!document.querySelector('.contact-list-item[data-peer="pairwise:' + value + '"]'),
