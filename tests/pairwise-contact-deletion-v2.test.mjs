@@ -141,7 +141,7 @@ test("a local cleanup failure after server commit keeps the worker blocked", asy
 test("deletion clears only the own invitation whose ID matches the pair secret", async () => {
   const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
   const start = app.indexOf("async function deleteSelectedContact()");
-  const end = app.indexOf("\\n}\\n\\nlet importingContact", start);
+  const end = app.indexOf("\n}\n\nlet importingContact", start);
   const source = app.slice(start, end + 2);
   const ownUrl = "https://voicelink.example/#contact=matching";
   const secret = "N".repeat(43);
@@ -164,14 +164,14 @@ test("deletion clears only the own invitation whose ID matches the pair secret",
     showError: message => { throw new Error(message); },
     closeContactDeleteScreen: () => {}, updateCallButtons: () => {}
   };
-  await vm.runInNewContext(source + "\\ndeleteSelectedContact()", context);
+  await vm.runInNewContext(source + "\ndeleteSelectedContact()", context);
   assert.deepEqual(calls[0], [surrogate, secret, ownUrl]);
 });
 
 test("deletion preserves an unrelated current own invitation", async () => {
   const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
   const start = app.indexOf("async function deleteSelectedContact()");
-  const end = app.indexOf("\\n}\\n\\nlet importingContact", start);
+  const end = app.indexOf("\n}\n\nlet importingContact", start);
   const source = app.slice(start, end + 2);
   const ownUrl = "https://voicelink.example/#contact=other";
   const calls = [];
@@ -193,7 +193,7 @@ test("deletion preserves an unrelated current own invitation", async () => {
     showError: message => { throw new Error(message); },
     closeContactDeleteScreen: () => {}, updateCallButtons: () => {}
   };
-  await vm.runInNewContext(source + "\\ndeleteSelectedContact()", context);
+  await vm.runInNewContext(source + "\ndeleteSelectedContact()", context);
   assert.deepEqual(calls[0], [surrogate, "N".repeat(43), null]);
 });
 
