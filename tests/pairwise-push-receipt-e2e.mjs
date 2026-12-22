@@ -153,13 +153,12 @@ async function deleteLocalPairwiseContact(user,label) {
   await user.page.waitForFunction(()=>/Пока нет локальных pairwise-контактов/i.test(document.querySelector("#contacts")?.textContent||""),null,{timeout:10000});
   return suffix;
 }
-async function refreshAndAssertSameContact(user,label,suffix) {
+async function refreshAndAssertDeletedContactStaysDeleted(user,label) {
   await user.page.locator("#refresh-contacts").click();
   await user.page.waitForFunction(()=>/Обновлено локально:/i.test(document.querySelector("#status")?.textContent||""),null,{timeout:20000});
-  await user.page.waitForFunction(()=>[...document.querySelectorAll("#contacts button")].some(b=>b.textContent.includes("Отправить тестовый push")&&!b.disabled),null,{timeout:20000});
-  const meta=await user.page.locator("#contacts .contact .muted").first().innerText();
-  assert.ok(meta.includes("Surrogate …"+suffix),label+": surrogate changed after refresh: "+meta);
-  console.log(`PASS ${label}: refresh restored stable surrogate …${suffix} and permission.`);
+  await user.page.waitForFunction(()=>/Пока нет локальных pairwise-контактов/i.test(document.querySelector("#contacts")?.textContent||""),null,{timeout:10000});
+  assert.equal(await user.page.locator("#contacts .contact").count(),0,label+": local deletion was undone by a server-side contact-list restore.");
+  console.log(`PASS ${label}: local deletion remains effective; no server contact-list restoration occurs.`);
 }
 async function sendAndAssert(sender, receiver, direction) {
   const send = sender.page.locator("#contacts button").filter({ hasText: "Отправить тестовый push" }).first();
@@ -243,10 +242,10 @@ try {
 
   const bSurrogate = await deleteLocalPairwiseContact(userB, "B");
   await sendAndAssertSuppressed(userA, userB, "A → B after B deleted A locally");
-  await refreshAndAssertSameContact(userB, "B", bSurrogate);
+  await refreshAndAssertDeletedContactStaysDeleted(userB, "B");
 
   assert.deepEqual(failures, [], "Browser contexts reported unexpected runtime errors.");
-  console.log("ALL PAIRWISE PUSH RECEIPT E2E CHECKS PASSED: first-message reverse bootstrap, bidirectional delivery, local-delete suppression, and stable contact refresh.");
+  console.log("ALL PAIRWISE PUSH RECEIPT E2E CHECKS PASSED: first-message reverse bootstrap, bidirectional delivery, local-delete suppression, and no server-side contact restoration.");
 } catch (error) {
   for (const [index, context] of contexts.entries()) {
     try {
