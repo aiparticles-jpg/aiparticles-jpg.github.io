@@ -11,7 +11,7 @@ try{
   const name="voicelink-local";
   const req=request=>new Promise((resolve,reject)=>{request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
   const txDone=tx=>new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);tx.onerror=()=>reject(tx.error);});
-  const open=indexedDB.open(name,10);
+  const open=indexedDB.open(name,11);
   open.onupgradeneeded=()=>{
    const db=open.result;
    for(const store of ["meta","contacts","invitations","pairwise_sequence","pairwise_transport_sequence","pairwise_meta"])if(!db.objectStoreNames.contains(store))db.createObjectStore(store,{keyPath:store==="meta"||store==="pairwise_meta"?"key":store==="contacts"?"user_id":store==="invitations"?"id":"contact_surrogate"});
@@ -22,7 +22,7 @@ try{
     pairwise_call_history:[["contact_surrogate","contact_surrogate"],["created_at","created_at"]],
     pairwise_outbox:[["contact_surrogate","contact_surrogate"],["status","status"]],
     pairwise_inbox_pending:[["contact_surrogate","contact_surrogate"]],
-    pairwise_quarantine:[["contact_surrogate","contact_surrogate"],["recipient_seq","recipient_seq"]],
+    pairwise_quarantine:[["contact_surrogate","contact_surrogate"],["inbox_seq","inbox_seq"]],
     pairwise_pending_call_cancel:[["contact_surrogate","contact_surrogate"],["valid_until","valid_until"]]
    })){
     if(!db.objectStoreNames.contains(store)){
@@ -33,46 +33,56 @@ try{
    }
   };
   const db=await req(open);
-  const names=["contacts","history","conversation","supabase_outbox","supabase_inbox_quarantine","pairwise_contacts","pairwise_conversation","pairwise_call_history","pairwise_outbox","pairwise_sequence","pairwise_transport_sequence","pairwise_inbox_pending","pairwise_quarantine","pairwise_pending_call_cancel","pairwise_meta","invitations"];
-  const seed=db.transaction(names,"readwrite");
+  const oldNames=["meta","contacts","history","conversation","supabase_outbox","supabase_inbox_quarantine","invitations"];
+  const seedNames=[...oldNames,"pairwise_contacts","pairwise_conversation","pairwise_call_history","pairwise_outbox","pairwise_sequence","pairwise_transport_sequence","pairwise_inbox_pending","pairwise_quarantine","pairwise_pending_call_cancel","pairwise_meta"];
+  const seed=db.transaction(seedNames,"readwrite");
   seed.objectStore("contacts").put({user_id:"11111111-1111-4111-8111-111111111111",name:"old contact"});
-  seed.objectStore("pairwise_contacts").put({contact_surrogate:"a".repeat(64),shared_secret:"S".repeat(43)});
-  seed.objectStore("pairwise_conversation").put({id:"old-event",contact_surrogate:"a".repeat(64)});
-  seed.objectStore("pairwise_call_history").put({id:"old-call",contact_surrogate:"a".repeat(64)});
-  seed.objectStore("pairwise_outbox").put({id:"old-outbox",contact_surrogate:"a".repeat(64)});
-  seed.objectStore("pairwise_sequence").put({contact_surrogate:"a".repeat(64),outgoing:"9"});
-  seed.objectStore("pairwise_transport_sequence").put({contact_surrogate:"a".repeat(64),outgoing_sender_seq:"9"});
-  seed.objectStore("pairwise_inbox_pending").put({id:"old-pending",contact_surrogate:"a".repeat(64)});
-  seed.objectStore("pairwise_quarantine").put({id:"old-quarantine",contact_surrogate:"a".repeat(64)});
-  seed.objectStore("pairwise_pending_call_cancel").put({id:"old-cancel",contact_surrogate:"a".repeat(64)});
-  seed.objectStore("pairwise_meta").put({key:"call_state:a"});
-  seed.objectStore("invitations").put({id:"issued-invite",invitation_id:"I".repeat(43)});
+  seed.objectStore("pairwise_contacts").put({contact_surrogate:"0123456789abcdef",shared_secret:"S".repeat(43)});
+  seed.objectStore("pairwise_conversation").put({id:"v2-event",contact_surrogate:"0123456789abcdef"});
+  seed.objectStore("pairwise_call_history").put({id:"v2-call",contact_surrogate:"0123456789abcdef"});
+  seed.objectStore("pairwise_outbox").put({id:"v2-outbox",contact_surrogate:"0123456789abcdef"});
+  seed.objectStore("pairwise_sequence").put({contact_surrogate:"0123456789abcdef",outgoing:"9"});
+  seed.objectStore("pairwise_transport_sequence").put({contact_surrogate:"0123456789abcdef",outgoing_sender_seq:"9"});
+  seed.objectStore("pairwise_inbox_pending").put({id:"v2-pending",contact_surrogate:"0123456789abcdef"});
+  seed.objectStore("pairwise_quarantine").put({id:"v2-quarantine",contact_surrogate:"0123456789abcdef"});
+  seed.objectStore("pairwise_pending_call_cancel").put({id:"v2-cancel",contact_surrogate:"0123456789abcdef"});
+  seed.objectStore("pairwise_meta").put({key:"call_state:0123456789abcdef"});
+  seed.objectStore("invitations").put({id:"pairwise:"+"I".repeat(43),kind:"pairwise",invitation_id:"I".repeat(43),created_at:1234});
   await txDone(seed);db.close();
 
-  const store=await import("/js/local-store.js?pairwise-random-surrogate-v11=1");
-  await store.listPairwiseContacts(); // Trigger the lazy IndexedDB v10 -> v11 migration.
+  const store=await import("/js/local-store.js?pairwise-only-schema-v12=1");
+  await store.listPairwiseContacts();
   const migrated=await req(indexedDB.open(name));
+  const version=migrated.version;
+  const existing=[...migrated.objectStoreNames];
+  const names=["pairwise_contacts","pairwise_conversation","pairwise_call_history","pairwise_outbox","pairwise_sequence","pairwise_transport_sequence","pairwise_inbox_pending","pairwise_quarantine","pairwise_pending_call_cancel","pairwise_meta","pairwise_issued_invitations"];
   const read=migrated.transaction(names,"readonly");
   const readDone=txDone(read);
-  const countRequests=Object.fromEntries(names.map(n=>[n,req(read.objectStore(n).count())]));
-  const countValues=await Promise.all(Object.values(countRequests));
+  const countValues=await Promise.all(names.map(n=>req(read.objectStore(n).count())));
   const counts=Object.fromEntries(names.map((n,i)=>[n,countValues[i]]));
-  await readDone;const version=migrated.version;migrated.close();
-
-  const contact=await store.savePairwiseContact({contact_surrogate:"0123456789abcdef",display_name:"Новый контакт",shared_secret:"N".repeat(43)});
-  const loaded=await store.getPairwiseContact("0123456789abcdef");
-  const listed=(await store.listPairwiseContacts())[0];
+  await readDone;migrated.close();
+  const issued=await store.listIssuedPairwiseInvitations();
+  const contact=await store.savePairwiseContact({contact_surrogate:"fedcba9876543210",display_name:"Новый контакт",shared_secret:"N".repeat(43)});
   let oldAliasRejected=false;
   try{await store.savePairwiseContact({contact_surrogate:"a".repeat(64),shared_secret:"S".repeat(43)});}catch{oldAliasRejected=true;}
-  return {version,counts,contact:contact.contact_surrogate,loaded:loaded?.display_name,oldAliasRejected,invitationHash:listed?.invitation_key_hash};
+  return {version,existing,oldNamesStillPresent:oldNames.filter(n=>existing.includes(n)),counts,issued,contact:contact.contact_surrogate,oldAliasRejected};
  });
- assert.equal(result.version,11);
- for(const name of ["contacts","history","conversation","supabase_outbox","supabase_inbox_quarantine","pairwise_contacts","pairwise_conversation","pairwise_call_history","pairwise_outbox","pairwise_sequence","pairwise_transport_sequence","pairwise_inbox_pending","pairwise_quarantine","pairwise_pending_call_cancel","pairwise_meta"])assert.equal(result.counts[name],0,name+" should be cleared");
- assert.equal(result.counts.invitations,1,"issued invitation secrets are retained");
- assert.equal(result.contact,"0123456789abcdef");
- assert.equal(result.loaded,"Новый контакт");
+ assert.equal(result.version,12);
+ assert.deepEqual(result.oldNamesStillPresent,[]);
+ assert.equal(result.counts.pairwise_contacts,1);
+ assert.equal(result.counts.pairwise_conversation,1);
+ assert.equal(result.counts.pairwise_call_history,1);
+ assert.equal(result.counts.pairwise_outbox,1);
+ assert.equal(result.counts.pairwise_sequence,1);
+ assert.equal(result.counts.pairwise_transport_sequence,1);
+ assert.equal(result.counts.pairwise_inbox_pending,1);
+ assert.equal(result.counts.pairwise_quarantine,1);
+ assert.equal(result.counts.pairwise_pending_call_cancel,1);
+ assert.equal(result.counts.pairwise_meta,1);
+ assert.equal(result.counts.pairwise_issued_invitations,1);
+ assert.equal(result.issued[0].invitation_id,"I".repeat(43));
+ assert.equal(result.contact,"fedcba9876543210");
  assert.equal(result.oldAliasRejected,true);
- assert.equal(result.invitationHash,undefined);
- console.log("pairwise IndexedDB v11 contact reset and 64-bit alias/hash-removal tests passed");
+ console.log("pairwise IndexedDB v12 removes UUID stores and preserves pairwise data/invitations");
  await context.close();
 }finally{await browser.close();}
