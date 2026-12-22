@@ -46,7 +46,9 @@ jobs:
           npm install --no-save --no-package-lock playwright
           npx playwright install --with-deps chromium
       - name: Install push backend and PostgreSQL test dependencies
-        run: npm install --prefix backend --no-package-lock --no-audit --no-fund
+        run: |
+          npm install --no-save --no-package-lock pg@8.16.3
+          npm install --prefix backend --no-package-lock --no-audit --no-fund
       - name: Serve current checkout over HTTPS
         run: |
           openssl req -x509 -newkey rsa:2048 -keyout /tmp/voicelink-key.pem -out /tmp/voicelink-cert.pem -days 1 -nodes -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
