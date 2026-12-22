@@ -277,6 +277,7 @@ export async function decryptPairwiseInboxRowV2(contactInput, row) {
   const state = normalizePairwiseKeyState(contact);
   const candidates = getPairwiseDecryptionCandidates(contact);
   const attempts = [];
+  const derivedAttempts = [];
   const successful = [];
   let lastCause = null;
   const decryptFailure = reason => {
@@ -286,6 +287,7 @@ export async function decryptPairwiseInboxRowV2(contactInput, row) {
       "pairwise_inbox_decrypt_failed",
       "reason=" + reason,
       "key_sha256=" + (attempts.join(",") || "none"),
+      "derived_key_sha256=" + (derivedAttempts.join(",") || "none"),
       "direction=" + direction,
       "inbox_seq=" + inboxSeq,
       "sender_seq=" + senderSeq,
@@ -323,7 +325,11 @@ export async function decryptPairwiseInboxRowV2(contactInput, row) {
         lastCause = cause;
         try {
           attempts.push(await fingerprintKeyMaterial(candidate.secret, "shared-secret"));
-        } catch { attempts.push("unavailable"); }
+          derivedAttempts.push(await fingerprintPairwiseDerivedKey(candidate.secret, direction));
+        } catch {
+          attempts.push("unavailable");
+          derivedAttempts.push("unavailable");
+        }
       }
     }
     if (successful.length !== 1) {
@@ -387,8 +393,11 @@ export async function decryptPairwiseInboxRowV2(contactInput, row) {
     } catch (cause) {
       lastCause = cause;
       let fingerprint = "unavailable";
+      let derivedFingerprint = "unavailable";
       try { fingerprint = await fingerprintKeyMaterial(candidate.secret, "shared-secret"); } catch {}
+      try { derivedFingerprint = await fingerprintPairwiseDerivedKey(candidate.secret, direction); } catch {}
       attempts.push(fingerprint);
+      derivedAttempts.push(derivedFingerprint);
     }
   }
   if (successful.length !== 1) {
