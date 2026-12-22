@@ -71,7 +71,7 @@ test("local and SharedWorker IndexedDB versions and cache-bust chain match", () 
   assert.match(runtime, /pairwise-inbox-client-v2\.mjs\?v=24/);
   assert.match(runtime, /pairwise-sharedworker-inbox-v2\.mjs\?v=18/);
   assert.match(runtime, /runPairwiseSenderHeadDiagnostics/);
-  assert.match(app, /sharedworker-inbox-runtime\.js\?v=107/);
+  assert.match(app, /sharedworker-inbox-runtime\.js\?v=108/);
   assert.match(app, /local-store\.js\?v=65/);
   assert.match(bootstrap, /app\.js\?v=432/);
   assert.match(html, /bootstrap\.js\?v=86/);
