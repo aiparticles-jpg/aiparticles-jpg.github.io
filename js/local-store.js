@@ -1,6 +1,5 @@
 const DB_NAME = "voicelink-local";
 const DB_VERSION = 12;
-const HISTORY_LIMIT = 10;
 
 let databasePromise;
 
@@ -107,8 +106,6 @@ function openDatabase() {
             copyAndDropLegacyStores();
           };
         } else copyAndDropLegacyStores();
-      }
-    };
       }
     };
 
