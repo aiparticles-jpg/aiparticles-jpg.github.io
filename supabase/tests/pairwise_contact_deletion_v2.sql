@@ -19,7 +19,7 @@ begin
     if v_a is null or v_b is null then raise exception 'test_requires_two_unpaired_anonymous_users'; end if;
 
     insert into private.pairwise_contacts(user_a,user_b,user_a_surrogate_for_b,user_b_surrogate_for_a)
-    values(v_a,v_b,v_a_surrogate,v_b_surrogate);
+    values(v_a,v_b,v_b_surrogate,v_a_surrogate);
     insert into public.diagnostic_sessions(user_id,app_version,metadata,app_log,service_worker_log)
     values (v_a,'test','{}'::jsonb,'pairwise contact '||v_a_surrogate,''),
            (v_b,'test','{}'::jsonb,'pairwise contact '||v_b_surrogate,'');

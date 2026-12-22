@@ -41,8 +41,8 @@ begin
     case when p.user_a = v_sender_id then p.user_a_surrogate_for_b else p.user_b_surrogate_for_a end as sender_surrogate
   into v_pair
   from private.pairwise_contacts p
-  where (p.user_a = v_sender_id and p.user_a_surrogate_for_b = p_contact_surrogate)
-     or (p.user_b = v_sender_id and p.user_b_surrogate_for_a = p_contact_surrogate)
+  where (p.user_a = v_sender_id and p.user_b_surrogate_for_a = p_contact_surrogate)
+     or (p.user_b = v_sender_id and p.user_a_surrogate_for_b = p_contact_surrogate)
   for update;
 
   if not found then
@@ -138,8 +138,8 @@ begin
   select p.user_a, p.user_b, p.user_a_surrogate_for_b, p.user_b_surrogate_for_a
     into v_user_a, v_user_b, v_surrogate_a, v_surrogate_b
   from private.pairwise_contacts p
-  where (p.user_a = v_user_id and p.user_a_surrogate_for_b = p_contact_surrogate)
-     or (p.user_b = v_user_id and p.user_b_surrogate_for_a = p_contact_surrogate)
+  where (p.user_a = v_user_id and p.user_b_surrogate_for_a = p_contact_surrogate)
+     or (p.user_b = v_user_id and p.user_a_surrogate_for_b = p_contact_surrogate)
   for update;
 
   -- Idempotent success avoids turning this RPC into a deleted-pair lookup.
