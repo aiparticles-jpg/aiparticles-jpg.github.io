@@ -2,7 +2,7 @@ import { WebRtcAudio } from "./webrtc.js?v=47";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
 import { SupabaseSecureSignaling } from "./supabase-signaling.js?v=33";
 import { getCurrentSignalingIdentity } from "./local-identity.js?v=4";
-import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, getMyInvitation, clearMyInvitation, getIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, getSupabaseSequenceState, getPairwiseInboxCursor, listSupabaseInboxQuarantine, migrateContactsToSupabaseIdentity, getPairwiseContact, listPairwiseContacts, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState, migrateLegacyDataToPairwise } from "./local-store.js?v=60";
+import { listContacts, getContact, saveContact, updateContact, deleteContact, listSupabaseOutboxMessages, saveMyInvitation, getMyInvitation, clearMyInvitation, getIssuedInvitation, listIssuedInvitations, consumeIssuedInvitation, getSupabaseSequenceState, getPairwiseInboxCursor, listSupabaseInboxQuarantine, getPairwiseContact, listPairwiseContacts, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=60";
 import { createPairwiseInvitation, inspectPairwiseInvitation } from "./pairwise-identity-client.mjs?v=12";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=2";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=12";
@@ -12,7 +12,6 @@ import { getSupabaseIdentity, getSupabaseClient, submitSupabaseDiagnosticSnapsho
 import { fingerprintSupabaseSharedSecret } from "./supabase-protocol.mjs?v=2";
 import { collectKeyInventory } from "./key-diagnostics.mjs?v=2";
 import { createConversationRepositoryClient } from "./conversation-repository-client.mjs?v=2";
-import { mapLegacyPairwiseContacts } from "./pairwise-identity-client.mjs?v=12";
 import { createPairwiseCallSignalingTransport } from "./pairwise-call-signaling-v2.mjs?v=2";
 import { normalizePairwiseContactName, resolvePairwiseContactNameState, choosePairwiseContactDisplayName, hasPairwiseContactNameConflict } from "./pairwise-contact-name-domain.mjs?v=3";
 import { acquirePairwiseCallTabLock } from "./pairwise-call-lock-v2.mjs?v=2";
@@ -2310,22 +2309,6 @@ async function findPairwiseUiPeerForSurrogate(contactSurrogate){
  const contact=await getPairwiseContact(contactSurrogate);
  return contact?.shared_secret&&typeof contact.local_is_canonical_a==="boolean"?pairwiseUiPeerId(contactSurrogate):"";
 }
-async function migrateAllLegacyContactsToPairwise(){
- const legacyContacts=await listContacts();
- const ids=[...new Set(legacyContacts.map(item=>String(item?.user_id||"").toLowerCase()).filter(id=>SupabaseSecureSignaling.validUserId(id)&&id!==String(state.supabaseUserId||"").toLowerCase()))];
- let linked=0;const unresolved=[];
- for(let offset=0;offset<ids.length;offset+=500){
-  const mappings=await mapLegacyPairwiseContacts(getSupabaseClient(),ids.slice(offset,offset+500));
-  await migrateLegacyDataToPairwise({localUserId:state.supabaseUserId,mappings});
-  for(const mapping of mappings){
-   if(!mapping.is_linked){unresolved.push(mapping.legacy_user_id);continue;}
-   const contact=await getPairwiseContact(mapping.contact_surrogate);
-   if(!contact||typeof contact.shared_secret!=="string"||typeof contact.local_is_canonical_a!=="boolean")throw new Error("Не удалось восстановить локальный pairwise-ключ контакта "+mapping.contact_surrogate.slice(0,12)+".");
-   linked++;
-  }
- }
- return {total:ids.length,linked,unresolved};
-}
 async function releasePairwiseCallOwnership(){
  const call=state.pairwiseCall;
  if(!call)return;
@@ -2795,20 +2778,7 @@ els.dismissIncoming.classList.add("hidden");
 async function initializeApp(){
  debug("Браузер: "+getBrowserDiagnosticName()+"; платформа: "+(navigator.userAgentData?.platform||navigator.platform||"не определена")+"; UA: "+(navigator.userAgent||"нет"));
  let deepLinkInvitation=false;
- const legacyLocalStorageKeySnapshot=[];
- try{
-  // Capture legacy key records for fingerprint diagnostics before removing obsolete values.
-  try{
-   for(let i=localStorage.length-1;i>=0;i--){
-    const key=localStorage.key(i);
-    if(key?.startsWith("vl.identity.v1.")||key?.startsWith("vl.peer.v1.")){
-     legacyLocalStorageKeySnapshot.push({key:key.startsWith("vl.identity.v1.")?"legacy_identity":"legacy_peer",value:localStorage.getItem(key)});
-     localStorage.removeItem(key);
-    }
-   }
-  }catch(error){debug("Не удалось очистить устаревшие локальные ключи: "+(error.message||String(error)));}
-  try{
-   const supabaseIdentity=await getSupabaseIdentity();
+ const supabaseIdentity=await getSupabaseIdentity();
    state.supabaseUserId=supabaseIdentity.user_id;
    debug("Supabase Anonymous Auth готов; UUID="+state.supabaseUserId+".");
    const fragment=new URLSearchParams(window.location.hash.slice(1));
@@ -2831,47 +2801,9 @@ async function initializeApp(){
   }
   const identity=await getCurrentSignalingIdentity();
   state.me=identity.user_id;
-  const migration=await migrateContactsToSupabaseIdentity(state.me);
-  debug("Локальная адресная книга проверена для Supabase Auth UUID: записей="+migration.total_contacts+
-   "; перенесено="+migration.migrated_contacts+
-   "; требуют повторного приглашения="+migration.unresolved_contacts.length+".");
-  if(migration.unresolved_contacts.length){   debug("Старые контакты сохранены без изменений и временно исключены из звонков: "+
-    migration.unresolved_contacts.map(contact=>contact.name+" ("+contact.reason+")").join("; ")+".");
-  }
-  // Legacy UUID invitations and outboxes are intentionally not replayed; linked local data is migrated below.
   await refreshContactOptions();
    if(deepLinkInvitation)await validateContactInvitation(els.contactPackage.value,"Ссылка-приглашение");
   if(!state.supabaseUserId)throw Error("Supabase Auth не инициализирован.");
-  const pairwiseMigration=await migrateAllLegacyContactsToPairwise();
-  const savedOwnInvitation=await getMyInvitation();
-  if(savedOwnInvitation){try{const savedPackage=decodePairwiseInvitationInput(savedOwnInvitation);await saveIssuedPairwiseInvitation(savedPackage.invitation_id)}catch{}}
-  try{
-   const [pairwiseKeyContacts,legacyKeyContacts,issuedKeyRecords]=await Promise.all([
-    listPairwiseContacts(),listContacts(),listIssuedInvitations()
-   ]);
-   const keyInventory=await collectKeyInventory({
-    pairwiseContacts:pairwiseKeyContacts,legacyContacts:legacyKeyContacts,issuedInvitations:issuedKeyRecords,
-    legacyLocalStorageEntries:legacyLocalStorageKeySnapshot
-   });
-   debug("[key diagnostics] inventory started; pairwise_contacts="+pairwiseKeyContacts.length+
-    "; legacy_contacts="+legacyKeyContacts.length+"; issued_invitations="+issuedKeyRecords.length+
-    "; key_records="+keyInventory.length+".");
-   for(const item of keyInventory){
-    debug("[key diagnostics] source="+item.source+"; slot="+item.slot+
-     "; contact_ref="+String(item.contact_ref||"none")+
-     "; status="+item.status+
-     (item.fingerprint?"; sha256="+item.fingerprint:"")+
-     (item.error_name?"; error="+item.error_name:"")+".");
-   }
-   const present=keyInventory.filter(item=>item.status==="present").length;
-   const missing=keyInventory.filter(item=>item.status==="missing").length;
-   const invalid=keyInventory.filter(item=>item.status==="invalid_format"||item.status==="fingerprint_error").length;
-   debug("[key diagnostics] inventory complete; present="+present+"; missing="+missing+"; invalid="+invalid+".");
-  }catch(error){
-   debug("[key diagnostics] inventory failed; "+String(error?.name||"Error")+": "+String(error?.message||error).slice(0,180));
-  }
-  debug("[pairwise migration] локальные контакты: всего="+pairwiseMigration.total+"; перенесено="+pairwiseMigration.linked+"; требуют нового приглашения="+pairwiseMigration.unresolved.length+".");
-  if(pairwiseMigration.unresolved.length)debug("[pairwise migration] Старые записи сохранены в локальном хранилище, но v1 больше не используется; требуется повторное приглашение для "+pairwiseMigration.unresolved.length+" контактов.");
   try{await startSupabaseInbox()}catch(error){throw new Error("Не удалось запустить Supabase Inbox v2: "+(error.message||String(error)))}
 
   const requestedChat=new URLSearchParams(window.location.search).get("openChat");
@@ -2884,7 +2816,7 @@ async function initializeApp(){
 
   const contacts=await listPairwiseContacts();
   els.debugUrl.textContent="Supabase · pairwise v2";
-  setStatus("Локальная идентичность готова",contacts.length?"Выберите pairwise-контакт для звонка.":pairwiseMigration.unresolved.length||migration.unresolved_contacts.length?"Старые записи сохранены. Для восстановления связи потребуется новое приглашение.":"Сохранённых контактов пока нет.","idle");
+  setStatus("Локальная идентичность готова",contacts.length?"Выберите pairwise-контакт для звонка.":"Сохранённых контактов пока нет.","idle");
   document.documentElement.dataset.voicelinkBooted="true";
   updateWebPushStatus();
    checkServiceWorkerAvailability();
