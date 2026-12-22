@@ -22,10 +22,6 @@ begin
 
     insert into private.pairwise_contacts(user_a,user_b,user_a_surrogate_for_b,user_b_surrogate_for_a)
     values(v_a,v_b,v_b_surrogate,v_a_surrogate);
-    values (v_a,clock_timestamp(),'test','{}'::jsonb,'pairwise contact '||v_a_surrogate,''),
-           (v_b,clock_timestamp(),'test','{}'::jsonb,'pairwise contact '||v_b_surrogate,''),
-           (v_a,clock_timestamp(),'test',jsonb_build_object('contact_ref',left(v_a_surrogate,8)),'',''),
-           (v_b,clock_timestamp(),'test','{}'::jsonb,'','contact='||left(v_b_surrogate,8));
 
     perform set_config('request.jwt.claim.sub',v_a::text,true);
     perform set_config('request.jwt.claims',jsonb_build_object('sub',v_a::text,'role','authenticated','is_anonymous',true)::text,true);
@@ -39,6 +35,7 @@ begin
       raise exception 'live_pair_realtime_event_not_persisted';
     end if;
 
+    if public.delete_pairwise_contact_v1(v_a_surrogate) is not true then raise exception 'pair_delete_not_confirmed'; end if;
     if exists(select 1 from private.pairwise_contacts where user_a=v_a and user_b=v_b) then raise exception 'pair_identity_row_survived_delete'; end if;
     if exists(select 1 from private.pairwise_inbox_messages where (sender_id=v_a and recipient_id=v_b) or (sender_id=v_b and recipient_id=v_a)) then
       raise exception 'pair_messages_survived_delete';
@@ -50,13 +47,6 @@ begin
       where topic in ('inbox:'||v_a::text,'inbox:'||v_b::text)
         and (pg_catalog.strpos(payload::text,v_a_surrogate)>0 or pg_catalog.strpos(payload::text,v_b_surrogate)>0)) then
       raise exception 'pair_realtime_trace_survived_delete';
-    end if;
-      and (pg_catalog.strpos(coalesce(metadata::text,''),left(v_a_surrogate,8))>0
-        or pg_catalog.strpos(coalesce(metadata::text,''),left(v_b_surrogate,8))>0
-        or pg_catalog.strpos(coalesce(app_log,''),left(v_a_surrogate,8))>0
-        or pg_catalog.strpos(coalesce(app_log,''),left(v_b_surrogate,8))>0
-        or pg_catalog.strpos(coalesce(service_worker_log,''),left(v_a_surrogate,8))>0
-        or pg_catalog.strpos(coalesce(service_worker_log,''),left(v_b_surrogate,8))>0
     end if;
 
     select last_inbox_seq into v_a_inbox_counter_before
@@ -88,10 +78,7 @@ begin
 
     perform set_config('request.jwt.claim.sub',v_a::text,true);
     perform set_config('request.jwt.claims',jsonb_build_object('sub',v_a::text,'role','authenticated','is_anonymous',true)::text,true);
-    values(v_a,clock_timestamp(),'test','{}'::jsonb,'short-contact-ref='||left(v_a_surrogate,8),'');
     if public.delete_pairwise_contact_v1(v_a_surrogate) is not true then raise exception 'repeat_delete_not_idempotent'; end if;
-      and pg_catalog.strpos(coalesce(app_log,''),left(v_a_surrogate,8))>0) then
-    end if;
 
     raise exception 'pairwise_contact_delete_test_rollback';
   exception when sqlstate 'P0001' then
