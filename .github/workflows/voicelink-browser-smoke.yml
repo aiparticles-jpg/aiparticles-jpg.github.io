@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: voicelink-browser-smoke
+  group: voicelink-browser-smoke-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
