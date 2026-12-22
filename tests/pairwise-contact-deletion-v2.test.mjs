@@ -95,7 +95,10 @@ test("SharedWorker deletion blocks in-flight invitation relinking and serializes
   const processor = await readFile(new URL("../js/pairwise-sharedworker-inbox-v2.mjs", import.meta.url), "utf8");
   assert.match(worker, /const deletedPairwiseSurrogates = new Set\(\)/);
   assert.match(worker, /deletedPairwiseSurrogates\.add\(contactSurrogate\)/);
-  assert.match(worker, /await enqueue\(async \(\) => \{\s*await deletePairwiseContact\(contactSurrogate\)/);
+  const block = worker.indexOf('deletedPairwiseSurrogates.add(contactSurrogate)');
+  const drain = worker.indexOf('await pairwiseInboxProcessor.drain()', block);
+  const erase = worker.indexOf('await deletePairwiseContact(contactSurrogate)', drain);
+  assert.ok(block >= 0 && drain > block && erase > drain, "block, wait for Inbox drain, then erase local state");
   assert.match(worker, /if \(deletedPairwiseSurrogates\.has\(row\.sender_surrogate\)\) return null/);
   assert.match(processor, /deps\.isContactDeleted\?\.\(contact\.contact_surrogate\)/);
 });

@@ -97,10 +97,10 @@ test("a coalesced Inbox event arriving during a short page forces another durabl
   const firstDrain = f.processor.drain();
   await started;
   rows.push(row(1, b, 0, 1));
-  const coalesced = await f.processor.drain();
-  assert.equal(coalesced.status, "coalesced");
+  const coalescedPromise = f.processor.drain();
   releaseFirstFetch();
-  const result = await firstDrain;
+  const [result, coalesced] = await Promise.all([firstDrain, coalescedPromise]);
+  assert.equal(coalesced.status, "ok");
   assert.equal(result.status, "ok");
   assert.equal(result.processed, 2);
   assert.equal(fetchCount, 2);
@@ -332,7 +332,8 @@ test("runtime schema and recovery use the same pairwise transport engine", () =>
   assert.match(runtime, /listPending: contactSurrogate => deletedPairwiseSurrogates\.has/);
   assert.match(runtime, /getPairwiseSenderHeads|runPairwiseSenderHeadDiagnostics/);
   assert.match(runtime, /recoverPairwiseInbox\("Realtime"\)/);
-  assert.match(runtime, /enqueue\(\(\) => pairwiseInboxProcessor\.drain\(\)\)/);
+  assert.match(runtime, /const result = await pairwiseInboxProcessor\.drain\(\)/);
+  assert.match(processor, /let runningPromise = null/);
   assert.doesNotMatch(runtime, /event: "PAIRWISE_CONTACT_LINKED"/);
   assert.match(runtime, /resolveUnlinkedPairwiseContact/);
 });
