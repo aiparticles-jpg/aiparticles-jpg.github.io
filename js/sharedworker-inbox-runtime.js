@@ -537,7 +537,7 @@ function handlePortMessage(port, message) {
         const result = await queueAndSubmitPairwiseMessageV2(client, contact, "text", body, data.dedupeKey || null, data.pushBootstrapCredential ? { credential: data.pushBootstrapCredential, accessToken } : null);
         return { ...result, contact_surrogate: contactSurrogate };
       }
-      return queueAndSubmitPairwiseMessageV2(client, contact, data.messageType, data.body, data.dedupeKey || null, data.pushBootstrapSubscriptionId ? { subscriptionId: data.pushBootstrapSubscriptionId, accessToken } : null);
+      return queueAndSubmitPairwiseMessageV2(client, contact, data.messageType, data.body, data.dedupeKey || null, data.pushBootstrapCredential ? { credential: data.pushBootstrapCredential, accessToken } : null);
     }).then(result => {
       broadcast("WORKER_DEBUG", { message: "[Pairwise outbound] server acknowledgement; type=" + data.messageType + "; inbox_seq=" + String(result?.inbox_seq) + "; message_id=" + String(result?.message_id || "none") + "." });
       send(port, "PAIRWISE_OUTBOUND_MESSAGE_RESULT", { requestId: data.requestId, ok: true, result });
