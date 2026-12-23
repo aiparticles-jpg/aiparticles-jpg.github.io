@@ -8,6 +8,7 @@ if (!globalThis.crypto) globalThis.crypto = webcrypto;
 const invitationId="A".repeat(43);
 const surrogate="a1b2c3d4e5f60718";
 const permission="v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAA";
+const pushCredential="v1.BBBBBBBBBBBBBBBB.CCCCCCCCCCCCCCCCCCCCCCCC";
 const calls=[];
 const supabase={
   functions:{async invoke(name,args){
@@ -17,9 +18,9 @@ const supabase={
   throw new Error("unexpected_function:"+name);
  }}
 };
-const pkg=await createPairwiseInvitation(supabase,{display_name:"Damir",subscription_id:"11111111-1111-4111-8111-111111111111"});
+const pkg=await createPairwiseInvitation(supabase,{display_name:"Damir",push_credential:pushCredential});
 assert.deepEqual(pkg,{version:"2026-12-17",invitation_id:invitationId,display_name:"Damir"});
-assert.deepEqual(calls[0],{kind:"function",name:"create-pairwise-invitation",args:{body:{subscription_id:"11111111-1111-4111-8111-111111111111"}}});
+assert.deepEqual(calls[0],{kind:"function",name:"create-pairwise-invitation",args:{body:{push_credential:pushCredential}}});
 assert.deepEqual(parsePairwiseInvitationPackage(pkg),pkg);
 assert.throws(()=>parsePairwiseInvitationPackage({...pkg,user_id:"11111111-1111-4111-8111-111111111111"}));
 assert.throws(()=>parsePairwiseInvitationPackage({version:pkg.version,invitation_id:invitationId,push_subscription_id:"secret"}));
