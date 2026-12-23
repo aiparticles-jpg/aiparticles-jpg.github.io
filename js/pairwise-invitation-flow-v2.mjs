@@ -1,9 +1,9 @@
-import { createPairwiseRotationMaterial, decryptPairwiseInvitationPayload } from "./pairwise-rotation-keys-v2.mjs?v=2";
+import { createPairwiseRotationMaterial, decryptPairwiseInvitationPayload } from "./pairwise-rotation-keys-v2.mjs?v=3";
 import {
   parsePairwiseInvitationPackage,
   inspectPairwiseInvitation,
   redeemPairwiseInvitation
-} from "./pairwise-identity-client.mjs?v=17";
+} from "./pairwise-identity-client.mjs?v=18";
 
 const SURROGATE_RE = /^[0-9a-f]{16}$/;
 
