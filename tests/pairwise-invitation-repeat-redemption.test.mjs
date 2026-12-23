@@ -48,15 +48,19 @@ test("repeat redemption without a new subscription preserves the old push permis
   assert.equal(result.shared_secret, secret);
   assert.equal(result.permission_ciphertext, old);
 });
-test("first redemption accepts a random server alias and invitation ID as shared secret", async () => {
+test("first redemption immediately activates its own key and retains invitation key only for inbound bootstrap", async () => {
   const id = "Q".repeat(43), surrogate = alias(3), next = permission("F");
   const supabase = makeSupabase({ surrogate, role: false, pairCreated: true, permissionCiphertext: next });
   const result = await resolveRedeemedPairwiseContact(supabase, await invitation(id), "Новый контакт", []);
   assert.equal(result.contact_surrogate, surrogate);
   assert.equal(result.local_is_canonical_a, false);
-  assert.equal(result.shared_secret, id);
+  assert.equal(result.shared_secret, result.pending_outgoing_secret);
+  assert.notEqual(result.shared_secret, id);
+  assert.deepEqual(result.peer_proposed_keys, [id]);
+  assert.equal(Object.hasOwn(result, "locally_proposed_keys"), false);
   assert.equal(result.pending_rotation_secret, id);
   assert.equal(result.pending_outgoing_secret.length, 43);
+  assert.equal(result.own_rsa_private_keys.length, 1);
   assert.equal(result.pending_rotation_header.new_public_key, result.pending_outgoing_rsa_public_key);
   assert.equal(result.permission_ciphertext, next);
 });
