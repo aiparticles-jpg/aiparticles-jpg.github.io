@@ -4,7 +4,8 @@ import { saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContac
 import { createPairwiseInvitation, inspectPairwiseInvitation, deletePairwiseContactV2 } from "./pairwise-identity-client.mjs?v=14";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=2";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=14";
-import { loginOneSignalUser, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics, enableOneSignalPush } from "./onesignal.js?v=11";
+import { loginOneSignalUser, getOneSignalPushDiagnostics, enableOneSignalPush } from "./onesignal.js?v=12";
+import { registerOwnPushCredential, getCachedOwnPushCredential } from "./push-credential-client.mjs?v=1";
 import { getSupabaseIdentity, getSupabaseClient, submitSupabaseDiagnosticSnapshot } from "./supabase-client.js?v=21";
 import { collectKeyInventory, fingerprintKeyMaterial } from "./key-diagnostics.mjs?v=3";
 import { createPairwiseCallSignalingTransport } from "./pairwise-call-signaling-v2.mjs?v=2";
@@ -280,14 +281,30 @@ function updateInvitePushHint(){
   els.enablePush?.classList.remove("hidden");
  }
 }
+async function ensureOwnPushCredential(){
+ if(!state.supabaseUserId)throw new Error("Supabase Auth identity is not ready; push registration was not started.");
+ const supabase=getSupabaseClient();
+ const {data,error}=await supabase.auth.getSession();
+ if(error)throw error;
+ const accessToken=data?.session?.access_token;
+ if(typeof accessToken!=="string"||accessToken.length<20)throw new Error("Supabase access token is not available.");
+ const cached=getCachedOwnPushCredential(state.supabaseUserId);
+ if(cached)return cached;
+ return registerOwnPushCredential(state.supabaseUserId,accessToken);
+}
 async function requestPushPermissionForAction(action){
- if(!("Notification" in window)||Notification.permission!=="default")return;
- debug("[OneSignal permission] requesting from user action: "+action+".");
+ if(!("Notification" in window))return null;
+ debug("[OneSignal permission] action="+action+"; Supabase identity present="+!!state.supabaseUserId+".");
  try{
-  const subscriptionId=await enableOneSignalPush();
-  debug("[OneSignal permission] granted from "+action+"; subscriptionIdSuffix="+subscriptionId.slice(-8)+".");
+  if(Notification.permission==="default")await enableOneSignalPush();
+  if(Notification.permission!=="granted")return null;
+  await loginOneSignalUser(state.supabaseUserId);
+  const credential=await ensureOwnPushCredential();
+  debug("[OneSignal registration] Render credential "+(credential?"issued":"not ready")+" after Supabase Auth identity and OneSignal External ID were linked.");
+  return credential;
  }catch(error){
-  debug("[OneSignal permission] request from "+action+" did not complete; "+String(error?.name||"Error")+": "+String(error?.message||error).slice(0,180)+".");
+  debug("[OneSignal permission/registration] "+action+" did not complete; "+String(error?.name||"Error")+": "+String(error?.message||error).slice(0,180)+".");
+  return null;
  }finally{
   updateWebPushStatus();updateInvitePushHint();
  }
@@ -1148,9 +1165,10 @@ async function createContactInvitationNow({expectedRevision=null}={}){
  setInlineStatus(els.inviteStatus,"Создаём одноразовое pairwise-приглашение…");clearError();
  try{
   
-  let ownSubscriptionId=null;
-  try{ownSubscriptionId=await getOptionalOneSignalSubscriptionId()}catch(error){debug("Push ID пока недоступен; приглашение будет создано без push: "+(error.message||String(error)))}
-  const invitationPackage=await createPairwiseInvitation(getSupabaseClient(),{display_name:displayName||undefined,subscription_id:ownSubscriptionId||null});
+  const ownPushCredential=("Notification" in window&&Notification.permission==="granted")
+   ? await ensureOwnPushCredential().catch(error=>{debug("Render push credential unavailable; invitation will be created without push: "+(error.message||String(error)));return null;})
+   : null;
+  const invitationPackage=await createPairwiseInvitation(getSupabaseClient(),{display_name:displayName||undefined,push_credential:ownPushCredential});
   // A pairwise contact does not exist until the recipient redeems this invitation.
   // Keep the one-time secret locally and resolve the directional surrogate only
   // after the server confirms that redemption created the link.
@@ -1750,7 +1768,7 @@ function updateSaveResponseDisplayNameOption(){const hasName=!!els.responseDispl
 els.importContact.addEventListener("click",()=>{void requestPushPermissionForAction("add_contact");void importContactFromInput()});
 updateImportContactButton();
 async function handleCreateInvitationClick(){
- void requestPushPermissionForAction("create_invitation");
+ await requestPushPermissionForAction("create_invitation");
  clearInlineStatus(els.inviteStatus);
  clearInlineStatus(els.invitationScreenStatus);
  const created=await createContactInvitation({expectedRevision:profileInviteRevision});
@@ -1800,8 +1818,8 @@ async function handleEnablePushClick(){
  if(!els.enablePush)return;
  els.enablePush.disabled=true;
  try{
-  const subscriptionId=await enableOneSignalPush();
-  debug("[OneSignal permission] explicitly enabled; subscriptionIdSuffix="+subscriptionId.slice(-8)+".");
+  const credential=await requestPushPermissionForAction("explicit_enable_push");
+  if(!credential)throw new Error("OneSignal не подтвердил Web Push Subscription для текущей Supabase identity.");
   updateWebPushStatus();updateInvitePushHint();
   showAppNotice("Push-уведомления включены.");
  }catch(error){
@@ -2110,13 +2128,13 @@ async function publishPairwiseTypedMessageInWorker(contact,messageType,body,dedu
   sharedInboxPublishRequests.set(requestId,{resolve,reject,timeout});
   void (async()=>{try{
    const bootstrapAlreadySent=!!contact.push_bootstrap_sent_at;
-   const pushBootstrapSubscriptionId=bootstrapAlreadySent?null:await getOptionalOneSignalSubscriptionId();
+   const pushBootstrapCredential=bootstrapAlreadySent||!("Notification" in window)||Notification.permission!=="granted"
+    ? null : await ensureOwnPushCredential();
    debug("[Pairwise push bootstrap] outbound type="+messageType+
     "; contact="+contact.contact_surrogate+
     "; alreadySent="+bootstrapAlreadySent+
-    "; subscriptionIdAvailable="+!!pushBootstrapSubscriptionId+
-    "; subscriptionIdSuffix="+(pushBootstrapSubscriptionId?pushBootstrapSubscriptionId.slice(-8):"none")+".");
-   sharedInboxPort.postMessage({type:"PUBLISH_PAIRWISE_OUTBOUND_MESSAGE",requestId,contactSurrogate:contact.contact_surrogate,localUserId:state.supabaseUserId,messageType,body,dedupeKey,pushBootstrapSubscriptionId});
+    "; opaqueCredentialAvailable="+!!pushBootstrapCredential+".");
+   sharedInboxPort.postMessage({type:"PUBLISH_PAIRWISE_OUTBOUND_MESSAGE",requestId,contactSurrogate:contact.contact_surrogate,localUserId:state.supabaseUserId,messageType,body,dedupeKey,pushBootstrapCredential});
   }catch(error){clearTimeout(timeout);sharedInboxPublishRequests.delete(requestId);reject(error);}})();
  }).then(result=>{
   if(messageType==="call_offer"){
@@ -2670,9 +2688,11 @@ async function initializeApp(){
    debug("[OneSignal subscription] permission="+pushDiagnostics.permission+
     "; supported="+pushDiagnostics.supported+
     "; optedIn="+(pushDiagnostics.optedIn===null?"unknown":pushDiagnostics.optedIn)+
-    "; subscriptionId="+(pushDiagnostics.subscriptionIdSuffix?"…"+pushDiagnostics.subscriptionIdSuffix:"UNAVAILABLE")+
-    "; idAvailable="+pushDiagnostics.idAvailable+
     (pushDiagnostics.error?"; error="+pushDiagnostics.error:"")+".");
+   if(pushDiagnostics.permission==="granted"){
+    const credential=await ensureOwnPushCredential();
+    debug("[OneSignal registration] Render owner credential "+(credential?"available":"not ready")+" for authenticated Supabase identity.");
+   }
    return true;
   }).catch(error=>{
    debug("OneSignal пока недоступен: "+(error.message||String(error)));
