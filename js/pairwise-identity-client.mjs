@@ -2,6 +2,7 @@ const INVITATION_VERSION = "2026-12-17";
 const INVITATION_ID_RE = /^[A-Za-z0-9_-]{43}$/;
 const SURROGATE_RE = /^[0-9a-f]{16}$/;
 const PERMISSION_RE = /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}$/;
+const PUSH_CREDENTIAL_RE = /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}$/;
 
 function fail(message) { throw new Error(message); }
 
