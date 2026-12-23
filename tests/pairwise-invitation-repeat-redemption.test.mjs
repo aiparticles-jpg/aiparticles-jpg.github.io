@@ -72,10 +72,11 @@ test("preview returns existing random alias and null for a new pair", async () =
 test("redemption returns pair role and creation status after push permission is prepared", async () => {
   const source = await readFile(new URL("../supabase/functions/redeem-pairwise-invitation/index.ts", import.meta.url), "utf8");
   const payload = source.indexOf('admin.rpc("get_pairwise_invitation_payload_for_service_v1"');
-  const open = source.indexOf("await open(key,ownerSubscriptionCiphertext,");
   const redeem = source.indexOf('admin.rpc("redeem_pairwise_invitation_for_service_v2"');
-  const seal = source.indexOf("permissionCiphertext=await seal(key,permission,");
-  assert.ok(payload < open && open < redeem && redeem < seal);
+  const renderPermission = source.indexOf('/v2/permission');
+  assert.ok(payload < redeem && redeem < renderPermission);
+  assert.match(source, /ownerCredential=invitationPayload\.push_credential/);
+  assert.doesNotMatch(source, /ownerSubscriptionCiphertext|await open\(|await seal\(/);
   assert.match(source, /local_is_canonical_a:row\.local_is_canonical_a/);
   assert.match(source, /pair_created:row\.pair_created/);
   assert.match(source, /sender_surrogate_for_recipient:row\.redeemer_surrogate_for_owner/);
