@@ -22,7 +22,7 @@ Deno.serve(async req=>{
  let body:any;try{body=await req.json()}catch{return json({ok:false,error:"invalid_json"},400)}
  if(!surrogate.test(body?.contact_surrogate)||typeof body?.sender_seq!=="string"||!/^(0|[1-9][0-9]{0,18})$/.test(body.sender_seq)||BigInt(body.sender_seq)>9223372036854775807n||
   !body?.payload||typeof body.payload!=="object"||Array.isArray(body.payload)||body.payload.v!==2||typeof body.payload.data!=="string"||
-  Object.keys(body.payload).sort().join(",")!=="data,v"||typeof body.subscription_id!=="string"||!uuid.test(body.subscription_id) )return json({ok:false,error:"invalid_pairwise_message"},400);
+  Object.keys(body.payload).sort().join(",")!=="data,v"||typeof body.push_credential!=="string"||!credentialPattern.test(body.push_credential) )return json({ok:false,error:"invalid_pairwise_message"},400);
  const admin=createClient(url,service,{auth:{persistSession:false}});
  const {data:targetRows,error:targetError}=await admin.rpc("resolve_pairwise_push_permission_target_v1",{
   p_sender_id:user.id,p_contact_surrogate:body.contact_surrogate
@@ -40,12 +40,16 @@ Deno.serve(async req=>{
   if(error||!row)return json({ok:false,error:"pairwise_message_submit_failed"},409);
   return json({ok:true,message_id:String(row.message_id),inbox_seq:String(row.inbox_seq),created_at:row.created_at});
  }
- const {data:key,error:keyError}=await admin.rpc("get_push_permission_key_for_service_v1");
- if(keyError||typeof key!=="string"||!/^[0-9a-f]{64}$/i.test(key))return json({ok:false,error:"push_key_unavailable"},503);
- const permission={v:1,purpose:"voicelink-push-permission",aud:"voicelink-render-push",allowed_sender_user_id:target.recipient_id,
-  recipient_subscription_id:body.subscription_id,sender_surrogate_for_recipient:body.contact_surrogate};
- const token=await sealPermission(key,permission,user.id+"|"+target.recipient_id+"|"+body.contact_surrogate+"|"+body.sender_seq+"|"+body.subscription_id+"|"+body.contact_surrogate);
- const payload={...body.payload,push_permission_ciphertext:token};
+ const renderResponse=await fetch("https://signal-backend-9tai.onrender.com/v2/delegate-permission",{
+  method:"POST",
+  headers:{"Content-Type":"application/json",Authorization:auth},
+  body:JSON.stringify({owner_credential:body.push_credential,allowed_sender_user_id:target.recipient_id,
+   sender_surrogate_for_recipient:body.contact_surrogate})
+ });
+ const renderResult=await renderResponse.json().catch(()=>({}));
+ if(!renderResponse.ok||renderResult?.ok!==true||typeof renderResult.permission!=="string")
+  return json({ok:false,error:"push_permission_issuance_failed"},503);
+ const payload={...body.payload,push_permission_ciphertext:renderResult.permission};
  const {data:rows,error}=await userClient.rpc("submit_pairwise_message_v1",{p_contact_surrogate:body.contact_surrogate,p_sender_seq:body.sender_seq,p_payload:payload});
  const row=Array.isArray(rows)?rows[0]:rows;
  if(error||!row)return json({ok:false,error:"pairwise_message_submit_failed"},409);
