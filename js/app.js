@@ -332,11 +332,6 @@ async function requestPushPermissionForAction(action){
    }
    await enableOneSignalPush();
    if(Notification.permission!=="granted")return null;
-   const pushDiagnostics=await getOneSignalPushDiagnostics();
-   if(pushDiagnostics.optedIn!==true){
-    debug("[OneSignal registration] Subscription ID is not ready; Render registration remains pending.");
-    return null;
-   }
    void ensureOwnPushCredential().then(credential=>{
     debug("[OneSignal registration] Render credential "+(credential?"issued":"not ready")+" after Supabase Auth identity and OneSignal External ID were linked.");
    }).catch(error=>{
