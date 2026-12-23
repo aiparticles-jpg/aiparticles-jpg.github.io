@@ -520,7 +520,6 @@ const PAIRWISE_CLIENT_REQUESTS = new Set([
   "DISCONNECT",
   "AUTH_UNAVAILABLE",
   "STATUS",
-  "RECOVER",
   "PUBLISH_PAIRWISE_OUTBOUND_MESSAGE",
   "BEGIN_DELETE_PAIRWISE_CONTACT",
   "ABORT_DELETE_PAIRWISE_CONTACT",
@@ -599,7 +598,8 @@ function handlePortMessage(port, message) {
         // Persist incoming transport rows but pause decryption and receipts.
         await pairwiseInboxProcessor.drain().catch(() => {});
       } else {
-        await recoverPairwiseInbox("contact-delete-aborted").catch(() => {});
+        const result = await pairwiseInboxProcessor.processPendingContacts();
+        if (result.needsRecovery) await runPairwiseInboxFallback("contact-delete-aborted sender_seq gap");
       }
       return { contactSurrogate, phase };
     }).then(result => {
@@ -676,12 +676,6 @@ function handlePortMessage(port, message) {
         error: { name: String(error?.name || "Error"), message: String(error?.message || error).slice(0, 240) }
       });
     });
-  } else if (data.type === "RECOVER") {
-    void recoverPairwiseInbox("page-request").catch(error =>
-      send(port, "WORKER_ERROR", { message: "Pairwise Inbox recovery: " + String(error?.message || error).slice(0, 300) }));
-    void retryPairwiseOutboxes().catch(error => broadcast("WORKER_ERROR", {
-      message: "Pairwise outbox retry: " + String(error?.message || error).slice(0, 300)
-    }));
   } else if (data.type === "STATUS") {
     send(port, "STATUS", { snapshot: snapshot() });
   } else if (data.type === "DISCONNECT") {
