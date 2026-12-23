@@ -12,13 +12,15 @@ test("debug mode control exists in the page because app startup reads els.debugM
 });
 
 
-test("foreground and restored pages request durable Inbox recovery", async () => {
+test("foreground and restored pages do not trigger durable Inbox reads", async () => {
   const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
 
-  assert.match(app, /function requestSupabaseInboxRecovery\(reason\)/);
-  assert.match(app, /requestSupabaseInboxRecovery\("visibilitychange: приложение снова видно"\)/);
-  assert.match(app, /if\(document\.visibilityState==="visible"\)\{\s*requestSupabaseInboxRecovery\("pageshow: страница восстановлена"\)/);
-  assert.match(app, /sharedInboxPort\.postMessage\(\{type:"RECOVER"\}\)/);
+  assert.doesNotMatch(app, /requestSupabaseInboxRecovery/);
+  assert.doesNotMatch(app, /type:"RECOVER"/);
+  assert.match(app, /document\.addEventListener\("visibilitychange"/);
+  assert.match(app, /window\.addEventListener\("pageshow"/);
+  assert.match(app, /retryCallMicrophoneAfterReturn\("visibilitychange"\)/);
+  assert.match(app, /retryCallMicrophoneAfterReturn\("pageshow"\)/);
 });
 
 

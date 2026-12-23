@@ -13,11 +13,15 @@ function fixture(rows, options = {}) {
   const inner = new Map();
   const pending = new Map();
   const events = [], deliveries = [], quarantine = [], receipts = [];
+  let fetchCount = 0;
   let failOnce = options.failOnce || false;
   const processor = createPairwiseSharedWorkerInboxProcessor({
-    fetchInbox: async (_contacts, after) => options.fetchInbox
-      ? options.fetchInbox(_contacts, after, rows)
-      : rows.filter(row => options.includeCursorSentinel || BigInt(row.inbox_seq) > BigInt(after)),
+    fetchInbox: async (_contacts, after) => {
+      fetchCount++;
+      return options.fetchInbox
+        ? options.fetchInbox(_contacts, after, rows)
+        : rows.filter(row => options.includeCursorSentinel || BigInt(row.inbox_seq) > BigInt(after));
+    },
     listContacts: async () => options.contacts || contacts,
     isContactBlocked: options.isContactBlocked || (() => false),
     isContactDeleted: options.isContactDeleted || (() => false),
@@ -71,7 +75,8 @@ function fixture(rows, options = {}) {
   });
   return {
     processor, events, deliveries, quarantine, receipts, pending, transport, inner,
-    get cursor(){return inboxCursor;}
+    get cursor(){return inboxCursor;},
+    get fetchCount(){return fetchCount;}
   };
 }
 function row(inbox_seq, sender_surrogate, sender_seq, innerSeq, body = {}) {
@@ -79,6 +84,63 @@ function row(inbox_seq, sender_surrogate, sender_seq, innerSeq, body = {}) {
     sender_seq: String(sender_seq), message: { type: "text", seq: String(innerSeq),
       body: { message_id: "m"+inbox_seq, text: "hello "+inbox_seq, ...body } }, created_at: stamp };
 }
+
+test("Realtime INSERT payload is processed directly without an Inbox fetch", async () => {
+  const f = fixture([row(0, a, 0, 1)]);
+  const result = await f.processor.processRealtimeRows([row(0, a, 0, 1)]);
+  assert.equal(result.status, "ok");
+  assert.equal(result.processed, 1);
+  assert.equal(result.cursor, "0");
+  assert.equal(f.fetchCount, 0);
+  assert.equal(f.events.length, 1);
+  assert.equal(f.pending.size, 0);
+});
+
+test("a Realtime sender gap does not trigger an Inbox read", async () => {
+  const f = fixture([]);
+  const batch = [row(0, a, 20, 1), row(1, a, 22, 2)];
+  const first = await f.processor.processRealtimeRows(batch);
+  assert.equal(first.status, "pending_gap");
+  assert.equal(first.cursor, "-1");
+  assert.equal(f.fetchCount, 0);
+  assert.equal(f.transport.get(a), "20");
+  assert.equal(f.pending.has("1"), true);
+
+  const repeated = await f.processor.processRealtimeRows([batch[1]]);
+  assert.equal(repeated.status, "pending_gap");
+  assert.equal(f.fetchCount, 0);
+
+  const afterReconnect = await f.processor.processRealtimeRows([batch[1]]);
+  assert.equal(afterReconnect.status, "pending_gap");
+  assert.equal(f.fetchCount, 0);
+});
+
+test("a duplicate Realtime INSERT is idempotent and does not query Inbox", async () => {
+  const f = fixture([]);
+  const incoming = row(0, a, 0, 1);
+  const first = await f.processor.processRealtimeRows([incoming]);
+  const duplicate = await f.processor.processRealtimeRows([incoming]);
+  assert.equal(first.processed, 1);
+  assert.equal(duplicate.status, "ok");
+  assert.equal(duplicate.processed, 0);
+  assert.equal(f.events.length, 1);
+  assert.equal(f.fetchCount, 0);
+  assert.equal(f.cursor, "0");
+});
+
+test("local pending rows can resume after contact-delete abort without fetching Inbox", async () => {
+  let blocked = true;
+  const f = fixture([], { isContactBlocked: contact => blocked && contact === a });
+  await f.processor.processRealtimeRows([row(0, a, 0, 1)]);
+  assert.equal(f.pending.size, 1);
+  blocked = false;
+  const resumed = await f.processor.processPendingContacts();
+  assert.equal(resumed.status, "ok");
+  assert.equal(resumed.processed, 1);
+  assert.equal(f.fetchCount, 0);
+  assert.equal(f.events.length, 1);
+  assert.equal(f.pending.size, 0);
+});
 
 test("a coalesced Inbox event arriving during a short page forces another durable read", async () => {
   const rows = [row(0, a, 0, 1)];
@@ -357,18 +419,20 @@ test("contact-linked messages with extra body fields are quarantined", async () 
   assert.equal(f.quarantine[0].reason, "invalid_pairwise_contact_linked");
 });
 
-test("runtime schema and recovery use the same pairwise transport engine", () => {
+test("runtime uses SUBSCRIBED as the only Inbox recovery trigger", () => {
   const runtime = readFileSync(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
   const processor = readFileSync(new URL("../js/pairwise-sharedworker-inbox-v2.mjs", import.meta.url), "utf8");
   assert.match(runtime, /const DB_VERSION = 1/);
   assert.match(runtime, /persistPending: row => deletedPairwiseSurrogates\.has/);
   assert.match(runtime, /decryptMessage: decryptPairwiseInboxRowV2/);
   assert.match(runtime, /acceptTransportRow: acceptPairwiseInboxTransportRow/);
-  assert.match(runtime, /listPending: contactSurrogate => deletedPairwiseSurrogates\.has/);
-  assert.match(runtime, /getPairwiseSenderHeads|runPairwiseSenderHeadDiagnostics/);
-  assert.match(runtime, /recoverPairwiseInbox\("Realtime"\)/);
-  assert.match(runtime, /const result = await pairwiseInboxProcessor\.drain\(\)/);
+  assert.match(runtime, /handlePairwiseRealtimeInsert/);
+  assert.match(runtime, /processRealtimeRows\(\[row\]\)/);
+  assert.match(runtime, /if \(status === "SUBSCRIBED"\)[\s\S]*?recoverPairwiseInbox\("SUBSCRIBED"\)/);
+  assert.doesNotMatch(runtime, /replay|onHeartbeat|visibilitychange|pageshow|setInterval|scheduleRecoveryRetry|runPairwiseSenderHeadDiagnostics/i);
+  assert.equal((runtime.match(/pairwiseInboxProcessor\.drain\(\)/g) || []).length, 1);
   assert.match(processor, /let runningPromise = null/);
+  assert.doesNotMatch(processor, /needsRecovery|resetGapRecoveryAttempts|commitInboxCursor/);
   assert.doesNotMatch(runtime, /event: "PAIRWISE_CONTACT_LINKED"/);
   assert.match(runtime, /resolveUnlinkedPairwiseContact/);
 });

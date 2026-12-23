@@ -6,6 +6,8 @@ on:
     paths:
       - "index.html"
       - "js/app.js"
+      - "js/sharedworker-inbox-runtime.js"
+      - "js/pairwise-sharedworker-inbox-v2.mjs"
       - "js/pairwise-identity-client.mjs"
       - "js/pairwise-invitation-flow-v2.mjs"
       - "js/local-store.js"
@@ -40,6 +42,8 @@ jobs:
       - name: Check application JavaScript syntax
         run: |
           node --check js/app.js
+          node --check js/sharedworker-inbox-runtime.js
+          node --check js/pairwise-sharedworker-inbox-v2.mjs
           node --check js/local-store.js
           node --check js/pairwise-contact-name-domain.mjs
 

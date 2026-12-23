@@ -28,9 +28,12 @@ test("pairwise message and outgoing call paths send v2 pushes after durable sign
  assert.match(app,/publishPairwiseTypedMessageInWorker\(contact,messageType,body,dedupeKey=null\)/);
 });
 
-test("Service Worker push receipt explicitly wakes the pairwise SharedWorker Inbox",()=>{
- assert.match(app,/requestSupabaseInboxRecovery\("Service Worker push_received"\)/);
- assert.match(app,/requestSupabaseInboxRecovery\("Service Worker delivered stored push events"\)/);
+test("Service Worker push receipt never triggers a durable Inbox read",()=>{
+ assert.match(app,/VL_PUSH_EVENTS/);
+ assert.match(app,/VL_PUSH_RECEIVED/);
+ assert.doesNotMatch(app,/requestSupabaseInboxRecovery/);
+ assert.doesNotMatch(app,/type:\s*"RECOVER"/);
+ assert.match(app,/Inbox не перечитываем/);
 });
 
 
@@ -55,15 +58,11 @@ test("Service Worker resolves push senders only through pairwise contacts",async
 });
 
 
-test("App never falls back to the retired UUID Inbox when SharedWorker is unavailable", async () => {
+test("App has no legacy UUID Inbox fallback or page-triggered recovery request", async () => {
  const app=await readFile(new URL("../js/app.js",import.meta.url),"utf8");
- const start=app.indexOf("function scheduleSupabaseInboxRecovery(){");
- const end=app.indexOf("\n}",start);
- assert.ok(start>=0&&end>start);
- const scheduler=app.slice(start,end);
- assert.match(scheduler,/legacy UUID recovery is disabled/);
- assert.doesNotMatch(scheduler,/recoverSupabaseInbox\(\)|setTimeout|supabaseRecoveryRequested/);
- assert.match(app,/function requestSupabaseInboxRecovery\(reason\)[\s\S]*?sharedInboxPort\.postMessage\(\{type:"RECOVER"\}\)/);
+ assert.doesNotMatch(app,/scheduleSupabaseInboxRecovery|requestSupabaseInboxRecovery|recoverSupabaseInbox/);
+ assert.doesNotMatch(app,/type:\s*"RECOVER"/);
+ assert.match(app,/new SharedWorker\(/);
 });
 
 
@@ -115,7 +114,7 @@ test("64-bit random contact aliases are validated consistently across Inbox and 
  const submit=await readFile(new URL("../supabase/functions/submit-pairwise-message/index.ts",import.meta.url),"utf8");
  assert.match(inbox,/SURROGATE_RE = \/\^\[0-9a-f\]\{16\}\$\//);
  assert.match(processor,/SURROGATE_RE = \/\^\[0-9a-f\]\{16\}\$\//);
- assert.match(runtime,/\^\[0-9a-f\]\{16\}\$\/.test\(head\.sender_surrogate\)/);
+ assert.match(runtime,/!\/\^\[0-9a-f\]\{16\}\$\/\.test\(row\.sender_surrogate\)/);
  assert.match(submit,/surrogate=\/\^\[0-9a-f\]\{16\}\$\//);
  assert.doesNotMatch(inbox,/SURROGATE_RE = \/\^\[0-9a-f\]\{64\}\$\//);
  assert.doesNotMatch(processor,/SURROGATE_RE = \/\^\[0-9a-f\]\{64\}\$\//);

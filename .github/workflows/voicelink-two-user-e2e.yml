@@ -6,6 +6,7 @@ on:
       - "backend/scripts/test-two-user-browser-call.mjs"
       - "tests/pairwise-local-store-browser.mjs"
       - "tests/pairwise-local-store-harness.html"
+      - "tests/**"
       - "supabase/migrations/**"
       - ".github/workflows/voicelink-two-user-e2e.yml"
       - "index.html"
@@ -14,6 +15,8 @@ on:
     branches: [main]
     paths:
       - "backend/scripts/test-two-user-browser-call.mjs"
+      - "backend/scripts/test-pairwise-broadcast-replay.mjs"
+      - "backend/scripts/test-pairwise-broadcast-replay-reconnect.mjs"
       - "tests/pairwise-local-store-browser.mjs"
       - "tests/pairwise-local-store-harness.html"
       - "supabase/migrations/**"
@@ -46,8 +49,9 @@ jobs:
           npm install --no-save --no-package-lock playwright
           npx playwright install --with-deps chromium
 
-      - name: Install PostgreSQL cleanup dependency
-        run: npm install --prefix backend --no-package-lock --no-audit --no-fund
+      - name: Install PostgreSQL and Supabase test dependencies
+        run: |
+          npm install --prefix backend --no-package-lock --no-audit --no-fund
 
       - name: Serve the current checkout over HTTPS
         run: |

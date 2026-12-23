@@ -480,12 +480,11 @@ try {
   // Confirm the recipient actually completed redemption before checking the
   // inviter's asynchronous reconciliation path.
   const surrogateB = await waitForPairwiseContact(userB.page, "User B");
-  await userA.page.waitForFunction(() =>
-    (window.__vlSharedWorkerEvents || []).some(event => event.type === "PAIRWISE_RECOVERY_DONE"),
-    null, { timeout: 12000 }
-  );
-  console.log("PASS: inviter processed the durable contact-linked Inbox message.");
+  // The inviter's first contact is now created by direct Realtime INSERT
+  // processing (or Replay), not by a durable Inbox recovery pass. Wait for the
+  // actual local contact state instead of requiring a recovery-only event.
   const surrogateA = await waitForPairwiseContact(userA.page, "User A");
+  console.log("PASS: inviter processed the encrypted contact-linked Inbox message.");
   assert.notEqual(surrogateA, surrogateB,
     "Each viewer must receive a distinct directional contact surrogate.");
   console.log("PASS: invitation redemption and encrypted contact acceptance completed in both independent contexts.");

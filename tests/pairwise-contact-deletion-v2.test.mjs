@@ -195,12 +195,13 @@ test("SharedWorker deletion blocks in-flight invitation relinking and serializes
   assert.match(worker, /ABORT_DELETE_PAIRWISE_CONTACT/);
   assert.match(worker, /deletedPairwiseSurrogates\.add\(contactSurrogate\)/);
   const block = worker.indexOf('deletedPairwiseSurrogates.add(contactSurrogate)');
-  const drain = worker.indexOf('await pairwiseInboxProcessor.drain()', block);
-  const erase = worker.indexOf('await deletePairwiseContact(contactSurrogate, sharedSecret, ownInvitationUrlToClear)', drain);
-  assert.ok(block >= 0 && drain > block && erase > drain, "block, wait for Inbox drain, then erase local state");
-  assert.match(worker, /deletedPairwiseSurrogates\.has\(row\.sender_surrogate\) \|\| deletingPairwiseSurrogates\.has\(row\.sender_surrogate\)/);
-  assert.match(processor, /deps\.isContactBlocked\?\.\(contact\.contact_surrogate\)/);
-  assert.match(processor, /if \(!deps\.isContactDeleted\?\.\(row\.sender_surrogate\)\) \{[\s\S]*?await deps\.persistPending\(row\)/);
+  const erase = worker.indexOf('await deletePairwiseContact(contactSurrogate, sharedSecret, ownInvitationUrlToClear)', block);
+  assert.ok(block >= 0 && erase > block, "block inbound processing before immediate local deletion");
+  assert.doesNotMatch(worker.slice(block, erase), /pairwiseInboxProcessor\.drain\(/);
+  assert.match(worker, /processPendingContacts\(\)/);
+  assert.match(worker, /deletedPairwiseSurrogates\.has\(contactSurrogate\) \|\|\s*deletingPairwiseSurrogates\.has\(contactSurrogate\)/);
+  assert.match(processor, /deps\.isContactBlocked\?\.\(contactSurrogate\)/);
+  assert.match(processor, /if \(deps\.isContactDeleted\?\.\(row\.sender_surrogate\)\) \{[\s\S]*?continue;[\s\S]*?await deps\.persistPending\(row\)/);
   const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
   const localStore = await readFile(new URL("../js/local-store.js", import.meta.url), "utf8");
   assert.match(localStore, /deletePairwiseContact\(contactSurrogate, sharedSecret = null, ownInvitationUrlToClear = null\)/);
@@ -208,9 +209,4 @@ test("SharedWorker deletion blocks in-flight invitation relinking and serializes
   assert.match(localStore, /metaStore\.delete\("my_invitation"\)/);
 });
 
-test("missing server sender-head diagnostics stay silent for deleted pairs", async () => {
-  const worker = await readFile(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
-  const skip = worker.indexOf("if (server === null) continue;");
-  const mismatch = worker.indexOf("if (local !== server)");
-  assert.ok(skip >= 0 && mismatch > skip, "missing server heads must be skipped before mismatch logging");
-});
+

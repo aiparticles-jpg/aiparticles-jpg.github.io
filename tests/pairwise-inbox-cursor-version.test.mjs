@@ -12,9 +12,17 @@ const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
 function extractFunction(source, name) {
   const start = source.indexOf(`export async function ${name}(`);
   assert.notEqual(start, -1);
-  const end = source.indexOf("\n}", start);
-  assert.notEqual(end, -1);
-  return source.slice(start, end + 2).replace(/^export /, "");
+  const open = source.indexOf("{", start);
+  assert.notEqual(open, -1);
+  let depth = 0;
+  for (let index = open; index < source.length; index++) {
+    if (source[index] === "{") depth++;
+    else if (source[index] === "}") {
+      depth--;
+      if (depth === 0) return source.slice(start, index + 1).replace(/^export /, "");
+    }
+  }
+  assert.fail(`Unclosed function: ${name}`);
 }
 function cursorContext(initialRecords = {}) {
   const records = new Map(Object.entries(initialRecords)), reads = [], writes = [];
@@ -67,12 +75,20 @@ test("local and SharedWorker IndexedDB versions and cache-bust chain match", () 
   assert.match(storeSource, /pairwise_transport_sequence/);
   assert.match(storeSource, /pairwise_inbox_pending/);
   assert.match(runtime, /const DB_VERSION = 1/);
-  assert.match(runtime, /local-store\.js\?v=65/);
+  assert.match(runtime, /local-store\.js\?v=67/);
   assert.match(runtime, /pairwise-inbox-client-v2\.mjs\?v=26/);
-  assert.match(runtime, /pairwise-sharedworker-inbox-v2\.mjs\?v=19/);
-  assert.match(runtime, /runPairwiseSenderHeadDiagnostics/);
-  assert.match(app, /sharedworker-inbox-runtime\.js\?v=113/);
-  assert.match(app, /local-store\.js\?v=65/);
+  assert.match(runtime, /pairwise-sharedworker-inbox-v2\.mjs\?v=22/);
+  assert.match(app, /sharedworker-inbox-runtime\.js\?v=115/);
+  assert.match(app, /local-store\.js\?v=67/);
   assert.match(bootstrap, /app\.js\?v=\d+/);
   assert.match(html, /bootstrap\.js\?v=\d+/);
+});
+
+test("Inbox recovery is triggered only by every successful SUBSCRIBED event", () => {
+  assert.match(runtime, /if \(status === "SUBSCRIBED"\) \{[\s\S]*?enqueue\(\(\) => recoverPairwiseInbox\("SUBSCRIBED"\)\)/);
+  assert.match(runtime, /client\.channel\("inbox:" \+ userId, \{ config: \{ private: true \} \}\)/);
+  assert.doesNotMatch(runtime, /broadcast: \{ replay:/);
+  assert.doesNotMatch(runtime, /onHeartbeat|setInterval|scheduleReplay|visibilitychange|pageshow|requestSupabaseInboxRecovery|runPairwiseSenderHeadDiagnostics/);
+  assert.equal((runtime.match(/pairwiseInboxProcessor\.drain\(\)/g) || []).length, 1);
+  assert.doesNotMatch(storeSource, /pairwise_realtime_replay_since|getPairwiseRealtimeReplayState|setPairwiseRealtimeReplaySince/);
 });

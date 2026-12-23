@@ -67,15 +67,24 @@ The invitation flow has two distinct server operations: a non-consuming preview 
 - **Local persistence precedes notification.** B's contact is saved before B queues `PAIRWISE_CONTACT_LINKED`; a failed local save must not produce the notification.
 - **The linking notification is an encrypted Inbox message.** It uses the existing Pairwise message transport and Outbox, not a separate contact-link table or plaintext contact event.
 - **The invitation owner is identified locally.** A recognizes B by decrypting with an issued invitation secret; the server does not send A a peer contact list.
-- **A database Realtime trigger also emits a Broadcast named `PAIRWISE_CONTACT_LINKED` when an invitation binding is redeemed.** This is a separate server-side Broadcast signal, not the encrypted Inbox message described above; the current SharedWorker Inbox subscription processes `INSERT` wakeups and recovers the durable Inbox. Do not conflate the two events.
+- `PAIRWISE_CONTACT_LINKED` is only an encrypted Pairwise Inbox message. There is no separate plaintext contact-link Broadcast or server-side contact-list event.
 
 ### Encrypted Inbox
 
 - User messages and call-control events use Pairwise v2 AES-GCM envelopes.
 - Supabase stores durable Inbox rows and enforces authenticated routing and recipient-only reads.
-- Private Realtime Broadcast notifies the recipient that Inbox work is available. It is not the durable source of truth.
-- Per-contact directional sequence numbers provide message ordering and duplicate detection.
-- The client recovers missed work from the durable Inbox after reconnecting.
+- The database Realtime Broadcast contains the complete inserted Inbox record (`message_id`, `inbox_seq`, sender identifiers/sequences, encrypted `payload`, and `created_at`). It is the primary delivery path, not merely a wake-up signal.
+- Per-contact directional sequence numbers provide message ordering and duplicate detection. The Inbox row's `inbox_seq` is the recipient-wide transport cursor; physical pair deletion may leave legitimate holes in that sequence.
+- The durable Pairwise Inbox table is used only to recover messages after a successful Realtime channel subscription.
+
+### Realtime delivery and Inbox recovery
+
+- **Every successful Realtime `SUBSCRIBED` event triggers one Inbox recovery pass.** This includes the first `SUBSCRIBED` after application startup and every subsequent `SUBSCRIBED` after the Realtime client reconnects.
+- The recovery pass reads Inbox rows after the last locally persisted `inbox_seq` cursor. The existing ordered Inbox query and pagination process all available rows and advance that cursor.
+- **Process each ordinary Realtime `INSERT` directly from its complete event payload.** Do not query Inbox after an ordinary live event.
+- No other event or condition triggers an Inbox read. In particular, do not read Inbox on `CHANNEL_ERROR`, `TIMED_OUT`, `CLOSED`, network loss, `visibilitychange`, `pageshow`, `focus`, `online`, push receipt/click, or a page connecting to the SharedWorker.
+- Do not use Broadcast Replay, heartbeat monitoring, timers, retry schedulers, gap-triggered Inbox reads, or other fallback recovery paths. Supabase Realtime manages reconnection; the next `SUBSCRIBED` event is the sole recovery trigger.
+- A per-contact `sender_seq` gap is retained by the existing message processor, but it does not independently trigger a database read. The next `SUBSCRIBED` recovery pass reads from the global Inbox cursor.
 
 ### Permanent contact deletion and silent sends
 
@@ -109,12 +118,20 @@ The recipient Inbox counter is global across a user's contacts and is retained; 
 - Render's `POST /v2/push` endpoint validates an encrypted, directional push permission and sends notifications through OneSignal.
 - The browser does not read or choose a recipient Subscription ID in a push request.
 
+## UI responsiveness and Render backend availability
+
+- A user click must not freeze or delay the interface while the browser tries to establish or wake a connection to Render.
+- UI state changes and local actions must not synchronously wait for Render availability. A Render request may run asynchronously when the specific operation actually needs it; its connection delay, timeout, or failure must not block unrelated controls or the rest of the application.
+- Do not put a shared "connect to Render first" wait in a common button handler, UI event dispatcher, or application startup path.
+- Before changing this behavior, trace every Render request and its callers. Identify which user actions genuinely require a Render response and which only became coupled to Render accidentally. Preserve the required operation semantics, but remove unnecessary waits from unrelated actions.
+- **Implementation status: not yet audited or fixed.** This is a separate outstanding task from Supabase Inbox/Realtime Replay and must remain on the work list until verified in the actual call paths and tested in the browser.
+
 ## Automated verification
 
-- `tests/` contains the active Pairwise v2 unit, integration-contract, browser-startup, and UI regression tests.
+- `tests/` contains the active Pairwise v2 unit, integration-contract, browser-startup, and UI regression tests, including the contract that only `SUBSCRIBED` triggers Inbox recovery.
 - `.github/workflows/voicelink-syntax.yml` checks JavaScript syntax and runs the Node test suite.
 - `.github/workflows/pairwise-contact-import-tests.yml` runs the full Node suite and browser contact-import scenarios.
-- `.github/workflows/voicelink-two-user-e2e.yml` exercises two-user invitation, messaging, and call flows.
+- `.github/workflows/voicelink-two-user-e2e.yml` exercises two-user invitation, messaging, and call flows; the 2026-12-23 run also passed the full bidirectional audio and hangup scenario after the Realtime contact-processing assertion was corrected.
 - SQL migration files under `supabase/migrations/` are the applied database change history. They are retained as migration history; they are not runtime legacy code and should not be rewritten or deleted as part of source cleanup.
 
 ## Deployment

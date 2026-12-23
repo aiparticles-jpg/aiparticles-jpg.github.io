@@ -809,6 +809,7 @@ export async function setPairwiseInboxCursor(value) {
   return cursor;
 }
 
+
 export async function getPairwiseCallState(contactSurrogate) {
   const contact = validatePairwiseSurrogate(contactSurrogate);
   const key = "call_state:" + contact;
