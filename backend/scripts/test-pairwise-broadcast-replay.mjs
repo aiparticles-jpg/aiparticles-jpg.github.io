@@ -6,7 +6,8 @@ import { createClient } from "@supabase/supabase-js";
 const { Client } = pg;
 const PROJECT_REF = "lcmccpecmtnqknthtijl";
 const EVENT = "INSERT";
-const MESSAGE_COUNT = 3;
+const MESSAGE_COUNT = 101;
+const REPLAY_EXPECTED_COUNT = 100;
 
 function fail(message) { throw new Error(message); }
 function timeout(promise, ms, label) {
@@ -127,6 +128,8 @@ async function main() {
     }
 
     const replayed = new Map();
+    let firstReplayAt = null;
+    let lastReplayAt = null;
     let resolveAll;
     const allReceived = new Promise(resolve => { resolveAll = resolve; });
     replayChannel = supabase.channel(topic, {
@@ -135,12 +138,15 @@ async function main() {
     replayChannel.on("broadcast", { event: EVENT }, message => {
       const id = message?.payload?.replay_probe_id;
       if (probeIds.includes(id)) {
+        const receivedAt = Date.now();
+        if (firstReplayAt === null) firstReplayAt = receivedAt;
+        lastReplayAt = receivedAt;
         replayed.set(id, {
           replayed: message?.meta?.replayed === true,
           hasRecord: !!message?.payload?.record?.message_id,
           inboxSeq: message?.payload?.record?.inbox_seq
         });
-        if (replayed.size === MESSAGE_COUNT) resolveAll();
+        if (replayed.size === REPLAY_EXPECTED_COUNT) resolveAll();
       }
     });
     const replayStatus = await waitForStatus(replayChannel, ["SUBSCRIBED"], 15000, "private Replay subscription");
@@ -149,21 +155,25 @@ async function main() {
     }
     await timeout(allReceived, 12000, "receiving persisted Broadcast Replay messages");
 
-    const ordered = [...replayed.keys()];
-    if (ordered.some((id, i) => id !== probeIds[i])) {
-      fail("Replay did not return the three Broadcasts in their original order: " + ordered.join(", "));
+    if (replayed.size !== REPLAY_EXPECTED_COUNT) {
+      fail("Expected Replay to return the configured maximum of " + REPLAY_EXPECTED_COUNT + " events from " + MESSAGE_COUNT + " persisted rows; got " + replayed.size + ".");
     }
-    for (const id of probeIds) {
-      const item = replayed.get(id);
+    const ordered = [...replayed.entries()];
+    const indices = ordered.map(([id]) => probeIds.indexOf(id));
+    if (indices.some((index, i) => index < 0 || (i > 0 && index <= indices[i - 1]))) {
+      fail("Replay did not return its selected Broadcast events in their original order: " + indices.join(", "));
+    }
+    for (const [id, item] of ordered) {
       if (!item?.replayed || !item?.hasRecord) {
         fail("Replay metadata or full record payload was missing for " + id + ".");
       }
     }
 
-    console.log("PASS: Database Broadcast rows were persisted while the recipient was unsubscribed.");
-    console.log("PASS: a later private-channel join with broadcast.replay returned all " + MESSAGE_COUNT + " missed INSERT events.");
-    console.log("PASS: every event was marked meta.replayed=true and retained the complete record payload.");
-    console.log("PASS: Replay returned events in their original order.");
+    console.log("PASS: all " + MESSAGE_COUNT + " Database Broadcast rows were persisted while the recipient was unsubscribed.");
+    console.log("PASS: a later private-channel join with limit=100 returned exactly " + REPLAY_EXPECTED_COUNT + " events from the " + MESSAGE_COUNT + " missed INSERT events.");
+    console.log("PASS: every returned event was marked meta.replayed=true and retained the complete record payload.");
+    console.log("PASS: Replay returned the selected events in their original order.");
+    console.log("Replay callback burst duration: " + String(lastReplayAt - firstReplayAt) + "ms.");
     console.log("NOTE: this probe verifies later channel join/replay. Browser-managed automatic WebSocket reconnect is a separate lifecycle test.");
   } finally {
     if (initialChannel) { try { await timeout(supabase.removeChannel(initialChannel), 5000, "initial channel cleanup"); } catch {} }
