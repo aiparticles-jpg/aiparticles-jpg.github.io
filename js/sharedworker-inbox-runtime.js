@@ -437,7 +437,7 @@ async function connect(port, id, token) {
     const replayState = await getPairwiseRealtimeReplayState();
     replaySinceMs = Number(replayState?.since);
     const invalidReplayCursor = !Number.isSafeInteger(replaySinceMs) || replaySinceMs < 0 || replaySinceMs > Date.now();
-    if (invalidReplayCursor) replaySinceMs = Math.max(0, Date.now() - 60_000);
+    if (invalidReplayCursor) replaySinceMs = Math.max(0, Date.now() - 120_000);
     replayRetentionExpired = invalidReplayCursor || Date.now() - replaySinceMs > REPLAY_RETENTION_MS;
     broadcast("WORKER_DEBUG", { message: "[Pairwise Replay] channel setup; source=" +
       String(replayState?.source || "unknown") + "; since=" + replaySinceMs +
