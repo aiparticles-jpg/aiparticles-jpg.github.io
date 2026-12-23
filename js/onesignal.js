@@ -27,10 +27,14 @@ function loadOneSignalSdk() {
 }
 
 function traceOneSignalInit(stage, detail = {}) {
+  const entry = { stage, at: Date.now(), ...detail };
   try {
     const trace = window.__vlOneSignalInitTrace || (window.__vlOneSignalInitTrace = []);
-    trace.push({ stage, at: Date.now(), ...detail });
-    if (trace.length > 20) trace.shift();
+    trace.push(entry);
+    if (trace.length > 40) trace.shift();
+  } catch {}
+  try {
+    window.dispatchEvent(new CustomEvent("voicelink:onesignal-trace", { detail: entry }));
   } catch {}
 }
 
@@ -125,21 +129,46 @@ export function initializeOneSignal() {
 // Return an already available subscription without prompting the user.
 // Contact exchange itself is transported by ntfy and must work without Web Push.
 export async function getOptionalOneSignalSubscriptionId() {
-  if (!("serviceWorker" in navigator) || !("PushManager" in window) ||
-      !("Notification" in window) || Notification.permission !== "granted") {
+  const supported = "serviceWorker" in navigator && "PushManager" in window;
+  const permission = "Notification" in window ? Notification.permission : "unsupported";
+  if (!supported) {
+    traceOneSignalInit("optional_subscription_unavailable", { reason: "web_push_unsupported", permission });
+    return null;
+  }
+  if (permission !== "granted") {
+    traceOneSignalInit("optional_subscription_unavailable", {
+      reason: permission === "default" ? "permission_not_requested" : permission === "denied" ? "permission_denied" : "permission_not_granted",
+      permission
+    });
     return null;
   }
   try {
     const OneSignal = await initializeOneSignal();
-    // The SDK may initialize before its existing browser subscription has
-    // finished loading. Wait for the ID instead of silently omitting it.
+    const subscription = OneSignal.User?.PushSubscription;
     for (let attempt = 0; attempt < 60; attempt++) {
-      const id = OneSignal.User?.PushSubscription?.id;
-      if (typeof id === "string" && id.trim()) return id;
+      const id = subscription?.id;
+      if (typeof id === "string" && id.trim()) {
+        traceOneSignalInit("optional_subscription_available", {
+          permission, optedIn: typeof subscription?.optedIn === "boolean" ? subscription.optedIn : null,
+          subscriptionIdSuffix: id.slice(-8), waitedMs: attempt * 250
+        });
+        return id;
+      }
       await new Promise(resolve => setTimeout(resolve, 250));
     }
+    traceOneSignalInit("optional_subscription_timeout", {
+      reason: "subscription_id_not_available_after_15s",
+      permission, optedIn: typeof subscription?.optedIn === "boolean" ? subscription.optedIn : null,
+      hasPushSubscriptionObject: !!subscription,
+      hasOneSignalGlobal: !!window.OneSignal
+    });
     return null;
-  } catch {
+  } catch (error) {
+    traceOneSignalInit("optional_subscription_error", {
+      reason: "onesignal_initialization_failed",
+      permission, errorName: String(error?.name || "Error"),
+      errorMessage: String(error?.message || error).slice(0, 180)
+    });
     return null;
   }
 }
