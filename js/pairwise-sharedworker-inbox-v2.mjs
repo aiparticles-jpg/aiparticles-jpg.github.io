@@ -260,6 +260,23 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
     };
   }
 
+  async function processPendingContacts() {
+    const contacts = await deps.listContacts();
+    let processed = 0;
+    let pendingGap = false;
+    let needsRecovery = false;
+    for (const contact of contacts) {
+      if (!contact || !SURROGATE_RE.test(contact.contact_surrogate)) {
+        throw new Error("Invalid local pairwise contact.");
+      }
+      const result = await processPendingForContact(contact);
+      processed += result.processed;
+      pendingGap ||= result.pendingGap;
+      needsRecovery ||= result.needsRecovery;
+    }
+    return { status: pendingGap ? "pending_gap" : "ok", processed, needsRecovery };
+  }
+
   async function commitInboxCursor(value) {
     const target = sequence(value, true);
     const current = sequence(await deps.readCursor(), true, true);
@@ -359,5 +376,5 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
     runningPromise = wrapped;
     return wrapped;
   }
-  return Object.freeze({ drain, processRealtimeRows, commitInboxCursor, resetGapRecoveryAttempts });
+  return Object.freeze({ drain, processRealtimeRows, processPendingContacts, commitInboxCursor, resetGapRecoveryAttempts });
 }
