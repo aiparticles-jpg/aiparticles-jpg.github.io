@@ -37,7 +37,7 @@ try{
     issuedKeyRecord.creator_private_key?.usages?.includes("decrypt");
   await store.savePairwiseContact({
     contact_surrogate:saved.contact_surrogate,shared_secret:secret,
-    locally_proposed_keys:[secret],peer_proposed_keys:[secret],
+    peer_proposed_keys:[secret],
     own_rsa_public_key:rsa.publicKey,own_rsa_private_key:rsa.privateKey,
     own_rsa_private_keys:[{public_key:rsa.publicKey,private_key:rsa.privateKey}],
     peer_rsa_public_key:rsa.publicKey
@@ -59,7 +59,7 @@ try{
   const atomicContact=await store.savePairwiseContact({
     contact_surrogate:atomicContactId,shared_secret:atomicOldSecret,
     current_outgoing_secret:atomicOldSecret,
-    locally_proposed_keys:[atomicOldSecret],peer_proposed_keys:[atomicOldSecret]
+    peer_proposed_keys:[atomicOldSecret]
   });
   await store.persistPairwiseInboxPending({
     message_id:"atomic-inbox-1",inbox_seq:"1",sender_seq:"1",
@@ -70,9 +70,8 @@ try{
     contactSurrogate:atomicContactId,innerSequence:"1",inboxSequence:"1",
     expectedKeyStateRevision:atomicContact.key_state_revision,
     keyStatePatch:{
-      shared_secret:atomicNewSecret,current_outgoing_secret:atomicNewSecret,
-      locally_proposed_keys:[atomicOldSecret,atomicNewSecret],
-      peer_proposed_keys:[atomicOldSecret]
+      shared_secret:atomicOldSecret,current_outgoing_secret:atomicOldSecret,
+      peer_proposed_keys:[atomicNewSecret]
     }
   });
   const atomicContactAfter=await store.getPairwiseContact(atomicContactId);
@@ -101,8 +100,8 @@ try{
   return {version,names,expected,counts,contactsBefore:contactsBefore.length,invitationsBefore:invitationsBefore.length,
     saved:saved.contact_surrogate,invitationsWithContact:invitationsWithContact.length,deleted,
     keyRoundTrip,contactKeyRoundTrip,
-    atomicCommitSuccess:atomicContactAfter?.shared_secret===atomicNewSecret && atomicPendingAfter.length===0 && atomicSequenceAfter.incoming==="1",
-    atomicRevisionConflict:revisionConflict && conflictContact?.shared_secret===atomicNewSecret && conflictPending.length===1,
+    atomicCommitSuccess:atomicContactAfter?.shared_secret===atomicOldSecret && atomicContactAfter?.peer_proposed_keys?.[0]===atomicNewSecret && atomicPendingAfter.length===0 && atomicSequenceAfter.incoming==="1",
+    atomicRevisionConflict:revisionConflict && conflictContact?.shared_secret===atomicOldSecret && conflictPending.length===1,
     ownInvitationAfter,deletedSecond,ownInvitationAfterMismatch,
     contactsAfter:contactsAfter.length,invitationsAfter:invitationsAfter.length};
  });
