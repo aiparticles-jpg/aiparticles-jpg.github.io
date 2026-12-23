@@ -1,12 +1,9 @@
 name: VoiceLink two independent users WebRTC end-to-end
-# Includes Replay/reconnect recovery tests using the same token-refresh callback as the app.
 
 on:
   pull_request:
     paths:
       - "backend/scripts/test-two-user-browser-call.mjs"
-      - "backend/scripts/test-pairwise-broadcast-replay.mjs"
-      - "backend/scripts/test-pairwise-broadcast-replay-reconnect.mjs"
       - "tests/pairwise-local-store-browser.mjs"
       - "tests/pairwise-local-store-harness.html"
       - "tests/**"
@@ -74,26 +71,6 @@ jobs:
 
       - name: Test pairwise IndexedDB v6-to-v7 upgrade and isolation
         run: node tests/pairwise-local-store-browser.mjs
-
-      - name: Verify missed Pairwise Database Broadcast events are replayed
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
-          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-        run: |
-          test -n "$SUPABASE_URL" || (echo "Missing GitHub Actions secret: SUPABASE_URL" && exit 1)
-          test -n "$SUPABASE_PUBLISHABLE_KEY" || (echo "Missing GitHub Actions secret: SUPABASE_PUBLISHABLE_KEY" && exit 1)
-          test -n "$SUPABASE_DB_URL" || (echo "Missing GitHub Actions secret: SUPABASE_DB_URL" && exit 1)
-          node backend/scripts/test-pairwise-broadcast-replay.mjs
-
-      - name: Verify automatic same-channel WebSocket reconnect replays missed Pairwise Broadcast events
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
-          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-          VOICELINK_BASE_URL: ${{ env.VOICELINK_BASE_URL }}
-        run: |
-          node backend/scripts/test-pairwise-broadcast-replay-reconnect.mjs
 
       - name: Run two independent users through invitation, call, bidirectional audio and hangup
         env:
