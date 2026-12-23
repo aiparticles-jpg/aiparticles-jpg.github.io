@@ -93,7 +93,10 @@ test("reverse push permission travels in the first pairwise message payload with
  assert.match(redeem,/sender_surrogate_for_recipient:row\.redeemer_surrogate_for_owner/);
  assert.doesNotMatch(redeem,/p_expected_redeemer_surrogate_for_owner/);
  assert.match(redeem,/permission_ciphertext/);
- assert.match(redeem,/return json\(\{\s*ok:true,\s*contact_surrogate:row\.contact_surrogate,\s*local_is_canonical_a:row\.local_is_canonical_a,\s*pair_created:row\.pair_created,\s*permission_ciphertext:permissionCiphertext\s*\}\)/);\n assert.match(redeem,/decryptInvitationPayload\(invitationId,currentCiphertext\)/);\n assert.match(redeem,/p_expected_payload_ciphertext:expectedCiphertext/);\n assert.doesNotMatch(redeem,/creator_public_key_ciphertext/);
+ assert.match(redeem,/return json\(\{\s*ok:true,\s*contact_surrogate:row\.contact_surrogate,\s*local_is_canonical_a:row\.local_is_canonical_a,\s*pair_created:row\.pair_created,\s*permission_ciphertext:permissionCiphertext\s*\}\)/);
+ assert.match(redeem,/decryptInvitationPayload\(invitationId,currentCiphertext\)/);
+ assert.match(redeem,/p_expected_payload_ciphertext:expectedCiphertext/);
+ assert.doesNotMatch(redeem,/creator_public_key_ciphertext/);
  assert.match(redeem,/redeem_pairwise_invitation_for_service_v2/);
 });
 
