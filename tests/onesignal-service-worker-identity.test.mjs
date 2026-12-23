@@ -41,6 +41,11 @@ test("push sender lookup reads only the pairwise_contacts object store", () => {
   const lookup = source.match(/async function vlFindActiveContact\([\s\S]*?\n\}/)?.[0] || "";
   assert.match(lookup, /vlIsPairwiseSurrogate\(contactSurrogate\)/);
   assert.match(lookup, /objectStore\("pairwise_contacts"\)/);
+  assert.match(lookup, /record_not_found/);
+  assert.match(lookup, /record_surrogate_mismatch/);
+  assert.match(lookup, /shared_secret_invalid/);
+  assert.match(lookup, /indexeddb_lookup_error/);
+  assert.match(source, /contact_lookup_diagnostic/);
   assert.doesNotMatch(lookup, /objectStore\("contacts"\)|user_id|invitation_id/);
   assert.doesNotMatch(source, /function vlIsContactUserId|function vlIsActiveContactRecord|function vlFindInvitationName|vlClaimContactRequestNotification/);
 });
