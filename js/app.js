@@ -2634,6 +2634,38 @@ async function initializeApp(){
    const supabaseIdentity=await getSupabaseIdentity();
    state.supabaseUserId=supabaseIdentity.user_id;
    debug("Supabase Anonymous Auth готов; UUID="+state.supabaseUserId+".");
+
+   // Start push setup immediately after Supabase Auth identity is available.
+   // Never request browser permission during page load: only opt in when it is
+   // already granted. If permission is still "default", the user action handles it.
+   const oneSignalReady=loginOneSignalUser(state.supabaseUserId).then(async()=>{
+    debug("OneSignal Web Push SDK и серверная идентичность Supabase связаны через OneSignal.login.");
+    let pushDiagnostics=await getOneSignalPushDiagnostics();
+    debug("[OneSignal subscription] permission="+pushDiagnostics.permission+
+     "; supported="+pushDiagnostics.supported+
+     "; optedIn="+(pushDiagnostics.optedIn===null?"unknown":pushDiagnostics.optedIn)+
+     (pushDiagnostics.error?"; error="+pushDiagnostics.error:"")+".");
+    if(pushDiagnostics.permission==="granted"&&pushDiagnostics.optedIn!==true){
+     debug("[OneSignal registration] Browser permission is already granted; starting push opt-in automatically.");
+     await enableOneSignalPush();
+     pushDiagnostics=await getOneSignalPushDiagnostics();
+     debug("[OneSignal subscription] after automatic opt-in; permission="+pushDiagnostics.permission+
+      "; optedIn="+(pushDiagnostics.optedIn===null?"unknown":pushDiagnostics.optedIn)+
+      (pushDiagnostics.error?"; error="+pushDiagnostics.error:"")+".");
+    }
+    if(pushDiagnostics.permission==="granted"&&pushDiagnostics.optedIn===true){
+     const credential=await ensureOwnPushCredential();
+     debug("[OneSignal registration] Render owner credential "+(credential?"available":"not ready")+" for authenticated Supabase identity.");
+    }else if(pushDiagnostics.permission==="default"){
+     debug("[OneSignal registration] Browser permission has not been granted; waiting for an explicit user action.");
+    }else if(pushDiagnostics.permission==="granted"){
+     debug("[OneSignal registration] Push subscription is not confirmed yet; owner credential registration skipped.");
+    }
+    return true;
+   }).catch(error=>{
+    debug("OneSignal пока недоступен: "+(error.message||String(error)));
+    return false;
+   });
    const fragment=new URLSearchParams(window.location.hash.slice(1));
    deepLinkInvitation=fragment.has("contact");
    if(deepLinkInvitation){
@@ -2693,24 +2725,7 @@ async function initializeApp(){
   updateWebPushStatus();
    checkServiceWorkerAvailability();
    checkPushBackendAvailability();
-   const oneSignalReady=loginOneSignalUser(state.supabaseUserId).then(async()=>{
-   debug("OneSignal Web Push SDK и серверная идентичность Supabase связаны через OneSignal.login.");
-   
-   const pushDiagnostics=await getOneSignalPushDiagnostics();
-   debug("[OneSignal subscription] permission="+pushDiagnostics.permission+
-    "; supported="+pushDiagnostics.supported+
-    "; optedIn="+(pushDiagnostics.optedIn===null?"unknown":pushDiagnostics.optedIn)+
-    (pushDiagnostics.error?"; error="+pushDiagnostics.error:"")+".");
-   if(pushDiagnostics.permission==="granted"){
-    const credential=await ensureOwnPushCredential();
-    debug("[OneSignal registration] Render owner credential "+(credential?"available":"not ready")+" for authenticated Supabase identity.");
-   }
-   return true;
-  }).catch(error=>{
-   debug("OneSignal пока недоступен: "+(error.message||String(error)));
-   return false;
-  });
-  oneSignalReady.then(async ready=>{
+     oneSignalReady.then(async ready=>{
    if(!ready)return;
    try{
     const registration=await navigator.serviceWorker.getRegistration();
