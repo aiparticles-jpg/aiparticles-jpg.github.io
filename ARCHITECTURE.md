@@ -112,9 +112,10 @@ The recipient Inbox counter is global across a user's contacts and is retained; 
 
 - WebRTC carries voice directly between participants. STUN assists ICE discovery; the application does not configure a TURN relay.
 - Immediately after Supabase Anonymous Auth has restored or created the user identity at app startup, the browser logs that identity into OneSignal and checks push subscription state in the background.
-- If browser notification permission is already `granted` but the OneSignal subscription is not opted in, the browser automatically calls OneSignal opt-in and then requests its owner-bound opaque credential from Render. It only requests the credential after OneSignal reports `optedIn === true`.
+- Push preparation has three states: no OneSignal subscription; OneSignal subscription/Subscription ID is available (`optedIn === true)); and the owner-bound opaque credential has been returned by Render and cached locally for this Supabase user.
+- If browser notification permission is already `granted` but the OneSignal subscription is not opted in, the browser automatically calls OneSignal opt-in. Only after OneSignal reports `optedIn === true` does it start the Render registration request.
 - App startup never opens the browser notification permission prompt. If permission is `default`, push opt-in waits for an explicit user action; if permission is `denied`, the user must change the site permission in browser settings.
-- Push initialization is asynchronous and must not block Supabase Inbox startup, contact loading, or ordinary messaging. Push remains optional.
+- Render credential registration runs asynchronously and is deduplicated while in flight. It must not block Supabase Inbox startup, contact loading, ordinary messages, calls, invitation creation, or contact linking. Those paths use the already-cached credential if present and otherwise continue without push bootstrap; a later outgoing message can carry the credential once registration has completed. Push remains optional.
 - Render's `POST /v2/push` endpoint validates an encrypted, directional push permission and sends notifications through OneSignal.
 - The browser does not read or choose a recipient Subscription ID in a push request.
 
@@ -124,7 +125,8 @@ The recipient Inbox counter is global across a user's contacts and is retained; 
 - UI state changes and local actions must not synchronously wait for Render availability. A Render request may run asynchronously when the specific operation actually needs it; its connection delay, timeout, or failure must not block unrelated controls or the rest of the application.
 - Do not put a shared "connect to Render first" wait in a common button handler, UI event dispatcher, or application startup path.
 - Before changing this behavior, trace every Render request and its callers. Identify which user actions genuinely require a Render response and which only became coupled to Render accidentally. Preserve the required operation semantics, but remove unnecessary waits from unrelated actions.
-- **Implementation status: not yet audited or fixed.** This is a separate outstanding task from Supabase Inbox/Realtime Replay and must remain on the work list until verified in the actual call paths and tested in the browser.
+- The owner-credential registration request is only needed to prepare push bootstrap data. It is never awaited by message/call submission or by invitation/contact operations; those operations use a cached credential or proceed without it.
+- **Implementation status: fixed in the push registration call paths and covered by regression tests.** Browser-level latency verification remains pending.
 
 ## Automated verification
 
