@@ -810,46 +810,6 @@ export async function setPairwiseInboxCursor(value) {
 }
 
 
-// Replay cursor shares the existing pairwise_meta object store; no IndexedDB
-// version bump or new object store is required.
-export async function getPairwiseRealtimeReplayState() {
-  const tx = await openTransaction("pairwise_meta", "readonly");
-  const done = transactionDone(tx);
-  const store = tx.objectStore("pairwise_meta");
-  const replay = await requestValue(store.get("pairwise_realtime_replay_since"));
-  const cursor = await requestValue(store.get("pairwise_inbox_cursor"));
-  await done;
-  const storedSince = Number(replay?.since_ms);
-  if (Number.isSafeInteger(storedSince) && storedSince >= 0) {
-    return { since: storedSince, source: "realtime_replay" };
-  }
-  const cursorUpdatedAt = Number(cursor?.updated_at);
-  if (Number.isSafeInteger(cursorUpdatedAt) && cursorUpdatedAt > 0) {
-    return { since: Math.max(0, cursorUpdatedAt - 60_000), source: "legacy_inbox_cursor" };
-  }
-  return { since: Math.max(0, Date.now() - 120_000), source: "new_local_state" };
-}
-
-export async function setPairwiseRealtimeReplaySince(value) {
-  const since = Number(value);
-  if (!Number.isSafeInteger(since) || since < 0) {
-    throw new TypeError("Invalid Pairwise Realtime Replay timestamp.");
-  }
-  const tx = await openTransaction("pairwise_meta", "readwrite");
-  const done = transactionDone(tx);
-  const store = tx.objectStore("pairwise_meta");
-  const key = "pairwise_realtime_replay_since";
-  const existing = await requestValue(store.get(key));
-  const previous = Number(existing?.since_ms);
-  if (Number.isSafeInteger(previous) && previous > since) {
-    tx.abort(); try { await done; } catch {}
-    return previous;
-  }
-  store.put({ key, since_ms: since, updated_at: Date.now() });
-  await done;
-  return since;
-}
-
 export async function getPairwiseCallState(contactSurrogate) {
   const contact = validatePairwiseSurrogate(contactSurrogate);
   const key = "call_state:" + contact;
