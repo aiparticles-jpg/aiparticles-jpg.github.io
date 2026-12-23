@@ -63,10 +63,10 @@ test("unknown or deleted pairwise contacts are suppressed before notification di
   const start = source.indexOf("async function vlHandlePush(event)");
   const end = source.indexOf('self.addEventListener("notificationclick"', start);
   const handler = source.slice(start, end);
-  const gate = handler.indexOf("const activeContact=await vlFindActiveContact(data.sender_id)");
+  const gate = handler.indexOf("const lookup=await vlFindActiveContact(data.sender_id)");
   const show = handler.indexOf("await vlShowCustomNotification(data,activeContact)");
   assert.ok(gate >= 0 && show > gate);
-  assert.match(handler.slice(gate, show), /if\(!activeContact\)[\s\S]*?return;/);
+  assert.match(handler.slice(gate, show), /const activeContact=lookup\.contact;[\s\S]*?if\(!activeContact\)[\s\S]*?return;/);
 });
 
 test("actual push receipt is persisted and announced before contact filtering", () => {
@@ -76,7 +76,7 @@ test("actual push receipt is persisted and announced before contact filtering", 
   const received = handler.indexOf('vlWriteLog("push_received"');
   const stored = handler.indexOf("vlStorePush(payload)");
   const appMessage = handler.indexOf('client.postMessage({type:"VL_PUSH_RECEIVED"})');
-  const gate = handler.indexOf("const activeContact=await vlFindActiveContact(data.sender_id)");
+  const gate = handler.indexOf("const lookup=await vlFindActiveContact(data.sender_id)");
   assert.ok(received >= 0 && stored > received && appMessage > stored && gate > appMessage);
   assert.match(handler, /push_store_failed/);
   assert.doesNotMatch(source, /push_receiver_test|VL_PUSH_TEST_RECEIVED|VL_PUSH_TEST_RECEIVER_ERROR|VL_SET_PUSH_RECEIVER_TEST/);
