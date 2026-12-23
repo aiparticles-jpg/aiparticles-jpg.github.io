@@ -1,26 +1,35 @@
 const CLEAN_INSTALL_MARKER = "voicelink-clean-install-pairwise-v2";
 
-function resetBrowserStorageOnce() {
-  let firstRun = false;
-  try {
-    firstRun = localStorage.getItem(CLEAN_INSTALL_MARKER) !== "done";
-    if (firstRun) {
-      localStorage.clear();
-      localStorage.setItem(CLEAN_INSTALL_MARKER, "done");
-    }
-  } catch {}
-  if (firstRun) {
-    try { sessionStorage.clear(); } catch {}
+async function resetBrowserStorageOnce() {
+  const reset = () => {
+    let firstRun = false;
     try {
-      if (typeof caches !== "undefined") {
-        caches.keys().then(keys => Promise.all(keys.map(key => caches.delete(key)))).catch(() => {});
+      firstRun = localStorage.getItem(CLEAN_INSTALL_MARKER) !== "done";
+      if (firstRun) {
+        localStorage.clear();
+        localStorage.setItem(CLEAN_INSTALL_MARKER, "done");
       }
     } catch {}
-  }
-  try { indexedDB.deleteDatabase("voicelink-local"); } catch {}
-}
+    if (firstRun) {
+      try { sessionStorage.clear(); } catch {}
+      try {
+        if (typeof caches !== "undefined") {
+          caches.keys().then(keys => Promise.all(keys.map(key => caches.delete(key)))).catch(() => {});
+        }
+      } catch {}
+    }
+    try { indexedDB.deleteDatabase("voicelink-local"); } catch {}
+  };
 
-resetBrowserStorageOnce();
+  // Serialize the one-time storage reset across tabs. Without this lock, two
+  // tabs opened together can both observe a missing marker; the later clear()
+  // can erase the Auth session created by the first tab during startup.
+  if (navigator.locks?.request) {
+    await navigator.locks.request("voicelink-clean-install-reset-v1", reset);
+  } else {
+    reset();
+  }
+}
 
 const STARTUP_LOCK = "voicelink-app-instance-v1";
 
@@ -42,7 +51,7 @@ function showStartupMessage(title, message, details = "") {
   document.documentElement.dataset.voicelinkBooted = "true";
 }
 
-async function startVoiceLink() {
+async function startVoiceLink() {\n  await resetBrowserStorageOnce();
   // SharedWorker + Web Locks provide the shared Inbox owner and per-contact call exclusion.
   // Browsers without both capabilities retain the safe single-tab fallback.
   const testMultiTab = new URLSearchParams(location.search).get("vl-inbox-test-multi-tab") === "1";
