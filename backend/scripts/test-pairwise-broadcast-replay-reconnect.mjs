@@ -134,7 +134,7 @@ async function main() {
       if (!socket?.conn || typeof socket.conn.close !== "function") {
         throw new Error("Underlying Supabase Phoenix WebSocket is not available for the disconnect probe.");
       }
-      socket.conn.close();
+      socket.conn.close(1011, "simulated transport failure");
     });
     await timeout(page.waitForFunction(() => {
       const statuses = window.__voiceLinkReplayReconnectProbe?.statuses || [];
@@ -168,11 +168,24 @@ async function main() {
     }
 
     await context.setOffline(false);
-    await timeout(page.waitForFunction(
-      expected => (window.__voiceLinkReplayReconnectProbe?.received || []).length >= expected,
-      MESSAGE_COUNT,
-      { timeout: 30000 }
-    ), 32000, "automatic Realtime reconnect and Replay delivery");
+    try {
+      await timeout(page.waitForFunction(
+        expected => (window.__voiceLinkReplayReconnectProbe?.received || []).length >= expected,
+        MESSAGE_COUNT,
+        { timeout: 30000 }
+      ), 32000, "automatic Realtime reconnect and Replay delivery");
+    } catch (error) {
+      const diagnostic = await page.evaluate(() => {
+        const probe = window.__voiceLinkReplayReconnectProbe;
+        return {
+          statuses: probe?.statuses || [],
+          errors: probe?.errors || [],
+          received: probe?.received || [],
+          connectionState: probe?.client?.realtime?.connectionState?.() || "unavailable"
+        };
+      });
+      fail(String(error?.message || error) + "; reconnect diagnostics=" + JSON.stringify(diagnostic));
+    }
 
     const result = await page.evaluate(() => {
       const probe = window.__voiceLinkReplayReconnectProbe;
