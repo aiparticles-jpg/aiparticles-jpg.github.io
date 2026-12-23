@@ -101,3 +101,12 @@ test("notification click never opens a duplicate tab when a VoiceLink tab exists
   assert.match(existingPath, /return;/);
   assert.doesNotMatch(existingPath, /clients\.openWindow\(/);
 });
+
+
+test("push lookup diagnoses missing display name without rejecting a valid active contact", () => {
+  const lookup = source.match(/async function vlFindActiveContact\([\s\S]*?\n\}/)?.[0] || "";
+  assert.match(lookup, /displayNamePresent/);
+  assert.match(lookup, /displayNameLength/);
+  assert.match(source, /nameSource/);
+  assert.match(source, /senderName/);
+});
