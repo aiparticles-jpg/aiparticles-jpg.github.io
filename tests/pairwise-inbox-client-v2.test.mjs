@@ -7,7 +7,7 @@ import { createPairwiseRsaKeyPair, createPairwiseRotationMaterial } from "../js/
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 const secret = "A".repeat(43);
-const contact = { contact_surrogate: "c".repeat(16), local_is_canonical_a: false, shared_secret: secret, locally_proposed_keys: [secret], peer_proposed_keys: [secret] };
+const contact = { contact_surrogate: "c".repeat(16), local_is_canonical_a: false, shared_secret: secret, peer_proposed_keys: [secret] };
 const stamp = "2026-12-21T10:00:00.000Z";
 
 test("pairwise Inbox fetch persists raw envelopes and defers decryption from transport sequencing", async () => {
@@ -65,6 +65,7 @@ test("Inbox rotation is decrypted with the old key first and the body with the u
   const opened = await decryptPairwiseInboxRowV2(receiver, row);
   assert.deepEqual(opened, message);
   assert.equal(opened.__pairwise_key_transition.rotation, true);
+  assert.equal(opened.__pairwise_key_transition.authenticatedSecret, secret);
   assert.equal(opened.__pairwise_key_transition.newSecret, generated.sharedSecret);
   assert.equal(opened.__pairwise_key_transition.newPublicKey, generated.newPublicKey);
 });
@@ -138,7 +139,9 @@ test("durable Outbox stores and reuses sender_seq separately from the encrypted 
   assert.match(source, /const senderSeq = decimal\(queued\.sender_seq, "sender sequence", true\)/);
   assert.match(source, /seq: queued\.sequence/);
   assert.match(source, /const latestContact = await getPairwiseContact\(contact\.contact_surrogate\)/);
-  assert.match(source, /applyPairwiseOutgoingKeyTransition\(latestContact/);
+  assert.match(source, /applyPairwiseOutgoingKeyTransition\(stored/);
+  assert.match(source, /active outgoing key was switched when the rotation was prepared/);
+  assert.doesNotMatch(source, /locally_proposed_keys/);
   assert.doesNotMatch(source, /decimal\(queued\.sequence, "sender sequence"/);
   assert.equal(typeof client.submitPairwiseOutboxMessageV2, "function");
 });
