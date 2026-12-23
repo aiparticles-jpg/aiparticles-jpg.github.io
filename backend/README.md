@@ -37,6 +37,7 @@ This ordering is enforced in the application: Auth identity is established first
 
 - `GET /health` — service health.
 - `POST /v2/register` — verifies Supabase Auth, looks up the Web Push Subscription by OneSignal External ID, and returns an opaque owner-bound credential.
+- `POST /v2/validate-owner-credential` — verifies that an opaque owner credential belongs to the authenticated caller before Supabase stores it in an invitation payload.
 - `POST /v2/permission` — turns an inviter's opaque owner credential into a permission for the authenticated redeemer.
 - `POST /v2/delegate-permission` — turns the authenticated sender's owner credential into a directional permission for the other member of an existing pair.
 - `POST /v2/push` — verifies Supabase Auth, decrypts a directional permission, and sends the push notification through OneSignal.
