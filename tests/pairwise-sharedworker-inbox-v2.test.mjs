@@ -96,12 +96,11 @@ test("Realtime INSERT payload is processed directly without an Inbox fetch", asy
   assert.equal(f.pending.size, 0);
 });
 
-test("a Realtime sender gap requests one Inbox recovery pass and does not advance the cursor", async () => {
+test("a Realtime sender gap does not trigger an Inbox read", async () => {
   const f = fixture([]);
   const batch = [row(0, a, 20, 1), row(1, a, 22, 2)];
   const first = await f.processor.processRealtimeRows(batch);
   assert.equal(first.status, "pending_gap");
-  assert.equal(first.needsRecovery, true);
   assert.equal(first.cursor, "-1");
   assert.equal(f.fetchCount, 0);
   assert.equal(f.transport.get(a), "20");
@@ -109,12 +108,11 @@ test("a Realtime sender gap requests one Inbox recovery pass and does not advanc
 
   const repeated = await f.processor.processRealtimeRows([batch[1]]);
   assert.equal(repeated.status, "pending_gap");
-  assert.equal(repeated.needsRecovery, false);
   assert.equal(f.fetchCount, 0);
 
-  f.processor.resetGapRecoveryAttempts();
   const afterReconnect = await f.processor.processRealtimeRows([batch[1]]);
-  assert.equal(afterReconnect.needsRecovery, true);
+  assert.equal(afterReconnect.status, "pending_gap");
+  assert.equal(f.fetchCount, 0);
 });
 
 test("a replayed Realtime duplicate is idempotent and does not query Inbox", async () => {
@@ -421,22 +419,20 @@ test("contact-linked messages with extra body fields are quarantined", async () 
   assert.equal(f.quarantine[0].reason, "invalid_pairwise_contact_linked");
 });
 
-test("runtime schema and recovery use the same pairwise transport engine", () => {
+test("runtime uses SUBSCRIBED as the only Inbox recovery trigger", () => {
   const runtime = readFileSync(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
   const processor = readFileSync(new URL("../js/pairwise-sharedworker-inbox-v2.mjs", import.meta.url), "utf8");
   assert.match(runtime, /const DB_VERSION = 1/);
-  assert.match(runtime, /persistPending: row => deletedPairwiseSurrogates\.has/);
+  assert.match(runtime, /persistPending: row => deletedPairwiseSurrogates\\.has/);
   assert.match(runtime, /decryptMessage: decryptPairwiseInboxRowV2/);
   assert.match(runtime, /acceptTransportRow: acceptPairwiseInboxTransportRow/);
-  assert.match(runtime, /listPending: contactSurrogate => deletedPairwiseSurrogates\.has/);
-  assert.match(runtime, /getPairwiseSenderHeads|runPairwiseSenderHeadDiagnostics/);
   assert.match(runtime, /handlePairwiseRealtimeInsert/);
-  assert.match(runtime, /processRealtimeRows/);
-  assert.match(runtime, /broadcast: \{ replay: \{ since: replaySinceMs, limit: REPLAY_LIMIT \} \}/);
-  assert.doesNotMatch(runtime, /scheduleRecoveryRetry/);
-  assert.doesNotMatch(runtime, /recoverPairwiseInbox\("SUBSCRIBED"\)/);
-  assert.match(runtime, /const result = await pairwiseInboxProcessor\.drain\(\)/);
+  assert.match(runtime, /processRealtimeRows\(\[row\]\)/);
+  assert.match(runtime, /if \(status === "SUBSCRIBED"\)[\\s\\S]*?recoverPairwiseInbox\("SUBSCRIBED"\)/);
+  assert.doesNotMatch(runtime, /replay|onHeartbeat|visibilitychange|pageshow|setInterval|scheduleRecoveryRetry|runPairwiseSenderHeadDiagnostics/i);
+  assert.equal((runtime.match(/pairwiseInboxProcessor\\.drain\\(\\)/g) || []).length, 1);
   assert.match(processor, /let runningPromise = null/);
+  assert.doesNotMatch(processor, /needsRecovery|resetGapRecoveryAttempts|commitInboxCursor/);
   assert.doesNotMatch(runtime, /event: "PAIRWISE_CONTACT_LINKED"/);
   assert.match(runtime, /resolveUnlinkedPairwiseContact/);
 });
