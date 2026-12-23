@@ -1760,12 +1760,12 @@ els.contactPackage.addEventListener("paste",()=>{setTimeout(()=>validateContactI
 els.pasteContact.addEventListener("click",pasteContactInvitation);
 updatePasteContactButton();
 els.contactName.addEventListener("input",()=>{void refreshContactNameState()});
-$("update-contact-keep-name").addEventListener("click",()=>{void requestPushPermissionForAction("update_contact");void importContactFromInput({keepExistingName:true})});
+$("update-contact-keep-name").addEventListener("click",()=>{void (async()=>{await requestPushPermissionForAction("update_contact");await importContactFromInput({keepExistingName:true})})()});
 let responseDisplayNameWasPresent=false;
 function updateSaveResponseDisplayNameOption(){const hasName=!!els.responseDisplayName.value.trim();els.saveResponseDisplayNameLabel.classList.toggle("hidden",!hasName);els.saveResponseDisplayName.disabled=!hasName;if(hasName&&!responseDisplayNameWasPresent)els.saveResponseDisplayName.checked=true;if(!hasName)els.saveResponseDisplayName.checked=false;responseDisplayNameWasPresent=hasName;}
  els.responseDisplayName.addEventListener("input",updateSaveResponseDisplayNameOption);
  updateSaveResponseDisplayNameOption();
-els.importContact.addEventListener("click",()=>{void requestPushPermissionForAction("add_contact");void importContactFromInput()});
+els.importContact.addEventListener("click",()=>{void (async()=>{await requestPushPermissionForAction("add_contact");await importContactFromInput()})()});
 updateImportContactButton();
 async function handleCreateInvitationClick(){
  await requestPushPermissionForAction("create_invitation");
