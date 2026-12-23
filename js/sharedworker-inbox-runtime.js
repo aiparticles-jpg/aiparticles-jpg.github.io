@@ -372,7 +372,7 @@ function handlePairwiseRealtimeInsert(event) {
   const deferredCursor = replayed || replayBatchActive || replayRetentionExpired;
   if (deferredCursor) {
     updateReplayBatch(row, replayed);
-    scheduleReplayBatchFlush();
+    if (replayed || replayBatchTimer === null) scheduleReplayBatchFlush();
   }
   void enqueue(async () => {
     const result = await pairwiseInboxProcessor.processRealtimeRows([row], { advanceCursor: !deferredCursor });
