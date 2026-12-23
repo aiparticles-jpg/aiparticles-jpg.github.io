@@ -30,7 +30,18 @@ export async function createPairwiseInvitation(supabase, options = {}) {
   const displayName=validateDisplayName(options.display_name);
   const pushCredential=options.push_credential??null;
   if(pushCredential!==null&&(typeof pushCredential!=="string"||!PUSH_CREDENTIAL_RE.test(pushCredential))) fail("invalid_push_credential");
-  const {data,error}=await supabase.functions.invoke("create-pairwise-invitation",{body:{push_credential:pushCredential}});
+  const {data:authData,error:authError}=await supabase.auth.getSession();
+  if(authError)throw authError;
+  const session=authData?.session;
+  const expectedUserId=typeof options.user_id==="string"?options.user_id.toLowerCase():null;
+  if(!session?.user?.id||typeof session.access_token!=="string"||session.access_token.length<20||
+     (expectedUserId&&session.user.id.toLowerCase()!==expectedUserId)) {
+    fail("supabase_auth_session_unavailable");
+  }
+  const {data,error}=await supabase.functions.invoke("create-pairwise-invitation",{
+    body:{push_credential:pushCredential},
+    headers:{Authorization:"Bearer "+session.access_token}
+  });
   if(error)throw error;
   if(data?.ok!==true||typeof data.invitation_id!=="string"||!INVITATION_ID_RE.test(data.invitation_id)) {
     fail(data?.error||"invalid_server_invitation_response");
