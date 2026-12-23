@@ -311,8 +311,8 @@ test("contact import screen exposes the agreed controls and wires real input/but
   assert.ok(html.includes('id="update-contact-keep-name"') && html.includes("Обновить, не меняя имя</button>"));
 
   assert.ok(app.includes('els.contactName.addEventListener("input",()=>{void refreshContactNameState()});'));
-  assert.ok(app.includes('els.importContact.addEventListener("click",importContactFromInput);'));
-  assert.ok(app.includes('$("update-contact-keep-name").addEventListener("click",()=>importContactFromInput({keepExistingName:true}));'));
+  assert.ok(app.includes('els.importContact.addEventListener("click",()=>{void requestPushPermissionForAction("add_contact");void importContactFromInput()});'));
+  assert.ok(app.includes('$("update-contact-keep-name").addEventListener("click",()=>{void requestPushPermissionForAction("update_contact");void importContactFromInput({keepExistingName:true})});'));
   assert.ok(app.includes("els.importContact.disabled=importingContact||!hasInvitation||!name||pairwiseNameConflict"));
   assert.ok(app.includes('keepNameButton.classList.toggle("hidden",!different)'));
 });
