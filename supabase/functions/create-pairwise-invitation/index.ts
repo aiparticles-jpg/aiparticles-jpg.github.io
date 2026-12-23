@@ -22,6 +22,22 @@ Deno.serve(async req => {
   let body:any; try{body=await req.json()}catch{return json({ok:false,error:"invalid_json"},400)}
   const pushCredential=body?.push_credential ?? null;
   if(pushCredential!==null&&(typeof pushCredential!=="string"||!credentialPattern.test(pushCredential))) return json({ok:false,error:"invalid_push_credential"},400);
+  if(pushCredential){
+    try{
+      const verification=await fetch("https://signal-backend-9tai.onrender.com/v2/validate-owner-credential",{
+        method:"POST",
+        headers:{"Content-Type":"application/json",Authorization:auth},
+        body:JSON.stringify({credential:pushCredential})
+      });
+      const result=await verification.json().catch(()=>({}));
+      if(!verification.ok||result?.ok!==true){
+        const status=verification.status===400?400:verification.status===401?401:503;
+        return json({ok:false,error:verification.status===400?"invalid_push_credential":"push_credential_validation_unavailable"},status);
+      }
+    }catch{
+      return json({ok:false,error:"push_credential_validation_unavailable"},503);
+    }
+  }
   const admin=createClient(url,service,{auth:{persistSession:false}});
   const invitationPayload=pushCredential?{push_credential:pushCredential}:{};
   const {data:invitationId,error}=await admin.rpc("create_pairwise_invitation_with_payload_v1",{p_owner_id:user.id,p_invitation_payload:invitationPayload});
