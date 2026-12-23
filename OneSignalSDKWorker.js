@@ -153,27 +153,47 @@ function vlIsActivePairwiseContactRecord(surrogate,contact){
   typeof contact.shared_secret==="string"&&/^[A-Za-z0-9_-]{43}$/.test(contact.shared_secret);
 }
 async function vlFindActiveContact(contactSurrogate){
- if(!vlIsPairwiseSurrogate(contactSurrogate))return null;
+ const details={senderIdSuffix:typeof contactSurrogate==="string"?contactSurrogate.slice(-8):null};
+ if(!vlIsPairwiseSurrogate(contactSurrogate))return {contact:null,reason:"invalid_sender_surrogate",details};
  let db;
  try{
   db=await new Promise((resolve,reject)=>{
    const request=indexedDB.open("voicelink-local-pairwise-v2");
    request.onsuccess=()=>resolve(request.result);
    request.onerror=()=>reject(request.error||new Error("IndexedDB open failed"));
+   request.onblocked=()=>reject(new Error("IndexedDB open blocked"));
   });
-  if(!db.objectStoreNames.contains("pairwise_contacts"))return null;
-  return await new Promise((resolve,reject)=>{
+  details.databaseVersion=db.version;
+  details.objectStores=Array.from(db.objectStoreNames);
+  if(!db.objectStoreNames.contains("pairwise_contacts")){
+   return {contact:null,reason:"object_store_missing",details};
+  }
+  const record=await new Promise((resolve,reject)=>{
    const tx=db.transaction("pairwise_contacts","readonly");
    const request=tx.objectStore("pairwise_contacts").get(contactSurrogate);
-   request.onsuccess=()=>{
-    const contact=request.result;
-    resolve(vlIsActivePairwiseContactRecord(contactSurrogate,contact)
-      ?{name:typeof contact.display_name==="string"?contact.display_name.trim():"",pairwise:true}
-      :null);
-   };
+   request.onsuccess=()=>resolve(request.result||null);
    request.onerror=()=>reject(request.error||new Error("Pairwise contact lookup failed"));
+   tx.onabort=()=>reject(tx.error||new Error("Pairwise contact lookup transaction aborted"));
   });
- }catch{return null}finally{db?.close()}
+  details.recordFound=!!record;
+  if(!record)return {contact:null,reason:"record_not_found",details};
+  details.recordSurrogateSuffix=typeof record.contact_surrogate==="string"?record.contact_surrogate.slice(-8):null;
+  details.surrogateMatches=record.contact_surrogate===contactSurrogate;
+  details.sharedSecretIsString=typeof record.shared_secret==="string";
+  details.sharedSecretLength=typeof record.shared_secret==="string"?record.shared_secret.length:null;
+  details.sharedSecretFormatValid=typeof record.shared_secret==="string"&&/^[A-Za-z0-9_-]{43}$/.test(record.shared_secret);
+  if(!details.surrogateMatches)return {contact:null,reason:"record_surrogate_mismatch",details};
+  if(!details.sharedSecretFormatValid)return {contact:null,reason:"shared_secret_invalid",details};
+  return {
+   contact:{name:typeof record.display_name==="string"?record.display_name.trim():"",pairwise:true},
+   reason:"active_contact",
+   details
+  };
+ }catch(error){
+  details.errorName=String(error?.name||"Error");
+  details.errorMessage=String(error?.message||error).slice(0,180);
+  return {contact:null,reason:"indexeddb_lookup_error",details};
+ }finally{db?.close()}
 }
 
 function vlNotificationTitle(){return "VoiceLink";}
@@ -254,11 +274,16 @@ async function vlHandlePush(event){
   }
   // App notifications are accepted only for an active pairwise contact.
   // Legacy UUID contact rows are deliberately not consulted.
-  const activeContact=await vlFindActiveContact(data.sender_id);
+  const lookup=await vlFindActiveContact(data.sender_id);
+  await vlWriteLog("contact_lookup_diagnostic",{
+   event:data.event,reason:lookup.reason,...lookup.details
+  });
+  const activeContact=lookup.contact;
   if(!activeContact){
    await vlWriteLog("notification_suppressed_unknown_contact",{
     event:data.event,
-    senderIdSuffix:typeof data.sender_id==="string"?data.sender_id.slice(-8):null
+    senderIdSuffix:typeof data.sender_id==="string"?data.sender_id.slice(-8):null,
+    reason:lookup.reason
    });
    return;
   }
