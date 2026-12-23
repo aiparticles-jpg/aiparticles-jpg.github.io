@@ -110,7 +110,17 @@ async function preparePairwiseRotationForOutgoing(contact) {
       throw new Error("pairwise_peer_rsa_public_key_missing");
     }
     const generated = await createPairwiseRotationMaterial(stored.peer_rsa_public_key);
+    const transitioned = applyPairwiseOutgoingKeyTransition(stored, {
+      newSecret: generated.sharedSecret,
+      newPublicKey: generated.newPublicKey,
+      newPrivateKey: generated.newPrivateKey
+    });
     await updatePairwiseContactRotation(contactId, {
+      shared_secret: transitioned.shared_secret,
+      current_outgoing_secret: transitioned.current_outgoing_secret,
+      own_rsa_public_key: transitioned.own_rsa_public_key,
+      own_rsa_private_key: transitioned.own_rsa_private_key,
+      own_rsa_private_keys: transitioned.own_rsa_private_keys,
       pending_rotation_secret: stored.shared_secret,
       pending_rotation_header: {
         wrapped_symmetric_key: generated.wrappedSymmetricKey,
@@ -205,21 +215,10 @@ export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queu
   const acknowledgement = await submitEnvelope(supabase, contact, senderSeq, envelope, pushBootstrap);
   const latestContact = await getPairwiseContact(contact.contact_surrogate) || contact;
   if (typeof envelope.rotation === "string" &&
-      latestContact.pending_rotation_header && latestContact.pending_outgoing_secret &&
-      latestContact.pending_outgoing_rsa_public_key && latestContact.pending_outgoing_rsa_private_key) {
-    const transitioned = applyPairwiseOutgoingKeyTransition(latestContact, {
-      newSecret: latestContact.pending_outgoing_secret,
-      newPublicKey: latestContact.pending_outgoing_rsa_public_key,
-      newPrivateKey: latestContact.pending_outgoing_rsa_private_key,
-      serverCreatedAt: acknowledgement.created_at
-    });
+      latestContact.pending_rotation_header) {
+    // Delivery acknowledgement only closes the pending Outbox rotation.
+    // The active outgoing key was switched when the rotation was prepared.
     await updatePairwiseContactRotation(contact.contact_surrogate, {
-      shared_secret: transitioned.shared_secret,
-      current_outgoing_secret: transitioned.current_outgoing_secret,
-      locally_proposed_keys: transitioned.locally_proposed_keys,
-      own_rsa_public_key: transitioned.own_rsa_public_key,
-      own_rsa_private_key: transitioned.own_rsa_private_key,
-      own_rsa_private_keys: transitioned.own_rsa_private_keys,
       last_outgoing_rotation_created_at: acknowledgement.created_at,
       pending_rotation_header: null,
       pending_rotation_secret: null,
@@ -364,7 +363,7 @@ export async function decryptPairwiseInboxRowV2(contactInput, row) {
     }
     Object.defineProperty(message, "__pairwise_key_transition", {
       value: Object.freeze({
-        authenticatedSecret: next.secret,
+        authenticatedSecret: candidate.secret,
         rotation: true,
         newSecret: next.secret,
         newPublicKey: header.new_public_key,
@@ -374,7 +373,7 @@ export async function decryptPairwiseInboxRowV2(contactInput, row) {
     });
     Object.defineProperty(message, "__pairwise_key_diagnostic", {
       value: Object.freeze({
-        slot: "peer-proposed-rotation",
+        slot: "peer-proposed",
         key_sha256: await fingerprintKeyMaterial(next.secret, "shared-secret"),
         derived_key_sha256: await fingerprintPairwiseDerivedKey(next.secret, direction)
       }),

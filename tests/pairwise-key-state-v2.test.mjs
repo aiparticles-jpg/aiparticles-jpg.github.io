@@ -17,50 +17,44 @@ const rsa = n => ({
 const base = () => ({
   contact_surrogate: "0123456789abcdef",
   shared_secret: key("A"),
+  current_outgoing_secret: key("A"),
   own_rsa_public_key: "pub-a",
   own_rsa_private_key: rsa("a"),
-  own_rsa_private_keys: [{ public_key: "pub-a", private_key: rsa("a") }]
+  own_rsa_private_keys: [{ public_key: "pub-a", private_key: rsa("a") }],
+  peer_proposed_keys: [key("A")]
 });
 
-test("bootstrap key is represented once but associated with both independent queues", () => {
-  const contact = base();
+test("only peer-proposed keys are incoming decryption candidates", () => {
+  const contact = {
+    ...base(),
+    shared_secret: key("L"),
+    current_outgoing_secret: key("L"),
+    peer_proposed_keys: [key("A"), key("B")]
+  };
   const state = normalizePairwiseKeyState(contact);
-  assert.deepEqual(state.locally_proposed_keys, [key("A")]);
-  assert.deepEqual(state.peer_proposed_keys, [key("A")]);
-  const candidates = getPairwiseDecryptionCandidates(contact);
-  assert.equal(candidates.length, 1);
-  assert.equal(candidates[0].secret, key("A"));
-  assert.deepEqual(candidates[0].locations.map(x => x.queue).sort(), ["locally-proposed", "peer-proposed"]);
+  assert.equal(state.active_outgoing_secret, key("L"));
+  assert.deepEqual(state.peer_proposed_keys, [key("A"), key("B")]);
+  assert.deepEqual(getPairwiseDecryptionCandidates(contact).map(x => x.secret), [key("A"), key("B")]);
 });
 
-test("ordinary authenticated message prunes only its unique queue", () => {
+test("ordinary incoming message prunes only older peer-proposed keys", () => {
   const contact = {
     ...base(),
-    locally_proposed_keys: [key("A"), key("B"), key("C")],
-    peer_proposed_keys: [key("A"), key("D")]
+    shared_secret: key("L"),
+    current_outgoing_secret: key("L"),
+    peer_proposed_keys: [key("A"), key("B"), key("C")]
   };
-  const updated = applyPairwiseIncomingKeyTransition(contact, { authenticatedSecret: key("C") });
-  assert.deepEqual(updated.locally_proposed_keys, [key("C")]);
-  assert.deepEqual(updated.peer_proposed_keys, [key("A"), key("D")]);
-  assert.equal(updated.shared_secret, key("C"));
-  assert.equal(updated.current_outgoing_secret, key("C"));
+  const updated = applyPairwiseIncomingKeyTransition(contact, { authenticatedSecret: key("B") });
+  assert.deepEqual(updated.peer_proposed_keys, [key("B"), key("C")]);
+  assert.equal(updated.shared_secret, key("L"));
+  assert.equal(updated.current_outgoing_secret, key("L"));
 });
 
-test("bootstrap authentication present in both queues does not cross-prune", () => {
+test("incoming rotation replaces peer queue but never changes local active key", () => {
   const contact = {
     ...base(),
-    locally_proposed_keys: [key("A"), key("B")],
-    peer_proposed_keys: [key("A"), key("D")]
-  };
-  const updated = applyPairwiseIncomingKeyTransition(contact, { authenticatedSecret: key("A") });
-  assert.deepEqual(updated.locally_proposed_keys, contact.locally_proposed_keys);
-  assert.deepEqual(updated.peer_proposed_keys, contact.peer_proposed_keys);
-});
-
-test("incoming rotation advances peer queue without changing local outgoing key/history", () => {
-  const contact = {
-    ...base(),
-    locally_proposed_keys: [key("A"), key("B")],
+    shared_secret: key("L"),
+    current_outgoing_secret: key("L"),
     peer_proposed_keys: [key("A"), key("C"), key("D")],
     own_rsa_private_keys: [
       { public_key: "pub-old", private_key: rsa("old") },
@@ -70,52 +64,64 @@ test("incoming rotation advances peer queue without changing local outgoing key/
     own_rsa_private_key: rsa("current")
   };
   const updated = applyPairwiseIncomingKeyTransition(contact, {
-    authenticatedSecret: key("E"),
+    authenticatedSecret: key("C"),
     rotation: true,
     newSecret: key("E"),
     newPublicKey: "peer-new-public",
     rsaPrivateKeyIndex: 1
   });
-  assert.deepEqual(updated.locally_proposed_keys, [key("A"), key("B")]);
   assert.deepEqual(updated.peer_proposed_keys, [key("E")]);
-  assert.equal(updated.shared_secret, key("E"));
-  assert.equal(updated.current_outgoing_secret, key("E"));
+  assert.equal(updated.shared_secret, key("L"));
+  assert.equal(updated.current_outgoing_secret, key("L"));
   assert.equal(updated.peer_rsa_public_key, "peer-new-public");
   assert.equal(updated.own_rsa_private_keys.length, 1);
   assert.equal(updated.own_rsa_private_keys[0].public_key, "pub-current");
 });
 
-test("incoming rotation rejects a key already present in the local proposal queue", () => {
-  const contact = {
-    ...base(),
-    locally_proposed_keys: [key("A"), key("B")],
-    peer_proposed_keys: [key("A")]
-  };
-  assert.throws(() => applyPairwiseIncomingKeyTransition(contact, {
-    authenticatedSecret: key("B"),
-    rotation: true,
-    newSecret: key("B"),
-    newPublicKey: "peer-new-public",
-    rsaPrivateKeyIndex: 0
-  }), /pairwise_rotation_key_reuse/);
+test("incoming transition rejects a key that is not peer-proposed", () => {
+  assert.throws(() => applyPairwiseIncomingKeyTransition(base(), {
+    authenticatedSecret: key("Z")
+  }), /pairwise_authenticated_peer_key_not_in_queue/);
 });
 
-test("outgoing rotation updates only own outgoing/local-proposed history", () => {
+test("outgoing rotation immediately replaces the active key without a local queue", () => {
   const contact = {
     ...base(),
-    locally_proposed_keys: [key("A")],
     peer_proposed_keys: [key("A"), key("C")]
   };
   const updated = applyPairwiseOutgoingKeyTransition(contact, {
     newSecret: key("B"),
     newPublicKey: "pub-next",
-    newPrivateKey: rsa("next"),
-    serverCreatedAt: "2026-12-23T00:00:00.000Z"
+    newPrivateKey: rsa("next")
   });
   assert.equal(updated.shared_secret, key("B"));
-  assert.deepEqual(updated.locally_proposed_keys, [key("A"), key("B")]);
+  assert.equal(updated.current_outgoing_secret, key("B"));
   assert.deepEqual(updated.peer_proposed_keys, [key("A"), key("C")]);
-  assert.equal(updated.last_outgoing_rotation_created_at, "2026-12-23T00:00:00.000Z");
+  assert.equal(Object.hasOwn(updated, "locally_proposed_keys"), false);
+  assert.equal(updated.own_rsa_private_keys.at(-1).public_key, "pub-next");
 });
 
-console.log("PASS: independent Pairwise key queue state transitions.");
+test("incoming rotation rejects reuse of the local active outgoing key", () => {
+  assert.throws(() => applyPairwiseIncomingKeyTransition({
+    ...base(), shared_secret: key("L"), current_outgoing_secret: key("L"),
+    peer_proposed_keys: [key("A")]
+  }, {
+    authenticatedSecret: key("A"),
+    rotation: true,
+    newSecret: key("L"),
+    newPublicKey: "peer-new-public",
+    rsaPrivateKeyIndex: 0
+  }), /pairwise_rotation_key_reuse/);
+});
+
+test("outgoing rotation rejects a key already proposed by the peer", () => {
+  assert.throws(() => applyPairwiseOutgoingKeyTransition({
+    ...base(), peer_proposed_keys: [key("A"), key("B")]
+  }, {
+    newSecret: key("B"),
+    newPublicKey: "pub-next",
+    newPrivateKey: rsa("next")
+  }), /pairwise_rotation_key_reuse/);
+});
+
+console.log("PASS: independent directional Pairwise key state transitions.");
