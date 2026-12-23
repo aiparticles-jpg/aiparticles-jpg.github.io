@@ -72,7 +72,7 @@ async function main() {
   let replayChannel = null;
   let dbConnected = false;
   try {
-    await db.connect();
+    await timeout(db.connect(), 15000, "database connect");
     dbConnected = true;
     const identity = await db.query(
       "select current_user as database_role, to_regprocedure('realtime.send(jsonb,text,text,boolean)') is not null as send_exists"
@@ -81,12 +81,12 @@ async function main() {
       fail("Database connection cannot call the expected Realtime send function.");
     }
 
-    const auth = await supabase.auth.signInAnonymously();
+    const auth = await timeout(supabase.auth.signInAnonymously(), 15000, "anonymous sign-in");
     if (auth.error) fail("Anonymous Auth failed: " + auth.error.message);
     userId = auth.data.user?.id;
     const token = auth.data.session?.access_token;
     if (!userId || !token) fail("Anonymous Auth did not return a user and access token.");
-    await supabase.realtime.setAuth(token);
+    await timeout(supabase.realtime.setAuth(token), 10000, "Realtime auth");
     topic = "inbox:" + userId;
 
     // Establish the authenticated private subscription, then deliberately leave it.
@@ -112,16 +112,16 @@ async function main() {
         created_at: new Date().toISOString()
       };
       const payload = { record, replay_probe_id: id };
-      await db.query(
+      await timeout(db.query(
         "select realtime.send($1::jsonb, $2::text, $3::text, true)",
         [JSON.stringify(payload), EVENT, topic]
-      );
+      ), 15000, "database Broadcast send");
     }
 
-    const persisted = await db.query(
+    const persisted = await timeout(db.query(
       "select count(*)::int as count from realtime.messages where topic = $1 and event = $2 and payload->>'replay_probe_id' = any($3::text[])",
       [topic, EVENT, probeIds]
-    );
+    ), 15000, "verify persisted Broadcast rows");
     if (persisted.rows[0].count !== MESSAGE_COUNT) {
       fail("Expected " + MESSAGE_COUNT + " persisted Database Broadcast rows, found " + persisted.rows[0].count + ".");
     }
@@ -172,14 +172,14 @@ async function main() {
     if (dbConnected) {
       if (topic) {
         try {
-          await db.query(
+          await timeout(db.query(
             "delete from realtime.messages where topic = $1 and event = $2 and payload->>'replay_probe_id' = any($3::text[])",
             [topic, EVENT, probeIds]
-          );
+          ), 5000, "delete probe Broadcast rows");
         } catch {}
       }
       if (userId) {
-        try { await db.query("delete from auth.users where id = $1::uuid", [userId]); } catch {}
+        try { await timeout(db.query("delete from auth.users where id = $1::uuid", [userId]), 5000, "delete probe Auth identity"); } catch {}
       }
       await timeout(db.end(), 5000, "database connection cleanup");
     }
