@@ -259,8 +259,21 @@ function showAppNotice(message,isError=false){
  appNoticeTimer=window.setTimeout(()=>{els.appNotice.classList.add("hidden");els.appNotice.textContent="";appNoticeTimer=null},10000);
 }
 function setServiceStatus(element,message){if(element)element.textContent=message}
+function isIOSDevice(){
+ const ua=navigator.userAgent||"";
+ return /iPhone|iPad|iPod/i.test(ua)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+}
+function isIOSHomeScreenApp(){
+ return isIOSDevice()&&(navigator.standalone===true||window.matchMedia?.("(display-mode: standalone)")?.matches===true);
+}
 function updateInvitePushHint(){
  if(!els.invitePushHint)return;
+ if(isIOSDevice()&&!isIOSHomeScreenApp()){
+  els.invitePushHint.textContent="Чтобы включить push-уведомления на iPhone/iPad, добавьте VoiceLink на экран «Домой»: откройте меню «Поделиться» → «На экран Домой», затем запустите VoiceLink с новой иконки и нажмите «Включить уведомления». В обычной вкладке браузера iOS Web Push недоступен.";
+  els.invitePushHint.classList.remove("hidden");
+  els.enablePush?.classList.add("hidden");
+  return;
+ }
  if(!( "Notification" in window)){
   els.invitePushHint.textContent="Этот браузер не поддерживает push-уведомления.";
   els.invitePushHint.classList.remove("hidden");
@@ -317,6 +330,10 @@ async function requestPushPermissionForAction(action){
  finally{if(pushPermissionRequestInFlight===operation)pushPermissionRequestInFlight=null}
 }
 function updateWebPushStatus(){
+ if(isIOSDevice()&&!isIOSHomeScreenApp()){
+  setServiceStatus(els.webPushStatus,"Требуется добавить на экран Домой");
+  return;
+ }
  const permission="Notification" in window?Notification.permission:"unsupported";
  const label=permission==="granted"?"Разрешены":permission==="denied"?"Запрещены":permission==="default"?"Ожидают разрешения":"Не поддерживается";
  setServiceStatus(els.webPushStatus,label);
