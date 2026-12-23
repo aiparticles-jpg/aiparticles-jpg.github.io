@@ -20,7 +20,7 @@ const els={
  transport:$("transport-label"),tcp:$("tcp-fallback"),hangup:$("hangup"),micToggle:$("mic-toggle"),speakerToggle:$("speaker-toggle"),cameraToggle:$("camera-toggle"),cameraSwitch:$("camera-switch"),
  audio:$("remote-audio"),remoteVideo:$("remote-video"),localVideo:$("local-video"),callVideoStage:$("call-video-stage"),remoteVideoPlaceholder:$("remote-video-placeholder"),pilot:$("diagnostic-pilot"),cameraPilot:$("diagnostic-camera-pilot"),error:$("error-message"),debugLog:$("debug-log"),swDebugLog:$("sw-debug-log"),
  copyDebugLog:$("copy-debug-log"),copySwDebugLog:$("copy-sw-debug-log"),debugUrl:$("debug-url"),debugState:$("debug-state"),oneSignalStatus:$("onesignal-status"),cameraDevicesStatus:$("camera-devices-status"),cameraDevicesList:$("camera-devices-list"),microphoneDevicesStatus:$("microphone-devices-status"),microphoneDevicesList:$("microphone-devices-list"),refreshCameraDevices:$("refresh-camera-devices"),
-  contactTools:$("contact-tools"),contactInvitationEntry:$("contact-invitation-entry"),contactInvitationDetails:$("contact-invitation-details"),contactPackage:$("contact-package"),pasteContact:$("paste-contact"),contactName:$("contact-name"),contactNameStatus:$("contact-name-status"),responseDisplayName:$("response-display-name"),saveResponseDisplayName:$("save-response-display-name"),saveResponseDisplayNameLabel:$("save-response-display-name-label"),responseDisplayNameSection:$("response-display-name-section"),importContact:$("import-contact"),scanQr:$("scan-qr"),qrVideo:$("qr-video"),qrStatus:$("qr-status"),profileDisplayName:$("profile-display-name"),inviteContactName:$("invite-contact-name"),inviteStatus:$("invite-status"),invitePushHint:$("invite-push-hint"),enablePush:$("enable-push"),createInvite:$("create-invite"),inviteUrl:$("invite-url"),copyInviteInline:$("copy-invite-inline"),inviteQr:$("invite-qr"),chatEvents:$("chat-events"),chatComposer:$("chat-composer"),chatMessage:$("chat-message"),sendChatMessage:$("send-chat-message")
+  contactTools:$("contact-tools"),contactInvitationEntry:$("contact-invitation-entry"),contactInvitationDetails:$("contact-invitation-details"),contactPackage:$("contact-package"),pasteContact:$("paste-contact"),contactName:$("contact-name"),contactNameStatus:$("contact-name-status"),responseDisplayName:$("response-display-name"),saveResponseDisplayName:$("save-response-display-name"),saveResponseDisplayNameLabel:$("save-response-display-name-label"),responseDisplayNameSection:$("response-display-name-section"),importContact:$("import-contact"),scanQr:$("scan-qr"),qrVideo:$("qr-video"),qrStatus:$("qr-status"),profileDisplayName:$("profile-display-name"),inviteContactName:$("invite-contact-name"),inviteStatus:$("invite-status"),invitePushHint:$("invite-push-hint"),enablePush:$("enable-push"),createInvite:$("create-invite"),inviteUrl:$("invite-url"),copyInviteInline:$("copy-invite-inline"),inviteQr:$("invite-qr"),shareInvite:$("share-invite"),chatEvents:$("chat-events"),chatComposer:$("chat-composer"),chatMessage:$("chat-message"),sendChatMessage:$("send-chat-message")
 };
 const contactOverlayScreens=[
  els.profileScreen,els.invitationScreen,els.diagnosticScreen,els.addContactScreen,
@@ -1799,6 +1799,7 @@ function updateSaveResponseDisplayNameOption(){const hasName=!!els.responseDispl
  updateSaveResponseDisplayNameOption();
 els.importContact.addEventListener("click",()=>{void (async()=>{await requestPushPermissionForAction("add_contact");await importContactFromInput()})()});
 updateImportContactButton();
+let currentInvitationShareContent="";
 async function handleCreateInvitationClick(){
  await requestPushPermissionForAction("create_invitation");
  clearInlineStatus(els.inviteStatus);
@@ -1812,38 +1813,48 @@ async function handleCreateInvitationClick(){
  const value=els.inviteUrl.textContent.trim();
  if(!value)return;
  const shareText="Ссылка для связи со мной через VoiceLink:";
- const shareContent=shareText+"\n"+value;
+ currentInvitationShareContent=shareText+"\n"+value;
  const qrNote=els.inviteQr.childElementCount?"":" QR-код пока недоступен.";
- let copyPromise;
+ let copied=false;
  try{
-  if(navigator.clipboard?.writeText){
-   copyPromise=navigator.clipboard.writeText(shareContent).then(()=>true,()=>copyInviteFallback(shareContent));
-  }else copyPromise=Promise.resolve(copyInviteFallback(shareContent));
- }catch{copyPromise=Promise.resolve(copyInviteFallback(shareContent))}
- let sharePromise=null;
- let shareError=null;
- if(typeof navigator.share==="function"){
-  try{
-   const shareData={title:"Связь через VoiceLink",text:shareContent};
-   if(!navigator.canShare||navigator.canShare(shareData))sharePromise=navigator.share(shareData);
-   else shareError=Error("Системное меню не поддерживает это содержимое.");
-  }catch(error){shareError=error}
+  copied=navigator.clipboard?.writeText
+   ?await navigator.clipboard.writeText(currentInvitationShareContent).then(()=>true,()=>copyInviteFallback(currentInvitationShareContent))
+   :copyInviteFallback(currentInvitationShareContent);
+ }catch{copied=copyInviteFallback(currentInvitationShareContent)}
+ els.shareInvite.disabled=!currentInvitationShareContent||typeof navigator.share!=="function";
+ const message=copied
+  ?"Приглашение скопировано. Нажмите «Поделиться», чтобы открыть системное меню."
+  :"Не удалось скопировать автоматически. Используйте кнопку копирования или выделите ссылку вручную.";
+ setInlineStatus(els.invitationScreenStatus,message+qrNote,!copied||!!qrNote);
+}
+async function handleShareInvitationClick(){
+ const shareContent=currentInvitationShareContent;
+ if(!shareContent)return;
+ if(typeof navigator.share!=="function"){
+  setInlineStatus(els.invitationScreenStatus,"Системное меню «Поделиться» не поддерживается этим браузером. Используйте ссылку или QR-код.");
+  return;
  }
- const copied=await copyPromise;
- if(sharePromise){
-  try{
-   await sharePromise;
-   setInlineStatus(els.invitationScreenStatus,(copied?"Приглашение скопировано. ":"Не удалось скопировать приглашение. ")+qrNote,!copied||!!qrNote);
-  }catch(error){
-   const cancelled=error?.name==="AbortError";
-   setInlineStatus(els.invitationScreenStatus,(copied?"Приглашение скопировано. ":"Не удалось скопировать приглашение. ")+(cancelled?"Отправка отменена.":"Не удалось открыть меню «Поделиться».")+qrNote,!copied||!cancelled||!!qrNote);
-  }
- }else{
-  const shareUnavailable=typeof navigator.share!=="function"||shareError;
-  const message=copied
-   ?(shareUnavailable?"Приглашение скопировано. Поделиться можно вручную.":"Приглашение скопировано.")
-   :"Не удалось скопировать приглашение автоматически. Используйте ссылку или QR-код ниже.";
-  setInlineStatus(els.invitationScreenStatus,message+qrNote,!copied||!!qrNote);
+ const shareData={title:"Связь через VoiceLink",text:shareContent};
+ if(navigator.canShare&&!navigator.canShare(shareData)){
+  setInlineStatus(els.invitationScreenStatus,"Системное меню не поддерживает это содержимое.",true);
+  return;
+ }
+ // Invoke synchronously in this click handler, before any await, to preserve
+ // the browser's transient user activation required by Web Share.
+ let sharePromise;
+ try{sharePromise=navigator.share(shareData)}
+ catch(error){
+  setInlineStatus(els.invitationScreenStatus,error?.name==="NotAllowedError"
+   ?"Браузер не разрешил открыть меню. Нажмите «Поделиться» ещё раз."
+   :"Не удалось открыть меню «Поделиться».",true);
+  return;
+ }
+ try{
+  await sharePromise;
+  setInlineStatus(els.invitationScreenStatus,"Меню «Поделиться» закрыто.");
+ }catch(error){
+  const cancelled=error?.name==="AbortError";
+  setInlineStatus(els.invitationScreenStatus,cancelled?"Отправка отменена.":"Не удалось открыть меню «Поделиться».",!cancelled);
  }
 }
 async function handleEnablePushClick(){
@@ -1862,6 +1873,7 @@ async function handleEnablePushClick(){
 }
 els.enablePush?.addEventListener("click",handleEnablePushClick);
 els.createInvite.addEventListener("click",handleCreateInvitationClick);
+els.shareInvite.addEventListener("click",handleShareInvitationClick);
 function openProfileScreen(){
  updateInvitePushHint();
  clearInlineStatus(els.inviteStatus);clearError();
@@ -2663,7 +2675,7 @@ async function initializeApp(){
    // Start push setup immediately after Supabase Auth identity is available.
    // Never request browser permission during page load: only opt in when it is
    // already granted. If permission is still "default", the user action handles it.
-   const oneSignalReady=loginOneSignalUser(state.supabaseUserId).then(async()=>{
+   oneSignalReady=loginOneSignalUser(state.supabaseUserId).then(async()=>{
     oneSignalIdentityReady=true;
     debug("OneSignal Web Push SDK и серверная идентичность Supabase связаны через OneSignal.login.");
     let pushDiagnostics=await getOneSignalPushDiagnostics();
