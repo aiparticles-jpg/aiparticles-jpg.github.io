@@ -13,6 +13,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const publicKey = /^[A-Za-z0-9_-]{300,800}$/;
 const b64u = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replaceAll("+","-").replaceAll("/","_").replace(/=+$/g,"");
 function unb64u(value:string){return Uint8Array.from(atob(value.replaceAll("-","+").replaceAll("_","/")+"=".repeat((4-value.length%4)%4)),c=>c.charCodeAt(0))}
 async function open(keyHex:string,token:string,aadText:string){
@@ -52,9 +53,9 @@ Deno.serve(async req=>{
  });
  if(prepareError||!prepared||typeof prepared!=="object"||Array.isArray(prepared))
   return json({ok:false,error:"invitation_invalid_or_already_used"},409);
- const invitationPayload=prepared.invitation_payload;
- if(!invitationPayload||typeof invitationPayload!=="object"||Array.isArray(invitationPayload))
-  return json({ok:false,error:"invalid_invitation_payload"},500);
+ const invitationPayload=prepared;
+ if(typeof invitationPayload.creator_public_key!=="string"||!publicKey.test(invitationPayload.creator_public_key))
+  return json({ok:false,error:"invalid_creator_public_key"},500);
 
  let key:string|null=null;
  let recipientSubscriptionId:string|null=null;
@@ -87,5 +88,6 @@ Deno.serve(async req=>{
    permissionCiphertext=await seal(key,permission,"voicelink:push-permission:v1");
   }catch(error){console.error("invitation_push_permission_seal_failed",error);return json({ok:false,error:"invitation_push_bootstrap_failed"},500)}
  }
- return json({ok:true,contact_surrogate:row.contact_surrogate,local_is_canonical_a:row.local_is_canonical_a,pair_created:row.pair_created,permission_ciphertext:permissionCiphertext});
+ return json({ok:true,contact_surrogate:row.contact_surrogate,local_is_canonical_a:row.local_is_canonical_a,
+  pair_created:row.pair_created,creator_public_key:invitationPayload.creator_public_key,permission_ciphertext:permissionCiphertext});
 });
