@@ -85,7 +85,7 @@ jobs:
           test -n "$SUPABASE_DB_URL" || (echo "Missing GitHub Actions secret: SUPABASE_DB_URL" && exit 1)
           node backend/scripts/test-pairwise-broadcast-replay.mjs
 
-      - name: Verify automatic browser reconnect replays missed Pairwise Broadcast events
+      - name: Verify same-channel Realtime reconnect replays missed Pairwise Broadcast events
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
