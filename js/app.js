@@ -306,13 +306,21 @@ async function ensureOwnPushCredential(){
  return registerOwnPushCredential(state.supabaseUserId,accessToken);
 }
 let pushPermissionRequestInFlight=null;
+let oneSignalIdentityReady=false;
 async function requestPushPermissionForAction(action){
  if(!("Notification" in window))return null;
  if(pushPermissionRequestInFlight)return pushPermissionRequestInFlight;
  const operation=(async()=>{
   debug("[OneSignal permission] action="+action+"; Supabase identity present="+!!state.supabaseUserId+".");
   try{
-   await loginOneSignalUser(state.supabaseUserId);
+   if(isIOSHomeScreenApp()&&!oneSignalIdentityReady){
+    showAppNotice("Подождите завершения подготовки уведомлений и нажмите «Включить уведомления» ещё раз.");
+    return null;
+   }
+   if(!oneSignalIdentityReady){
+    await loginOneSignalUser(state.supabaseUserId);
+    oneSignalIdentityReady=true;
+   }
    await enableOneSignalPush();
    if(Notification.permission!=="granted")return null;
    const credential=await ensureOwnPushCredential();
@@ -2656,6 +2664,7 @@ async function initializeApp(){
    // Never request browser permission during page load: only opt in when it is
    // already granted. If permission is still "default", the user action handles it.
    const oneSignalReady=loginOneSignalUser(state.supabaseUserId).then(async()=>{
+    oneSignalIdentityReady=true;
     debug("OneSignal Web Push SDK и серверная идентичность Supabase связаны через OneSignal.login.");
     let pushDiagnostics=await getOneSignalPushDiagnostics();
     debug("[OneSignal subscription] permission="+pushDiagnostics.permission+
