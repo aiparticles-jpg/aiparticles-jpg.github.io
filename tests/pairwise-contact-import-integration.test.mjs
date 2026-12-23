@@ -296,6 +296,7 @@ test("failed local contact persistence never sends PAIRWISE_CONTACT_LINKED", asy
   const context = {
     contact: { contact_surrogate: "a".repeat(16) },
     savePairwiseContact: async () => { throw new Error("local_save_failed"); },
+    debug: () => {},
     publishPairwiseTypedMessageInWorker: async () => { sent = true; }
   };
   await assert.rejects(runInContext(saveSource, context,
