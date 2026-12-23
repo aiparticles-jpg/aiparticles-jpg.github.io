@@ -361,6 +361,10 @@ app.post("/v2/delegate-permission", async (req, res) => {
 
 // Pairwise push endpoint. The recipient is resolved only from the encrypted directional permission.
 app.post("/v2/push", async (req, res) => {
+  const auth = await authenticatedSupabaseUser(req);
+  if (!auth || auth.user.id.toLowerCase() !== String(req.body?.user_id || "").toLowerCase()) {
+    return res.status(401).json({ ok: false, error: "anonymous_authentication_required" });
+  }
   const now = Date.now();
   cleanupCache(idempotencyCache, now);
   cleanupCache(rateCache, now);
