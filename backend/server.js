@@ -244,9 +244,14 @@ async function authenticatedSupabaseUser(req) {
   const supabaseUrl = process.env.SUPABASE_URL;
   const anonKey = process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY;
   if (!match || !supabaseUrl || !anonKey) return null;
-  const response = await fetch(supabaseUrl.replace(/\/$/, "") + "/auth/v1/user", {
-    headers: { apikey: anonKey, Authorization: "Bearer " + match[1] }
-  });
+  let response;
+  try {
+    response = await fetch(supabaseUrl.replace(/\/$/, "") + "/auth/v1/user", {
+      headers: { apikey: anonKey, Authorization: "Bearer " + match[1] }
+    });
+  } catch {
+    return null;
+  }
   if (!response.ok) return null;
   const user = await response.json().catch(() => null);
   if (!user || user.is_anonymous !== true || !/^[0-9a-f-]{36}$/i.test(user.id || "")) return null;
@@ -295,7 +300,7 @@ app.post("/v2/register", async (req, res) => {
     const result = await lookup.json();
     const subscriptions = result.subscriptions || result.data?.subscriptions || result.user?.subscriptions || [];
     const subscription = subscriptions.find(item =>
-      item && item.type === "Web Push" && item.enabled === true &&
+      item && item.type === "Web Push" && item.enabled !== false && Number(item.notification_types) > 0 &&
       /^[0-9a-f-]{36}$/i.test(item.id || "")
     );
     if (!subscription) return res.status(409).json({ ok: false, error: "web_push_subscription_not_ready" });
