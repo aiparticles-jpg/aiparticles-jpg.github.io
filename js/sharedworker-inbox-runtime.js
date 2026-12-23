@@ -534,7 +534,7 @@ function handlePortMessage(port, message) {
         const text = typeof data.body.text === "string" ? data.body.text.trim() : "";
         if (!text || text.length > 2000) throw new TypeError("Pairwise text must contain between 1 and 2000 characters.");
         const body = { ...data.body, text, message_id: data.body.message_id || crypto.randomUUID() };
-        const result = await queueAndSubmitPairwiseMessageV2(client, contact, "text", body, data.dedupeKey || null, data.pushBootstrapSubscriptionId ? { subscriptionId: data.pushBootstrapSubscriptionId, accessToken } : null);
+        const result = await queueAndSubmitPairwiseMessageV2(client, contact, "text", body, data.dedupeKey || null, data.pushBootstrapCredential ? { credential: data.pushBootstrapCredential, accessToken } : null);
         return { ...result, contact_surrogate: contactSurrogate };
       }
       return queueAndSubmitPairwiseMessageV2(client, contact, data.messageType, data.body, data.dedupeKey || null, data.pushBootstrapSubscriptionId ? { subscriptionId: data.pushBootstrapSubscriptionId, accessToken } : null);
