@@ -11,10 +11,11 @@ test("pairwise UI peer IDs strip the complete pairwise: prefix",()=>{
  assert.doesNotMatch(app,/peer(?:Key|Id)?\.slice\(8\)/);
 });
 
-test("pairwise invitation push bootstrap is optional and uses trusted Edge Functions",()=>{
- assert.match(app,/getOptionalOneSignalSubscriptionId/);
- assert.match(app,/createPairwiseInvitation\(getSupabaseClient\(\),\{display_name:displayName\|\|undefined,subscription_id:ownSubscriptionId\|\|null\}\)/);
+test("pairwise invitation bootstrap carries only the opaque Render owner credential",()=>{
+ assert.match(app,/ensureOwnPushCredential/);
+ assert.match(app,/push_credential:ownPushCredential/);
  assert.match(app,/savePairwisePushPermission/);
+ assert.doesNotMatch(app,/getOptionalOneSignalSubscriptionId|subscription_id/);
  assert.doesNotMatch(app,/issuePairwisePushPermissions|refreshPairwisePushPermissions|registerOneSignalDevice/);
 });
 
@@ -66,26 +67,28 @@ test("App never falls back to the retired UUID Inbox when SharedWorker is unavai
 });
 
 
-test("reverse push permission travels in the first pairwise message payload without a consume RPC", async () => {
+test("reverse push permission is issued by Render from the opaque owner credential", async () => {
  const app=await readFile(new URL("../js/app.js",import.meta.url),"utf8");
  const runtime=await readFile(new URL("../js/sharedworker-inbox-runtime.js",import.meta.url),"utf8");
  const client=await readFile(new URL("../js/pairwise-inbox-client-v2.mjs",import.meta.url),"utf8");
  const submit=await readFile(new URL("../supabase/functions/submit-pairwise-message/index.ts",import.meta.url),"utf8");
  const migration=await readFile(new URL("../supabase/migrations/20261220212000_embed_reverse_push_permission_in_payload.sql",import.meta.url),"utf8");
  const redeem=await readFile(new URL("../supabase/functions/redeem-pairwise-invitation/index.ts",import.meta.url),"utf8");
- assert.match(app,/const bootstrapAlreadySent=!!contact\.push_bootstrap_sent_at/);
- assert.match(app,/const pushBootstrapSubscriptionId=bootstrapAlreadySent\?null:await getOptionalOneSignalSubscriptionId\(\)/);
- assert.match(app,/voicelink:onesignal-trace/);
  const oneSignal=await readFile(new URL("../js/onesignal.js",import.meta.url),"utf8");
- assert.match(oneSignal,/nativeSubscriptionState = nativeSubscription \? "present" : "missing"/);
- assert.match(oneSignal,/optional_subscription_timeout/);
- assert.match(oneSignal,/permission_not_requested/);
+ assert.match(app,/const bootstrapAlreadySent=!!contact\.push_bootstrap_sent_at/);
+ assert.match(app,/const pushBootstrapCredential=.*ensureOwnPushCredential\(\)/);
+ assert.match(app,/pushBootstrapCredential/);
+ assert.doesNotMatch(app,/getOptionalOneSignalSubscriptionId|PushSubscription\.id|subscription_id/);
+ assert.doesNotMatch(oneSignal,/PushSubscription\.id/);
+ assert.match(runtime,/data\.pushBootstrapCredential \? \{ credential: data\.pushBootstrapCredential, accessToken \} : null/);
  assert.match(runtime,/handlePushPermission: async/);
  assert.doesNotMatch(runtime,/consume-pairwise-push-bootstrap/);
  assert.match(runtime,/savePairwisePushPermission\(contact\.contact_surrogate, permissionCiphertext\)/);
+ assert.match(client,/push_credential: pushBootstrap\.credential/);
  assert.match(client,/submit-pairwise-message/);
- assert.match(client,/push_permission_ciphertext/);
- assert.match(submit,/push_permission_ciphertext:token/);
+ assert.match(submit,/push_credential/);
+ assert.match(submit,/v2\/delegate-permission/);
+ assert.match(submit,/push_permission_ciphertext:renderResult\.permission/);
  assert.match(submit,/resolve_pairwise_push_permission_target_v1/);
  assert.match(submit,/allowed_sender_user_id:target\.recipient_id/);
  assert.match(submit,/sender_surrogate_for_recipient:body\.contact_surrogate/);
@@ -94,7 +97,7 @@ test("reverse push permission travels in the first pairwise message payload with
  assert.doesNotMatch(submit,/submit_pairwise_message_with_push_bootstrap_v1/);
  assert.match(migration,/drop function if exists public\.consume_pairwise_push_bootstrap_v1/);
  assert.match(migration,/drop column if exists push_bootstrap_ciphertext/);
- assert.match(redeem,/allowed_sender_user_id:user\.id/);
+ assert.match(redeem,/v2\/permission/);
  assert.match(redeem,/get_pairwise_invitation_payload_for_service_v1/);
  assert.match(redeem,/sender_surrogate_for_recipient:row\.redeemer_surrogate_for_owner/);
  assert.doesNotMatch(redeem,/p_expected_redeemer_surrogate_for_owner/);
@@ -128,10 +131,11 @@ test("push permission has an explicit user-initiated opt-in control and does not
 });
 
 
-test("push permission is requested from invitation creation and both add-contact entry points without gating",()=>{
+test("push registration is ordered after Supabase Auth and OneSignal login before invite/contact linking",()=>{
  assert.match(app,/async function requestPushPermissionForAction\(action\)/);
- assert.match(app,/Notification\.permission!==\"default\"\)return/);
- assert.match(app,/void requestPushPermissionForAction\(\"create_invitation\"\)/);
- assert.match(app,/els\.importContact\.addEventListener\(\"click\",\(\)=>\{void requestPushPermissionForAction\(\"add_contact\"\);void importContactFromInput\(\)\}\)/);
+ assert.match(app,/await loginOneSignalUser\(state\.supabaseUserId\)/);
+ assert.match(app,/await requestPushPermissionForAction\(\"create_invitation\"\)/);
+ assert.match(app,/await requestPushPermissionForAction\(\"add_contact\"\);await importContactFromInput\(\)/);
+ assert.match(app,/await requestPushPermissionForAction\(\"update_contact\"\);await importContactFromInput\(\{keepExistingName:true\}\)/);
  assert.match(app,/els\.addContactFab\.addEventListener\(\"click\",\(\)=>\{void requestPushPermissionForAction\(\"open_add_contact\"\);openAddContactScreen\(false\)\}\)/);
 });
