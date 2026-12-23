@@ -2664,6 +2664,7 @@ try{els.pilot.checked=localStorage.getItem("vl.simulateMicrophone.v1")==="1"}cat
 try{els.cameraPilot.checked=localStorage.getItem("vl.simulateCamera.v1")==="1"}catch{els.cameraPilot.checked=false}
 els.dismissIncoming.classList.add("hidden");
 async function initializeApp(){
+ let oneSignalReady=Promise.resolve(false);
  debug("Браузер: "+getBrowserDiagnosticName()+"; платформа: "+(navigator.userAgentData?.platform||navigator.platform||"не определена")+"; UA: "+(navigator.userAgent||"нет"));
  let deepLinkInvitation=false;
   try{
