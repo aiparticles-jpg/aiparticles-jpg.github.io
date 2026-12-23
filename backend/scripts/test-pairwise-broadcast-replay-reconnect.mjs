@@ -128,6 +128,11 @@ async function main() {
     // Emulate a real browser network outage. Wait until the Realtime channel reports
     // that the original subscription is no longer active before publishing the missed events.
     await context.setOffline(true);
+    await page.evaluate(() => {
+      const socket = window.__voiceLinkReplayReconnectProbe?.client?.realtime?.conn;
+      if (!socket || typeof socket.close !== "function") throw new Error("Supabase Realtime WebSocket is not available for the disconnect probe.");
+      socket.close();
+    });
     await timeout(page.waitForFunction(() => {
       const statuses = window.__voiceLinkReplayReconnectProbe?.statuses || [];
       return statuses.some(status => status !== "SUBSCRIBED");
@@ -182,7 +187,7 @@ async function main() {
       fail("The browser did not report a second SUBSCRIBED state after the network outage.");
     }
 
-    console.log("PASS: Chromium's original private Realtime channel lost its connection while the browser was offline.");
+    console.log("PASS: Chromium's original private Realtime channel lost its WebSocket while browser networking was disabled.");
     console.log("PASS: three database Broadcast INSERT events were persisted while the browser was disconnected.");
     console.log("PASS: the same channel automatically reconnected and Replay delivered all three missed events.");
     console.log("PASS: all recovered events had meta.replayed=true, full record payloads, and original order.");
