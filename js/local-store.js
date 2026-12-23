@@ -230,7 +230,7 @@ export async function savePairwiseContact(contact) {
   if (!contact || typeof contact !== "object" || Array.isArray(contact)) throw new TypeError("A pairwise contact object is required.");
   const allowedKeys = new Set([
     "contact_surrogate", "display_name", "permission_ciphertext", "shared_secret", "local_is_canonical_a",
-    "current_outgoing_secret", "locally_proposed_keys", "peer_proposed_keys",
+    "current_outgoing_secret", "peer_proposed_keys",
     "own_rsa_public_key", "own_rsa_private_key", "own_rsa_private_keys", "peer_rsa_public_key",
     "last_outgoing_rotation_created_at", "pending_rotation_header", "pending_rotation_secret",
     "pending_outgoing_secret", "pending_outgoing_rsa_public_key", "pending_outgoing_rsa_private_key"
@@ -257,7 +257,7 @@ export async function savePairwiseContact(contact) {
   if (contact.local_is_canonical_a !== undefined && typeof contact.local_is_canonical_a !== "boolean") {
     throw new TypeError("Pairwise canonical role must be boolean.");
   }
-  for (const key of ["locally_proposed_keys", "peer_proposed_keys"]) {
+  for (const key of ["peer_proposed_keys"]) {
     if (contact[key] !== undefined) validatePairwiseKeyQueue(contact[key], key);
   }
   for (const key of ["own_rsa_public_key", "peer_rsa_public_key"]) {
@@ -340,11 +340,11 @@ export async function getPairwiseContact(contactSurrogate) {
   return record || null;
 }
 
-/** Update the bounded local Pairwise key slots and rotation handshake state. */
+/** Update the active outgoing key, peer receive queue, and rotation handshake state. */
 export async function updatePairwiseContactRotation(contactSurrogate, patch) {
   const contact = validatePairwiseSurrogate(contactSurrogate);
   const allowed = new Set([
-    "shared_secret", "current_outgoing_secret", "locally_proposed_keys", "peer_proposed_keys",
+    "shared_secret", "current_outgoing_secret", "peer_proposed_keys",
     "own_rsa_public_key", "own_rsa_private_key", "own_rsa_private_keys", "peer_rsa_public_key",
     "last_outgoing_rotation_created_at", "pending_rotation_header", "pending_rotation_secret",
     "pending_outgoing_secret", "pending_outgoing_rsa_public_key", "pending_outgoing_rsa_private_key"
@@ -359,7 +359,7 @@ export async function updatePairwiseContactRotation(contactSurrogate, patch) {
       throw new TypeError("Pairwise key state must contain a 256-bit Base64URL secret.");
     }
   }
-  for (const key of ["locally_proposed_keys", "peer_proposed_keys"]) {
+  for (const key of ["peer_proposed_keys"]) {
     if (Object.prototype.hasOwnProperty.call(patch, key) && patch[key] !== null) {
       validatePairwiseKeyQueue(patch[key], key);
     }
@@ -417,7 +417,7 @@ export async function updatePairwiseContactRotation(contactSurrogate, patch) {
 }
 
 /**
- * Atomically commit an authenticated Inbox message's key transition,
+ * Atomically commit an authenticated Inbox message's peer-key transition,
  * per-contact inner sequence, and pending-row deletion. A retry can therefore
  * never observe pruned keys while the corresponding Inbox row is still pending.
  */
@@ -431,7 +431,7 @@ export async function commitPairwiseInboxProcessing({
     throw new TypeError("Invalid authenticated Pairwise key-state patch.");
   }
   const allowed = new Set([
-    "shared_secret", "current_outgoing_secret", "locally_proposed_keys", "peer_proposed_keys",
+    "shared_secret", "current_outgoing_secret", "peer_proposed_keys",
     "own_rsa_public_key", "own_rsa_private_key", "own_rsa_private_keys", "peer_rsa_public_key"
   ]);
   if (Object.keys(keyStatePatch).some(key => !allowed.has(key))) {
@@ -444,7 +444,7 @@ export async function commitPairwiseInboxProcessing({
       throw new TypeError("Invalid authenticated Pairwise symmetric key.");
     }
   }
-  for (const key of ["locally_proposed_keys", "peer_proposed_keys"]) {
+  for (const key of ["peer_proposed_keys"]) {
     if (Object.prototype.hasOwnProperty.call(keyStatePatch, key)) {
       validatePairwiseKeyQueue(keyStatePatch[key], key);
     }
