@@ -111,9 +111,9 @@ test("redemption authenticates the full payload and checks the exact ciphertext 
   const seal=source.indexOf("await sealWithServiceKey(key,permission,");
   assert.ok(payload<decrypt&&decrypt<open&&open<redeem&&redeem<seal);
   assert.match(source,/p_expected_payload_ciphertext:expectedCiphertext/);
-  assert.match(source,/local_is_canonical_a:row\.local_is_canonical_a/);
-  assert.match(source,/pair_created:row\.pair_created/);
-  assert.match(source,/sender_surrogate_for_recipient:row\.redeemer_surrogate_for_owner/);
+  assert.match(source,/local_is_canonical_a:row[.]local_is_canonical_a/);
+  assert.match(source,/pair_created:row[.]pair_created/);
+  assert.match(source,/sender_surrogate_for_recipient:row[.]redeemer_surrogate_for_owner/);
   assert.doesNotMatch(source,/p_expected_redeemer_surrogate_for_owner/);
   assert.doesNotMatch(source,/creator_public_key_ciphertext/);
 });
