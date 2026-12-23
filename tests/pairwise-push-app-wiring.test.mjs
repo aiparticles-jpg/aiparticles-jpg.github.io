@@ -78,6 +78,7 @@ test("reverse push permission is issued by Render from the opaque owner credenti
  assert.match(app,/const bootstrapAlreadySent=!!contact\.push_bootstrap_sent_at/);
  assert.ok(app.includes("const pushBootstrapCredential="));
  assert.ok(app.includes("await ensureOwnPushCredential()"));
+ assert.match(app,/continuing message submission without push bootstrap/);
  assert.match(app,/pushBootstrapCredential/);
  assert.doesNotMatch(app,/getOptionalOneSignalSubscriptionId|PushSubscription\.id|subscription_id/);
  assert.doesNotMatch(oneSignal,/PushSubscription\.id/);
