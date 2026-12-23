@@ -182,6 +182,9 @@ async function vlFindActiveContact(contactSurrogate){
   details.sharedSecretIsString=typeof record.shared_secret==="string";
   details.sharedSecretLength=typeof record.shared_secret==="string"?record.shared_secret.length:null;
   details.sharedSecretFormatValid=typeof record.shared_secret==="string"&&/^[A-Za-z0-9_-]{43}$/.test(record.shared_secret);
+  details.displayNameIsString=typeof record.display_name==="string";
+  details.displayNamePresent=typeof record.display_name==="string"&&!!record.display_name.trim();
+  details.displayNameLength=typeof record.display_name==="string"?record.display_name.trim().length:null;
   if(!details.surrogateMatches)return {contact:null,reason:"record_surrogate_mismatch",details};
   if(!details.sharedSecretFormatValid)return {contact:null,reason:"shared_secret_invalid",details};
   return {
@@ -225,15 +228,18 @@ async function vlShouldSuppressNotification(data,windows){
  return results.some(Boolean);
 }
 async function vlShowCustomNotification(data,activeContact=null){
- const name=String(activeContact?.name||"").trim();
- await vlWriteLog("contact_lookup",{event:data.event,found:!!name,name:name||null});
+ const localName=String(activeContact?.name||"").trim();
+ const senderName=typeof data.sender_name==="string"?data.sender_name.trim().slice(0,40):"";
+ const name=localName||senderName;
+ const nameSource=localName?"local_contact":senderName?"push_sender_name":"unavailable";
+ await vlWriteLog("contact_lookup",{event:data.event,found:!!name,nameSource,localNamePresent:!!localName,senderNamePresent:!!senderName});
  const options={
   body:vlNotificationBody(data,name),
   tag:"voicelink-"+String(data.event||"event")+"-"+String(data.sender_id||"unknown"),
   data:{voicelink:true,event:data.event||"",sender_id:data.sender_id||"",call_id:data.call_id||"",expires_at:data.expires_at||0}
  };
  await self.registration.showNotification(vlNotificationTitle(data,name),options);
- await vlWriteLog("notification_shown",{event:data.event,withName:!!name});
+ await vlWriteLog("notification_shown",{event:data.event,withName:!!name,nameSource});
 }
 
 async function vlHandlePush(event){
