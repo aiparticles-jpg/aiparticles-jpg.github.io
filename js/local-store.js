@@ -827,7 +827,7 @@ export async function getPairwiseRealtimeReplayState() {
   if (Number.isSafeInteger(cursorUpdatedAt) && cursorUpdatedAt > 0) {
     return { since: Math.max(0, cursorUpdatedAt - 60_000), source: "legacy_inbox_cursor" };
   }
-  return { since: Math.max(0, Date.now() - 60_000), source: "new_local_state" };
+  return { since: Math.max(0, Date.now() - 120_000), source: "new_local_state" };
 }
 
 export async function setPairwiseRealtimeReplaySince(value) {
