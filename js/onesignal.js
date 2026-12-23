@@ -126,98 +126,22 @@ export function initializeOneSignal() {
   return initialization;
 }
 
-// Return an already available subscription without prompting the user.
-// Contact exchange itself is transported by ntfy and must work without Web Push.
-export async function getOptionalOneSignalSubscriptionId() {
-  const supported = "serviceWorker" in navigator && "PushManager" in window;
-  const permission = "Notification" in window ? Notification.permission : "unsupported";
-  if (!supported) {
-    traceOneSignalInit("optional_subscription_unavailable", { reason: "web_push_unsupported", permission });
-    return null;
-  }
-  if (permission !== "granted") {
-    traceOneSignalInit("optional_subscription_unavailable", {
-      reason: permission === "default" ? "permission_not_requested" : permission === "denied" ? "permission_denied" : "permission_not_granted",
-      permission
-    });
-    return null;
-  }
-  let nativeSubscriptionState = "not_checked";
-  try {
-    const registration = await navigator.serviceWorker.getRegistration();
-    if (!registration) {
-      nativeSubscriptionState = "service_worker_registration_missing";
-    } else {
-      const nativeSubscription = await registration.pushManager.getSubscription();
-      nativeSubscriptionState = nativeSubscription ? "present" : "missing";
-    }
-  } catch (error) {
-    nativeSubscriptionState = "query_error:" + String(error?.name || "Error");
-  }
-  try {
-    const OneSignal = await initializeOneSignal();
-    const subscription = OneSignal.User?.PushSubscription;
-    for (let attempt = 0; attempt < 60; attempt++) {
-      const id = subscription?.id;
-      if (typeof id === "string" && id.trim()) {
-        traceOneSignalInit("optional_subscription_available", {
-          permission, nativeSubscriptionState,
-          optedIn: typeof subscription?.optedIn === "boolean" ? subscription.optedIn : null,
-          subscriptionIdSuffix: id.slice(-8), waitedMs: attempt * 250
-        });
-        return id;
-      }
-      await new Promise(resolve => setTimeout(resolve, 250));
-    }
-    traceOneSignalInit("optional_subscription_timeout", {
-      reason: "subscription_id_not_available_after_15s",
-      permission, nativeSubscriptionState,
-      optedIn: typeof subscription?.optedIn === "boolean" ? subscription.optedIn : null,
-      hasPushSubscriptionObject: !!subscription,
-      hasOneSignalGlobal: !!window.OneSignal
-    });
-    return null;
-  } catch (error) {
-    traceOneSignalInit("optional_subscription_error", {
-      reason: "onesignal_initialization_failed",
-      permission, nativeSubscriptionState,
-      errorName: String(error?.name || "Error"),
-      errorMessage: String(error?.message || error).slice(0, 180)
-    });
-    return null;
-  }
-}
-
+// Push permission is managed by the SDK, but Subscription IDs are never read in browser code.
 export async function enableOneSignalPush() {
   const OneSignal = await initializeOneSignal();
-
-  if (!("Notification" in window)) {
-    throw new Error("Этот браузер не поддерживает разрешения на уведомления.");
-  }
-
+  if (!("Notification" in window)) throw new Error("Этот браузер не поддерживает разрешения на уведомления.");
   let permission = Notification.permission;
   if (permission === "denied") {
     throw new Error("Уведомления для VoiceLink запрещены в настройках браузера. Разрешите уведомления для этого сайта и повторите попытку.");
   }
-
   if (permission === "default") {
     await OneSignal.Notifications.requestPermission();
     permission = Notification.permission;
   }
-
-  if (permission !== "granted") {
-    throw new Error("Для создания приглашения необходимо разрешить push-уведомления.");
-  }
-
+  if (permission !== "granted") throw new Error("Разрешение на уведомления не получено.");
   await OneSignal.User.PushSubscription.optIn();
-
-  // Subscription ID can arrive asynchronously after permission and opt-in.
-  for (let attempt = 0; attempt < 60; attempt++) {
-    const id = OneSignal.User.PushSubscription.id;
-    if (typeof id === "string" && id.trim()) return id;
-    await new Promise(resolve => setTimeout(resolve, 250));
-  }
-  throw new Error("Разрешение получено, но OneSignal не выдал Subscription ID. Проверьте настройки Web Push и попробуйте ещё раз.");
+  traceOneSignalInit("push_opt_in_requested", { permission });
+  return true;
 }
 
 export async function getOneSignalPushDiagnostics() {
@@ -225,30 +149,15 @@ export async function getOneSignalPushDiagnostics() {
   const result = {
     permission,
     supported: "serviceWorker" in navigator && "PushManager" in window,
-    subscriptionIdSuffix: null,
-    optedIn: null,
-    idAvailable: false
+    optedIn: null
   };
-
   try {
     const OneSignal = await initializeOneSignal();
     const subscription = OneSignal.User?.PushSubscription;
-    for (let attempt = 0; attempt < 20; attempt++) {
-      const id = subscription?.id;
-      if (typeof id === "string" && id.trim()) {
-        result.idAvailable = true;
-        result.subscriptionIdSuffix = id.slice(-8);
-        break;
-      }
-      await new Promise(resolve => setTimeout(resolve, 250));
-    }
-    if (typeof subscription?.optedIn === "boolean") {
-      result.optedIn = subscription.optedIn;
-    }
+    if (typeof subscription?.optedIn === "boolean") result.optedIn = subscription.optedIn;
   } catch (error) {
     result.error = error?.message || String(error);
   }
-
   return result;
 }
 
