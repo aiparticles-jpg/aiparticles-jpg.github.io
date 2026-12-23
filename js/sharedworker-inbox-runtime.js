@@ -350,15 +350,15 @@ async function flushReplayBatch() {
       if (needsFallback) {
         const result = await runPairwiseInboxFallback(fallbackSource);
         if (result.status === "ok" && maxCreatedAt !== null) {
-          await advancePairwiseReplaySince(maxCreatedAt);
+          await advancePairwiseReplaySince(Math.max(maxCreatedAt, Date.now() - 60_000));
         }
       } else {
         if (maxInboxSeq !== null) {
           const cursor = await pairwiseInboxProcessor.commitInboxCursor(maxInboxSeq);
           broadcast("WORKER_DEBUG", { message: "[Pairwise Inbox cursor] committed from Realtime batch; cursor=" + cursor + "." });
         }
-        if (maxCreatedAt !== null) await advancePairwiseReplaySince(maxCreatedAt);
-        else await advancePairwiseReplaySince(Date.now());
+        if (maxCreatedAt !== null) await advancePairwiseReplaySince(Math.max(maxCreatedAt, Date.now() - 60_000));
+        else await advancePairwiseReplaySince(Date.now() - 60_000);
       }
     });
   } catch (error) {
