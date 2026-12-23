@@ -280,6 +280,18 @@ function updateInvitePushHint(){
   els.enablePush?.classList.remove("hidden");
  }
 }
+async function requestPushPermissionForAction(action){
+ if(!("Notification" in window)||Notification.permission!=="default")return;
+ debug("[OneSignal permission] requesting from user action: "+action+".");
+ try{
+  const subscriptionId=await enableOneSignalPush();
+  debug("[OneSignal permission] granted from "+action+"; subscriptionIdSuffix="+subscriptionId.slice(-8)+".");
+ }catch(error){
+  debug("[OneSignal permission] request from "+action+" did not complete; "+String(error?.name||"Error")+": "+String(error?.message||error).slice(0,180)+".");
+ }finally{
+  updateWebPushStatus();updateInvitePushHint();
+ }
+}
 function updateWebPushStatus(){
  const permission="Notification" in window?Notification.permission:"unsupported";
  const label=permission==="granted"?"Разрешены":permission==="denied"?"Запрещены":permission==="default"?"Ожидают разрешения":"Не поддерживается";
@@ -1730,12 +1742,12 @@ els.contactPackage.addEventListener("paste",()=>{setTimeout(()=>validateContactI
 els.pasteContact.addEventListener("click",pasteContactInvitation);
 updatePasteContactButton();
 els.contactName.addEventListener("input",()=>{void refreshContactNameState()});
-$("update-contact-keep-name").addEventListener("click",()=>importContactFromInput({keepExistingName:true}));
+$("update-contact-keep-name").addEventListener("click",()=>{void requestPushPermissionForAction("update_contact");void importContactFromInput({keepExistingName:true})});
 let responseDisplayNameWasPresent=false;
 function updateSaveResponseDisplayNameOption(){const hasName=!!els.responseDisplayName.value.trim();els.saveResponseDisplayNameLabel.classList.toggle("hidden",!hasName);els.saveResponseDisplayName.disabled=!hasName;if(hasName&&!responseDisplayNameWasPresent)els.saveResponseDisplayName.checked=true;if(!hasName)els.saveResponseDisplayName.checked=false;responseDisplayNameWasPresent=hasName;}
  els.responseDisplayName.addEventListener("input",updateSaveResponseDisplayNameOption);
  updateSaveResponseDisplayNameOption();
-els.importContact.addEventListener("click",importContactFromInput);
+els.importContact.addEventListener("click",()=>{void requestPushPermissionForAction("add_contact");void importContactFromInput()});
 updateImportContactButton();
 async function handleCreateInvitationClick(){
  void requestPushPermissionForAction("create_invitation");
@@ -2433,7 +2445,7 @@ els.contactList.addEventListener("click",event=>{
  if(!item||!els.contactList.contains(item))return;
  openContactScreen(item);
 });
-els.addContactFab.addEventListener("click",()=>openAddContactScreen(false));
+els.addContactFab.addEventListener("click",()=>{void requestPushPermissionForAction("open_add_contact");openAddContactScreen(false)});
 els.addContactScreenBack.addEventListener("click",closeAddContactScreen);
 els.contactScreenBack.addEventListener("click",handleContactScreenBack);
 els.contactScreenCall.addEventListener("click",connect);
