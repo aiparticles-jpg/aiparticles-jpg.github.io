@@ -1,45 +1,45 @@
 # VoiceLink push backend
 
-Render is the only component allowed to handle a OneSignal Subscription ID in plaintext. The browser, SharedWorker, Supabase database, and Supabase Edge Functions must only handle the opaque encrypted Render credential.
-
-This document describes the required Pairwise v2 protocol. The current implementation is being brought into compliance; do not treat older code paths as protocol authority.
+Render is the only component allowed to handle a OneSignal Subscription ID in plaintext. The browser, SharedWorker, Supabase database, and Supabase Edge Functions handle only opaque encrypted credentials or directional permissions.
 
 ## Security invariants
 
-- A OneSignal Subscription ID must never be exposed in plaintext outside Render.
+- A OneSignal Subscription ID must never leave Render in plaintext.
 - The Subscription ID is bound inseparably to its owner's real Supabase Auth user ID.
-- Render creates the protected credential. The credential contains the Subscription ID and owner identity in an authenticated, encrypted form that only Render can decrypt.
-- The browser stores and forwards only that opaque credential. It must not extract, decrypt, reconstruct, or separately transmit the Subscription ID.
-- Supabase stores/transports only the opaque credential and pairwise surrogate identifiers. It must not receive a plaintext Subscription ID and must not have the ability to decrypt the Render credential.
-- Only Render decrypts the credential, verifies the user binding and authorization, and calls OneSignal.
-- The invitation payload contains only the server-generated invitation ID; it does not expose a Subscription ID or the protected credential.
+- The browser never reads `OneSignal.User.PushSubscription.id`.
+- Supabase receives only an opaque owner credential. It cannot decrypt that credential or learn the Subscription ID.
+- Render verifies the caller's Supabase Auth access token before issuing credentials, permissions, or accepting a push request.
+- Only Render decrypts the owner credential, verifies the owner binding, and calls OneSignal.
+- The shareable invitation contains only the one-time invitation ID. The opaque credential is stored in the invitation's protected server-side payload.
 
-## Registration and invitation flow
+## Registration order and flow
 
-1. Supabase Auth establishes the current anonymous user ID.
-2. The browser completes OneSignal subscription registration through the Render-controlled registration flow. Render obtains/validates the Subscription ID and binds it to the authenticated Supabase user ID.
-3. Render returns an opaque encrypted credential representing the bound `(owner_supabase_user_id, subscription_id)` pair. The browser never receives the Subscription ID in plaintext.
-4. When creating an invitation, the browser submits that opaque credential to Supabase. Supabase validates/associates the credential as required by the invitation flow, without decrypting it or learning the Subscription ID.
-5. The invitation itself contains only the server-generated, one-time invitation ID. The credential is held as protected invitation data, not embedded in the shareable invitation link.
+1. Supabase Auth creates/loads the anonymous session and provides `user.id` and an access token.
+2. The browser initializes OneSignal and calls `OneSignal.login(user.id)` **before** asking for push permission or calling `optIn()`.
+3. After the user grants permission and the SDK opts in, the browser sends only its Supabase access token to `POST /v2/register`.
+4. Render verifies that token with Supabase Auth, looks up the OneSignal User by `external_id=user.id`, obtains the enabled Web Push Subscription ID, and encrypts `(owner_user_id, subscription_id)` using the Render-only key.
+5. Render returns only the opaque encrypted owner credential. The browser stores/forwards that credential without opening it.
+6. Invitation creation sends the opaque credential to the Supabase Edge Function. The Edge Function stores it in the invitation payload; it does not decrypt or re-encrypt it.
+7. The invitation URL itself still contains only the one-time `invitation_id`.
 
-## Redemption and pairwise delivery permission
+This ordering is enforced in the application: Auth identity is established first, OneSignal is logged in with that identity second, and Render registration happens only after that and after Web Push is subscribed.
 
-1. The recipient redeems the one-time invitation.
-2. Supabase atomically consumes the invitation and returns the pairwise contact surrogate plus the inviter's opaque Render credential, re-bound/authorized for the redeemer as the permitted sender.
-3. The browser stores that opaque credential locally for that contact. It does not decrypt it.
-4. The reverse direction is established by the other participant's own normal pairwise message/linking flow; the same rule applies: only opaque Render credentials may cross browser/Supabase boundaries.
-5. For push delivery, the browser sends Render its authenticated Supabase user ID, event metadata, and the opaque credential. Render decrypts it, verifies that the embedded owner/allowed-sender binding matches the authenticated caller and the intended pairwise direction, then submits the notification to OneSignal.
-6. Render does not query Supabase during push delivery. Pairwise authorization and surrogate routing information are carried in the protected credential and request.
+## Pairwise permission flow
 
-## Pairwise message bootstrap
-
-A Subscription ID credential is sent to a contact only when that contact has not yet received it. It is not repeated on every message after successful transfer. The message transport may carry the opaque credential as bootstrap metadata, but never a plaintext Subscription ID. Failed or unavailable bootstrap delivery must not be marked as completed.
+- On invitation redemption, the Edge Function atomically redeems the invitation and asks Render `POST /v2/permission` to convert the inviter's opaque owner credential into a directional permission for the authenticated redeemer.
+- On the first outbound pairwise message to a contact, the sender may attach its opaque owner credential as bootstrap metadata. The Edge Function resolves the existing pair, then asks Render `POST /v2/delegate-permission` to create the reverse directional permission for that contact.
+- The Supabase database stores/transports only the resulting encrypted directional permission. The browser never receives the recipient Subscription ID.
+- The existing one-time-per-contact bootstrap marker is set only after the message submission succeeds. Later messages do not repeat the credential.
+- Push delivery uses `POST /v2/push` with the sender's Supabase access token, event metadata, and the opaque directional permission. Render verifies that the token's user ID matches the permission's allowed sender, decrypts the permission, and submits the notification to OneSignal.
+- Render does not query Supabase during push delivery.
 
 ## Render endpoints
 
 - `GET /health` — service health.
-- `POST /v2/push` — decrypts and validates an opaque directional permission, then sends a push notification through OneSignal.
-- The OneSignal registration/credential-issuance endpoint is part of the required protocol and must be implemented on Render; it must return only the opaque encrypted owner-bound credential.
+- `POST /v2/register` — verifies Supabase Auth, looks up the Web Push Subscription by OneSignal External ID, and returns an opaque owner-bound credential.
+- `POST /v2/permission` — turns an inviter's opaque owner credential into a permission for the authenticated redeemer.
+- `POST /v2/delegate-permission` — turns the authenticated sender's owner credential into a directional permission for the other member of an existing pair.
+- `POST /v2/push` — verifies Supabase Auth, decrypts a directional permission, and sends the push notification through OneSignal.
 
 There is no UUID-era `/v1/push` compatibility endpoint and no test-only Realtime publishing route.
 
@@ -52,13 +52,15 @@ Configure the Render Web Service with:
 - Start Command: `npm start`
 - Health Check Path: `/health`
 
-Required private environment variables include:
+Required environment variables:
 
 - `ONESIGNAL_REST_API_KEY`
-- A Render-only credential encryption/authentication key for the owner-bound Subscription ID credential.
+- `PUSH_PERMISSION_AES256GCM_KEY` — 32-byte key encoded as 64 hexadecimal characters; Render only.
+- `SUPABASE_URL` — VoiceLink Supabase project URL.
+- `SUPABASE_ANON_KEY` — Supabase publishable/anon key used by Render to verify access tokens through Auth.
 
 Secrets must remain on Render. Never put them in frontend code or commit them to the repository. Do not log Subscription IDs, decrypted credentials, ciphertexts, user IDs, request bodies, or OneSignal response bodies.
 
 ## Implementation boundary
 
-No database migrations, schema changes, or new SQL functions are part of this correction. The existing database will be cleared before the clean start. Update application/Render code to use the protocol above and remove the current path in which a plaintext `subscription_id` is sent from the browser to a Supabase Edge Function.
+No database migrations, schema changes, or new SQL functions are part of this implementation. The database will be cleared before the clean start. The Edge Functions pass opaque values to Render; they do not decrypt Subscription IDs or encrypt push permissions themselves.
