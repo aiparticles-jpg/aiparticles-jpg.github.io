@@ -1,8 +1,8 @@
-import { createPairwiseRsaKeyPair } from "./pairwise-rotation-keys-v2.mjs?v=2";
+import { createPairwiseRsaKeyPair, encryptPairwiseInvitationPublicKey } from "./pairwise-rotation-keys-v2.mjs?v=2";
 const INVITATION_VERSION = "2026-12-23";
 const INVITATION_ID_RE = /^[A-Za-z0-9_-]{43}$/;
 const SURROGATE_RE = /^[0-9a-f]{16}$/;
-const PUBLIC_KEY_RE = /^[A-Za-z0-9_-]{300,800}$/;
+const CIPHERTEXT_RE = /^[A-Za-z0-9_-]{300,800}$/;
 const PERMISSION_RE = /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}$/;
 
 function fail(message) { throw new Error(message); }
@@ -12,6 +12,14 @@ function validateDisplayName(value) {
   if (typeof value !== "string" || value.length > 40 || value.trim() !== value ||
       /[\u0000-\u001f\u007f]/.test(value)) fail("invalid_display_name");
   return value;
+}
+
+function createInvitationId() {
+  if (!globalThis.crypto?.getRandomValues) fail("web_crypto_unavailable");
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/g, "");
 }
 
 export function parsePairwiseInvitationPackage(value) {
@@ -39,22 +47,29 @@ export async function createPairwiseInvitation(supabase, options = {}) {
     fail("invalid_subscription_id");
   }
   const creatorKeys = await createPairwiseRsaKeyPair();
+  const invitationId = createInvitationId();
+  const creatorPublicKeyCiphertext = await encryptPairwiseInvitationPublicKey(invitationId, creatorKeys.publicKey);
   const {data,error}=await supabase.functions.invoke("create-pairwise-invitation",{
-    body:{creator_public_key:creatorKeys.publicKey,subscription_id:subscriptionId}
+    body:{
+      invitation_id:invitationId,
+      creator_public_key_ciphertext:creatorPublicKeyCiphertext,
+      subscription_id:subscriptionId
+    }
   });
   if(error)throw error;
-  if(data?.ok!==true||typeof data.invitation_id!=="string"||!INVITATION_ID_RE.test(data.invitation_id)) {
+  if(data?.ok!==true||data.invitation_id!==invitationId) {
     fail(data?.error||"invalid_server_invitation_response");
   }
   const invitation = {
     version: INVITATION_VERSION,
-    invitation_id: data.invitation_id,
+    invitation_id: invitationId,
     ...(displayName ? { display_name: displayName } : {})
   };
   Object.defineProperty(invitation, "creator_key_material", {
     value: Object.freeze({
       publicKey: creatorKeys.publicKey,
-      privateKey: creatorKeys.privateKey
+      privateKey: creatorKeys.privateKey,
+      publicKeyCiphertext: creatorPublicKeyCiphertext
     }),
     enumerable: false
   });
@@ -70,10 +85,14 @@ export async function inspectPairwiseInvitation(supabase, invitationPackage) {
   });
   if(error)throw error;
   if(data?.ok!==true||
-    (data.contact_surrogate!=null&&(typeof data.contact_surrogate!=="string"||!SURROGATE_RE.test(data.contact_surrogate)))) {
+    (data.contact_surrogate!=null&&(typeof data.contact_surrogate!=="string"||!SURROGATE_RE.test(data.contact_surrogate)))||
+    typeof data.creator_public_key_ciphertext!=="string"||!CIPHERTEXT_RE.test(data.creator_public_key_ciphertext)) {
     fail(data?.error||"invalid_pairwise_invitation_preview");
   }
-  return data.contact_surrogate||null;
+  return Object.freeze({
+    contact_surrogate:data.contact_surrogate||null,
+    creator_public_key_ciphertext:data.creator_public_key_ciphertext
+  });
 }
 
 export async function redeemPairwiseInvitation(supabase, invitationPackage) {
@@ -84,14 +103,14 @@ export async function redeemPairwiseInvitation(supabase, invitationPackage) {
   if(error)throw error;
   if(data?.ok!==true||!SURROGATE_RE.test(data.contact_surrogate)||
     typeof data.local_is_canonical_a!=="boolean"||typeof data.pair_created!=="boolean"||
-    (data.pair_created && (typeof data.creator_public_key!=="string"||!PUBLIC_KEY_RE.test(data.creator_public_key)))||
+    typeof data.creator_public_key_ciphertext!=="string"||!CIPHERTEXT_RE.test(data.creator_public_key_ciphertext)||
     (data.permission_ciphertext!=null&&(typeof data.permission_ciphertext!=="string"||!PERMISSION_RE.test(data.permission_ciphertext)))) {
     fail(data?.error||"invalid_pairwise_redemption_response");
   }
   return Object.freeze({contact_surrogate:data.contact_surrogate,
     local_is_canonical_a:data.local_is_canonical_a,
     pair_created:data.pair_created,
-    creator_public_key:data.creator_public_key||null,
+    creator_public_key_ciphertext:data.creator_public_key_ciphertext,
     permission_ciphertext:data.permission_ciphertext||null});
 }
 
