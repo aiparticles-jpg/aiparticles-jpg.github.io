@@ -17,6 +17,8 @@ on:
     paths:
       - "backend/scripts/test-two-user-browser-call.mjs"
       - "backend/scripts/test-pairwise-broadcast-replay.mjs"
+      - "backend/scripts/test-pairwise-broadcast-replay-reconnect.mjs"
+      - "backend/scripts/test-pairwise-broadcast-replay.mjs"
       - "tests/pairwise-local-store-browser.mjs"
       - "tests/pairwise-local-store-harness.html"
       - "supabase/migrations/**"
