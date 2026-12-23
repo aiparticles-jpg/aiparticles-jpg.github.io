@@ -237,6 +237,20 @@ async function recoverPairwiseInbox(source = "recovery") {
   }
   return result;
 }
+function handlePairwiseRealtimeInsert(event) {
+  stats.realtime++;
+  const row = event?.payload?.record;
+  if (!row || typeof row !== "object" || Array.isArray(row)) {
+    broadcast("WORKER_DEBUG", { message: "[Pairwise Realtime] INSERT ignored: complete record payload is missing." });
+    return;
+  }
+  void enqueue(async () => {
+    const result = await pairwiseInboxProcessor.processRealtimeRows([row]);
+    stats.processed += result.processed || 0;
+  }).catch(error => {
+    broadcast("WORKER_ERROR", { message: "Pairwise Realtime row processing: " + String(error?.message || error).slice(0, 300) });
+  });
+}
 function describeRealtimeError(error) {
   if (!error || typeof error !== "object") return error == null ? null : { message: String(error).slice(0, 300) };
   const result = {};
