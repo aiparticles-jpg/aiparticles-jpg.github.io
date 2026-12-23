@@ -41,3 +41,17 @@ test("browser code never reads the OneSignal Subscription ID and login precedes 
  assert.match(app,/let pushPermissionRequestInFlight=null/);
  assert.match(app,/if\(pushPermissionRequestInFlight\)return pushPermissionRequestInFlight/);
 });
+
+test("Render issues and validates owner-bound credentials without exposing Subscription IDs",async()=>{
+ const server=await readFile(new URL("../backend/server.js",import.meta.url),"utf8");
+ const invitation=await readFile(new URL("../supabase/functions/create-pairwise-invitation/index.ts",import.meta.url),"utf8");
+ assert.match(server,/app\.post\("\/v2\/register"/);
+ assert.match(server,/users\/by\/external_id/);
+ assert.match(server,/owner_user_id: auth\.user\.id\.toLowerCase\(\)/);
+ assert.match(server,/subscription_id: subscription\.id\.toLowerCase\(\)/);
+ assert.match(server,/app\.post\("\/v2\/validate-owner-credential"/);
+ assert.match(server,/owner\.owner_user_id\.toLowerCase\(\) !== auth\.user\.id\.toLowerCase\(\)/);
+ assert.match(invitation,/v2\/validate-owner-credential/);
+ assert.match(invitation,/invitationPayload=pushCredential\?\{push_credential:pushCredential\}:\{\}/);
+ assert.doesNotMatch(invitation,/subscription_id/);
+});
