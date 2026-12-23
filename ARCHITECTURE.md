@@ -125,6 +125,14 @@ The recipient Inbox counter is global across a user's contacts and is retained; 
 - Render's `POST /v2/push` endpoint validates an encrypted, directional push permission and sends notifications through OneSignal.
 - The browser does not read or choose a recipient Subscription ID in a push request.
 
+## UI responsiveness and Render backend availability
+
+- A user click must not freeze or delay the interface while the browser tries to establish or wake a connection to Render.
+- UI state changes and local actions must not synchronously wait for Render availability. A Render request may run asynchronously when the specific operation actually needs it; its connection delay, timeout, or failure must not block unrelated controls or the rest of the application.
+- Do not put a shared "connect to Render first" wait in a common button handler, UI event dispatcher, or application startup path.
+- Before changing this behavior, trace every Render request and its callers. Identify which user actions genuinely require a Render response and which only became coupled to Render accidentally. Preserve the required operation semantics, but remove unnecessary waits from unrelated actions.
+- **Implementation status: not yet audited or fixed.** This is a separate outstanding task from Supabase Inbox/Realtime Replay and must remain on the work list until verified in the actual call paths and tested in the browser.
+
 ## Automated verification
 
 - `tests/` contains the active Pairwise v2 unit, integration-contract, browser-startup, and UI regression tests.
