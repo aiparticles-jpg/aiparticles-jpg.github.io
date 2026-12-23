@@ -596,10 +596,12 @@ function handlePortMessage(port, message) {
     Promise.resolve().then(async () => {
       if (phase === "begin") {
         // Persist incoming transport rows but pause decryption and receipts.
-        await pairwiseInboxProcessor.drain().catch(() => {});
+        await enqueue(() => pairwiseInboxProcessor.drain()).catch(() => {});
       } else {
-        const result = await pairwiseInboxProcessor.processPendingContacts();
-        if (result.needsRecovery) await runPairwiseInboxFallback("contact-delete-aborted sender_seq gap");
+        await enqueue(async () => {
+          const result = await pairwiseInboxProcessor.processPendingContacts();
+          if (result.needsRecovery) await runPairwiseInboxFallback("contact-delete-aborted sender_seq gap");
+        });
       }
       return { contactSurrogate, phase };
     }).then(result => {
@@ -632,7 +634,7 @@ function handlePortMessage(port, message) {
     deletingPairwiseSurrogates.delete(contactSurrogate);
     deletedPairwiseSurrogates.add(contactSurrogate);
     Promise.resolve().then(async () => {
-      await pairwiseInboxProcessor.drain().catch(error =>
+      await enqueue(() => pairwiseInboxProcessor.drain()).catch(error =>
         broadcast("WORKER_DEBUG", { message: "[Pairwise deletion] Inbox drain ended with: " + String(error?.message || error) }));
       await deletePairwiseContact(contactSurrogate, sharedSecret, ownInvitationUrlToClear);
       broadcast("PAIRWISE_CONTACT_DELETED", { contactSurrogate });
