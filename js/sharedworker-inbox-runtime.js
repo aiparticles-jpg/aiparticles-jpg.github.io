@@ -302,7 +302,7 @@ async function runPairwiseInboxFallback(source) {
       // The Inbox query completed and there were no newer rows. Move the
       // replay boundary forward so an expired retention window is not queried
       // again on every subsequent connection.
-      await advancePairwiseReplaySince(Date.now());
+      await advancePairwiseReplaySince(Date.now() - 60_000);
     }
     replayRetentionExpired = false;
   }
