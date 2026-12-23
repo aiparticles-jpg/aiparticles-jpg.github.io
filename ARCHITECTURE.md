@@ -128,9 +128,7 @@ The recipient Inbox counter is global across a user's contacts and is retained; 
 
 ## Automated verification
 
-- `tests/` contains the active Pairwise v2 unit, integration-contract, browser-startup, and UI regression tests.
-- `backend/scripts/test-pairwise-broadcast-replay.mjs` verifies Database Broadcast persistence and private-channel Replay against the live Supabase project. The 2026-12-23 run persisted 101 events while unsubscribed; a later join with `limit: 100` returned exactly 100, in order, with `meta.replayed === true` and the complete record payload. The 100 callbacks arrived within 26 ms in that run.
-- `backend/scripts/test-pairwise-broadcast-replay-reconnect.mjs` forces the browser offline, closes its existing Phoenix WebSocket, writes missed Broadcast events, then verifies that the same channel automatically reconnects and replays them. The 2026-12-23 run observed `SUBSCRIBED -> CHANNEL_ERROR -> SUBSCRIBED` and received all missed events in order.
+- `tests/` contains the active Pairwise v2 unit, integration-contract, browser-startup, and UI regression tests, including the contract that only `SUBSCRIBED` triggers Inbox recovery.
 - `.github/workflows/voicelink-syntax.yml` checks JavaScript syntax and runs the Node test suite.
 - `.github/workflows/pairwise-contact-import-tests.yml` runs the full Node suite and browser contact-import scenarios.
 - `.github/workflows/voicelink-two-user-e2e.yml` exercises two-user invitation, messaging, and call flows; the 2026-12-23 run also passed the full bidirectional audio and hangup scenario after the Realtime contact-processing assertion was corrected.
