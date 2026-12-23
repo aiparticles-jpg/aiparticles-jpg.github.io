@@ -81,7 +81,10 @@ export function applyPairwiseIncomingKeyTransition(contact, transition) {
         transition.rsaPrivateKeyIndex >= ownRsa.length) {
       throw new TypeError("Invalid authenticated Pairwise rotation transition.");
     }
-    if (peer.includes(transition.newSecret)) throw new Error("pairwise_rotation_key_reuse");
+    if (peer.includes(transition.newSecret) ||
+        state.active_outgoing_secret === transition.newSecret) {
+      throw new Error("pairwise_rotation_key_reuse");
+    }
     // A rotation message is the sender's first message under its new key.
     // Ordered Inbox processing means all earlier sender messages are already
     // handled, so only the new peer key remains usable for subsequent rows.
