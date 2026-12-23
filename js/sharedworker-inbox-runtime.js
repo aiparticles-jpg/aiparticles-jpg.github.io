@@ -372,7 +372,7 @@ function handlePairwiseRealtimeInsert(event) {
     broadcast("WORKER_DEBUG", { message: "[Pairwise Realtime] INSERT ignored: complete record payload is missing." });
     return;
   }
-  const deferredCursor = replayed || replayBatchActive;
+  const deferredCursor = replayed || replayBatchActive || replayRetentionExpired;
   if (deferredCursor) {
     updateReplayBatch(row, replayed);
     scheduleReplayBatchFlush();
