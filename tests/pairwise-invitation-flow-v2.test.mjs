@@ -27,7 +27,7 @@ const payload = {
 const payloadCiphertext = await encryptPairwiseInvitationPayload(invitationId,payload);
 assert.deepEqual(await decryptPairwiseInvitationPayload(invitationId,payloadCiphertext),payload);
 await assert.rejects(decryptPairwiseInvitationPayload("B".repeat(43),payloadCiphertext));
-const tampered = payloadCiphertext.slice(0,-1)+(payloadCiphertext.endsWith("A")?"B":"A");
+const payloadParts = payloadCiphertext.split(".");\npayloadParts[2] = (payloadParts[2][0] === "A" ? "B" : "A") + payloadParts[2].slice(1);\nconst tampered = payloadParts.join(".");
 await assert.rejects(decryptPairwiseInvitationPayload(invitationId,tampered));
 
 // The URL contains only the public invitation package, never the DB payload.
