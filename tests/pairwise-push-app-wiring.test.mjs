@@ -76,7 +76,7 @@ test("reverse push permission is issued by Render from the opaque owner credenti
  const redeem=await readFile(new URL("../supabase/functions/redeem-pairwise-invitation/index.ts",import.meta.url),"utf8");
  const oneSignal=await readFile(new URL("../js/onesignal.js",import.meta.url),"utf8");
  assert.match(app,/const bootstrapAlreadySent=!!contact\.push_bootstrap_sent_at/);
- assert.match(app,/const pushBootstrapCredential=.*ensureOwnPushCredential\(\)/);
+ assert.match(app,/const pushBootstrapCredential=[\\s\\S]*?ensureOwnPushCredential\\(\\)/);
  assert.match(app,/pushBootstrapCredential/);
  assert.doesNotMatch(app,/getOptionalOneSignalSubscriptionId|PushSubscription\.id|subscription_id/);
  assert.doesNotMatch(oneSignal,/PushSubscription\.id/);
