@@ -1,9 +1,9 @@
 import { WebRtcAudio } from "./webrtc.js?v=47";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
 import { saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, listPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=71";
-import { createPairwiseInvitation, inspectPairwiseInvitation, deletePairwiseContactV2 } from "./pairwise-identity-client.mjs?v=15";
+import { createPairwiseInvitation, inspectPairwiseInvitation, deletePairwiseContactV2 } from "./pairwise-identity-client.mjs?v=16";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=2";
-import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=17";
+import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=18";
 import { loginOneSignalUser, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics } from "./onesignal.js?v=9";
 import { getSupabaseIdentity, getSupabaseClient, submitSupabaseDiagnosticSnapshot } from "./supabase-client.js?v=21";
 import { collectKeyInventory, fingerprintKeyMaterial } from "./key-diagnostics.mjs?v=3";

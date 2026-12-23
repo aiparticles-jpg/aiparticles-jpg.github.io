@@ -1,7 +1,8 @@
-import { createPairwiseRsaKeyPair, encryptPairwiseInvitationPublicKey } from "./pairwise-rotation-keys-v2.mjs?v=2";
+import { createPairwiseRsaKeyPair } from "./pairwise-rotation-keys-v2.mjs?v=3";
 const INVITATION_VERSION = "2026-12-23";
 const INVITATION_ID_RE = /^[A-Za-z0-9_-]{43}$/;
 const SURROGATE_RE = /^[0-9a-f]{16}$/;
+const PAYLOAD_CIPHERTEXT_RE = /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{100,8192}$/;
 const PERMISSION_RE = /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}$/;
 
 function fail(message) { throw new Error(message); }
@@ -13,21 +14,26 @@ function validateDisplayName(value) {
   return value;
 }
 
+function createInvitationId() {
+  if (!globalThis.crypto?.getRandomValues) fail("web_crypto_unavailable");
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/g, "");
+}
+
 export function parsePairwiseInvitationPackage(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) fail("invalid_invitation_package");
-  const allowed = new Set(["version", "invitation_id", "display_name", "creator_public_key_ciphertext"]);
+  const allowed = new Set(["version", "invitation_id", "display_name"]);
   if (Object.keys(value).some(key => !allowed.has(key)) ||
       typeof value.version !== "string" || value.version !== INVITATION_VERSION ||
-      typeof value.invitation_id !== "string" || !INVITATION_ID_RE.test(value.invitation_id) ||
-      typeof value.creator_public_key_ciphertext !== "string" ||
-      !/^[A-Za-z0-9_-]{300,800}$/.test(value.creator_public_key_ciphertext)) {
+      typeof value.invitation_id !== "string" || !INVITATION_ID_RE.test(value.invitation_id)) {
     fail("invalid_invitation_package");
   }
   const displayName = validateDisplayName(value.display_name);
   return Object.freeze({
     version: value.version,
     invitation_id: value.invitation_id,
-    creator_public_key_ciphertext: value.creator_public_key_ciphertext,
     ...(displayName ? { display_name: displayName } : {})
   });
 }
@@ -41,23 +47,27 @@ export async function createPairwiseInvitation(supabase, options = {}) {
     fail("invalid_subscription_id");
   }
   const creatorKeys = await createPairwiseRsaKeyPair();
-  const {data,error}=await supabase.functions.invoke("create-pairwise-invitation",{body:{subscription_id:subscriptionId}});
+  const invitationId = createInvitationId();
+  const {data,error}=await supabase.functions.invoke("create-pairwise-invitation",{
+    body:{
+      invitation_id:invitationId,
+      creator_public_key:creatorKeys.publicKey,
+      subscription_id:subscriptionId
+    }
+  });
   if(error)throw error;
-  if(data?.ok!==true||typeof data.invitation_id!=="string"||!INVITATION_ID_RE.test(data.invitation_id)) {
+  if(data?.ok!==true||data.invitation_id!==invitationId) {
     fail(data?.error||"invalid_server_invitation_response");
   }
-  const publicKeyCiphertext = await encryptPairwiseInvitationPublicKey(data.invitation_id, creatorKeys.publicKey);
   const invitation = {
     version: INVITATION_VERSION,
-    invitation_id: data.invitation_id,
-    creator_public_key_ciphertext: publicKeyCiphertext,
+    invitation_id: invitationId,
     ...(displayName ? { display_name: displayName } : {})
   };
   Object.defineProperty(invitation, "creator_key_material", {
     value: Object.freeze({
       publicKey: creatorKeys.publicKey,
-      privateKey: creatorKeys.privateKey,
-      publicKeyCiphertext
+      privateKey: creatorKeys.privateKey
     }),
     enumerable: false
   });
@@ -73,17 +83,22 @@ export async function inspectPairwiseInvitation(supabase, invitationPackage) {
   });
   if(error)throw error;
   if(data?.ok!==true||
-    (data.contact_surrogate!=null&&(typeof data.contact_surrogate!=="string"||!SURROGATE_RE.test(data.contact_surrogate)))) {
+    (data.contact_surrogate!=null&&(typeof data.contact_surrogate!=="string"||!SURROGATE_RE.test(data.contact_surrogate)))||
+    typeof data.invitation_payload_ciphertext!=="string"||!PAYLOAD_CIPHERTEXT_RE.test(data.invitation_payload_ciphertext)) {
     fail(data?.error||"invalid_pairwise_invitation_preview");
   }
-  return data.contact_surrogate||null;
+  return Object.freeze({
+    contact_surrogate:data.contact_surrogate||null,
+    invitation_payload_ciphertext:data.invitation_payload_ciphertext
+  });
 }
 
-export async function redeemPairwiseInvitation(supabase, invitationPackage) {
+export async function redeemPairwiseInvitation(supabase, invitationPackage, expectedPayloadCiphertext) {
   if (!supabase?.functions || typeof supabase.functions.invoke !== "function") fail("supabase_functions_client_required");
   const parsed=typeof invitationPackage==="string"?{invitation_id:invitationPackage}:parsePairwiseInvitationPackage(invitationPackage);
   if(!INVITATION_ID_RE.test(parsed.invitation_id))fail("invalid_invitation_id");
-  const {data,error}=await supabase.functions.invoke("redeem-pairwise-invitation",{body:{invitation_id:parsed.invitation_id}});
+  if(typeof expectedPayloadCiphertext!=="string"||!PAYLOAD_CIPHERTEXT_RE.test(expectedPayloadCiphertext)) fail("invalid_pairwise_invitation_payload_ciphertext");
+  const {data,error}=await supabase.functions.invoke("redeem-pairwise-invitation",{body:{invitation_id:parsed.invitation_id,expected_payload_ciphertext:expectedPayloadCiphertext}});
   if(error)throw error;
   if(data?.ok!==true||!SURROGATE_RE.test(data.contact_surrogate)||
     typeof data.local_is_canonical_a!=="boolean"||typeof data.pair_created!=="boolean"||

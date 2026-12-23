@@ -78,43 +78,80 @@ export async function unwrapPairwiseRotationKey(privateKey, wrappedSymmetricKey)
     return encode64url(raw);
   } finally { raw.fill(0); }
 }
-export async function encryptPairwiseInvitationPublicKey(invitationSecret, publicKey) {
-  requireCrypto();
-  if (!isValidPairwiseRotationSecret(invitationSecret)) throw new TypeError("A 256-bit invitation secret is required.");
-  validatePairwiseRsaPublicKey(publicKey);
-  const raw = decode64url(invitationSecret);
-  const material = await crypto.subtle.importKey("raw", raw, "HKDF", false, ["deriveKey"]);
-  const salt = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("voicelink-pairwise-invitation-v2"));
-  const key = await crypto.subtle.deriveKey({
-    name: "HKDF", hash: "SHA-256", salt,
-    info: new TextEncoder().encode("voicelink-pairwise-invitation-v2|public-key")
-  }, material, { name: "AES-GCM", length: 256 }, false, ["encrypt"]);
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ciphertext = new Uint8Array(await crypto.subtle.encrypt({
-    name: "AES-GCM", iv, additionalData: new TextEncoder().encode("voicelink:invitation-public-key:v2"), tagLength: 128
-  }, key, new TextEncoder().encode(publicKey)));
-  const framed = new Uint8Array(iv.length + ciphertext.length);
-  framed.set(iv); framed.set(ciphertext, iv.length);
-  return encode64url(framed);
-}
-export async function decryptPairwiseInvitationPublicKey(invitationSecret, ciphertext) {
-  requireCrypto();
-  if (!isValidPairwiseRotationSecret(invitationSecret) || typeof ciphertext !== "string") {
-    throw new TypeError("Invalid encrypted invitation public key.");
+const INVITATION_PAYLOAD_AAD = "voicelink:pairwise-invitation-payload:v2|";
+const INVITATION_PAYLOAD_SALT = "voicelink-pairwise-invitation-v2";
+const INVITATION_PAYLOAD_INFO = "voicelink-pairwise-invitation-v2|payload";
+const PUSH_SUBSCRIPTION_CIPHERTEXT_RE = /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{20,256}$/;
+
+export function validatePairwiseInvitationPayload(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new TypeError("Invalid Pairwise invitation payload.");
   }
-  const bytes = decode64url(ciphertext);
-  if (bytes.length < 29 || bytes.length > 2048) throw new TypeError("Invalid encrypted invitation public key size.");
+  const allowed = new Set(["creator_public_key", "push_subscription_ciphertext"]);
+  if (Object.keys(value).some(key => !allowed.has(key)) ||
+      !Object.hasOwn(value, "creator_public_key")) {
+    throw new TypeError("Invalid Pairwise invitation payload fields.");
+  }
+  const creatorPublicKey = validatePairwiseRsaPublicKey(value.creator_public_key);
+  const pushCiphertext = value.push_subscription_ciphertext;
+  if (pushCiphertext !== undefined &&
+      (typeof pushCiphertext !== "string" || !PUSH_SUBSCRIPTION_CIPHERTEXT_RE.test(pushCiphertext))) {
+    throw new TypeError("Invalid encrypted Pairwise invitation push data.");
+  }
+  return Object.freeze({
+    creator_public_key: creatorPublicKey,
+    ...(pushCiphertext ? { push_subscription_ciphertext: pushCiphertext } : {})
+  });
+}
+
+async function derivePairwiseInvitationPayloadKey(invitationSecret, usage) {
+  requireCrypto();
+  if (!isValidPairwiseRotationSecret(invitationSecret)) {
+    throw new TypeError("A 256-bit invitation secret is required.");
+  }
   const raw = decode64url(invitationSecret);
   const material = await crypto.subtle.importKey("raw", raw, "HKDF", false, ["deriveKey"]);
-  const salt = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("voicelink-pairwise-invitation-v2"));
-  const key = await crypto.subtle.deriveKey({
-    name: "HKDF", hash: "SHA-256", salt,
-    info: new TextEncoder().encode("voicelink-pairwise-invitation-v2|public-key")
-  }, material, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  const salt = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(INVITATION_PAYLOAD_SALT));
+  return crypto.subtle.deriveKey({
+    name: "HKDF",
+    hash: "SHA-256",
+    salt,
+    info: new TextEncoder().encode(INVITATION_PAYLOAD_INFO)
+  }, material, { name: "AES-GCM", length: 256 }, false, [usage]);
+}
+
+export async function encryptPairwiseInvitationPayload(invitationSecret, value) {
+  const payload = validatePairwiseInvitationPayload(value);
+  const key = await derivePairwiseInvitationPayloadKey(invitationSecret, "encrypt");
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const aad = new TextEncoder().encode(INVITATION_PAYLOAD_AAD + invitationSecret);
+  const ciphertext = new Uint8Array(await crypto.subtle.encrypt({
+    name: "AES-GCM", iv, additionalData: aad, tagLength: 128
+  }, key, new TextEncoder().encode(JSON.stringify(payload))));
+  return "v1." + encode64url(iv) + "." + encode64url(ciphertext);
+}
+
+export async function decryptPairwiseInvitationPayload(invitationSecret, token) {
+  if (typeof token !== "string") throw new TypeError("Invalid encrypted Pairwise invitation payload.");
+  const parts = token.split(".");
+  if (parts.length !== 3 || parts[0] !== "v1") {
+    throw new TypeError("Invalid encrypted Pairwise invitation payload.");
+  }
+  const iv = decode64url(parts[1]);
+  const ciphertext = decode64url(parts[2]);
+  if (iv.length !== 12 || ciphertext.length < 16 || ciphertext.length > 8192) {
+    throw new TypeError("Invalid encrypted Pairwise invitation payload size.");
+  }
+  const key = await derivePairwiseInvitationPayloadKey(invitationSecret, "decrypt");
+  const aad = new TextEncoder().encode(INVITATION_PAYLOAD_AAD + invitationSecret);
   const plaintext = await crypto.subtle.decrypt({
-    name: "AES-GCM", iv: bytes.slice(0, 12),
-    additionalData: new TextEncoder().encode("voicelink:invitation-public-key:v2"), tagLength: 128
-  }, key, bytes.slice(12));
-  const publicKey = new TextDecoder("utf-8", { fatal: true }).decode(plaintext);
-  return validatePairwiseRsaPublicKey(publicKey);
+    name: "AES-GCM", iv, additionalData: aad, tagLength: 128
+  }, key, ciphertext);
+  let parsed;
+  try {
+    parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(plaintext));
+  } catch {
+    throw new TypeError("Invalid Pairwise invitation payload JSON.");
+  }
+  return validatePairwiseInvitationPayload(parsed);
 }
