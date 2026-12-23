@@ -76,3 +76,12 @@ test("local and SharedWorker IndexedDB versions and cache-bust chain match", () 
   assert.match(bootstrap, /app\.js\?v=\d+/);
   assert.match(html, /bootstrap\.js\?v=\d+/);
 });
+
+test("Replay cursor is stored in the existing metadata store without an IndexedDB version bump", () => {
+  assert.match(storeSource, /export async function getPairwiseRealtimeReplayState\(/);
+  assert.match(storeSource, /export async function setPairwiseRealtimeReplaySince\(/);
+  assert.match(storeSource, /pairwise_realtime_replay_since/);
+  assert.match(storeSource, /since_ms/);
+  assert.match(storeSource, /const DB_VERSION = 1/);
+  assert.doesNotMatch(storeSource, /createObjectStore\(["']pairwise_realtime_replay_since/);
+});
