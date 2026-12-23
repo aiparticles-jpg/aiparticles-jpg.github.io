@@ -18,6 +18,50 @@ The active local database is `voicelink-local-pairwise-v2`. Startup does not mig
 - A pairwise relationship receives independent directional random 64-bit hexadecimal surrogates. A surrogate is a transport address, not a cryptographic key or user identity.
 - Contact names and the address book remain local to each browser.
 
+### Pairwise invitation and contact-linking protocol
+
+The invitation flow has two distinct server operations: a non-consuming preview and the actual one-time redemption. Opening or validating a link does not, by itself, create a local contact or consume the invitation.
+
+#### Invitation creation (A)
+
+1. A is the invitation creator. The browser requests a new invitation from the `create-pairwise-invitation` Edge Function.
+2. The invitation package contains the version, the random 256-bit `invitation_id`, and an optional display name. The invitation ID is the shared bootstrap secret.
+3. A stores the issued invitation ID in the local issued-invitations store and keeps the invitation URL locally. The server stores a hash of the invitation ID and the invitation binding/payload; it does not store the raw invitation secret.
+4. No pairwise contact or directional contact surrogate is created for A at this point.
+
+#### Preview and name matching (B)
+
+1. B opens, pastes, or scans the invitation. The browser parses and validates the invitation package locally.
+2. While checking whether the proposed contact already exists, the browser may call `inspectPairwiseInvitation()`. This invokes `redeem-pairwise-invitation` with `preview: true`.
+3. The preview RPC checks that the invitation binding exists, that B is not its owner, and whether a pairwise relationship between A and B already exists. It returns the surrogate addressed to B for that existing pair, or null if no pair exists yet.
+4. Preview does not redeem the invitation, create a pair, consume the invitation, or save a contact. A preview failure is shown as a failed invitation check; the client does not treat it as a successful import.
+
+#### Explicit redemption and local save (B)
+
+1. B chooses a display name and explicitly presses **Add** (or **Update** for an existing local contact).
+2. The browser calls `resolveRedeemedPairwiseContact()`, which calls `redeemPairwiseInvitation()`. This invokes the same Edge Function without `preview: true`.
+3. The Edge Function validates B's anonymous Auth session, obtains the invitation payload needed for redemption, and calls the redemption RPC. The RPC consumes the one-time invitation binding and creates the pair if it does not already exist. The response supplies B's contact surrogate, the canonical-side flag, whether the pair was newly created, and any encrypted push permission.
+4. The browser reconciles the result with its latest local contacts. If this is a new pair, the invitation ID becomes the initial local shared secret. If the pair already exists, the existing local shared secret and canonical-side role are retained; a newly returned push permission may replace the old one. A missing local record for a server-existing pair is not silently reconstructed with a new secret.
+5. B saves or updates the local contact first. Only after that local save succeeds does the browser enqueue the ordinary encrypted Pairwise Inbox message `PAIRWISE_CONTACT_LINKED`, with the exact body `{ "invitation_id": "<the invitation ID B redeemed>" }`. It is not a plaintext database event and is not a chat text message.
+6. If local contact persistence fails, this encrypted linking message is not sent. If the send is temporarily unavailable, it follows the normal Pairwise Outbox/Inbox delivery path.
+
+#### Automatic local contact creation (A)
+
+1. A's SharedWorker receives B's first Inbox row even though B is not yet in A's local contact list. The normal Inbox processor calls its unknown-sender resolver before processing the row as a known contact.
+2. The resolver loads A's locally stored issued invitation IDs. For each issued secret, it attempts to decrypt the incoming envelope under both possible canonical-side roles.
+3. It accepts a candidate only when the decrypted message type is `PAIRWISE_CONTACT_LINKED`, its body contains exactly one `invitation_id` field, and that ID is one of A's locally issued invitations. Exactly one matching decrypt candidate is required.
+4. A's SharedWorker then creates A's local contact record using the incoming row's sender surrogate, the matched issued invitation secret, and the matched canonical-side role. It does not fetch A's address book from the server.
+5. The Inbox processor validates the linking message against A's issued-invitation list, advances the normal incoming sequence, and removes the pending row. The app refreshes its contact list after the worker reports the link.
+6. A does not need to click an acceptance button. The contact is created locally when the valid encrypted linking message is received and processed.
+
+#### Important distinctions
+
+- **Preview is not redemption.** A link can be opened and checked without consuming it. Redemption occurs only after B explicitly chooses Add/Update and the redemption request succeeds.
+- **Local persistence precedes notification.** B's contact is saved before B queues `PAIRWISE_CONTACT_LINKED`; a failed local save must not produce the notification.
+- **The linking notification is an encrypted Inbox message.** It uses the existing Pairwise message transport and Outbox, not a separate contact-link table or plaintext contact event.
+- **The invitation owner is identified locally.** A recognizes B by decrypting with an issued invitation secret; the server does not send A a peer contact list.
+- **A database Realtime trigger also emits a Broadcast named `PAIRWISE_CONTACT_LINKED` when an invitation binding is redeemed.** This is a separate server-side Broadcast signal, not the encrypted Inbox message described above; the current SharedWorker Inbox subscription processes `INSERT` wakeups and recovers the durable Inbox. Do not conflate the two events.
+
 ### Encrypted Inbox
 
 - User messages and call-control events use Pairwise v2 AES-GCM envelopes.
