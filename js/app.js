@@ -2088,9 +2088,11 @@ async function sendPairwisePush(contact,event,callId,expiresAt){
   debug("[pairwise push] Нет направленного разрешения для "+contact.contact_surrogate.slice(0,12)+"…; push не отправлен.");
   return false;
  }
+ const {data:sessionData,error:sessionError}=await getSupabaseClient().auth.getSession();
+ if(sessionError||typeof sessionData?.session?.access_token!=="string")throw new Error("Supabase Auth token is unavailable for push delivery.");
  const result=await sendPairwisePushEvent({
-  userId:state.supabaseUserId,permissionCiphertext:permission,event,callId,expiresAt,
-  senderName:getProfileDisplayName()
+  userId:state.supabaseUserId,accessToken:sessionData.session.access_token,
+  permissionCiphertext:permission,event,callId,expiresAt,senderName:getProfileDisplayName()
  });
  debug("[pairwise push] Render принял "+event+" для "+contact.contact_surrogate.slice(0,12)+"…; call_id="+result.call_id+".");
  return true;
