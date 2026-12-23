@@ -39,7 +39,7 @@ function decimal(value, label, allowZero = false, allowMinusOne = false) {
 
 async function submitEnvelope(supabase, contact, senderSeq, envelope, pushBootstrap = null) {
   let data, error;
-  if (pushBootstrap?.subscriptionId) {
+  if (pushBootstrap?.credential) {
     if (typeof supabase?.functions?.invoke !== "function" ||
         typeof pushBootstrap.accessToken !== "string" || pushBootstrap.accessToken.length < 20) {
       throw new Error("Trusted pairwise message Edge Function is not available.");
@@ -49,7 +49,7 @@ async function submitEnvelope(supabase, contact, senderSeq, envelope, pushBootst
         contact_surrogate: contact.contact_surrogate,
         sender_seq: senderSeq,
         payload: envelope,
-        subscription_id: pushBootstrap.subscriptionId
+        push_credential: pushBootstrap.credential
       },
       headers: { Authorization: "Bearer " + pushBootstrap.accessToken }
     }));
@@ -133,7 +133,7 @@ export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queu
     throw new Error("pairwise_outbox_requires_reencrypt");
   }
   const acknowledgement = await submitEnvelope(supabase, contact, senderSeq, envelope, pushBootstrap);
-  if (pushBootstrap?.subscriptionId) await markPairwisePushBootstrapSent(contact.contact_surrogate);
+  if (pushBootstrap?.credential) await markPairwisePushBootstrapSent(contact.contact_surrogate);
   if (queued.type === "text" && typeof queued.message_id === "string") {
     await updatePairwiseConversationDeliveryStatus(
       contact.contact_surrogate, queued.message_id, "sent", acknowledgement.created_at
