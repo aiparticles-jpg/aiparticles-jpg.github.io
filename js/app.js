@@ -292,22 +292,29 @@ async function ensureOwnPushCredential(){
  if(cached)return cached;
  return registerOwnPushCredential(state.supabaseUserId,accessToken);
 }
+let pushPermissionRequestInFlight=null;
 async function requestPushPermissionForAction(action){
  if(!("Notification" in window))return null;
- debug("[OneSignal permission] action="+action+"; Supabase identity present="+!!state.supabaseUserId+".");
- try{
-  await loginOneSignalUser(state.supabaseUserId);
-  if(Notification.permission==="default")await enableOneSignalPush();
-  if(Notification.permission!=="granted")return null;
-  const credential=await ensureOwnPushCredential();
-  debug("[OneSignal registration] Render credential "+(credential?"issued":"not ready")+" after Supabase Auth identity and OneSignal External ID were linked.");
-  return credential;
- }catch(error){
-  debug("[OneSignal permission/registration] "+action+" did not complete; "+String(error?.name||"Error")+": "+String(error?.message||error).slice(0,180)+".");
-  return null;
- }finally{
-  updateWebPushStatus();updateInvitePushHint();
- }
+ if(pushPermissionRequestInFlight)return pushPermissionRequestInFlight;
+ const operation=(async()=>{
+  debug("[OneSignal permission] action="+action+"; Supabase identity present="+!!state.supabaseUserId+".");
+  try{
+   await loginOneSignalUser(state.supabaseUserId);
+   if(Notification.permission==="default")await enableOneSignalPush();
+   if(Notification.permission!=="granted")return null;
+   const credential=await ensureOwnPushCredential();
+   debug("[OneSignal registration] Render credential "+(credential?"issued":"not ready")+" after Supabase Auth identity and OneSignal External ID were linked.");
+   return credential;
+  }catch(error){
+   debug("[OneSignal permission/registration] "+action+" did not complete; "+String(error?.name||"Error")+": "+String(error?.message||error).slice(0,180)+".");
+   return null;
+  }finally{
+   updateWebPushStatus();updateInvitePushHint();
+  }
+ })();
+ pushPermissionRequestInFlight=operation;
+ try{return await operation}
+ finally{if(pushPermissionRequestInFlight===operation)pushPermissionRequestInFlight=null}
 }
 function updateWebPushStatus(){
  const permission="Notification" in window?Notification.permission:"unsupported";
