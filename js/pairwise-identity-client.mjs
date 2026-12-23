@@ -1,4 +1,4 @@
-import { createPairwiseRsaKeyPair } from "./pairwise-rotation-keys-v2.mjs?v=2";
+import { createPairwiseRsaKeyPair } from "./pairwise-rotation-keys-v2.mjs?v=3";
 const INVITATION_VERSION = "2026-12-23";
 const INVITATION_ID_RE = /^[A-Za-z0-9_-]{43}$/;
 const SURROGATE_RE = /^[0-9a-f]{16}$/;
