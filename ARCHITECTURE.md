@@ -95,8 +95,12 @@ The recipient Inbox counter is global across a user's contacts and is retained; 
 ### Voice and push
 
 - WebRTC carries voice directly between participants. STUN assists ICE discovery; the application does not configure a TURN relay.
+- Immediately after Supabase Anonymous Auth has restored or created the user identity at app startup, the browser logs that identity into OneSignal and checks push subscription state in the background.
+- If browser notification permission is already `granted` but the OneSignal subscription is not opted in, the browser automatically calls OneSignal opt-in and then requests its owner-bound opaque credential from Render. It only requests the credential after OneSignal reports `optedIn === true`.
+- App startup never opens the browser notification permission prompt. If permission is `default`, push opt-in waits for an explicit user action; if permission is `denied`, the user must change the site permission in browser settings.
+- Push initialization is asynchronous and must not block Supabase Inbox startup, contact loading, or ordinary messaging. Push remains optional.
 - Render's `POST /v2/push` endpoint validates an encrypted, directional push permission and sends notifications through OneSignal.
-- The browser does not choose a recipient Subscription ID in a push request.
+- The browser does not read or choose a recipient Subscription ID in a push request.
 
 ## Automated verification
 
