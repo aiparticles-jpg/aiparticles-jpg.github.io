@@ -1,18 +1,18 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm";
 import {
   listPairwiseContacts, getPairwiseInboxCursor, setPairwiseInboxCursor,
+  getPairwiseRealtimeReplayState, setPairwiseRealtimeReplaySince,
   advancePairwiseIncomingSequence,
   getPairwiseTransportSequenceState, persistPairwiseInboxPending,
   acceptPairwiseInboxTransportRow, listPairwiseInboxPending, deletePairwiseInboxPending,
   addPairwiseConversationEvent, updatePairwiseConversationDeliveryStatus,
   savePairwiseInboxQuarantine, getPairwiseCallState, setPairwiseCallState, savePairwisePushPermission,
   listIssuedPairwiseInvitations, savePairwiseContact, deletePairwiseContact
-} from "./local-store.js?v=65";
+} from "./local-store.js?v=66";
 import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=26";
-import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=19";
+import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=20";
 import { decryptPairwiseEnvelopeV2 } from "./pairwise-envelope-v2.mjs?v=3";
 import { reducePairwiseCallSignal } from "./pairwise-call-domain-v2.mjs?v=2";
-import { createInboxRecoveryRetryScheduler } from "./supabase-inbox-recovery-retry.mjs";
 
 const INSTANCE_ID = crypto.randomUUID();
 const SUPABASE_URL = "https://lcmccpecmtnqknthtijl.supabase.co";
@@ -31,10 +31,20 @@ let userId = null;
 let accessToken = null;
 let realtimeStatus = "WAITING";
 let connectTail = Promise.resolve();
-let recoveryRequested = false;
-let recoveryRunning = false;
 let senderHeadsDiagnosticsRun = false;
 const stats = { realtime: 0, recovery: 0, processed: 0, duplicates: 0, blocked: 0 };
+const REPLAY_LIMIT = 100;
+const REPLAY_RETENTION_MS = 72 * 60 * 60 * 1000;
+const REPLAY_OVERLAP_MS = 1000;
+const REPLAY_BATCH_IDLE_MS = 1500;
+let replaySinceMs = null;
+let replayRetentionExpired = false;
+let replayBatchActive = false;
+let replayBatchTimer = null;
+let replayBatchCount = 0;
+let replayBatchMaxInboxSeq = null;
+let replayBatchMaxCreatedAt = null;
+let replayBatchNeedsRecovery = false;
 
 function send(port, type, payload = {}) {
   try { port?.postMessage({ type, instanceId: INSTANCE_ID, ...payload }); } catch {}
@@ -85,27 +95,6 @@ function enqueue(task) {
   const result = queueTail.then(task);
   queueTail = result.catch(() => {});
   return result;
-}
-const recoveryRetryScheduler = createInboxRecoveryRetryScheduler({
-  enqueue,
-  // Keep the serialized queue dedicated to durable Inbox recovery. Optional
-  // outbox retries and diagnostics must never hold up a later Inbox INSERT.
-  recover: async () => {
-    await recoverPairwiseInbox("retry");
-    void retryPairwiseOutboxes().catch(error => broadcast("WORKER_ERROR", {
-      message: "Pairwise outbox retry: " + String(error?.message || error).slice(0, 300)
-    }));
-    void runPairwiseSenderHeadDiagnostics().catch(error => broadcast("WORKER_ERROR", {
-      message: "Pairwise sender-head diagnostic: " + String(error?.message || error).slice(0, 300)
-    }));
-  },
-  onError: error => broadcast("WORKER_ERROR", {
-    message: "Повтор pairwise Inbox recovery: " + String(error?.message || error).slice(0, 300)
-  }),
-  delayMs: 5000
-});
-function scheduleRecoveryRetry() {
-  recoveryRetryScheduler.schedule();
 }
 async function resolveUnlinkedPairwiseContact(row) {
   if (!row || typeof row.sender_surrogate !== "string" ||
