@@ -1,0 +1,14 @@
+{
+  "id": "/",
+  "name": "VoiceLink",
+  "short_name": "VoiceLink",
+  "description": "Приватные голосовые звонки и сообщения.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#101827",
+  "theme_color": "#101827",
+  "icons": [
+    {"src": "/icons/voicelink-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}
+  ]
+}
