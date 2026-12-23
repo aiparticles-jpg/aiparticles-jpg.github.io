@@ -101,6 +101,19 @@ test("outgoing rotation immediately replaces the active key without a local queu
   assert.equal(updated.own_rsa_private_keys.at(-1).public_key, "pub-next");
 });
 
+test("incoming rotation rejects reuse of the local active outgoing key", () => {
+  assert.throws(() => applyPairwiseIncomingKeyTransition({
+    ...base(), shared_secret: key("L"), current_outgoing_secret: key("L"),
+    peer_proposed_keys: [key("A")]
+  }, {
+    authenticatedSecret: key("A"),
+    rotation: true,
+    newSecret: key("L"),
+    newPublicKey: "peer-new-public",
+    rsaPrivateKeyIndex: 0
+  }), /pairwise_rotation_key_reuse/);
+});
+
 test("outgoing rotation rejects a key already proposed by the peer", () => {
   assert.throws(() => applyPairwiseOutgoingKeyTransition({
     ...base(), peer_proposed_keys: [key("A"), key("B")]
