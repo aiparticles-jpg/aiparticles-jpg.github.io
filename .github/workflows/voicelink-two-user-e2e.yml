@@ -52,7 +52,6 @@ jobs:
       - name: Install PostgreSQL and Supabase test dependencies
         run: |
           npm install --prefix backend --no-package-lock --no-audit --no-fund
-          npm install --prefix backend --no-save --no-package-lock --no-audit --no-fund @supabase/supabase-js@2.120.0
 
       - name: Serve the current checkout over HTTPS
         run: |
