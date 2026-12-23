@@ -430,7 +430,7 @@ test("runtime uses SUBSCRIBED as the only Inbox recovery trigger", () => {
   assert.match(runtime, /processRealtimeRows\(\[row\]\)/);
   assert.match(runtime, /if \(status === "SUBSCRIBED"\)[\\s\\S]*?recoverPairwiseInbox\("SUBSCRIBED"\)/);
   assert.doesNotMatch(runtime, /replay|onHeartbeat|visibilitychange|pageshow|setInterval|scheduleRecoveryRetry|runPairwiseSenderHeadDiagnostics/i);
-  assert.equal((runtime.match(/pairwiseInboxProcessor\\.drain\\(\\)/g) || []).length, 1);
+  assert.equal((runtime.match(/pairwiseInboxProcessor\.drain\(\)/g) || []).length, 1);
   assert.match(processor, /let runningPromise = null/);
   assert.doesNotMatch(processor, /needsRecovery|resetGapRecoveryAttempts|commitInboxCursor/);
   assert.doesNotMatch(runtime, /event: "PAIRWISE_CONTACT_LINKED"/);
