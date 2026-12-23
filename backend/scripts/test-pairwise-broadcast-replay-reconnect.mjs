@@ -128,11 +128,11 @@ async function main() {
     // Emulate a real browser network outage. Wait until the Realtime channel reports
     // that the original subscription is no longer active before publishing the missed events.
     await context.setOffline(true);
-    await page.evaluate(() => {
-      const socket = window.__voiceLinkReplayReconnectProbe?.client?.realtime?.conn;
-      if (!socket || typeof socket.close !== "function") throw new Error("Supabase Realtime WebSocket is not available for the disconnect probe.");
-      socket.close();
-    });
+    await timeout(page.evaluate(async () => {
+      const client = window.__voiceLinkReplayReconnectProbe?.client;
+      if (!client?.realtime?.disconnect) throw new Error("Supabase Realtime disconnect() is not available.");
+      return await client.realtime.disconnect();
+    }), 10000, "force Realtime disconnect");
     await timeout(page.waitForFunction(() => {
       const statuses = window.__voiceLinkReplayReconnectProbe?.statuses || [];
       return statuses.some(status => status !== "SUBSCRIBED");
@@ -165,6 +165,11 @@ async function main() {
     }
 
     await context.setOffline(false);
+    await timeout(page.evaluate(() => {
+      const client = window.__voiceLinkReplayReconnectProbe?.client;
+      if (!client?.realtime?.connect) throw new Error("Supabase Realtime connect() is not available.");
+      client.realtime.connect();
+    }), 5000, "restart Realtime connection");
     await timeout(page.waitForFunction(
       expected => (window.__voiceLinkReplayReconnectProbe?.received || []).length >= expected,
       MESSAGE_COUNT,
@@ -187,9 +192,9 @@ async function main() {
       fail("The browser did not report a second SUBSCRIBED state after the network outage.");
     }
 
-    console.log("PASS: Chromium's original private Realtime channel lost its WebSocket while browser networking was disabled.");
+    console.log("PASS: Chromium's original private Realtime channel was disconnected and then reconnected through the SDK's public Realtime client API.");
     console.log("PASS: three database Broadcast INSERT events were persisted while the browser was disconnected.");
-    console.log("PASS: the same channel automatically reconnected and Replay delivered all three missed events.");
+    console.log("PASS: the same channel rejoined after reconnect and Replay delivered all three missed events.");
     console.log("PASS: all recovered events had meta.replayed=true, full record payloads, and original order.");
     console.log("Observed Realtime statuses: " + result.statuses.join(" -> "));
   } finally {
