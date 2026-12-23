@@ -128,11 +128,14 @@ async function main() {
     // Emulate a real browser network outage. Wait until the Realtime channel reports
     // that the original subscription is no longer active before publishing the missed events.
     await context.setOffline(true);
-    await timeout(page.evaluate(async () => {
-      const client = window.__voiceLinkReplayReconnectProbe?.client;
-      if (!client?.realtime?.disconnect) throw new Error("Supabase Realtime disconnect() is not available.");
-      return await client.realtime.disconnect();
-    }), 10000, "force Realtime disconnect");
+    await page.evaluate(() => {
+      const realtime = window.__voiceLinkReplayReconnectProbe?.client?.realtime;
+      const socket = realtime?.socketAdapter?.getSocket?.();
+      if (!socket?.conn || typeof socket.conn.close !== "function") {
+        throw new Error("Underlying Supabase Phoenix WebSocket is not available for the disconnect probe.");
+      }
+      socket.conn.close();
+    });
     await timeout(page.waitForFunction(() => {
       const statuses = window.__voiceLinkReplayReconnectProbe?.statuses || [];
       return statuses.some(status => status !== "SUBSCRIBED");
@@ -165,11 +168,6 @@ async function main() {
     }
 
     await context.setOffline(false);
-    await timeout(page.evaluate(() => {
-      const client = window.__voiceLinkReplayReconnectProbe?.client;
-      if (!client?.realtime?.connect) throw new Error("Supabase Realtime connect() is not available.");
-      client.realtime.connect();
-    }), 5000, "restart Realtime connection");
     await timeout(page.waitForFunction(
       expected => (window.__voiceLinkReplayReconnectProbe?.received || []).length >= expected,
       MESSAGE_COUNT,
@@ -192,9 +190,9 @@ async function main() {
       fail("The browser did not report a second SUBSCRIBED state after the network outage.");
     }
 
-    console.log("PASS: Chromium's original private Realtime channel was disconnected and then reconnected through the SDK's public Realtime client API.");
+    console.log("PASS: Chromium's original private Realtime WebSocket was forcibly closed while browser networking was disabled.");
     console.log("PASS: three database Broadcast INSERT events were persisted while the browser was disconnected.");
-    console.log("PASS: the same channel rejoined after reconnect and Replay delivered all three missed events.");
+    console.log("PASS: the SDK automatically reconnected the same channel and Replay delivered all three missed events.");
     console.log("PASS: all recovered events had meta.replayed=true, full record payloads, and original order.");
     console.log("Observed Realtime statuses: " + result.statuses.join(" -> "));
   } finally {
