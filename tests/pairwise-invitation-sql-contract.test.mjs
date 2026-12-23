@@ -101,11 +101,12 @@ assert.match(contactLinkedNormalized, /redeem_pairwise_invitation_for_service_v2
 
 const directInvitationSetup=await readFile(new URL("../supabase/manual/pairwise_invitation_payload.sql",import.meta.url),"utf8");
 const directInvitationNormalized=directInvitationSetup.toLowerCase().replaceAll("\n"," ").replaceAll("\r"," ");
-assert.match(directInvitationNormalized,/jsonb_build_object[(]'ciphertext',v_ciphertext[)]/);
+assert.match(directInvitationNormalized,/jsonb_build_object[(]'ciphertext',[ ]+v_ciphertext[)]/);
 assert.match(directInvitationNormalized,/p_expected_payload_ciphertext text/);
 assert.match(directInvitationNormalized,/v_payload->>'ciphertext' is distinct from p_expected_payload_ciphertext/);
 assert.match(directInvitationNormalized,/drop function if exists public[.]redeem_pairwise_invitation_for_service_v2[(]text,uuid[)]/);
-assert.match(directInvitationNormalized,/create function public[.]redeem_pairwise_invitation_for_service_v2[(]p_invitation_id text,p_redeemer_id uuid,p_expected_payload_ciphertext text[)]/);
+assert.match(directInvitationNormalized,/create function public[.]redeem_pairwise_invitation_for_service_v2[(]/);
+assert.match(directInvitationNormalized,/p_invitation_id text,[ ]+p_redeemer_id uuid,[ ]+p_expected_payload_ciphertext text/);
 assert.doesNotMatch(directInvitationNormalized,/create_pairwise_invitation_with_payload_v2/);
 assert.doesNotMatch(directInvitationNormalized,/creator_public_key/);
 console.log("direct clean-schema invitation payload contract passed");
