@@ -437,30 +437,41 @@ async function connect(port, id, token) {
   send(port, "WORKER_DEBUG", { message: "[SharedWorker] CONNECT auth accepted." });
   if (!ports.has(port)) throw new Error("SharedWorker port закрыт во время CONNECT.");
   if (!channel) {
-    channel = client.channel("inbox:" + userId, { config: { private: true } })
-      .on("broadcast", { event: "INSERT" }, event => {
-        // The authenticated recipient channel is the routing boundary.
-        // Do not gate durable recovery on an SDK-specific nested payload shape.
-        stats.realtime++;
-        const payload = event?.payload;
-        broadcast("WORKER_DEBUG", { message: "[Pairwise Inbox] Realtime INSERT received; eventKeys=" +
-          Object.keys(event || {}).sort().join(",") + "; payloadKeys=" +
-          Object.keys(payload || {}).sort().join(",") + "." });
-        // The processor itself coalesces concurrent drains. Invoke it directly:
-        // a diagnostic/retry queue must never delay a new recipient Inbox event.
-        void recoverPairwiseInbox("Realtime").catch(error => {
-          broadcast("WORKER_ERROR", { message: "Pairwise Realtime recovery: " + String(error?.message || error).slice(0, 300) });
-          scheduleRecoveryRetry();
-        });
-      })
-      .subscribe(status => {
+    const replayState = await getPairwiseRealtimeReplayState();
+    replaySinceMs = Number(replayState?.since);
+    if (!Number.isSafeInteger(replaySinceMs) || replaySinceMs < 0 || replaySinceMs > Date.now()) {
+      replaySinceMs = Math.max(0, Date.now() - 60_000);
+    }
+    replayRetentionExpired = Date.now() - replaySinceMs > REPLAY_RETENTION_MS;
+    broadcast("WORKER_DEBUG", { message: "[Pairwise Replay] channel setup; source=" +
+      String(replayState?.source || "unknown") + "; since=" + replaySinceMs +
+      "; retentionExpired=" + replayRetentionExpired + "; limit=" + REPLAY_LIMIT + "." });
+    channel = client.channel("inbox:" + userId, {
+      config: {
+        private: true,
+        broadcast: { replay: { since: replaySinceMs, limit: REPLAY_LIMIT } }
+      }
+    })
+      .on("broadcast", { event: "INSERT" }, handlePairwiseRealtimeInsert)
+      .subscribe((status, error) => {
         realtimeStatus = status;
-        broadcast("REALTIME_STATUS", { status, snapshot: snapshot() });
+        const errorDetails = describeRealtimeError(error);
+        broadcast("REALTIME_STATUS", { status, error: errorDetails, snapshot: snapshot() });
+        if (["CHANNEL_ERROR", "TIMED_OUT", "CLOSED"].includes(status)) {
+          pairwiseInboxProcessor.resetGapRecoveryAttempts();
+          broadcast("WORKER_DEBUG", { message: "[Pairwise Realtime] channel disconnected/failed; pending gap recovery may be attempted once after a later Replay event." });
+        }
+        if (errorDetails) {
+          broadcast("WORKER_ERROR", { message: "Pairwise Realtime " + status + ": " + JSON.stringify(errorDetails).slice(0, 900) });
+        }
         if (status === "SUBSCRIBED") {
-          void recoverPairwiseInbox("SUBSCRIBED").catch(error => {
-            broadcast("WORKER_ERROR", { message: "Initial pairwise Inbox recovery: " + String(error?.message || error).slice(0, 300) });
-            scheduleRecoveryRetry();
-          });
+          // A retention-expired cursor is a known Replay coverage gap. The
+          // batch flush performs exactly one durable Inbox pass; ordinary
+          // SUBSCRIBED notifications never read Inbox.
+          if (replayRetentionExpired) {
+            replayBatchActive = true;
+            scheduleReplayBatchFlush();
+          }
           void retryPairwiseOutboxes().catch(error => broadcast("WORKER_ERROR", {
             message: "Initial pairwise outbox retry: " + String(error?.message || error).slice(0, 300)
           }));
@@ -470,9 +481,9 @@ async function connect(port, id, token) {
         }
       });
   }
-  send(port, "WORKER_DEBUG", { message: "[SharedWorker] CONNECT reading durable Inbox cursor." });
+  send(port, "WORKER_DEBUG", { message: "[SharedWorker] CONNECT reading local Inbox cursor." });
   const cursor = await getPairwiseInboxCursor();
-  send(port, "WORKER_DEBUG", { message: "[SharedWorker] CONNECT durable Inbox cursor loaded." });
+  send(port, "WORKER_DEBUG", { message: "[SharedWorker] CONNECT local Inbox cursor loaded." });
   // Auth can emit INITIAL_SESSION/TOKEN_REFRESHED immediately after the page
   // posts CONNECT, while this async handshake is still awaiting IndexedDB.
   // Apply every queued token before making the port eligible.
@@ -492,9 +503,6 @@ async function connect(port, id, token) {
   // A port becomes eligible only after the entire handshake, including cursor
   // access, has completed successfully.
   connectedPorts.add(port);
-  // A processor may connect after an earlier recovery attempt had no eligible
-  // page to acknowledge records. Retry now that one is available.
-  scheduleRecoveryRetry();
   send(port, "CONNECTED", { cursor, snapshot: snapshot() });
 }
 function detachPort(port, reason = "MessagePort отключён.") {
