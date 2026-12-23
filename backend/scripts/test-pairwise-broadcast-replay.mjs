@@ -168,6 +168,7 @@ async function main() {
   } finally {
     if (initialChannel) { try { await timeout(supabase.removeChannel(initialChannel), 5000, "initial channel cleanup"); } catch {} }
     if (replayChannel) { try { await timeout(supabase.removeChannel(replayChannel), 5000, "replay channel cleanup"); } catch {} }
+    try { supabase.realtime.disconnect(); } catch {}
     try { await timeout(supabase.auth.signOut(), 5000, "anonymous Auth cleanup"); } catch {}
     if (dbConnected) {
       if (topic) {
