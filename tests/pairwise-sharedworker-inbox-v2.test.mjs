@@ -115,14 +115,14 @@ test("a Realtime sender gap does not trigger an Inbox read", async () => {
   assert.equal(f.fetchCount, 0);
 });
 
-test("a replayed Realtime duplicate is idempotent and does not query Inbox", async () => {
+test("a duplicate Realtime INSERT is idempotent and does not query Inbox", async () => {
   const f = fixture([]);
   const incoming = row(0, a, 0, 1);
   const first = await f.processor.processRealtimeRows([incoming]);
-  const replay = await f.processor.processRealtimeRows([incoming]);
+  const duplicate = await f.processor.processRealtimeRows([incoming]);
   assert.equal(first.processed, 1);
-  assert.equal(replay.status, "ok");
-  assert.equal(replay.processed, 0);
+  assert.equal(duplicate.status, "ok");
+  assert.equal(duplicate.processed, 0);
   assert.equal(f.events.length, 1);
   assert.equal(f.fetchCount, 0);
   assert.equal(f.cursor, "0");
