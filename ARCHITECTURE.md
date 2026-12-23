@@ -67,15 +67,30 @@ The invitation flow has two distinct server operations: a non-consuming preview 
 - **Local persistence precedes notification.** B's contact is saved before B queues `PAIRWISE_CONTACT_LINKED`; a failed local save must not produce the notification.
 - **The linking notification is an encrypted Inbox message.** It uses the existing Pairwise message transport and Outbox, not a separate contact-link table or plaintext contact event.
 - **The invitation owner is identified locally.** A recognizes B by decrypting with an issued invitation secret; the server does not send A a peer contact list.
-- **A database Realtime trigger also emits a Broadcast named `PAIRWISE_CONTACT_LINKED` when an invitation binding is redeemed.** This is a separate server-side Broadcast signal, not the encrypted Inbox message described above; the current SharedWorker Inbox subscription processes `INSERT` wakeups and recovers the durable Inbox. Do not conflate the two events.
+- `PAIRWISE_CONTACT_LINKED` is only an encrypted Pairwise Inbox message. There is no separate plaintext contact-link Broadcast or server-side contact-list event.
 
 ### Encrypted Inbox
 
 - User messages and call-control events use Pairwise v2 AES-GCM envelopes.
 - Supabase stores durable Inbox rows and enforces authenticated routing and recipient-only reads.
-- Private Realtime Broadcast notifies the recipient that Inbox work is available. It is not the durable source of truth.
-- Per-contact directional sequence numbers provide message ordering and duplicate detection.
-- The client recovers missed work from the durable Inbox after reconnecting.
+- The database Realtime Broadcast contains the complete inserted Inbox record (`message_id`, `inbox_seq`, sender identifiers/sequences, encrypted `payload`, and `created_at`). It is the primary delivery path, not merely a wake-up signal.
+- Database Broadcast rows are also persisted by Supabase in `realtime.messages`. The private Inbox channel uses Supabase Broadcast Replay to redeliver events missed during a channel reconnect.
+- Per-contact directional sequence numbers provide message ordering and duplicate detection. The Inbox row's `inbox_seq` is the recipient-wide transport cursor; physical pair deletion may leave legitimate holes in that sequence.
+- The durable Pairwise Inbox table is a recovery source only when Realtime/Replay reports a real continuity problem. It is not polled as a precaution after ordinary Realtime events or every reconnect.
+
+### Realtime delivery and minimal Inbox reads
+
+The design goal is to minimize database reads. An Inbox read must have a specific, observed reason; it must never be issued as a duplicate or precautionary action.
+
+- **Process each Realtime `INSERT` directly from its event payload.** The event already contains the complete encrypted Inbox row. Do not query the Inbox table after an ordinary live `INSERT`, and do not query it once per replayed event.
+- **Configure Broadcast Replay on the private `inbox:<user-id>` channel.** Database Broadcast events are stored automatically. Replay uses an epoch-millisecond `since` cursor and a maximum `limit` of 100. Supabase retains these Broadcast rows for up to 72 hours.
+- Advance the Replay cursor from the timestamp of the latest event that has been safely persisted locally. Keep a small overlap when updating the timestamp because the Inbox row timestamp and the Realtime Broadcast insertion timestamp are not guaranteed to be identical. Duplicate overlap events are harmless and must be deduplicated by the existing Inbox identity/sequence checks.
+- Supabase's JavaScript client reuses the configured `since` when a channel rejoins. It can therefore replay events already received; deduplication is required. Update the channel's join payload as the local Replay cursor advances so future reconnects do not replay the entire session.
+- If the Replay cursor is older than the 72-hour retention window, or Replay returns the full 100-event limit (so older events may have been truncated), perform one durable Inbox recovery pass. A detected per-contact `sender_seq` gap also permits one Inbox recovery pass.
+- A recovery pass is not a polling loop. If a single Inbox pass does not resolve a pending gap, retain the pending state and wait for a later Realtime/Replay event or a new connection cycle. Do not schedule repeated five-second Inbox reads for the same unresolved gap.
+- Never read Inbox merely because the worker starts, a tab connects to the worker, a channel reports `SUBSCRIBED`, a tab becomes visible, `pageshow` fires, a push notification arrives/is clicked, or the browser reports `online`. Those are not proof that an Inbox event was missed.
+- Do not add a periodic database watchdog/heartbeat table. The SharedWorker owns the Realtime socket while referenced by open pages; a hidden tab does not by itself mean that the connection was lost. The browser may suspend or terminate workers, and a later channel rejoin is handled by Replay. The Service Worker is event-driven (push/fetch), not the owner of the persistent Realtime connection.
+- Log actual Realtime subscribe errors and available close/error details. `CHANNEL_ERROR` and `TIMED_OUT` are connection diagnostics; they are not themselves reasons to read Inbox when Replay can recover the missed events.
 
 ### Permanent contact deletion and silent sends
 
