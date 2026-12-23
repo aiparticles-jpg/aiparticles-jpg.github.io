@@ -21,6 +21,9 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
   }
   let runningPromise = null;
   let requested = false;
+  const diagnostic = (event, details = {}) => {
+    try { deps.onDiagnostic?.({ event, ...details }); } catch {}
+  };
 
   const processingFailureReason = error => {
     const code = String(error?.code || error?.name || "processing_error")
@@ -38,9 +41,11 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
       await deps.deletePending(inboxSeq);
     };
     let message = row.message;
+    diagnostic("decrypt_started", { inbox_seq: inboxSeq, sender_seq: senderSeq, contact_surrogate: contact.contact_surrogate });
     if (!message && typeof deps.decryptMessage === "function") {
       try {
         message = await deps.decryptMessage(contact, row);
+        diagnostic("decrypt_succeeded", { inbox_seq: inboxSeq, message_type: message?.type || "invalid" });
       } catch (error) {
         if (deps.isContactBlocked?.(contact.contact_surrogate)) {
           await deps.deletePending(inboxSeq);
@@ -93,6 +98,7 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
       await deps.updateDelivery(contact.contact_surrogate, id, "delivered", row.created_at);
       deps.onConversationUpdated?.(contact.contact_surrogate, "delivery");
     } else if (message.type === "PAIRWISE_CONTACT_LINKED") {
+      diagnostic("contact_linked_received", { inbox_seq: inboxSeq, sender_seq: senderSeq, contact_surrogate: contact.contact_surrogate });
       if (deps.isContactBlocked?.(contact.contact_surrogate)) return false;
       const keys = Object.keys(message.body).sort();
       if (keys.length !== 1 || keys[0] !== "invitation_id" ||
@@ -101,8 +107,10 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
           typeof deps.handleContactLinked !== "function" ||
           await deps.handleContactLinked({ contact, row, message }) !== true) {
         await quarantine("invalid_pairwise_contact_linked");
+        diagnostic("contact_linked_rejected", { inbox_seq: inboxSeq, contact_surrogate: contact.contact_surrogate });
         return false;
       }
+      diagnostic("contact_linked_validated", { inbox_seq: inboxSeq, contact_surrogate: contact.contact_surrogate });
       deps.onContactLinked?.(contact.contact_surrogate);
     } else if (PAIRWISE_CALL_TYPES.has(message.type) && typeof deps.handleCallMessage === "function") {
       if (deps.isContactBlocked?.(contact.contact_surrogate)) return false;
@@ -142,7 +150,14 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
           bySurrogate.set(contact.contact_surrogate, contact);
         }
         let cursor = sequence(await deps.readCursor(), true, true);
+        diagnostic("fetch_started", { cursor, local_contact_count: contacts.length, limit: 500 });
         const rows = await deps.fetchInbox(contacts, cursor, 500);
+        const rowSequences = rows.map(row => String(row?.inbox_seq ?? "")).filter(value => /^(0|[1-9][0-9]*)$/.test(value));
+        diagnostic("fetch_completed", {
+          cursor, fetched_count: rows.length,
+          min_inbox_seq: rowSequences.length ? rowSequences.reduce((a,b) => BigInt(a) < BigInt(b) ? a : b) : null,
+          max_inbox_seq: rowSequences.length ? rowSequences.reduce((a,b) => BigInt(a) > BigInt(b) ? a : b) : null
+        });
         for (const row of rows) {
           const inboxSeq = sequence(row?.inbox_seq, true);
           if (BigInt(inboxSeq) <= BigInt(cursor)) continue;
@@ -161,13 +176,20 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
           }
           let contact = bySurrogate.get(row.sender_surrogate);
           if (!contact && typeof deps.resolveUnknownContact === "function") {
+            diagnostic("unknown_sender_resolution_started", { inbox_seq: inboxSeq, sender_surrogate: row.sender_surrogate });
             contact = await deps.resolveUnknownContact(row);
+            diagnostic("unknown_sender_resolution_completed", { inbox_seq: inboxSeq, sender_surrogate: row.sender_surrogate, resolved: !!contact });
             if (contact) {
               bySurrogate.set(contact.contact_surrogate, contact);
               contacts.push(contact);
             }
           }
-          if (!deps.isContactDeleted?.(row.sender_surrogate)) await deps.persistPending(row);
+          if (!deps.isContactDeleted?.(row.sender_surrogate)) {
+            await deps.persistPending(row);
+            diagnostic("pending_persisted", { inbox_seq: inboxSeq, sender_surrogate: row.sender_surrogate, contact_resolved: !!contact });
+          } else {
+            diagnostic("row_ignored_deleted_contact", { inbox_seq: inboxSeq, sender_surrogate: row.sender_surrogate });
+          }
           cursor = inboxSeq;
           await deps.writeCursor(cursor);
         }
@@ -194,7 +216,10 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
             .sort((a, b) => BigInt(a.sender_seq) < BigInt(b.sender_seq) ? -1 : BigInt(a.sender_seq) > BigInt(b.sender_seq) ? 1 : 0)) {
             if (deps.isContactBlocked?.(contact.contact_surrogate)) break;
             try {
-              if (await processAccepted(contact, row)) processed++;
+              if (await processAccepted(contact, row)) {
+                processed++;
+                diagnostic("message_processed", { inbox_seq: row.inbox_seq, sender_seq: row.sender_seq });
+              }
             } catch (error) {
               await deps.quarantine(row, processingFailureReason(error));
             }
@@ -203,7 +228,9 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
         if (rows.length >= 500) requested = true;
         if (!requested) break;
       } while (requested);
-      return { status: pendingGap ? "pending_gap" : "ok", processed, cursor: await deps.readCursor() };
+      const finalCursor = await deps.readCursor();
+      diagnostic("drain_completed", { status: pendingGap ? "pending_gap" : "ok", processed, cursor: finalCursor });
+      return { status: pendingGap ? "pending_gap" : "ok", processed, cursor: finalCursor };
     })();
     const wrapped = run.finally(() => {
       if (runningPromise === wrapped) runningPromise = null;
