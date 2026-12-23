@@ -1,6 +1,6 @@
 import { WebRtcAudio } from "./webrtc.js?v=47";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
-import { saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, listPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=66";
+import { saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, listPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=67";
 import { createPairwiseInvitation, inspectPairwiseInvitation, deletePairwiseContactV2 } from "./pairwise-identity-client.mjs?v=17";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=3";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=14";
@@ -899,13 +899,13 @@ if("serviceWorker" in navigator){
   }
   if(event.data?.type==="VL_PUSH_EVENTS"){
    const pending=Array.isArray(event.data.events)?event.data.events:[];
-   debug("VoiceLink получил из Service Worker "+pending.length+" сохранённых push-событий; Inbox не перечитываем — пропущенные Broadcast-события восстановит Replay при следующем подключении.");
+   debug("VoiceLink получил из Service Worker "+pending.length+" сохранённых push-событий; Inbox не перечитываем — пропущенные сообщения будут считаны из Inbox после следующего SUBSCRIBED.");
    event.source?.postMessage({type:"VL_CLEAR_PUSH_EVENTS"});
    return;
   }
   if(event.data?.type!=="VL_PUSH_RECEIVED")return;
   appendServiceWorkerLog("push_event_received",{source:"service_worker_message"});
-  debug("Service Worker получил фоновый push. Inbox не перечитываем; Realtime Replay сработает при подключении канала.");
+  debug("Service Worker получил фоновый push. Inbox будет считан после следующего SUBSCRIBED.");
  });
 }
 async function connect(){
@@ -1300,7 +1300,7 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=114",{
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=115",{
     name:"voicelink-pairwise-inbox-v2",type:"module"
    });
    sharedInboxPort=sharedInboxWorker.port;
