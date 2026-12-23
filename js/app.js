@@ -4,7 +4,7 @@ import { saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContac
 import { createPairwiseInvitation, inspectPairwiseInvitation, deletePairwiseContactV2 } from "./pairwise-identity-client.mjs?v=14";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=2";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=14";
-import { loginOneSignalUser, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics } from "./onesignal.js?v=11";
+import { loginOneSignalUser, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics, enableOneSignalPush } from "./onesignal.js?v=11";
 import { getSupabaseIdentity, getSupabaseClient, submitSupabaseDiagnosticSnapshot } from "./supabase-client.js?v=21";
 import { collectKeyInventory, fingerprintKeyMaterial } from "./key-diagnostics.mjs?v=3";
 import { createPairwiseCallSignalingTransport } from "./pairwise-call-signaling-v2.mjs?v=2";
@@ -19,7 +19,7 @@ const els={
  transport:$("transport-label"),tcp:$("tcp-fallback"),hangup:$("hangup"),micToggle:$("mic-toggle"),speakerToggle:$("speaker-toggle"),cameraToggle:$("camera-toggle"),cameraSwitch:$("camera-switch"),
  audio:$("remote-audio"),remoteVideo:$("remote-video"),localVideo:$("local-video"),callVideoStage:$("call-video-stage"),remoteVideoPlaceholder:$("remote-video-placeholder"),pilot:$("diagnostic-pilot"),cameraPilot:$("diagnostic-camera-pilot"),error:$("error-message"),debugLog:$("debug-log"),swDebugLog:$("sw-debug-log"),
  copyDebugLog:$("copy-debug-log"),copySwDebugLog:$("copy-sw-debug-log"),debugUrl:$("debug-url"),debugState:$("debug-state"),oneSignalStatus:$("onesignal-status"),cameraDevicesStatus:$("camera-devices-status"),cameraDevicesList:$("camera-devices-list"),microphoneDevicesStatus:$("microphone-devices-status"),microphoneDevicesList:$("microphone-devices-list"),refreshCameraDevices:$("refresh-camera-devices"),
-  contactTools:$("contact-tools"),contactInvitationEntry:$("contact-invitation-entry"),contactInvitationDetails:$("contact-invitation-details"),contactPackage:$("contact-package"),pasteContact:$("paste-contact"),contactName:$("contact-name"),contactNameStatus:$("contact-name-status"),responseDisplayName:$("response-display-name"),saveResponseDisplayName:$("save-response-display-name"),saveResponseDisplayNameLabel:$("save-response-display-name-label"),responseDisplayNameSection:$("response-display-name-section"),importContact:$("import-contact"),scanQr:$("scan-qr"),qrVideo:$("qr-video"),qrStatus:$("qr-status"),profileDisplayName:$("profile-display-name"),inviteContactName:$("invite-contact-name"),inviteStatus:$("invite-status"),invitePushHint:$("invite-push-hint"),createInvite:$("create-invite"),inviteUrl:$("invite-url"),copyInviteInline:$("copy-invite-inline"),inviteQr:$("invite-qr"),chatEvents:$("chat-events"),chatComposer:$("chat-composer"),chatMessage:$("chat-message"),sendChatMessage:$("send-chat-message")
+  contactTools:$("contact-tools"),contactInvitationEntry:$("contact-invitation-entry"),contactInvitationDetails:$("contact-invitation-details"),contactPackage:$("contact-package"),pasteContact:$("paste-contact"),contactName:$("contact-name"),contactNameStatus:$("contact-name-status"),responseDisplayName:$("response-display-name"),saveResponseDisplayName:$("save-response-display-name"),saveResponseDisplayNameLabel:$("save-response-display-name-label"),responseDisplayNameSection:$("response-display-name-section"),importContact:$("import-contact"),scanQr:$("scan-qr"),qrVideo:$("qr-video"),qrStatus:$("qr-status"),profileDisplayName:$("profile-display-name"),inviteContactName:$("invite-contact-name"),inviteStatus:$("invite-status"),invitePushHint:$("invite-push-hint"),enablePush:$("enable-push"),createInvite:$("create-invite"),inviteUrl:$("invite-url"),copyInviteInline:$("copy-invite-inline"),inviteQr:$("invite-qr"),chatEvents:$("chat-events"),chatComposer:$("chat-composer"),chatMessage:$("chat-message"),sendChatMessage:$("send-chat-message")
 };
 const contactOverlayScreens=[
  els.profileScreen,els.invitationScreen,els.diagnosticScreen,els.addContactScreen,
@@ -268,12 +268,15 @@ function updateInvitePushHint(){
  const permission=Notification.permission;
  if(permission==="granted"){
   els.invitePushHint.classList.add("hidden");
+  els.enablePush?.classList.add("hidden");
  }else if(permission==="denied"){
+  els.enablePush?.classList.add("hidden");
   els.invitePushHint.textContent="Уведомления для VoiceLink запрещены. Чтобы получать оповещения о входящих звонках, разрешите их для этого сайта в настройках браузера.";
   els.invitePushHint.classList.remove("hidden");
  }else{
-  els.invitePushHint.textContent="Для оповещений о входящих звонках VoiceLink использует push-уведомления. Если разрешение ещё не предоставлено, браузер предложит разрешить их при создании приглашения.";
+  els.invitePushHint.textContent="Push-уведомления необязательны. Нажмите «Включить уведомления», чтобы разрешить их в браузере.";
   els.invitePushHint.classList.remove("hidden");
+  els.enablePush?.classList.remove("hidden");
  }
 }
 function updateWebPushStatus(){
@@ -1294,6 +1297,7 @@ async function startSupabaseInbox(){
     }else if(message.type==="SESSION_UPDATE_RESULT"){
      debug("[SharedWorker Auth] обновление JWT "+(message.ok?"принято":"не принято")+"; realtime="+String(message.realtimeStatus||"unknown")+(message.reason?"; причина="+String(message.reason):"")+".");
     }else if(message.type==="PAIRWISE_CONTACT_LINKED"){
+     debug("[pairwise contact link] received decrypted link event; contact="+String(message.contactSurrogate||"unknown")+".");
      void refreshContactOptions(els.peer.value).catch(error=>
       debug("[pairwise invitations] не удалось обновить адресную книгу после сообщения о связывании: "+(error.message||String(error))+".")
      );
@@ -1519,10 +1523,11 @@ async function saveImportedPairwiseContact(contact,displayName,invitationId){
  for(const key of ["permission_ciphertext","shared_secret","local_is_canonical_a"]){
   if(Object.prototype.hasOwnProperty.call(contact,key))record[key]=contact[key];
  }
+ debug("[pairwise contact link] saving local contact; surrogate="+contact.contact_surrogate+"; displayNamePresent="+!!displayName+"; displayNameLength="+String(displayName||"").length+".");
  const savedContact=await savePairwiseContact(record);
- // The linking notification is an ordinary encrypted Inbox message and is
- // sent only after the user's explicit Add/Update action has saved locally.
- await publishPairwiseTypedMessageInWorker(savedContact,"PAIRWISE_CONTACT_LINKED",{invitation_id:invitationId},"pairwise-contact-linked:"+invitationId);
+ debug("[pairwise contact link] local save verified; displayNamePresent="+(typeof savedContact.display_name==="string"&&!!savedContact.display_name.trim())+"; displayNameLength="+String(savedContact.display_name||"").length+"; matchesRequested="+(savedContact.display_name===displayName)+".");
+ const linkResult=await publishPairwiseTypedMessageInWorker(savedContact,"PAIRWISE_CONTACT_LINKED",{invitation_id:invitationId},"pairwise-contact-linked:"+invitationId);
+ debug("[pairwise contact link] encrypted link message acknowledged; surrogate="+contact.contact_surrogate+"; resultPresent="+!!linkResult+".");
  const peerId=pairwiseUiPeerId(contact.contact_surrogate);
  await refreshContactOptions(peerId);
  els.contactPackage.value="";updatePasteContactButton();els.contactName.value="";
@@ -1777,6 +1782,21 @@ async function handleCreateInvitationClick(){
   setInlineStatus(els.invitationScreenStatus,message+qrNote,!copied||!!qrNote);
  }
 }
+async function handleEnablePushClick(){
+ if(!els.enablePush)return;
+ els.enablePush.disabled=true;
+ try{
+  const subscriptionId=await enableOneSignalPush();
+  debug("[OneSignal permission] explicitly enabled; subscriptionIdSuffix="+subscriptionId.slice(-8)+".");
+  updateWebPushStatus();updateInvitePushHint();
+  showAppNotice("Push-уведомления включены.");
+ }catch(error){
+  debug("[OneSignal permission] enable failed; "+String(error?.name||"Error")+": "+String(error?.message||error).slice(0,180)+".");
+  updateWebPushStatus();updateInvitePushHint();
+  showAppNotice(error.message||"Не удалось включить push-уведомления.",true);
+ }finally{els.enablePush.disabled=false;}
+}
+els.enablePush?.addEventListener("click",handleEnablePushClick);
 els.createInvite.addEventListener("click",handleCreateInvitationClick);
 function openProfileScreen(){
  updateInvitePushHint();
