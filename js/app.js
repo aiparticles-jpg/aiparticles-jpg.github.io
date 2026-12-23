@@ -2137,8 +2137,11 @@ async function publishPairwiseTypedMessageInWorker(contact,messageType,body,dedu
   sharedInboxPublishRequests.set(requestId,{resolve,reject,timeout});
   void (async()=>{try{
    const bootstrapAlreadySent=!!contact.push_bootstrap_sent_at;
-   const pushBootstrapCredential=bootstrapAlreadySent||!("Notification" in window)||Notification.permission!=="granted"
-    ? null : await ensureOwnPushCredential();
+   let pushBootstrapCredential=null;
+   if(!bootstrapAlreadySent&&("Notification" in window)&&Notification.permission==="granted"){
+    try{pushBootstrapCredential=await ensureOwnPushCredential()}
+    catch(error){debug("[Pairwise push bootstrap] Render credential unavailable; continuing message submission without push bootstrap: "+String(error?.message||error).slice(0,180)+".")}
+   }
    debug("[Pairwise push bootstrap] outbound type="+messageType+
     "; contact="+contact.contact_surrogate+
     "; alreadySent="+bootstrapAlreadySent+
