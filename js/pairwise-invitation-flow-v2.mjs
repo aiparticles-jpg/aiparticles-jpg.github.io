@@ -1,4 +1,4 @@
-import { createPairwiseRotationMaterial, decryptPairwiseInvitationPublicKey } from "./pairwise-rotation-keys-v2.mjs?v=2";
+import { createPairwiseRotationMaterial, decryptPairwiseInvitationPayload } from "./pairwise-rotation-keys-v2.mjs?v=2";
 import {
   parsePairwiseInvitationPackage,
   inspectPairwiseInvitation,
@@ -67,16 +67,18 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
 
   // Authenticate the DB-stored public key before consuming the one-time invitation.
   // Any database-side substitution fails AES-GCM authentication here.
-  let creatorPublicKey = null;
-  let rotation = null;
-  if (!previewSurrogate) {
-    creatorPublicKey = await decryptPairwiseInvitationPublicKey(
-      invitation.invitation_id, preview.creator_public_key_ciphertext
-    );
-    rotation = await createPairwiseRotationMaterial(creatorPublicKey);
-  }
+  // Authenticate and validate the complete DB payload before consuming the invitation.
+  const invitationPayload = await decryptPairwiseInvitationPayload(
+    invitation.invitation_id, preview.invitation_payload_ciphertext
+  );
+  const creatorPublicKey = invitationPayload.creator_public_key;
+  const rotation = !previewSurrogate
+    ? await createPairwiseRotationMaterial(creatorPublicKey)
+    : null;
 
-  const redemption = await redeemPairwiseInvitation(supabase, invitation);
+  const redemption = await redeemPairwiseInvitation(
+    supabase, invitation, preview.invitation_payload_ciphertext
+  );
   if (!SURROGATE_RE.test(redemption.contact_surrogate) ||
       typeof redemption.local_is_canonical_a !== "boolean" ||
       typeof redemption.pair_created !== "boolean") {
@@ -106,11 +108,6 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
   if (!redemption.pair_created || !rotation || !creatorPublicKey) {
     fail("pairwise_existing_contact_local_state_missing");
   }
-  // The same encrypted DB payload must still be returned at redemption time.
-  if (redemption.creator_public_key_ciphertext !== preview.creator_public_key_ciphertext) {
-    fail("pairwise_invitation_payload_changed");
-  }
-
   const bootstrap = invitation.invitation_id;
   return Object.freeze({
     contact_surrogate: redemption.contact_surrogate,
