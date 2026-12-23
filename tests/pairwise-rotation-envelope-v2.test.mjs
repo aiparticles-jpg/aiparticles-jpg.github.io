@@ -122,7 +122,7 @@ test("the complete invitation payload is encrypted and authenticated as one obje
   assert.equal(ciphertext.includes(pair.publicKey), false);
   assert.deepEqual(await decryptPairwiseInvitationPayload(bootstrap, ciphertext), payload);
   await assert.rejects(decryptPairwiseInvitationPayload("B".repeat(43), ciphertext));
-  const changed = ciphertext.slice(0, -1) + (ciphertext.endsWith("A") ? "B" : "A");
+  const parts = ciphertext.split(".");\n  parts[2] = (parts[2][0] === "A" ? "B" : "A") + parts[2].slice(1);\n  const changed = parts.join(".");
   await assert.rejects(decryptPairwiseInvitationPayload(bootstrap, changed));
 });
 
