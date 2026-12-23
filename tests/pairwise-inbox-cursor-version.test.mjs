@@ -75,51 +75,20 @@ test("local and SharedWorker IndexedDB versions and cache-bust chain match", () 
   assert.match(storeSource, /pairwise_transport_sequence/);
   assert.match(storeSource, /pairwise_inbox_pending/);
   assert.match(runtime, /const DB_VERSION = 1/);
-  assert.match(runtime, /local-store\.js\?v=66/);
+  assert.match(runtime, /local-store\\.js\\?v=67/);
   assert.match(runtime, /pairwise-inbox-client-v2\.mjs\?v=26/);
-  assert.match(runtime, /pairwise-sharedworker-inbox-v2\.mjs\?v=20/);
-  assert.match(runtime, /runPairwiseSenderHeadDiagnostics/);
-  assert.match(app, /sharedworker-inbox-runtime\.js\?v=114/);
-  assert.match(app, /local-store\.js\?v=66/);
+  assert.match(runtime, /pairwise-sharedworker-inbox-v2\\.mjs\\?v=22/);
+  assert.match(app, /sharedworker-inbox-runtime\\.js\\?v=115/);
+  assert.match(app, /local-store\\.js\\?v=67/);
   assert.match(bootstrap, /app\.js\?v=\d+/);
   assert.match(html, /bootstrap\.js\?v=\d+/);
 });
 
-test("Replay cursor is stored in the existing metadata store without an IndexedDB version bump", () => {
-  assert.match(storeSource, /export async function getPairwiseRealtimeReplayState\(/);
-  assert.match(storeSource, /export async function setPairwiseRealtimeReplaySince\(/);
-  assert.match(storeSource, /pairwise_realtime_replay_since/);
-  assert.match(storeSource, /since_ms/);
-  assert.match(storeSource, /const DB_VERSION = 1/);
-  assert.doesNotMatch(storeSource, /createObjectStore\(["']pairwise_realtime_replay_since/);
-});
-
-test("Replay cursor prefers its persisted timestamp and otherwise bootstraps from the last Inbox sync", async () => {
-  const persisted = cursorContext({
-    pairwise_realtime_replay_since: { key: "pairwise_realtime_replay_since", since_ms: 123456 },
-    pairwise_inbox_cursor: { key: "pairwise_inbox_cursor", inbox_seq: "9", updated_at: 999999 }
-  });
-  const replayFn = extractFunction(storeSource, "getPairwiseRealtimeReplayState");
-  const replayState = await vm.runInNewContext(`${replayFn}\ngetPairwiseRealtimeReplayState()`, persisted.context);
-  assert.deepEqual({ since: replayState.since, source: replayState.source }, { since: 123456, source: "realtime_replay" });
-
-  const legacy = cursorContext({
-    pairwise_inbox_cursor: { key: "pairwise_inbox_cursor", inbox_seq: "9", updated_at: 999999 }
-  });
-  const legacyState = await vm.runInNewContext(`${replayFn}\ngetPairwiseRealtimeReplayState()`, legacy.context);
-  assert.deepEqual({ since: legacyState.since, source: legacyState.source }, { since: 939999, source: "legacy_inbox_cursor" });
-});
-
-test("Replay cursor cannot move backwards and uses the existing pairwise_meta store", async () => {
-  const { context, records, writes } = cursorContext({
-    pairwise_realtime_replay_since: { key: "pairwise_realtime_replay_since", since_ms: 200000 }
-  });
-  const fn = extractFunction(storeSource, "setPairwiseRealtimeReplaySince");
-  const older = await vm.runInNewContext(`${fn}\nsetPairwiseRealtimeReplaySince(100000)`, context);
-  assert.equal(older, 200000);
-  assert.equal(writes.length, 0);
-  const newer = await vm.runInNewContext(`${fn}\nsetPairwiseRealtimeReplaySince(300000)`, context);
-  assert.equal(newer, 300000);
-  assert.equal(records.get("pairwise_realtime_replay_since").since_ms, 300000);
-  assert.equal(writes[0].key, "pairwise_realtime_replay_since");
+test("Inbox recovery is triggered only by every successful SUBSCRIBED event", () => {
+  assert.match(runtime, /if \(status === "SUBSCRIBED"\) \{[\s\S]*?enqueue\(\(\) => recoverPairwiseInbox\("SUBSCRIBED"\)\)/);
+  assert.match(runtime, /client\.channel\("inbox:" \+ userId, \{ config: \{ private: true \} \}\)/);
+  assert.doesNotMatch(runtime, /broadcast: \{ replay:/);
+  assert.doesNotMatch(runtime, /onHeartbeat|setInterval|scheduleReplay|visibilitychange|pageshow|requestSupabaseInboxRecovery|runPairwiseSenderHeadDiagnostics/);
+  assert.equal((runtime.match(/pairwiseInboxProcessor\.drain\(\)/g) || []).length, 1);
+  assert.doesNotMatch(storeSource, /pairwise_realtime_replay_since|getPairwiseRealtimeReplayState|setPairwiseRealtimeReplaySince/);
 });
