@@ -225,7 +225,6 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
         });
         if (contact) {
           bySurrogate.set(contact.contact_surrogate, contact);
-          contacts.push(contact);
         }
       }
       await deps.persistPending(row);
@@ -358,6 +357,7 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
           await deps.writeCursor(cursor);
         }
 
+        pendingGap = false;
         for (const contact of contacts) {
           const result = await processPendingForContact(contact);
           processed += result.processed;
