@@ -1,9 +1,9 @@
-import { createPairwiseRotationMaterial, decryptPairwiseInvitationPublicKey } from "./pairwise-rotation-keys-v2.mjs?v=2";
+import { createPairwiseRotationMaterial, validatePairwiseRsaPublicKey } from "./pairwise-rotation-keys-v2.mjs?v=2";
 import {
   parsePairwiseInvitationPackage,
   inspectPairwiseInvitation,
   redeemPairwiseInvitation
-} from "./pairwise-identity-client.mjs?v=15";
+} from "./pairwise-identity-client.mjs?v=16";
 
 const SURROGATE_RE = /^[0-9a-f]{16}$/;
 
@@ -51,8 +51,6 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
     : parsePairwiseInvitationPackage(invitationInput);
   if (!Array.isArray(localContacts)) fail("invalid_local_pairwise_contacts");
 
-  // Preview is read-only. It lets us detect an already-established pair before
-  // generating keys or consuming a fresh one-time invitation.
   const previewSurrogate = await inspectPairwiseInvitation(supabase, invitation);
   if (previewSurrogate !== null && !SURROGATE_RE.test(previewSurrogate)) {
     fail("invalid_pairwise_invitation_preview");
@@ -66,17 +64,6 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
     fail("pairwise_existing_contact_local_state_missing");
   }
 
-  let creatorPublicKey = null;
-  let rotation = null;
-  if (!previewSurrogate) {
-    // Finish local cryptographic preparation before consuming the one-time
-    // server invitation, so a WebCrypto failure cannot strand a new pair.
-    creatorPublicKey = await decryptPairwiseInvitationPublicKey(
-      invitation.invitation_id, invitation.creator_public_key_ciphertext
-    );
-    rotation = await createPairwiseRotationMaterial(creatorPublicKey);
-  }
-
   const redemption = await redeemPairwiseInvitation(supabase, invitation);
   if (!SURROGATE_RE.test(redemption.contact_surrogate) ||
       typeof redemption.local_is_canonical_a !== "boolean" ||
@@ -87,9 +74,6 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
     fail("pairwise_invitation_preview_changed");
   }
 
-  // A re-issued invitation for an existing pair has a new invitation_id,
-  // but redemption returns the pair's stable server-side surrogate. Keep the
-  // old local E2EE secret and role; only replace the directional push grant.
   if (existing) {
     if (existing.local_is_canonical_a !== redemption.local_is_canonical_a ||
         typeof existing.shared_secret !== "string" ||
@@ -107,17 +91,15 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
     });
   }
 
-  if (!redemption.pair_created || !rotation || !creatorPublicKey) {
+  if (!redemption.pair_created || !redemption.creator_public_key) {
     fail("pairwise_existing_contact_local_state_missing");
   }
-
+  const creatorPublicKey = validatePairwiseRsaPublicKey(redemption.creator_public_key);
+  const rotation = await createPairwiseRotationMaterial(creatorPublicKey);
   const bootstrap = invitation.invitation_id;
   return Object.freeze({
     contact_surrogate: redemption.contact_surrogate,
     local_is_canonical_a: redemption.local_is_canonical_a,
-    // The first locally generated key becomes active immediately. The
-    // invitation-derived key remains only as the peer's bootstrap receive key
-    // and as the old key needed to authenticate this first rotation header.
     shared_secret: rotation.sharedSecret,
     current_outgoing_secret: rotation.sharedSecret,
     peer_proposed_keys: [bootstrap],
@@ -140,4 +122,3 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
     ...(typeof displayName === "string" && displayName ? { display_name: displayName } : {})
   });
 }
-
