@@ -126,3 +126,12 @@ test("push permission has an explicit user-initiated opt-in control and does not
  assert.match(app,/local save verified/);
  assert.match(app,/encrypted link message acknowledged/);
 });
+
+
+test("push permission is requested from invitation creation and both add-contact entry points without gating",()=>{
+ assert.match(app,/async function requestPushPermissionForAction\(action\)/);
+ assert.match(app,/Notification\.permission!==\"default\"\)return/);
+ assert.match(app,/void requestPushPermissionForAction\(\"create_invitation\"\)/);
+ assert.match(app,/els\.importContact\.addEventListener\(\"click\",\(\)=>\{void requestPushPermissionForAction\(\"add_contact\"\);void importContactFromInput\(\)\}\)/);
+ assert.match(app,/els\.addContactFab\.addEventListener\(\"click\",\(\)=>\{void requestPushPermissionForAction\(\"open_add_contact\"\);openAddContactScreen\(false\)\}\)/);
+});
