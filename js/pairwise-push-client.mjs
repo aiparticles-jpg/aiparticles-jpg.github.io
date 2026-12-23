@@ -3,10 +3,10 @@ const PERMISSION_RE=/^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}$/;
 const ALLOWED_EVENTS=new Set(["incoming_call","new_message","call_cancelled","call_ignored","call_ended"]);
 
 export async function sendPairwisePushEvent({
-  userId,permissionCiphertext,event,callId,expiresAt,senderName="",
+  userId,accessToken,permissionCiphertext,event,callId,expiresAt,senderName="",
   fetchImpl=globalThis.fetch,now=Date.now()
 }) {
-  if(typeof userId!=="string"||!UUID_RE.test(userId))throw new TypeError("invalid_pairwise_push_sender");
+  if(typeof userId!=="string"||!UUID_RE.test(userId)||typeof accessToken!=="string"||accessToken.length<20)throw new TypeError("invalid_pairwise_push_sender_auth");
   if(typeof permissionCiphertext!=="string"||!PERMISSION_RE.test(permissionCiphertext))throw new TypeError("invalid_pairwise_push_permission");
   if(!ALLOWED_EVENTS.has(event))throw new TypeError("invalid_pairwise_push_event");
   if(typeof callId!=="string"||!UUID_RE.test(callId))throw new TypeError("invalid_pairwise_push_call_id");
@@ -16,7 +16,7 @@ export async function sendPairwisePushEvent({
   if(typeof fetchImpl!=="function")throw new TypeError("fetch_unavailable");
   const response=await fetchImpl("https://signal-backend-9tai.onrender.com/v2/push",{
     method:"POST",
-    headers:{"Content-Type":"application/json"},
+    headers:{"Content-Type":"application/json",Authorization:"Bearer "+accessToken},
     body:JSON.stringify({
       v:2,user_id:userId,timestamp:now,event,call_id:callId,
       permission:permissionCiphertext,expires_at:expiresAt,
