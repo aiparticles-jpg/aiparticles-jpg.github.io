@@ -1,16 +1,15 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm";
 import {
   listPairwiseContacts, getPairwiseInboxCursor, setPairwiseInboxCursor,
-  getPairwiseRealtimeReplayState, setPairwiseRealtimeReplaySince,
   advancePairwiseIncomingSequence,
-  getPairwiseTransportSequenceState, persistPairwiseInboxPending,
+  persistPairwiseInboxPending,
   acceptPairwiseInboxTransportRow, listPairwiseInboxPending, deletePairwiseInboxPending,
   addPairwiseConversationEvent, updatePairwiseConversationDeliveryStatus,
   savePairwiseInboxQuarantine, getPairwiseCallState, setPairwiseCallState, savePairwisePushPermission,
   listIssuedPairwiseInvitations, savePairwiseContact, deletePairwiseContact
 } from "./local-store.js?v=66";
 import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=26";
-import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=20";
+import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=21";
 import { decryptPairwiseEnvelopeV2 } from "./pairwise-envelope-v2.mjs?v=3";
 import { reducePairwiseCallSignal } from "./pairwise-call-domain-v2.mjs?v=2";
 
@@ -31,20 +30,7 @@ let userId = null;
 let accessToken = null;
 let realtimeStatus = "WAITING";
 let connectTail = Promise.resolve();
-let senderHeadsDiagnosticsRun = false;
 const stats = { realtime: 0, recovery: 0, processed: 0, duplicates: 0, blocked: 0 };
-const REPLAY_LIMIT = 100;
-const REPLAY_RETENTION_MS = 72 * 60 * 60 * 1000;
-const REPLAY_OVERLAP_MS = 1000;
-const REPLAY_BATCH_IDLE_MS = 1500;
-let replaySinceMs = null;
-let replayRetentionExpired = false;
-let replayBatchActive = false;
-let replayBatchTimer = null;
-let replayBatchCount = 0;
-let replayBatchMaxInboxSeq = null;
-let replayBatchMaxCreatedAt = null;
-let replayBatchNeedsRecovery = false;
 
 function send(port, type, payload = {}) {
   try { port?.postMessage({ type, instanceId: INSTANCE_ID, ...payload }); } catch {}
@@ -239,34 +225,6 @@ async function retryPairwiseOutboxes() {
   if (results.length) broadcast("PAIRWISE_OUTBOX_STATUS", { results });
   return results;
 }
-async function runPairwiseSenderHeadDiagnostics() {
-  if (senderHeadsDiagnosticsRun || !client || !userId) return;
-  const { data, error } = await client.rpc("get_pairwise_sender_heads_v1");
-  if (error) throw error;
-  if (!Array.isArray(data)) throw new Error("Invalid pairwise sender-head diagnostic response.");
-  senderHeadsDiagnosticsRun = true;
-  const contacts = await listPairwiseContacts();
-  const serverHeads = new Map();
-  for (const head of data) {
-    if (typeof head?.sender_surrogate !== "string" || !/^[0-9a-f]{16}$/.test(head.sender_surrogate)) {
-      throw new Error("Invalid pairwise sender-head contact.");
-    }
-    const server = String(head.last_sender_seq);
-    if (!/^(0|[1-9][0-9]*)$/.test(server)) throw new Error("Invalid pairwise sender-head value.");
-    serverHeads.set(head.sender_surrogate, server);
-  }
-  for (const contact of contacts) {
-    const local = (await getPairwiseTransportSequenceState(contact.contact_surrogate)).incoming_sender_seq;
-    const server = serverHeads.get(contact.contact_surrogate) ?? null;
-    // A missing server head is intentionally silent: it is indistinguishable from
-    // a pair that is no longer routable and must not reveal contact deletion.
-    if (server === null) continue;
-    if (local !== server) {
-      broadcast("WORKER_DEBUG", { message: "[Pairwise sequence diagnostic] local/server sender cursor mismatch; contact=" +
-        contact.contact_surrogate + " local=" + (local ?? "none") + " server=" + (server ?? "none") + ". No cursor was changed." });
-    }
-  }
-}
 async function recoverPairwiseInbox(source = "recovery") {
   if (!client || !userId || !accessToken) return { status: "not_ready", processed: 0 };
   const result = await pairwiseInboxProcessor.drain();
@@ -278,118 +236,6 @@ async function recoverPairwiseInbox(source = "recovery") {
     broadcast("PAIRWISE_RECOVERY_DONE", { source, processed: result.processed, cursor: result.cursor });
   }
   return result;
-}
-async function advancePairwiseReplaySince(value) {
-  const raw = typeof value === "number" ? value : Date.parse(value);
-  if (!Number.isFinite(raw)) return replaySinceMs;
-  const candidate = Math.max(0, Math.floor(raw) - REPLAY_OVERLAP_MS);
-  if (replaySinceMs !== null && candidate <= replaySinceMs) return replaySinceMs;
-  replaySinceMs = await setPairwiseRealtimeReplaySince(candidate);
-  if (channel) {
-    channel.updateJoinPayload({
-      config: { private: true, broadcast: { replay: { since: replaySinceMs, limit: REPLAY_LIMIT } } }
-    });
-  }
-  broadcast("WORKER_DEBUG", { message: "[Pairwise Replay] since advanced to " + String(replaySinceMs) + "." });
-  return replaySinceMs;
-}
-async function runPairwiseInboxFallback(source) {
-  const result = await recoverPairwiseInbox(source);
-  if (result.status === "ok") {
-    const recoveredAt = result.maxCreatedAt === null || result.maxCreatedAt === undefined
-      ? Date.now() - 60_000
-      : Math.max(result.maxCreatedAt, Date.now() - 60_000);
-    await advancePairwiseReplaySince(recoveredAt);
-    replayRetentionExpired = false;
-  }
-  return result;
-}
-function resetReplayBatch() {
-  replayBatchActive = false;
-  replayBatchCount = 0;
-  replayBatchMaxInboxSeq = null;
-  replayBatchMaxCreatedAt = null;
-  replayBatchNeedsRecovery = false;
-}
-function updateReplayBatch(row, replayed) {
-  if (!replayBatchActive) replayBatchActive = true;
-  if (replayed) replayBatchCount++;
-  const inboxSeq = String(row?.inbox_seq ?? "");
-  if (/^(0|[1-9][0-9]*)$/.test(inboxSeq) &&
-      (replayBatchMaxInboxSeq === null || BigInt(inboxSeq) > BigInt(replayBatchMaxInboxSeq))) {
-    replayBatchMaxInboxSeq = inboxSeq;
-  }
-  const createdAt = Date.parse(row?.created_at);
-  if (Number.isFinite(createdAt) &&
-      (replayBatchMaxCreatedAt === null || createdAt > replayBatchMaxCreatedAt)) {
-    replayBatchMaxCreatedAt = createdAt;
-  }
-}
-function scheduleReplayBatchFlush() {
-  if (replayBatchTimer !== null) clearTimeout(replayBatchTimer);
-  replayBatchTimer = setTimeout(() => {
-    replayBatchTimer = null;
-    void flushReplayBatch();
-  }, REPLAY_BATCH_IDLE_MS);
-}
-async function flushReplayBatch() {
-  if (!replayBatchActive && !replayRetentionExpired) return;
-  const batchCount = replayBatchCount;
-  const maxInboxSeq = replayBatchMaxInboxSeq;
-  const maxCreatedAt = replayBatchMaxCreatedAt;
-  const needsFallback = replayRetentionExpired || batchCount >= REPLAY_LIMIT || replayBatchNeedsRecovery;
-  const fallbackSource = replayRetentionExpired ? "Replay retention expired" :
-    batchCount >= REPLAY_LIMIT ? "Replay limit reached" : "Realtime sender_seq gap";
-  resetReplayBatch();
-  try {
-    await enqueue(async () => {
-      if (needsFallback) {
-        const result = await runPairwiseInboxFallback(fallbackSource);
-        if (result.status === "ok" && maxCreatedAt !== null) {
-          await advancePairwiseReplaySince(Math.max(maxCreatedAt, Date.now() - 60_000));
-        }
-      } else {
-        if (maxInboxSeq !== null) {
-          const cursor = await pairwiseInboxProcessor.commitInboxCursor(maxInboxSeq);
-          broadcast("WORKER_DEBUG", { message: "[Pairwise Inbox cursor] committed from Realtime batch; cursor=" + cursor + "." });
-        }
-        if (maxCreatedAt !== null) await advancePairwiseReplaySince(Math.max(maxCreatedAt, Date.now() - 60_000));
-        else await advancePairwiseReplaySince(Date.now() - 60_000);
-      }
-    });
-  } catch (error) {
-    broadcast("WORKER_ERROR", { message: "Pairwise Replay batch: " + String(error?.message || error).slice(0, 300) });
-  }
-}
-function handlePairwiseRealtimeInsert(event) {
-  stats.realtime++;
-  const row = event?.payload?.record;
-  const replayed = event?.meta?.replayed === true;
-  if (!row || typeof row !== "object" || Array.isArray(row)) {
-    broadcast("WORKER_DEBUG", { message: "[Pairwise Realtime] INSERT ignored: complete record payload is missing." });
-    return;
-  }
-  const deferredCursor = replayed || replayBatchActive || replayRetentionExpired;
-  if (deferredCursor) {
-    updateReplayBatch(row, replayed);
-    if (replayed || replayBatchTimer === null) scheduleReplayBatchFlush();
-  }
-  void enqueue(async () => {
-    const result = await pairwiseInboxProcessor.processRealtimeRows([row], { advanceCursor: !deferredCursor });
-    stats.processed += result.processed || 0;
-    if (deferredCursor) {
-      replayBatchNeedsRecovery ||= result.needsRecovery === true;
-      if (result.needsRecovery) scheduleReplayBatchFlush();
-      return;
-    }
-    if (result.needsRecovery) {
-      await runPairwiseInboxFallback("Realtime sender_seq gap");
-    } else if (result.status === "ok" && result.maxCreatedAt !== null) {
-      await advancePairwiseReplaySince(result.maxCreatedAt);
-    }
-  }).catch(error => {
-    broadcast("WORKER_ERROR", { message: "Pairwise Realtime row processing: " + String(error?.message || error).slice(0, 300) });
-  });
 }
 function describeRealtimeError(error) {
   if (!error || typeof error !== "object") return error == null ? null : { message: String(error).slice(0, 300) };
@@ -434,44 +280,21 @@ async function connect(port, id, token) {
   send(port, "WORKER_DEBUG", { message: "[SharedWorker] CONNECT auth accepted." });
   if (!ports.has(port)) throw new Error("SharedWorker port закрыт во время CONNECT.");
   if (!channel) {
-    const replayState = await getPairwiseRealtimeReplayState();
-    replaySinceMs = Number(replayState?.since);
-    const invalidReplayCursor = !Number.isSafeInteger(replaySinceMs) || replaySinceMs < 0 || replaySinceMs > Date.now();
-    if (invalidReplayCursor) replaySinceMs = Math.max(0, Date.now() - 120_000);
-    replayRetentionExpired = invalidReplayCursor || Date.now() - replaySinceMs > REPLAY_RETENTION_MS;
-    broadcast("WORKER_DEBUG", { message: "[Pairwise Replay] channel setup; source=" +
-      String(replayState?.source || "unknown") + "; since=" + replaySinceMs +
-      "; retentionExpired=" + replayRetentionExpired + "; limit=" + REPLAY_LIMIT + "." });
-    channel = client.channel("inbox:" + userId, {
-      config: {
-        private: true,
-        broadcast: { replay: { since: replaySinceMs, limit: REPLAY_LIMIT } }
-      }
-    })
+    channel = client.channel("inbox:" + userId, { config: { private: true } })
       .on("broadcast", { event: "INSERT" }, handlePairwiseRealtimeInsert)
       .subscribe((status, error) => {
         realtimeStatus = status;
         const errorDetails = describeRealtimeError(error);
         broadcast("REALTIME_STATUS", { status, error: errorDetails, snapshot: snapshot() });
-        if (["CHANNEL_ERROR", "TIMED_OUT", "CLOSED"].includes(status)) {
-          pairwiseInboxProcessor.resetGapRecoveryAttempts();
-          broadcast("WORKER_DEBUG", { message: "[Pairwise Realtime] channel disconnected/failed; pending gap recovery may be attempted once after a later Replay event." });
-        }
         if (errorDetails) {
           broadcast("WORKER_ERROR", { message: "Pairwise Realtime " + status + ": " + JSON.stringify(errorDetails).slice(0, 900) });
         }
         if (status === "SUBSCRIBED") {
-          // Finalize the Replay burst locally after the channel joins. This
-          // advances only the local Replay boundary; Inbox is read only when
-          // retention expired, the Replay limit was reached, or a sender gap
-          // was observed.
-          replayBatchActive = true;
-          scheduleReplayBatchFlush();
-          void retryPairwiseOutboxes().catch(error => broadcast("WORKER_ERROR", {
-            message: "Initial pairwise outbox retry: " + String(error?.message || error).slice(0, 300)
+          void enqueue(() => recoverPairwiseInbox("SUBSCRIBED")).catch(error => broadcast("WORKER_ERROR", {
+            message: "Pairwise Inbox recovery after SUBSCRIBED: " + String(error?.message || error).slice(0, 300)
           }));
-          void runPairwiseSenderHeadDiagnostics().catch(error => broadcast("WORKER_ERROR", {
-            message: "Initial pairwise sender-head diagnostic: " + String(error?.message || error).slice(0, 300)
+          void retryPairwiseOutboxes().catch(error => broadcast("WORKER_ERROR", {
+            message: "Pairwise outbox retry after SUBSCRIBED: " + String(error?.message || error).slice(0, 300)
           }));
         }
       });
