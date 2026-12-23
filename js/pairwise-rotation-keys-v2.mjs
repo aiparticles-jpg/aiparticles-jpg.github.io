@@ -81,7 +81,7 @@ export async function unwrapPairwiseRotationKey(privateKey, wrappedSymmetricKey)
 const INVITATION_PAYLOAD_AAD = "voicelink:pairwise-invitation-payload:v2|";
 const INVITATION_PAYLOAD_SALT = "voicelink-pairwise-invitation-v2";
 const INVITATION_PAYLOAD_INFO = "voicelink-pairwise-invitation-v2|payload";
-const PUSH_SUBSCRIPTION_CIPHERTEXT_RE = /^v1\\.[A-Za-z0-9_-]{16}\\.[A-Za-z0-9_-]{20,256}$/;
+const PUSH_SUBSCRIPTION_CIPHERTEXT_RE = /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{20,256}$/;
 
 export function validatePairwiseInvitationPayload(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
