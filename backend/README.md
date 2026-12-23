@@ -57,7 +57,7 @@ Required environment variables:
 - `ONESIGNAL_REST_API_KEY`
 - `PUSH_PERMISSION_AES256GCM_KEY` — 32-byte key encoded as 64 hexadecimal characters; Render only.
 - `SUPABASE_URL` — VoiceLink Supabase project URL.
-- `SUPABASE_ANON_KEY` — Supabase publishable/anon key used by Render to verify access tokens through Auth.
+- `SUPABASE_PUBLISHABLE_KEY` or `SUPABASE_ANON_KEY` — Supabase publishable/anon key used by Render to verify access tokens through Auth.
 
 Secrets must remain on Render. Never put them in frontend code or commit them to the repository. Do not log Subscription IDs, decrypted credentials, ciphertexts, user IDs, request bodies, or OneSignal response bodies.
 
