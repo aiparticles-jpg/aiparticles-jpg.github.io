@@ -590,8 +590,8 @@ function handlePortMessage(port, message) {
     else deletingPairwiseSurrogates.delete(contactSurrogate);
     Promise.resolve().then(async () => {
       if (phase === "begin") {
-        // Persist incoming transport rows but pause decryption and receipts.
-        await enqueue(() => pairwiseInboxProcessor.drain()).catch(() => {});
+        // The contact is blocked synchronously above. Realtime payloads are
+        // still persisted locally, but no durable Inbox read is needed here.
       } else {
         await enqueue(async () => {
           const result = await pairwiseInboxProcessor.processPendingContacts();
@@ -629,8 +629,6 @@ function handlePortMessage(port, message) {
     deletingPairwiseSurrogates.delete(contactSurrogate);
     deletedPairwiseSurrogates.add(contactSurrogate);
     Promise.resolve().then(async () => {
-      await enqueue(() => pairwiseInboxProcessor.drain()).catch(error =>
-        broadcast("WORKER_DEBUG", { message: "[Pairwise deletion] Inbox drain ended with: " + String(error?.message || error) }));
       await deletePairwiseContact(contactSurrogate, sharedSecret, ownInvitationUrlToClear);
       broadcast("PAIRWISE_CONTACT_DELETED", { contactSurrogate });
       return { contactSurrogate };
