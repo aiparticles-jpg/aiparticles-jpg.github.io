@@ -73,7 +73,7 @@ test("reverse push permission travels in the first pairwise message payload with
  const submit=await readFile(new URL("../supabase/functions/submit-pairwise-message/index.ts",import.meta.url),"utf8");
  const migration=await readFile(new URL("../supabase/migrations/20261220212000_embed_reverse_push_permission_in_payload.sql",import.meta.url),"utf8");
  const redeem=await readFile(new URL("../supabase/functions/redeem-pairwise-invitation/index.ts",import.meta.url),"utf8");
- assert.match(app,/pushBootstrapSubscriptionId=contact\.push_bootstrap_sent_at\?null:await getOptionalOneSignalSubscriptionId\(\)/);
+ assert.match(app,/const bootstrapAlreadySent=!!contact\.push_bootstrap_sent_at/);\n assert.match(app,/const pushBootstrapSubscriptionId=bootstrapAlreadySent\?null:await getOptionalOneSignalSubscriptionId\(\)/);
  assert.match(runtime,/handlePushPermission: async/);
  assert.doesNotMatch(runtime,/consume-pairwise-push-bootstrap/);
  assert.match(runtime,/savePairwisePushPermission\(contact\.contact_surrogate, permissionCiphertext\)/);
