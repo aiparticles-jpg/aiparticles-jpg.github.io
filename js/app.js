@@ -1738,6 +1738,7 @@ function updateSaveResponseDisplayNameOption(){const hasName=!!els.responseDispl
 els.importContact.addEventListener("click",importContactFromInput);
 updateImportContactButton();
 async function handleCreateInvitationClick(){
+ void requestPushPermissionForAction("create_invitation");
  clearInlineStatus(els.inviteStatus);
  clearInlineStatus(els.invitationScreenStatus);
  const created=await createContactInvitation({expectedRevision:profileInviteRevision});
