@@ -300,7 +300,7 @@ async function requestPushPermissionForAction(action){
   debug("[OneSignal permission] action="+action+"; Supabase identity present="+!!state.supabaseUserId+".");
   try{
    await loginOneSignalUser(state.supabaseUserId);
-   if(Notification.permission==="default")await enableOneSignalPush();
+   await enableOneSignalPush();
    if(Notification.permission!=="granted")return null;
    const credential=await ensureOwnPushCredential();
    debug("[OneSignal registration] Render credential "+(credential?"issued":"not ready")+" after Supabase Auth identity and OneSignal External ID were linked.");
