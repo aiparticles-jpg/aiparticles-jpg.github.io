@@ -84,9 +84,10 @@ async function main() {
     await timeout(page.evaluate(async ({ url, key, tokenValue, topicValue, sinceValue }) => {
       const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm");
       const client = createClient(url, key, {
-        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+        realtime: { accessToken: async () => tokenValue }
       });
-      await client.realtime.setAuth(tokenValue);
+      await client.realtime.setAuth();
       const probe = { client, channel: null, statuses: [], errors: [], received: [] };
       window.__voiceLinkReplayReconnectProbe = probe;
       const channel = client.channel(topicValue, {
