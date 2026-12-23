@@ -109,6 +109,3 @@ assert.match(directInvitationNormalized,/create function public[.]redeem_pairwis
 assert.doesNotMatch(directInvitationNormalized,/create_pairwise_invitation_with_payload_v2/);
 assert.doesNotMatch(directInvitationNormalized,/creator_public_key/);
 console.log("direct clean-schema invitation payload contract passed");
-assert.doesNotMatch(directInvitationNormalized,/create_pairwise_invitation_with_payload_v2/);
-assert.doesNotMatch(directInvitationNormalized,/creator_public_key/);
-console.log("direct clean-schema invitation payload contract passed");
