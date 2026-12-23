@@ -163,7 +163,11 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
   decryptMessage: decryptPairwiseInboxRowV2,
   listContacts: async () => (await listPairwiseContacts()).filter(contact => !deletedPairwiseSurrogates.has(contact.contact_surrogate)),
   readCursor: getPairwiseInboxCursor,
-  writeCursor: setPairwiseInboxCursor,
+  writeCursor: async value => {
+    const previous = await getPairwiseInboxCursor();
+    await setPairwiseInboxCursor(value);
+    broadcast("WORKER_DEBUG", { message: "[Pairwise Inbox cursor] persisted; user=" + String(userId || "none").slice(0, 8) + "; previous=" + previous + "; next=" + String(value) + "." });
+  },
   persistPending: row => deletedPairwiseSurrogates.has(row.sender_surrogate)
     ? Promise.resolve() : persistPairwiseInboxPending(row),
   acceptTransportRow: acceptPairwiseInboxTransportRow,
