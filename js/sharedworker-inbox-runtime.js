@@ -170,7 +170,6 @@ async function resolveUnlinkedPairwiseContact(row) {
     shared_secret: bootstrap,
     current_outgoing_secret: bootstrap,
     local_is_canonical_a: match.localIsCanonicalA,
-    locally_proposed_keys: [bootstrap],
     peer_proposed_keys: [bootstrap],
     own_rsa_public_key: match.invitation.creator_public_key,
     own_rsa_private_key: match.invitation.creator_private_key,
@@ -269,7 +268,6 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
         keyStatePatch = {
           shared_secret: updated.shared_secret,
           current_outgoing_secret: updated.current_outgoing_secret,
-          locally_proposed_keys: updated.locally_proposed_keys,
           peer_proposed_keys: updated.peer_proposed_keys,
           own_rsa_private_keys: updated.own_rsa_private_keys,
           own_rsa_public_key: updated.own_rsa_public_key ?? null,
