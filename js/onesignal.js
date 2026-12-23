@@ -142,6 +142,18 @@ export async function getOptionalOneSignalSubscriptionId() {
     });
     return null;
   }
+  let nativeSubscriptionState = "not_checked";
+  try {
+    const registration = await navigator.serviceWorker.getRegistration();
+    if (!registration) {
+      nativeSubscriptionState = "service_worker_registration_missing";
+    } else {
+      const nativeSubscription = await registration.pushManager.getSubscription();
+      nativeSubscriptionState = nativeSubscription ? "present" : "missing";
+    }
+  } catch (error) {
+    nativeSubscriptionState = "query_error:" + String(error?.name || "Error");
+  }
   try {
     const OneSignal = await initializeOneSignal();
     const subscription = OneSignal.User?.PushSubscription;
@@ -149,7 +161,8 @@ export async function getOptionalOneSignalSubscriptionId() {
       const id = subscription?.id;
       if (typeof id === "string" && id.trim()) {
         traceOneSignalInit("optional_subscription_available", {
-          permission, optedIn: typeof subscription?.optedIn === "boolean" ? subscription.optedIn : null,
+          permission, nativeSubscriptionState,
+          optedIn: typeof subscription?.optedIn === "boolean" ? subscription.optedIn : null,
           subscriptionIdSuffix: id.slice(-8), waitedMs: attempt * 250
         });
         return id;
@@ -158,7 +171,8 @@ export async function getOptionalOneSignalSubscriptionId() {
     }
     traceOneSignalInit("optional_subscription_timeout", {
       reason: "subscription_id_not_available_after_15s",
-      permission, optedIn: typeof subscription?.optedIn === "boolean" ? subscription.optedIn : null,
+      permission, nativeSubscriptionState,
+      optedIn: typeof subscription?.optedIn === "boolean" ? subscription.optedIn : null,
       hasPushSubscriptionObject: !!subscription,
       hasOneSignalGlobal: !!window.OneSignal
     });
@@ -166,7 +180,8 @@ export async function getOptionalOneSignalSubscriptionId() {
   } catch (error) {
     traceOneSignalInit("optional_subscription_error", {
       reason: "onesignal_initialization_failed",
-      permission, errorName: String(error?.name || "Error"),
+      permission, nativeSubscriptionState,
+      errorName: String(error?.name || "Error"),
       errorMessage: String(error?.message || error).slice(0, 180)
     });
     return null;
