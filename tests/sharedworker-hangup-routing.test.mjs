@@ -33,7 +33,7 @@ test("page receives only pairwise call events and applies them to the selected c
 
 test("bootstrap cache-busts the current pairwise app module", () => {
   const bootstrap = readFileSync(new URL("../js/bootstrap.js", import.meta.url), "utf8");
-  assert.equal((bootstrap.match(/import\("\.\/app\.js\?v=434"\)/g) || []).length, 2);
+  assert.equal((bootstrap.match(/import\("\.\/app\.js\?v=437"\)/g) || []).length, 2);
 });
 
 test("index cache-busts bootstrap after its app import changes", () => {
