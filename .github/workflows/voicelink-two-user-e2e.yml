@@ -1,5 +1,5 @@
 name: VoiceLink two independent users WebRTC end-to-end
-# Includes an isolated Replay recovery test for the same private Inbox channel.
+# Includes isolated Replay and reconnect recovery tests for the same private Inbox channel.
 
 on:
   pull_request:
