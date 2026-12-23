@@ -27,12 +27,9 @@ export function parsePairwiseInvitationPackage(value) {
 export async function createPairwiseInvitation(supabase, options = {}) {
   if (!supabase?.functions || typeof supabase.functions.invoke !== "function") fail("supabase_functions_client_required");
   const displayName=validateDisplayName(options.display_name);
-  const subscriptionId=options.subscription_id??null;
-  if(subscriptionId!==null&&(typeof subscriptionId!=="string"||
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(subscriptionId))) {
-    fail("invalid_subscription_id");
-  }
-  const {data,error}=await supabase.functions.invoke("create-pairwise-invitation",{body:{subscription_id:subscriptionId}});
+  const pushCredential=options.push_credential??null;
+  if(pushCredential!==null&&(typeof pushCredential!=="string"||!PUSH_CREDENTIAL_RE.test(pushCredential))) fail("invalid_push_credential");
+  const {data,error}=await supabase.functions.invoke("create-pairwise-invitation",{body:{push_credential:pushCredential}});
   if(error)throw error;
   if(data?.ok!==true||typeof data.invitation_id!=="string"||!INVITATION_ID_RE.test(data.invitation_id)) {
     fail(data?.error||"invalid_server_invitation_response");
