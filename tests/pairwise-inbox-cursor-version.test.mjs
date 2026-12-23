@@ -74,5 +74,5 @@ test("local and SharedWorker IndexedDB versions and cache-bust chain match", () 
   assert.match(app, /sharedworker-inbox-runtime\.js\?v=110/);
   assert.match(app, /local-store\.js\?v=65/);
   assert.match(bootstrap, /app\.js\?v=433/);
-  assert.match(html, /bootstrap\.js\?v=86/);
+  assert.match(html, /bootstrap\.js\?v=87/);
 });
