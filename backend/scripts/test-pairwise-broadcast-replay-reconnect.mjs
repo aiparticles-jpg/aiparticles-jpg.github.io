@@ -134,7 +134,7 @@ async function main() {
       if (!socket?.conn || typeof socket.conn.close !== "function") {
         throw new Error("Underlying Supabase Phoenix WebSocket is not available for the disconnect probe.");
       }
-      socket.conn.close(1011, "simulated transport failure");
+      socket.conn.close(3000, "simulated transport failure");
     });
     await timeout(page.waitForFunction(() => {
       const statuses = window.__voiceLinkReplayReconnectProbe?.statuses || [];
