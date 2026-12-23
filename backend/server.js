@@ -293,8 +293,15 @@ app.post("/v2/register", async (req, res) => {
       headers: { Authorization: "Key " + apiKey, Accept: "application/json" }
     });
     if (!lookup.ok) {
+      console.warn(JSON.stringify({
+        event: "onesignal_user_lookup_rejected",
+        status: lookup.status,
+        appConfigured: Boolean(APP_ID),
+        externalIdPresent: Boolean(auth.user.id)
+      }));
       return res.status(lookup.status === 404 ? 409 : 503).json({
-        ok: false, error: lookup.status === 404 ? "onesignal_user_not_ready" : "onesignal_lookup_failed"
+        ok: false,
+        error: lookup.status === 404 ? "onesignal_user_not_ready" : "onesignal_lookup_http_" + lookup.status
       });
     }
     const result = await lookup.json();
