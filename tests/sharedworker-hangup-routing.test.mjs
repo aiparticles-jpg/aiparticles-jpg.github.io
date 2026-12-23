@@ -38,7 +38,7 @@ test("bootstrap cache-busts the current pairwise app module", () => {
 
 test("index cache-busts bootstrap after its app import changes", () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  assert.ok(html.includes("bootstrap.js?v=93"));
+  assert.ok(html.includes("bootstrap.js?v=94"));
   assert.ok(!html.includes("bootstrap.js?v=31"));
 });
 
