@@ -51,7 +51,8 @@ function showStartupMessage(title, message, details = "") {
   document.documentElement.dataset.voicelinkBooted = "true";
 }
 
-async function startVoiceLink() {\n  await resetBrowserStorageOnce();
+async function startVoiceLink() {
+  await resetBrowserStorageOnce();
   // SharedWorker + Web Locks provide the shared Inbox owner and per-contact call exclusion.
   // Browsers without both capabilities retain the safe single-tab fallback.
   const testMultiTab = new URLSearchParams(location.search).get("vl-inbox-test-multi-tab") === "1";
