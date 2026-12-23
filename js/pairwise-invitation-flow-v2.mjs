@@ -1,9 +1,9 @@
-import { createPairwiseRotationMaterial, validatePairwiseRsaPublicKey } from "./pairwise-rotation-keys-v2.mjs?v=2";
+import { createPairwiseRotationMaterial, decryptPairwiseInvitationPublicKey } from "./pairwise-rotation-keys-v2.mjs?v=2";
 import {
   parsePairwiseInvitationPackage,
   inspectPairwiseInvitation,
   redeemPairwiseInvitation
-} from "./pairwise-identity-client.mjs?v=16";
+} from "./pairwise-identity-client.mjs?v=17";
 
 const SURROGATE_RE = /^[0-9a-f]{16}$/;
 
@@ -51,7 +51,8 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
     : parsePairwiseInvitationPackage(invitationInput);
   if (!Array.isArray(localContacts)) fail("invalid_local_pairwise_contacts");
 
-  const previewSurrogate = await inspectPairwiseInvitation(supabase, invitation);
+  const preview = await inspectPairwiseInvitation(supabase, invitation);
+  const previewSurrogate = preview.contact_surrogate;
   if (previewSurrogate !== null && !SURROGATE_RE.test(previewSurrogate)) {
     fail("invalid_pairwise_invitation_preview");
   }
@@ -62,6 +63,17 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
   const existing = localMatches[0] || null;
   if (previewSurrogate && !existing) {
     fail("pairwise_existing_contact_local_state_missing");
+  }
+
+  // Authenticate the DB-stored public key before consuming the one-time invitation.
+  // Any database-side substitution fails AES-GCM authentication here.
+  let creatorPublicKey = null;
+  let rotation = null;
+  if (!previewSurrogate) {
+    creatorPublicKey = await decryptPairwiseInvitationPublicKey(
+      invitation.invitation_id, preview.creator_public_key_ciphertext
+    );
+    rotation = await createPairwiseRotationMaterial(creatorPublicKey);
   }
 
   const redemption = await redeemPairwiseInvitation(supabase, invitation);
@@ -91,11 +103,14 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
     });
   }
 
-  if (!redemption.pair_created || !redemption.creator_public_key) {
+  if (!redemption.pair_created || !rotation || !creatorPublicKey) {
     fail("pairwise_existing_contact_local_state_missing");
   }
-  const creatorPublicKey = validatePairwiseRsaPublicKey(redemption.creator_public_key);
-  const rotation = await createPairwiseRotationMaterial(creatorPublicKey);
+  // The same encrypted DB payload must still be returned at redemption time.
+  if (redemption.creator_public_key_ciphertext !== preview.creator_public_key_ciphertext) {
+    fail("pairwise_invitation_payload_changed");
+  }
+
   const bootstrap = invitation.invitation_id;
   return Object.freeze({
     contact_surrogate: redemption.contact_surrogate,
