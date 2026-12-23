@@ -59,7 +59,7 @@ async function startVoiceLink() {
   const sharedMultiTabSupported = typeof SharedWorker === "function" && !!navigator.locks?.request;
   if (testMultiTab || sharedMultiTabSupported) {
     try {
-      await import("./app.js?v=447");
+      await import("./app.js?v=448");
     } catch (error) {
       showStartupMessage(
         "Не удалось запустить тестовую вкладку VoiceLink",
