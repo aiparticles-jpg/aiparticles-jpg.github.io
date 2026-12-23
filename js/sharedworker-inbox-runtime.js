@@ -297,7 +297,7 @@ async function runPairwiseInboxFallback(source) {
   const result = await recoverPairwiseInbox(source);
   if (result.status === "ok") {
     if (result.maxCreatedAt !== null && result.maxCreatedAt !== undefined) {
-      await advancePairwiseReplaySince(result.maxCreatedAt);
+      await advancePairwiseReplaySince(Math.max(result.maxCreatedAt, Date.now() - 60_000));
     } else if (replayRetentionExpired) {
       // The Inbox query completed and there were no newer rows. Move the
       // replay boundary forward so an expired retention window is not queried
