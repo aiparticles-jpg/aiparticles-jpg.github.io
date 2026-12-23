@@ -270,13 +270,143 @@ async function runPairwiseSenderHeadDiagnostics() {
 async function recoverPairwiseInbox(source = "recovery") {
   if (!client || !userId || !accessToken) return { status: "not_ready", processed: 0 };
   const result = await pairwiseInboxProcessor.drain();
-  broadcast("WORKER_DEBUG", { message: "[Pairwise Inbox] recovery source=" + source +
+  stats.recovery++;
+  broadcast("WORKER_DEBUG", { message: "[Pairwise Inbox] one recovery pass; source=" + source +
     "; status=" + result.status + "; processed=" + String(result.processed || 0) +
     "; cursor=" + String(result.cursor ?? "none") + "." });
-  if (result.status === "pending_gap") scheduleRecoveryRetry();
   if (result.status === "ok" && result.processed) {
     broadcast("PAIRWISE_RECOVERY_DONE", { source, processed: result.processed, cursor: result.cursor });
   }
+  return result;
+}
+async function advancePairwiseReplaySince(value) {
+  const raw = typeof value === "number" ? value : Date.parse(value);
+  if (!Number.isFinite(raw)) return replaySinceMs;
+  const candidate = Math.max(0, Math.floor(raw) - REPLAY_OVERLAP_MS);
+  if (replaySinceMs !== null && candidate <= replaySinceMs) return replaySinceMs;
+  replaySinceMs = await setPairwiseRealtimeReplaySince(candidate);
+  if (channel) {
+    channel.updateJoinPayload({
+      config: { private: true, broadcast: { replay: { since: replaySinceMs, limit: REPLAY_LIMIT } } }
+    });
+  }
+  broadcast("WORKER_DEBUG", { message: "[Pairwise Replay] since advanced to " + String(replaySinceMs) + "." });
+  return replaySinceMs;
+}
+async function runPairwiseInboxFallback(source) {
+  const result = await recoverPairwiseInbox(source);
+  if (result.status === "ok") {
+    if (result.maxCreatedAt !== null && result.maxCreatedAt !== undefined) {
+      await advancePairwiseReplaySince(result.maxCreatedAt);
+    } else if (replayRetentionExpired) {
+      // The Inbox query completed and there were no newer rows. Move the
+      // replay boundary forward so an expired retention window is not queried
+      // again on every subsequent connection.
+      await advancePairwiseReplaySince(Date.now());
+    }
+    replayRetentionExpired = false;
+  }
+  return result;
+}
+function resetReplayBatch() {
+  replayBatchActive = false;
+  replayBatchCount = 0;
+  replayBatchMaxInboxSeq = null;
+  replayBatchMaxCreatedAt = null;
+  replayBatchNeedsRecovery = false;
+}
+function updateReplayBatch(row, replayed) {
+  if (!replayBatchActive) replayBatchActive = true;
+  if (replayed) replayBatchCount++;
+  const inboxSeq = String(row?.inbox_seq ?? "");
+  if (/^(0|[1-9][0-9]*)$/.test(inboxSeq) &&
+      (replayBatchMaxInboxSeq === null || BigInt(inboxSeq) > BigInt(replayBatchMaxInboxSeq))) {
+    replayBatchMaxInboxSeq = inboxSeq;
+  }
+  const createdAt = Date.parse(row?.created_at);
+  if (Number.isFinite(createdAt) &&
+      (replayBatchMaxCreatedAt === null || createdAt > replayBatchMaxCreatedAt)) {
+    replayBatchMaxCreatedAt = createdAt;
+  }
+}
+function scheduleReplayBatchFlush() {
+  if (replayBatchTimer !== null) clearTimeout(replayBatchTimer);
+  replayBatchTimer = setTimeout(() => {
+    replayBatchTimer = null;
+    void flushReplayBatch();
+  }, REPLAY_BATCH_IDLE_MS);
+}
+async function flushReplayBatch() {
+  if (!replayBatchActive && !replayRetentionExpired) return;
+  const batchCount = replayBatchCount;
+  const maxInboxSeq = replayBatchMaxInboxSeq;
+  const maxCreatedAt = replayBatchMaxCreatedAt;
+  const needsFallback = replayRetentionExpired || batchCount >= REPLAY_LIMIT || replayBatchNeedsRecovery;
+  const fallbackSource = replayRetentionExpired ? "Replay retention expired" :
+    batchCount >= REPLAY_LIMIT ? "Replay limit reached" : "Realtime sender_seq gap";
+  resetReplayBatch();
+  try {
+    await enqueue(async () => {
+      if (needsFallback) {
+        const result = await runPairwiseInboxFallback(fallbackSource);
+        if (result.status === "ok" && maxCreatedAt !== null) {
+          await advancePairwiseReplaySince(maxCreatedAt);
+        }
+      } else {
+        if (maxInboxSeq !== null) {
+          const cursor = await pairwiseInboxProcessor.commitInboxCursor(maxInboxSeq);
+          broadcast("WORKER_DEBUG", { message: "[Pairwise Inbox cursor] committed from Realtime batch; cursor=" + cursor + "." });
+        }
+        if (maxCreatedAt !== null) await advancePairwiseReplaySince(maxCreatedAt);
+      }
+    });
+  } catch (error) {
+    broadcast("WORKER_ERROR", { message: "Pairwise Replay batch: " + String(error?.message || error).slice(0, 300) });
+  }
+}
+function handlePairwiseRealtimeInsert(event) {
+  stats.realtime++;
+  const row = event?.payload?.record;
+  const replayed = event?.meta?.replayed === true;
+  if (!row || typeof row !== "object" || Array.isArray(row)) {
+    broadcast("WORKER_DEBUG", { message: "[Pairwise Realtime] INSERT ignored: complete record payload is missing." });
+    return;
+  }
+  const deferredCursor = replayed || replayBatchActive;
+  if (deferredCursor) {
+    updateReplayBatch(row, replayed);
+    scheduleReplayBatchFlush();
+  }
+  void enqueue(async () => {
+    const result = await pairwiseInboxProcessor.processRealtimeRows([row], { advanceCursor: !deferredCursor });
+    stats.processed += result.processed || 0;
+    if (deferredCursor) {
+      replayBatchNeedsRecovery ||= result.needsRecovery === true;
+      if (result.needsRecovery) scheduleReplayBatchFlush();
+      return;
+    }
+    if (result.needsRecovery) {
+      await runPairwiseInboxFallback("Realtime sender_seq gap");
+    } else if (result.status === "ok" && result.maxCreatedAt !== null) {
+      await advancePairwiseReplaySince(result.maxCreatedAt);
+    }
+  }).catch(error => {
+    broadcast("WORKER_ERROR", { message: "Pairwise Realtime row processing: " + String(error?.message || error).slice(0, 300) });
+  });
+}
+function describeRealtimeError(error) {
+  if (!error || typeof error !== "object") return error == null ? null : { message: String(error).slice(0, 300) };
+  const result = {};
+  for (const key of ["name", "message", "code", "reason", "status", "details", "hint"]) {
+    if (error[key] !== undefined && error[key] !== null) result[key] = String(error[key]).slice(0, 500);
+  }
+  if (error.cause !== undefined && error.cause !== null) {
+    const cause = error.cause;
+    result.cause = cause && typeof cause === "object"
+      ? { name: String(cause.name || ""), message: String(cause.message || cause).slice(0, 500), code: String(cause.code || "") }
+      : String(cause).slice(0, 500);
+  }
+  if (!Object.keys(result).length) result.message = String(error).slice(0, 500);
   return result;
 }
 async function connect(port, id, token) {
