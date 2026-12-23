@@ -9,7 +9,7 @@ import {
   listIssuedPairwiseInvitations, savePairwiseContact, deletePairwiseContact
 } from "./local-store.js?v=65";
 import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=24";
-import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=18";
+import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=19";
 import { decryptPairwiseEnvelopeV2 } from "./pairwise-envelope-v2.mjs?v=3";
 import { reducePairwiseCallSignal } from "./pairwise-call-domain-v2.mjs?v=2";
 import { createInboxRecoveryRetryScheduler } from "./supabase-inbox-recovery-retry.mjs";
@@ -221,10 +221,14 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
     reason
   }),
   onConversationUpdated: (contactSurrogate, kind) => broadcast("PAIRWISE_CONVERSATION_UPDATED", { contactSurrogate, kind }),
+  onDiagnostic: event => broadcast("WORKER_DEBUG", { message: "[Pairwise trace] " + event.event + " " + JSON.stringify(Object.fromEntries(Object.entries(event).filter(([key]) => key !== "event"))) }),
   resolveUnknownContact: resolveUnlinkedPairwiseContact,
-  handleContactLinked: async ({ message }) => {
+  handleContactLinked: async ({ message, row }) => {
+    broadcast("WORKER_DEBUG", { message: "[Pairwise link] invitation validation started; inbox_seq=" + String(row?.inbox_seq) + "." });
     const issued = await listIssuedPairwiseInvitations();
-    return issued.some(item => item?.invitation_id === message?.body?.invitation_id);
+    const valid = issued.some(item => item?.invitation_id === message?.body?.invitation_id);
+    broadcast("WORKER_DEBUG", { message: "[Pairwise link] invitation validation completed; valid=" + String(valid) + "." });
+    return valid;
   },
   onContactLinked: contactSurrogate => broadcast("PAIRWISE_CONTACT_LINKED", { contactSurrogate })
 });
@@ -293,6 +297,7 @@ async function connect(port, id, token) {
   }
   userId = normalizedId;
   accessToken = token;
+  broadcast("WORKER_DEBUG", { message: "[SharedWorker] Auth identity accepted; user=" + normalizedId.slice(0, 8) + "; worker=" + INSTANCE_ID.slice(0, 8) + "." });
   if (!client) {
     client = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
       auth: {
@@ -519,6 +524,7 @@ function handlePortMessage(port, message) {
         throw new TypeError("A pairwise message type and body are required.");
       }
       const contact = (await listPairwiseContacts()).find(item => item.contact_surrogate === contactSurrogate);
+      broadcast("WORKER_DEBUG", { message: "[Pairwise outbound] start; type=" + data.messageType + "; contact=" + contactSurrogate + "; identity=" + userId.slice(0, 8) + "." });
       if (!contact) throw new Error("Pairwise contact is not saved on this device.");
       if (data.messageType === "text") {
         const text = typeof data.body.text === "string" ? data.body.text.trim() : "";
@@ -529,9 +535,11 @@ function handlePortMessage(port, message) {
       }
       return queueAndSubmitPairwiseMessageV2(client, contact, data.messageType, data.body, data.dedupeKey || null, data.pushBootstrapSubscriptionId ? { subscriptionId: data.pushBootstrapSubscriptionId, accessToken } : null);
     }).then(result => {
+      broadcast("WORKER_DEBUG", { message: "[Pairwise outbound] server acknowledgement; type=" + data.messageType + "; inbox_seq=" + String(result?.inbox_seq) + "; message_id=" + String(result?.message_id || "none") + "." });
       send(port, "PAIRWISE_OUTBOUND_MESSAGE_RESULT", { requestId: data.requestId, ok: true, result });
       broadcast("PAIRWISE_CONVERSATION_UPDATED", { contactSurrogate, kind: "message" });
     }).catch(error => {
+      broadcast("WORKER_DEBUG", { message: "[Pairwise outbound] failed; type=" + String(data.messageType || "unknown") + "; error=" + String(error?.message || error).slice(0, 220) + "." });
       send(port, "PAIRWISE_OUTBOUND_MESSAGE_RESULT", {
         requestId: data.requestId, ok: false,
         error: { name: String(error?.name || "Error"), message: String(error?.message || error).slice(0, 240) }
