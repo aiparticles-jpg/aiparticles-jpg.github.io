@@ -294,16 +294,25 @@ function updateInvitePushHint(){
   els.enablePush?.classList.remove("hidden");
  }
 }
+let ownPushCredentialRegistrationInFlight=null;
 async function ensureOwnPushCredential(){
  if(!state.supabaseUserId)throw new Error("Supabase Auth identity is not ready; push registration was not started.");
- const supabase=getSupabaseClient();
- const {data,error}=await supabase.auth.getSession();
- if(error)throw error;
- const accessToken=data?.session?.access_token;
- if(typeof accessToken!=="string"||accessToken.length<20)throw new Error("Supabase access token is not available.");
- const cached=getCachedOwnPushCredential(state.supabaseUserId);
+ const userId=state.supabaseUserId;
+ const cached=getCachedOwnPushCredential(userId);
  if(cached)return cached;
- return registerOwnPushCredential(state.supabaseUserId,accessToken);
+ if(ownPushCredentialRegistrationInFlight)return ownPushCredentialRegistrationInFlight;
+ const operation=(async()=>{
+  const supabase=getSupabaseClient();
+  const {data,error}=await supabase.auth.getSession();
+  if(error)throw error;
+  if(state.supabaseUserId!==userId)throw new Error("Supabase Auth identity changed during push registration.");
+  const accessToken=data?.session?.access_token;
+  if(typeof accessToken!=="string"||accessToken.length<20)throw new Error("Supabase access token is not available.");
+  return registerOwnPushCredential(userId,accessToken);
+ })();
+ ownPushCredentialRegistrationInFlight=operation;
+ try{return await operation}
+ finally{if(ownPushCredentialRegistrationInFlight===operation)ownPushCredentialRegistrationInFlight=null}
 }
 let pushPermissionRequestInFlight=null;
 let oneSignalIdentityReady=false;
@@ -323,9 +332,17 @@ async function requestPushPermissionForAction(action){
    }
    await enableOneSignalPush();
    if(Notification.permission!=="granted")return null;
-   const credential=await ensureOwnPushCredential();
-   debug("[OneSignal registration] Render credential "+(credential?"issued":"not ready")+" after Supabase Auth identity and OneSignal External ID were linked.");
-   return credential;
+   const pushDiagnostics=await getOneSignalPushDiagnostics();
+   if(pushDiagnostics.optedIn!==true){
+    debug("[OneSignal registration] Subscription ID is not ready; Render registration remains pending.");
+    return null;
+   }
+   void ensureOwnPushCredential().then(credential=>{
+    debug("[OneSignal registration] Render credential "+(credential?"issued":"not ready")+" after Supabase Auth identity and OneSignal External ID were linked.");
+   }).catch(error=>{
+    debug("[OneSignal registration] background Render registration failed; "+String(error?.name||"Error")+": "+String(error?.message||error).slice(0,180)+".");
+   });
+   return true;
   }catch(error){
    debug("[OneSignal permission/registration] "+action+" did not complete; "+String(error?.name||"Error")+": "+String(error?.message||error).slice(0,180)+".");
    return null;
@@ -1193,8 +1210,11 @@ async function createContactInvitationNow({expectedRevision=null}={}){
  try{
   
   const ownPushCredential=("Notification" in window&&Notification.permission==="granted")
-   ? await ensureOwnPushCredential().catch(error=>{debug("Render push credential unavailable; invitation will be created without push: "+(error.message||String(error)));return null;})
+   ? getCachedOwnPushCredential(state.supabaseUserId)
    : null;
+  if(!ownPushCredential&&("Notification" in window)&&Notification.permission==="granted"){
+   debug("Render push credential is not cached yet; creating invitation without push bootstrap.");
+  }
   const invitationPackage=await createPairwiseInvitation(getSupabaseClient(),{display_name:displayName||undefined,push_credential:ownPushCredential,user_id:state.supabaseUserId});
   // A pairwise contact does not exist until the recipient redeems this invitation.
   // Keep the one-time secret locally and resolve the directional surrogate only
@@ -1835,8 +1855,8 @@ async function handleEnablePushClick(){
  if(!els.enablePush)return;
  els.enablePush.disabled=true;
  try{
-  const credential=await requestPushPermissionForAction("explicit_enable_push");
-  if(!credential)throw new Error("OneSignal не подтвердил Web Push Subscription для текущей Supabase identity.");
+  const pushEnabled=await requestPushPermissionForAction("explicit_enable_push");
+  if(!pushEnabled)throw new Error("OneSignal не подтвердил Web Push Subscription для текущей Supabase identity.");
   updateWebPushStatus();updateInvitePushHint();
   showAppNotice("Push-уведомления включены.");
  }catch(error){
@@ -2148,11 +2168,9 @@ async function publishPairwiseTypedMessageInWorker(contact,messageType,body,dedu
   sharedInboxPublishRequests.set(requestId,{resolve,reject,timeout});
   void (async()=>{try{
    const bootstrapAlreadySent=!!contact.push_bootstrap_sent_at;
-   let pushBootstrapCredential=null;
-   if(!bootstrapAlreadySent&&("Notification" in window)&&Notification.permission==="granted"){
-    try{pushBootstrapCredential=await ensureOwnPushCredential()}
-    catch(error){debug("[Pairwise push bootstrap] Render credential unavailable; continuing message submission without push bootstrap: "+String(error?.message||error).slice(0,180)+".")}
-   }
+   const pushBootstrapCredential=!bootstrapAlreadySent&&("Notification" in window)&&Notification.permission==="granted"
+    ? getCachedOwnPushCredential(state.supabaseUserId)
+    : null;
    debug("[Pairwise push bootstrap] outbound type="+messageType+
     "; contact="+contact.contact_surrogate+
     "; alreadySent="+bootstrapAlreadySent+
@@ -2665,8 +2683,11 @@ async function initializeApp(){
       (pushDiagnostics.error?"; error="+pushDiagnostics.error:"")+".");
     }
     if(pushDiagnostics.permission==="granted"&&pushDiagnostics.optedIn===true){
-     const credential=await ensureOwnPushCredential();
-     debug("[OneSignal registration] Render owner credential "+(credential?"available":"not ready")+" for authenticated Supabase identity.");
+     void ensureOwnPushCredential().then(credential=>{
+      debug("[OneSignal registration] Render owner credential "+(credential?"available":"not ready")+" for authenticated Supabase identity.");
+     }).catch(error=>{
+      debug("[OneSignal registration] background Render registration failed; "+String(error?.name||"Error")+": "+String(error?.message||error).slice(0,180)+".");
+     });
     }else if(pushDiagnostics.permission==="default"){
      debug("[OneSignal registration] Browser permission has not been granted; waiting for an explicit user action.");
     }else if(pushDiagnostics.permission==="granted"){
