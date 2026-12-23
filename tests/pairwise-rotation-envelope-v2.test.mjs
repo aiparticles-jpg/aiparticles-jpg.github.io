@@ -11,8 +11,8 @@ import {
   createPairwiseRsaKeyPair,
   createPairwiseRotationMaterial,
   unwrapPairwiseRotationKey,
-  encryptPairwiseInvitationPublicKey,
-  decryptPairwiseInvitationPublicKey
+  encryptPairwiseInvitationPayload,
+  decryptPairwiseInvitationPayload
 } from "../js/pairwise-rotation-keys-v2.mjs";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
@@ -111,12 +111,19 @@ test("body is cryptographically bound to the exact rotation frame", async () => 
   }));
 });
 
-test("invitation RSA public key is encrypted locally under invitation-derived material", async () => {
+test("the complete invitation payload is encrypted and authenticated as one object", async () => {
   const pair = await createPairwiseRsaKeyPair();
-  const ciphertext = await encryptPairwiseInvitationPublicKey(bootstrap, pair.publicKey);
+  const payload = {
+    creator_public_key: pair.publicKey,
+    push_subscription_ciphertext: "v1." + "A".repeat(16) + "." + "B".repeat(48)
+  };
+  const ciphertext = await encryptPairwiseInvitationPayload(bootstrap, payload);
   assert.notEqual(ciphertext, pair.publicKey);
-  assert.equal(await decryptPairwiseInvitationPublicKey(bootstrap, ciphertext), pair.publicKey);
-  await assert.rejects(decryptPairwiseInvitationPublicKey("B".repeat(43), ciphertext));
+  assert.equal(ciphertext.includes(pair.publicKey), false);
+  assert.deepEqual(await decryptPairwiseInvitationPayload(bootstrap, ciphertext), payload);
+  await assert.rejects(decryptPairwiseInvitationPayload("B".repeat(43), ciphertext));
+  const changed = ciphertext.slice(0, -1) + (ciphertext.endsWith("A") ? "B" : "A");
+  await assert.rejects(decryptPairwiseInvitationPayload(bootstrap, changed));
 });
 
 test("envelope and rotation header reject extra or malformed fields", async () => {
