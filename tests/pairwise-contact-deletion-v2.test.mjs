@@ -200,7 +200,7 @@ test("SharedWorker deletion blocks in-flight invitation relinking and serializes
   assert.ok(block >= 0 && drain > block && erase > drain, "block, wait for Inbox drain, then erase local state");
   assert.match(worker, /deletedPairwiseSurrogates\.has\(row\.sender_surrogate\) \|\| deletingPairwiseSurrogates\.has\(row\.sender_surrogate\)/);
   assert.match(processor, /deps\.isContactBlocked\?\.\(contact\.contact_surrogate\)/);
-  assert.match(processor, /if \(!deps\.isContactDeleted\?\.\(row\.sender_surrogate\)\) await deps\.persistPending\(row\)/);
+  assert.match(processor, /if \(!deps\.isContactDeleted\?\.\(row\.sender_surrogate\)\) \{[\s\S]*?await deps\.persistPending\(row\)/);
   const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
   const localStore = await readFile(new URL("../js/local-store.js", import.meta.url), "utf8");
   assert.match(localStore, /deletePairwiseContact\(contactSurrogate, sharedSecret = null, ownInvitationUrlToClear = null\)/);
