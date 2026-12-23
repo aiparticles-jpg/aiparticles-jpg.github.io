@@ -52,6 +52,6 @@ test("Render issues and validates owner-bound credentials without exposing Subsc
  assert.match(server,/app\.post\("\/v2\/validate-owner-credential"/);
  assert.match(server,/owner\.owner_user_id\.toLowerCase\(\) !== auth\.user\.id\.toLowerCase\(\)/);
  assert.match(invitation,/v2\/validate-owner-credential/);
- assert.match(invitation,/invitationPayload=pushCredential\?\{push_credential:pushCredential\}:\{\}/);
+ assert.match(invitation,/invitationPayload=validatedPushCredential\?\{push_credential:validatedPushCredential\}:\{\}/);
  assert.doesNotMatch(invitation,/subscription_id/);
 });
