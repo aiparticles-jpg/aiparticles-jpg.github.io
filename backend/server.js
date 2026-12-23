@@ -242,7 +242,7 @@ async function authenticatedSupabaseUser(req) {
   const authorization = req.get("Authorization") || "";
   const match = authorization.match(/^Bearer (.{20,})$/i);
   const supabaseUrl = process.env.SUPABASE_URL;
-  const anonKey = process.env.SUPABASE_ANON_KEY;
+  const anonKey = process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY;
   if (!match || !supabaseUrl || !anonKey) return null;
   const response = await fetch(supabaseUrl.replace(/\/$/, "") + "/auth/v1/user", {
     headers: { apikey: anonKey, Authorization: "Bearer " + match[1] }
