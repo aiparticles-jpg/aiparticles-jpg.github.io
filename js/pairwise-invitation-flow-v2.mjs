@@ -115,11 +115,18 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
   return Object.freeze({
     contact_surrogate: redemption.contact_surrogate,
     local_is_canonical_a: redemption.local_is_canonical_a,
-    shared_secret: bootstrap,
-    current_outgoing_secret: bootstrap,
-    locally_proposed_keys: [bootstrap],
+    // The first locally generated key becomes active immediately. The
+    // invitation-derived key remains only as the peer's bootstrap receive key
+    // and as the old key needed to authenticate this first rotation header.
+    shared_secret: rotation.sharedSecret,
+    current_outgoing_secret: rotation.sharedSecret,
     peer_proposed_keys: [bootstrap],
-    own_rsa_private_keys: [],
+    own_rsa_public_key: rotation.newPublicKey,
+    own_rsa_private_key: rotation.newPrivateKey,
+    own_rsa_private_keys: [{
+      public_key: rotation.newPublicKey,
+      private_key: rotation.newPrivateKey
+    }],
     peer_rsa_public_key: creatorPublicKey,
     pending_rotation_secret: bootstrap,
     pending_rotation_header: {
