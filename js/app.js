@@ -263,6 +263,7 @@ function updateInvitePushHint(){
  if(!( "Notification" in window)){
   els.invitePushHint.textContent="Этот браузер не поддерживает push-уведомления.";
   els.invitePushHint.classList.remove("hidden");
+  els.enablePush?.classList.add("hidden");
   return;
  }
  const permission=Notification.permission;
