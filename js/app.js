@@ -872,10 +872,7 @@ if("serviceWorker" in navigator){
    debug("Получено сообщение VL_NOTIFICATION_CLICKED: "+JSON.stringify({event:event.data.data?.event||null,senderId:event.data.data?.sender_id||null,sourceClientId:event.source?.id||null,visibilityState:document.visibilityState,hasFocus:document.hasFocus(),url:location.href}));
    const notificationEvent=event.data.data?.event;
    if(["incoming_call","call_answered","call_cancelled","call_ignored","call_ended"].includes(notificationEvent)){
-    debug("[push] пользователь открыл уведомление о событии звонка ("+notificationEvent+"); восстанавливаем durable inbox.");
-    // Notification clicks must explicitly reach the SharedWorker even when
-    // Firefox leaves this tab hidden and therefore emits no visibilitychange.
-    requestSupabaseInboxRecovery("notificationclick: "+notificationEvent);
+    debug("[push] пользователь открыл уведомление о событии звонка ("+notificationEvent+"); сверяем состояние звонка без чтения Inbox.");
    }
    if(event.data.data?.event==="new_message"){
     openChatFromNotification(event.data.data.sender_id).catch(error=>debug("Не удалось открыть переписку из уведомления: "+(error.message||String(error))));
@@ -902,15 +899,13 @@ if("serviceWorker" in navigator){
   }
   if(event.data?.type==="VL_PUSH_EVENTS"){
    const pending=Array.isArray(event.data.events)?event.data.events:[];
-   debug("VoiceLink получил из Service Worker "+pending.length+" сохранённых push-событий; запускаем восстановление Supabase inbox.");
-   requestSupabaseInboxRecovery("Service Worker delivered stored push events");
+   debug("VoiceLink получил из Service Worker "+pending.length+" сохранённых push-событий; Inbox не перечитываем — пропущенные Broadcast-события восстановит Replay при следующем подключении.");
    event.source?.postMessage({type:"VL_CLEAR_PUSH_EVENTS"});
    return;
   }
   if(event.data?.type!=="VL_PUSH_RECEIVED")return;
   appendServiceWorkerLog("push_event_received",{source:"service_worker_message"});
-  debug("Service Worker получил фоновый push. Запускаем восстановление Supabase inbox.");
-  requestSupabaseInboxRecovery("Service Worker push_received");
+  debug("Service Worker получил фоновый push. Inbox не перечитываем; Realtime Replay сработает при подключении канала.");
  });
 }
 async function connect(){
@@ -1289,24 +1284,6 @@ let sharedInboxPort=null;
 let sharedInboxAuthSubscription=null;
 let sharedInboxDecryptRequestCounter=0;
 const sharedInboxPublishRequests=new Map();
-function requestSupabaseInboxRecovery(reason){
- if(sharedInboxTransportActive&&sharedInboxPort){
-  debug("[SharedWorker Inbox] запрос durable pairwise recovery: "+String(reason||"возврат приложения")+".");
-  try{sharedInboxPort.postMessage({type:"RECOVER"})}
-  catch(error){debug("[SharedWorker Inbox] не удалось запросить pairwise recovery: "+(error.message||String(error)));}
-  return;
- }
- scheduleSupabaseInboxRecovery();
-}
-
-function scheduleSupabaseInboxRecovery(){
- // The app now requires the pairwise SharedWorker at startup. Never fall back
- // to the retired UUID Inbox processor if a push arrives before CONNECT or if
- // the SharedWorker is unavailable; wait for the active transport instead.
- debug("[Pairwise Inbox] recovery deferred: SharedWorker transport is not connected; legacy UUID recovery is disabled.");
-}
-
-
 async function startSupabaseInbox(){
  if(!state.supabaseUserId){setServiceStatus(els.supabaseStatus,"Нет идентичности");return}
  if(sharedInboxPort)return;
@@ -1388,9 +1365,6 @@ async function startSupabaseInbox(){
      sharedInboxPort?.postMessage({type:"AUTH_UNAVAILABLE"});
     }
    }).data?.subscription||null;
-   window.addEventListener("online",()=>{
-    sharedInboxPort?.postMessage({type:"RECOVER"});
-   });
    window.addEventListener("pagehide",()=>{
      try{sharedInboxPort?.postMessage({type:"DISCONNECT"});sharedInboxPort?.close()}catch{}
     try{sharedInboxAuthSubscription?.unsubscribe()}catch{}
@@ -2586,7 +2560,6 @@ document.addEventListener("visibilitychange",()=>{
  if(!document.hidden){
   syncContactScreenOpenClass();
   reconcileOutgoingCallExpiry();
-  requestSupabaseInboxRecovery("visibilitychange: приложение снова видно");
   retryCallMicrophoneAfterReturn("visibilitychange");
  }
 });
@@ -2595,7 +2568,6 @@ window.addEventListener("pageshow",event=>{
  syncContactScreenOpenClass();
  reconcileOutgoingCallExpiry();
  if(document.visibilityState==="visible"){
-  requestSupabaseInboxRecovery("pageshow: страница восстановлена");
   retryCallMicrophoneAfterReturn("pageshow");
  }
 });
