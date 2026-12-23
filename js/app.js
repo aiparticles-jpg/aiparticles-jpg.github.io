@@ -1,7 +1,7 @@
 import { WebRtcAudio } from "./webrtc.js?v=47";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
 import { saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, listPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=65";
-import { createPairwiseInvitation, inspectPairwiseInvitation, deletePairwiseContactV2 } from "./pairwise-identity-client.mjs?v=16";
+import { createPairwiseInvitation, inspectPairwiseInvitation, deletePairwiseContactV2 } from "./pairwise-identity-client.mjs?v=17";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=3";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=14";
 import { loginOneSignalUser, getOneSignalPushDiagnostics, enableOneSignalPush } from "./onesignal.js?v=12";
@@ -1200,7 +1200,7 @@ async function createContactInvitationNow({expectedRevision=null}={}){
   const ownPushCredential=("Notification" in window&&Notification.permission==="granted")
    ? await ensureOwnPushCredential().catch(error=>{debug("Render push credential unavailable; invitation will be created without push: "+(error.message||String(error)));return null;})
    : null;
-  const invitationPackage=await createPairwiseInvitation(getSupabaseClient(),{display_name:displayName||undefined,push_credential:ownPushCredential});
+  const invitationPackage=await createPairwiseInvitation(getSupabaseClient(),{display_name:displayName||undefined,push_credential:ownPushCredential,user_id:state.supabaseUserId});
   // A pairwise contact does not exist until the recipient redeems this invitation.
   // Keep the one-time secret locally and resolve the directional surrogate only
   // after the server confirms that redemption created the link.
