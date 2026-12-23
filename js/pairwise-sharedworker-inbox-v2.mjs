@@ -21,8 +21,6 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
   }
   let runningPromise = null;
   let requested = false;
-  const pendingGapContacts = new Set();
-  const recoveryAttemptedContacts = new Set();
   const diagnostic = (event, details = {}) => {
     try { deps.onDiagnostic?.({ event, ...details }); } catch {}
   };
@@ -134,7 +132,7 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
   async function processPendingForContact(contact) {
     const contactSurrogate = contact.contact_surrogate;
     if (deps.isContactBlocked?.(contactSurrogate)) {
-      return { pendingGap: false, processed: 0, needsRecovery: false };
+      return { pendingGap: false, processed: 0 };
     }
     const pending = await deps.listPending(contactSurrogate);
     pending.sort((a, b) => BigInt(a.sender_seq) < BigInt(b.sender_seq) ? -1 : BigInt(a.sender_seq) > BigInt(b.sender_seq) ? 1 : 0);
@@ -150,17 +148,6 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
     }
     const accepted = await deps.listPending(contactSurrogate);
     const pendingGap = accepted.some(item => item.transport_accepted !== true);
-    let needsRecovery = false;
-    if (pendingGap) {
-      pendingGapContacts.add(contactSurrogate);
-      if (!recoveryAttemptedContacts.has(contactSurrogate)) {
-        recoveryAttemptedContacts.add(contactSurrogate);
-        needsRecovery = true;
-      }
-    } else {
-      pendingGapContacts.delete(contactSurrogate);
-      recoveryAttemptedContacts.delete(contactSurrogate);
-    }
     let processed = 0;
     for (const row of accepted.filter(item => item.transport_accepted === true)
       .sort((a, b) => BigInt(a.sender_seq) < BigInt(b.sender_seq) ? -1 : BigInt(a.sender_seq) > BigInt(b.sender_seq) ? 1 : 0)) {
@@ -174,10 +161,10 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
         await deps.quarantine(row, processingFailureReason(error));
       }
     }
-    return { pendingGap, processed, needsRecovery };
+    return { pendingGap, processed };
   }
 
-  async function processRealtimeRows(rows, options = {}) {
+  async function processRealtimeRows(rows) {
     if (!Array.isArray(rows)) throw new TypeError("Realtime Inbox rows must be an array.");
     const contacts = await deps.listContacts();
     const bySurrogate = new Map();
@@ -190,7 +177,6 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
     }
     const affectedContacts = new Map();
     let maxInboxSeq = null;
-    let maxCreatedAt = null;
     for (const row of [...rows].sort((a, b) => {
       const left = BigInt(sequence(a?.inbox_seq, true));
       const right = BigInt(sequence(b?.inbox_seq, true));
@@ -198,10 +184,6 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
     })) {
       const inboxSeq = sequence(row?.inbox_seq, true);
       if (maxInboxSeq === null || BigInt(inboxSeq) > BigInt(maxInboxSeq)) maxInboxSeq = inboxSeq;
-      const createdAt = Date.parse(row?.created_at);
-      if (Number.isFinite(createdAt) && (maxCreatedAt === null || createdAt > maxCreatedAt)) {
-        maxCreatedAt = createdAt;
-      }
       try {
         sequence(row.sender_seq, true);
       } catch {
@@ -236,26 +218,24 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
 
     let processed = 0;
     let pendingGap = false;
-    let needsRecovery = false;
     for (const contact of affectedContacts.values()) {
       const result = await processPendingForContact(contact);
       processed += result.processed;
       pendingGap ||= result.pendingGap;
-      needsRecovery ||= result.needsRecovery;
     }
     let cursor = sequence(await deps.readCursor(), true, true);
-    if (options.advanceCursor !== false && !pendingGap && maxInboxSeq !== null &&
+    if (!pendingGap && maxInboxSeq !== null &&
         BigInt(maxInboxSeq) > BigInt(cursor)) {
       await deps.writeCursor(maxInboxSeq);
       cursor = maxInboxSeq;
     }
     diagnostic("realtime_batch_completed", {
       status: pendingGap ? "pending_gap" : "ok", rows: rows.length, processed,
-      max_inbox_seq: maxInboxSeq, cursor, advance_cursor: options.advanceCursor !== false
+      max_inbox_seq: maxInboxSeq, cursor
     });
     return {
       status: pendingGap ? "pending_gap" : "ok",
-      processed, cursor, maxInboxSeq, maxCreatedAt, needsRecovery
+      processed, cursor, maxInboxSeq
     };
   }
 
@@ -263,7 +243,6 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
     const contacts = await deps.listContacts();
     let processed = 0;
     let pendingGap = false;
-    let needsRecovery = false;
     for (const contact of contacts) {
       if (!contact || !SURROGATE_RE.test(contact.contact_surrogate)) {
         throw new Error("Invalid local pairwise contact.");
@@ -271,20 +250,8 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
       const result = await processPendingForContact(contact);
       processed += result.processed;
       pendingGap ||= result.pendingGap;
-      needsRecovery ||= result.needsRecovery;
     }
-    return { status: pendingGap ? "pending_gap" : "ok", processed, needsRecovery };
-  }
-
-  async function commitInboxCursor(value) {
-    const target = sequence(value, true);
-    const current = sequence(await deps.readCursor(), true, true);
-    if (BigInt(target) > BigInt(current)) await deps.writeCursor(target);
-    return sequence(await deps.readCursor(), true, true);
-  }
-
-  function resetGapRecoveryAttempts() {
-    recoveryAttemptedContacts.clear();
+    return { status: pendingGap ? "pending_gap" : "ok", processed };
   }
 
   function drain() {
@@ -376,5 +343,5 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
     runningPromise = wrapped;
     return wrapped;
   }
-  return Object.freeze({ drain, processRealtimeRows, processPendingContacts, commitInboxCursor, resetGapRecoveryAttempts });
+  return Object.freeze({ drain, processRealtimeRows, processPendingContacts });
 }
