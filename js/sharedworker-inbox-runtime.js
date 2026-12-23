@@ -8,7 +8,7 @@ import {
   savePairwiseInboxQuarantine, getPairwiseCallState, setPairwiseCallState, savePairwisePushPermission,
   listIssuedPairwiseInvitations, savePairwiseContact, deletePairwiseContact
 } from "./local-store.js?v=65";
-import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=24";
+import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=25";
 import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=19";
 import { decryptPairwiseEnvelopeV2 } from "./pairwise-envelope-v2.mjs?v=3";
 import { reducePairwiseCallSignal } from "./pairwise-call-domain-v2.mjs?v=2";
