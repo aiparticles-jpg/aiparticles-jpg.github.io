@@ -423,7 +423,7 @@ test("runtime uses SUBSCRIBED as the only Inbox recovery trigger", () => {
   const runtime = readFileSync(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
   const processor = readFileSync(new URL("../js/pairwise-sharedworker-inbox-v2.mjs", import.meta.url), "utf8");
   assert.match(runtime, /const DB_VERSION = 1/);
-  assert.match(runtime, /persistPending: row => deletedPairwiseSurrogates\\.has/);
+  assert.match(runtime, /persistPending: row => deletedPairwiseSurrogates\.has/);
   assert.match(runtime, /decryptMessage: decryptPairwiseInboxRowV2/);
   assert.match(runtime, /acceptTransportRow: acceptPairwiseInboxTransportRow/);
   assert.match(runtime, /handlePairwiseRealtimeInsert/);
