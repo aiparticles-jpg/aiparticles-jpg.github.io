@@ -38,4 +38,6 @@ test("browser code never reads the OneSignal Subscription ID and login precedes 
  assert.doesNotMatch(oneSignal,/PushSubscription\.id/);
  assert.doesNotMatch(app,/getOptionalOneSignalSubscriptionId|PushSubscription\.id/);
  assert.match(app,/await loginOneSignalUser\(state\.supabaseUserId\)[\s\S]*?await enableOneSignalPush\(\)/);
+ assert.match(app,/let pushPermissionRequestInFlight=null/);
+ assert.match(app,/if\(pushPermissionRequestInFlight\)return pushPermissionRequestInFlight/);
 });
