@@ -61,10 +61,11 @@ Deno.serve(async req=>{
     body:JSON.stringify({owner_credential:ownerCredential,sender_surrogate_for_recipient:row.redeemer_surrogate_for_owner})
    });
    const result=await response.json().catch(()=>({}));
-   if(!response.ok||result?.ok!==true||typeof result.permission!=="string")
-    return json({ok:false,error:"invitation_push_permission_unavailable"},503);
-   permissionCiphertext=result.permission;
-  }catch(error){console.error("invitation_push_permission_request_failed",String(error?.message||error));return json({ok:false,error:"invitation_push_permission_unavailable"},503)}
+   if(response.ok&&result?.ok===true&&typeof result.permission==="string")
+    permissionCiphertext=result.permission;
+  }catch{
+   // Contact redemption succeeds independently of optional push permission issuance.
+  }
  }
  return json({ok:true,contact_surrogate:row.contact_surrogate,local_is_canonical_a:row.local_is_canonical_a,pair_created:row.pair_created,permission_ciphertext:permissionCiphertext});
 });
