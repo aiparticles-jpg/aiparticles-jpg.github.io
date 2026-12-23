@@ -100,7 +100,7 @@ async function main() {
     initialChannel = null;
 
     // The lower bound is fixed before the database broadcasts are written.
-    const since = Date.now() - 1000;
+    const since = Date.now() - 60_000;
     for (let i = 0; i < MESSAGE_COUNT; i++) {
       const id = probeIds[i];
       const record = {
@@ -166,9 +166,9 @@ async function main() {
     console.log("PASS: Replay returned events in their original order.");
     console.log("NOTE: this probe verifies later channel join/replay. Browser-managed automatic WebSocket reconnect is a separate lifecycle test.");
   } finally {
-    if (initialChannel) { try { await supabase.removeChannel(initialChannel); } catch {} }
-    if (replayChannel) { try { await supabase.removeChannel(replayChannel); } catch {} }
-    try { await supabase.auth.signOut(); } catch {}
+    if (initialChannel) { try { await timeout(supabase.removeChannel(initialChannel), 5000, "initial channel cleanup"); } catch {} }
+    if (replayChannel) { try { await timeout(supabase.removeChannel(replayChannel), 5000, "replay channel cleanup"); } catch {} }
+    try { await timeout(supabase.auth.signOut(), 5000, "anonymous Auth cleanup"); } catch {}
     if (dbConnected) {
       if (topic) {
         try {
@@ -181,7 +181,7 @@ async function main() {
       if (userId) {
         try { await db.query("delete from auth.users where id = $1::uuid", [userId]); } catch {}
       }
-      await db.end();
+      await timeout(db.end(), 5000, "database connection cleanup");
     }
   }
 }
