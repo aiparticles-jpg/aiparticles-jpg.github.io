@@ -75,9 +75,14 @@ test("reverse push permission is issued by Render from the opaque owner credenti
  const redeem=await readFile(new URL("../supabase/functions/redeem-pairwise-invitation/index.ts",import.meta.url),"utf8");
  const oneSignal=await readFile(new URL("../js/onesignal.js",import.meta.url),"utf8");
  assert.match(app,/const bootstrapAlreadySent=!!contact\.push_bootstrap_sent_at/);
- assert.ok(app.includes("let pushBootstrapCredential=null;"));
- assert.ok(app.includes("await ensureOwnPushCredential()"));
- assert.match(app,/continuing message submission without push bootstrap/);
+ const outbound=app.match(/async function publishPairwiseTypedMessageInWorker\([\s\S]*?\n\}/)?.[0]||"";
+ const invitation=app.match(/async function createContactInvitationNow\([\s\S]*?\n\}/)?.[0]||"";
+ assert.match(outbound,/getCachedOwnPushCredential\(state\.supabaseUserId\)/);
+ assert.doesNotMatch(outbound,/await ensureOwnPushCredential/);
+ assert.match(invitation,/getCachedOwnPushCredential\(state\.supabaseUserId\)/);
+ assert.doesNotMatch(invitation,/await ensureOwnPushCredential/);
+ assert.match(app,/let ownPushCredentialRegistrationInFlight=null/);
+ assert.match(app,/void ensureOwnPushCredential\(\)\.then/);
  assert.match(app,/pushBootstrapCredential/);
  assert.doesNotMatch(app,/getOptionalOneSignalSubscriptionId|PushSubscription\.id|subscription_id/);
  assert.doesNotMatch(oneSignal,/PushSubscription\.id/);
@@ -132,9 +137,12 @@ test("push permission has an explicit user-initiated opt-in control and does not
 });
 
 
-test("push registration is ordered after Supabase Auth and OneSignal login before invite/contact linking",()=>{
- assert.match(app,/async function requestPushPermissionForAction\(action\)/);
- assert.match(app,/await loginOneSignalUser\(state\.supabaseUserId\)/);
+test("push opt-in stays user initiated while Render credential registration runs in the background",()=>{
+ const request=app.match(/async function requestPushPermissionForAction\(action\)\{[\s\S]*?\n\}/)?.[0]||"";
+ assert.match(request,/await loginOneSignalUser\(state\.supabaseUserId\)/);
+ assert.match(request,/await enableOneSignalPush\(\)/);
+ assert.match(request,/void ensureOwnPushCredential\(\)\.then/);
+ assert.doesNotMatch(request,/await ensureOwnPushCredential/);
  assert.match(app,/await requestPushPermissionForAction\(\"create_invitation\"\)/);
  assert.match(app,/await requestPushPermissionForAction\(\"add_contact\"\);await importContactFromInput\(\)/);
  assert.match(app,/await requestPushPermissionForAction\(\"update_contact\"\);await importContactFromInput\(\{keepExistingName:true\}\)/);
