@@ -2,6 +2,13 @@
 
 This document describes the active Pairwise v2 application. Retired UUID-era contact packages, ntfy signaling, and the abandoned Cloudflare Worker transport are not part of the current design.
 
+## iOS Home Screen Web App and Push
+
+- The app serves `/manifest.webmanifest` with `id` and `start_url` set to the site root, `scope: /`, and `display: standalone`. The manifest provides the 512px app icon; the HTML head provides the 180px Apple touch icon and iOS web-app metadata.
+- iOS/iPadOS Web Push requires version 16.4 or later and the site to be added to the Home Screen and launched from that icon. A normal browser tab on iOS cannot request Web Push permission.
+- In an iOS browser tab, the invitation screen explains how to add VoiceLink to the Home Screen and hides the push-enable action. In the installed Home Screen app, the existing `Включить уведомления` action requests permission through the existing OneSignal SDK; no separate iOS push transport or native APNs credentials are used.
+- The OneSignal service worker remains the existing root `/OneSignalSDKWorker.js`; no second service worker is registered.
+
 ## Components
 
 ### Browser application
