@@ -358,6 +358,7 @@ async function flushReplayBatch() {
           broadcast("WORKER_DEBUG", { message: "[Pairwise Inbox cursor] committed from Realtime batch; cursor=" + cursor + "." });
         }
         if (maxCreatedAt !== null) await advancePairwiseReplaySince(maxCreatedAt);
+        else await advancePairwiseReplaySince(Date.now());
       }
     });
   } catch (error) {
@@ -464,13 +465,12 @@ async function connect(port, id, token) {
           broadcast("WORKER_ERROR", { message: "Pairwise Realtime " + status + ": " + JSON.stringify(errorDetails).slice(0, 900) });
         }
         if (status === "SUBSCRIBED") {
-          // A retention-expired cursor is a known Replay coverage gap. The
-          // batch flush performs exactly one durable Inbox pass; ordinary
-          // SUBSCRIBED notifications never read Inbox.
-          if (replayRetentionExpired) {
-            replayBatchActive = true;
-            scheduleReplayBatchFlush();
-          }
+          // Finalize the Replay burst locally after the channel joins. This
+          // advances only the local Replay boundary; Inbox is read only when
+          // retention expired, the Replay limit was reached, or a sender gap
+          // was observed.
+          replayBatchActive = true;
+          scheduleReplayBatchFlush();
           void retryPairwiseOutboxes().catch(error => broadcast("WORKER_ERROR", {
             message: "Initial pairwise outbox retry: " + String(error?.message || error).slice(0, 300)
           }));
