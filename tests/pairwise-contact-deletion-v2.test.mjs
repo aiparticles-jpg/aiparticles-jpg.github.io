@@ -195,7 +195,7 @@ test("SharedWorker deletion blocks in-flight invitation relinking and serializes
   assert.match(worker, /ABORT_DELETE_PAIRWISE_CONTACT/);
   assert.match(worker, /deletedPairwiseSurrogates\.add\(contactSurrogate\)/);
   const block = worker.indexOf('deletedPairwiseSurrogates.add(contactSurrogate)');
-  const drain = worker.indexOf('await pairwiseInboxProcessor.drain()', block);
+  const drain = worker.indexOf('await enqueue(() => pairwiseInboxProcessor.drain())', block);
   const erase = worker.indexOf('await deletePairwiseContact(contactSurrogate, sharedSecret, ownInvitationUrlToClear)', drain);
   assert.ok(block >= 0 && drain > block && erase > drain, "block, wait for Inbox drain, then erase local state");
   assert.match(worker, /deletedPairwiseSurrogates\.has\(row\.sender_surrogate\) \|\| deletingPairwiseSurrogates\.has\(row\.sender_surrogate\)/);
