@@ -16,7 +16,7 @@ export async function registerOwnPushCredential(userId,accessToken,{fetchImpl=gl
     throw new TypeError("Supabase Auth identity and access token are required before push registration.");
   if(typeof fetchImpl!=="function")throw new TypeError("fetch_unavailable");
   let lastError="push_registration_unavailable";
-  for(let attempt=0;attempt<5;attempt++){
+  for(let attempt=0;attempt<30;attempt++){
     const response=await fetchImpl(RENDER_URL,{
       method:"POST",
       headers:{"Content-Type":"application/json",Authorization:"Bearer "+accessToken},
@@ -30,7 +30,7 @@ export async function registerOwnPushCredential(userId,accessToken,{fetchImpl=gl
     }
     lastError=result?.error||"push_registration_http_"+response.status;
     if(response.status!==409)throw new Error(lastError);
-    if(attempt<4)await new Promise(resolve=>setTimeout(resolve,400*(attempt+1)));
+    if(attempt<29)await new Promise(resolve=>setTimeout(resolve,500));
   }
   if(lastError==="web_push_subscription_not_ready"||lastError==="onesignal_user_not_ready")return null;
   throw new Error(lastError);
