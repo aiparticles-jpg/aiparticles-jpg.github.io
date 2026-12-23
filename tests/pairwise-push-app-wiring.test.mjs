@@ -114,7 +114,7 @@ test("64-bit random contact aliases are validated consistently across Inbox and 
  const submit=await readFile(new URL("../supabase/functions/submit-pairwise-message/index.ts",import.meta.url),"utf8");
  assert.match(inbox,/SURROGATE_RE = \/\^\[0-9a-f\]\{16\}\$\//);
  assert.match(processor,/SURROGATE_RE = \/\^\[0-9a-f\]\{16\}\$\//);
- assert.match(runtime,/\^\[0-9a-f\]\{16\}\$\/.test\(head\.sender_surrogate\)/);
+ assert.match(runtime,/!\/\^\[0-9a-f\]\{16\}\$\/\.test\(row\.sender_surrogate\)/);
  assert.match(submit,/surrogate=\/\^\[0-9a-f\]\{16\}\$\//);
  assert.doesNotMatch(inbox,/SURROGATE_RE = \/\^\[0-9a-f\]\{64\}\$\//);
  assert.doesNotMatch(processor,/SURROGATE_RE = \/\^\[0-9a-f\]\{64\}\$\//);
