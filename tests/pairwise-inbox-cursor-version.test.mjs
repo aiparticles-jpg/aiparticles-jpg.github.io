@@ -12,9 +12,17 @@ const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
 function extractFunction(source, name) {
   const start = source.indexOf(`export async function ${name}(`);
   assert.notEqual(start, -1);
-  const end = source.indexOf("\n}", start);
-  assert.notEqual(end, -1);
-  return source.slice(start, end + 2).replace(/^export /, "");
+  const open = source.indexOf("{", start);
+  assert.notEqual(open, -1);
+  let depth = 0;
+  for (let index = open; index < source.length; index++) {
+    if (source[index] === "{") depth++;
+    else if (source[index] === "}") {
+      depth--;
+      if (depth === 0) return source.slice(start, index + 1).replace(/^export /, "");
+    }
+  }
+  assert.fail(`Unclosed function: ${name}`);
 }
 function cursorContext(initialRecords = {}) {
   const records = new Map(Object.entries(initialRecords)), reads = [], writes = [];
@@ -84,4 +92,34 @@ test("Replay cursor is stored in the existing metadata store without an IndexedD
   assert.match(storeSource, /since_ms/);
   assert.match(storeSource, /const DB_VERSION = 1/);
   assert.doesNotMatch(storeSource, /createObjectStore\(["']pairwise_realtime_replay_since/);
+});
+
+test("Replay cursor prefers its persisted timestamp and otherwise bootstraps from the last Inbox sync", async () => {
+  const persisted = cursorContext({
+    pairwise_realtime_replay_since: { key: "pairwise_realtime_replay_since", since_ms: 123456 },
+    pairwise_inbox_cursor: { key: "pairwise_inbox_cursor", inbox_seq: "9", updated_at: 999999 }
+  });
+  const replayFn = extractFunction(storeSource, "getPairwiseRealtimeReplayState");
+  const replayState = await vm.runInNewContext(`${replayFn}\ngetPairwiseRealtimeReplayState()`, persisted.context);
+  assert.deepEqual({ since: replayState.since, source: replayState.source }, { since: 123456, source: "realtime_replay" });
+
+  const legacy = cursorContext({
+    pairwise_inbox_cursor: { key: "pairwise_inbox_cursor", inbox_seq: "9", updated_at: 999999 }
+  });
+  const legacyState = await vm.runInNewContext(`${replayFn}\ngetPairwiseRealtimeReplayState()`, legacy.context);
+  assert.deepEqual({ since: legacyState.since, source: legacyState.source }, { since: 939999, source: "legacy_inbox_cursor" });
+});
+
+test("Replay cursor cannot move backwards and uses the existing pairwise_meta store", async () => {
+  const { context, records, writes } = cursorContext({
+    pairwise_realtime_replay_since: { key: "pairwise_realtime_replay_since", since_ms: 200000 }
+  });
+  const fn = extractFunction(storeSource, "setPairwiseRealtimeReplaySince");
+  const older = await vm.runInNewContext(`${fn}\nsetPairwiseRealtimeReplaySince(100000)`, context);
+  assert.equal(older, 200000);
+  assert.equal(writes.length, 0);
+  const newer = await vm.runInNewContext(`${fn}\nsetPairwiseRealtimeReplaySince(300000)`, context);
+  assert.equal(newer, 300000);
+  assert.equal(records.get("pairwise_realtime_replay_since").since_ms, 300000);
+  assert.equal(writes[0].key, "pairwise_realtime_replay_since");
 });
