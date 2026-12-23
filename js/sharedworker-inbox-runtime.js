@@ -418,7 +418,6 @@ function handlePortMessage(port, message) {
       } else {
         await enqueue(async () => {
           const result = await pairwiseInboxProcessor.processPendingContacts();
-          if (result.needsRecovery) await runPairwiseInboxFallback("contact-delete-aborted sender_seq gap");
         });
       }
       return { contactSurrogate, phase };
