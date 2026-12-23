@@ -296,14 +296,10 @@ async function advancePairwiseReplaySince(value) {
 async function runPairwiseInboxFallback(source) {
   const result = await recoverPairwiseInbox(source);
   if (result.status === "ok") {
-    if (result.maxCreatedAt !== null && result.maxCreatedAt !== undefined) {
-      await advancePairwiseReplaySince(Math.max(result.maxCreatedAt, Date.now() - 60_000));
-    } else if (replayRetentionExpired) {
-      // The Inbox query completed and there were no newer rows. Move the
-      // replay boundary forward so an expired retention window is not queried
-      // again on every subsequent connection.
-      await advancePairwiseReplaySince(Date.now() - 60_000);
-    }
+    const recoveredAt = result.maxCreatedAt === null || result.maxCreatedAt === undefined
+      ? Date.now() - 60_000
+      : Math.max(result.maxCreatedAt, Date.now() - 60_000);
+    await advancePairwiseReplaySince(recoveredAt);
     replayRetentionExpired = false;
   }
   return result;
