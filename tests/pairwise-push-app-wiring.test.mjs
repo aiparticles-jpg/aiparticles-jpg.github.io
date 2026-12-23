@@ -118,3 +118,11 @@ test("64-bit random contact aliases are validated consistently across Inbox and 
  const app=await readFile(new URL("../js/app.js",import.meta.url),"utf8");
  assert.match(app,/function isPairwiseUiPeer\(peerId\)\{return typeof peerId==="string"&&\/\^pairwise:\[0-9a-f\]\{16\}\$\//);
 });
+
+
+test("push permission has an explicit user-initiated opt-in control and does not gate invitations",()=>{
+ assert.match(app,/enableOneSignalPush/);
+ assert.match(app,/els\.enablePush\?\.addEventListener\("click",handleEnablePushClick\)/);
+ assert.match(app,/local save verified/);
+ assert.match(app,/encrypted link message acknowledged/);
+});
