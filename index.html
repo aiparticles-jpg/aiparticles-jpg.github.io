@@ -254,7 +254,7 @@
            </div>
            <p id="invite-push-hint" class="hint">Push-уведомления необязательны. Разрешите их отдельно, чтобы получать оповещения, когда приложение закрыто.</p>
            <button id="enable-push" class="button button-secondary" type="button">Включить уведомления</button>
-           <button id="create-invite" class="button button-primary" type="button">Поделиться</button>
+           <button id="create-invite" class="button button-primary" type="button">Создать приглашение</button>
            <p id="invite-status" class="hint" aria-live="polite"></p>
          </div>
        </div>
@@ -268,6 +268,7 @@
            <div id="invite-url" class="invite-url-display" aria-label="Ваша ссылка-приглашение">Приглашение создаётся…</div>
            <button id="copy-invite-inline" class="button button-secondary invite-copy-inline" type="button" aria-label="Скопировать приглашение" title="Скопировать приглашение" disabled><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9"/></svg></button>
          </div>
+         <button id="share-invite" class="button button-secondary" type="button" disabled>Поделиться</button>
          <div id="invite-qr" class="invite-qr" aria-label="QR-код моего приглашения"></div>
          <p class="hint invitation-one-use-warning">Важно: приглашение можно использовать только один раз. Передавайте ссылку лично тому, кого хотите добавить в контакты, чтобы ею не смогли воспользоваться посторонние.</p>
          <p id="invitation-screen-status" class="hint" aria-live="polite"></p>
@@ -395,6 +396,6 @@
     })();
   </script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script type="module" src="./js/bootstrap.js?v=97"></script>
+  <script type="module" src="./js/bootstrap.js?v=98"></script>
 </body>
 </html>
