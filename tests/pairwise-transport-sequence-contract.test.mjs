@@ -98,7 +98,7 @@ test("incoming transport acceptance and pending Inbox persistence are independen
   assert.doesNotMatch(store, /objectStore\("pairwise_sequence"\)\.clear\(\)/);
   assert.match(store, /incoming_sender_seq/);
   assert.match(processor, /persistPending\(row\)/);
-  assert.match(processor, /acceptTransportRow\\(contactSurrogate/);
+  assert.match(processor, /acceptTransportRow\(contactSurrogate/);
   assert.match(processor, /advanceIncomingSequence\(contact\.contact_surrogate, innerSeq\)/);
   assert.doesNotMatch(processor, /readIncomingSequence|senderSeq\) !== BigInt\(previous/);
   assert.match(runtime, /const DB_VERSION = 1/);
