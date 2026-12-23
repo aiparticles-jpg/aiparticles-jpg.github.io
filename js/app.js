@@ -4,7 +4,7 @@ import { saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContac
 import { createPairwiseInvitation, inspectPairwiseInvitation, deletePairwiseContactV2 } from "./pairwise-identity-client.mjs?v=14";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=2";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=14";
-import { loginOneSignalUser, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics } from "./onesignal.js?v=9";
+import { loginOneSignalUser, getOptionalOneSignalSubscriptionId, getOneSignalPushDiagnostics } from "./onesignal.js?v=10";
 import { getSupabaseIdentity, getSupabaseClient, submitSupabaseDiagnosticSnapshot } from "./supabase-client.js?v=21";
 import { collectKeyInventory, fingerprintKeyMaterial } from "./key-diagnostics.mjs?v=3";
 import { createPairwiseCallSignalingTransport } from "./pairwise-call-signaling-v2.mjs?v=2";
@@ -222,6 +222,12 @@ function debug(message){
 window.addEventListener("voicelink:onesignal-status",event=>{
  if(els.oneSignalStatus&&event.detail?.text)els.oneSignalStatus.textContent=event.detail.text;
  updateWebPushStatus();
+});
+window.addEventListener("voicelink:onesignal-trace",event=>{
+ const detail=event.detail||{};
+ const safe={...detail};
+ delete safe.at;
+ debug("[OneSignal diagnostic] "+String(safe.stage||"event")+" "+JSON.stringify(safe));
 });
 function setStatus(title,text,kind="idle"){
  els.statusTitle.textContent=title;els.statusText.textContent=text;
@@ -1251,7 +1257,7 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=109",{
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=110",{
     name:"voicelink-pairwise-inbox-v2",type:"module"
    });
    sharedInboxPort=sharedInboxWorker.port;
@@ -2068,7 +2074,16 @@ async function publishPairwiseTypedMessageInWorker(contact,messageType,body,dedu
  return new Promise((resolve,reject)=>{
   const timeout=setTimeout(()=>{sharedInboxPublishRequests.delete(requestId);reject(new Error("SharedWorker не ответил на отправку pairwise-сообщения."));},30000);
   sharedInboxPublishRequests.set(requestId,{resolve,reject,timeout});
-  void (async()=>{try{const pushBootstrapSubscriptionId=contact.push_bootstrap_sent_at?null:await getOptionalOneSignalSubscriptionId();sharedInboxPort.postMessage({type:"PUBLISH_PAIRWISE_OUTBOUND_MESSAGE",requestId,contactSurrogate:contact.contact_surrogate,localUserId:state.supabaseUserId,messageType,body,dedupeKey,pushBootstrapSubscriptionId});}catch(error){clearTimeout(timeout);sharedInboxPublishRequests.delete(requestId);reject(error);}})();
+  void (async()=>{try{
+   const bootstrapAlreadySent=!!contact.push_bootstrap_sent_at;
+   const pushBootstrapSubscriptionId=bootstrapAlreadySent?null:await getOptionalOneSignalSubscriptionId();
+   debug("[Pairwise push bootstrap] outbound type="+messageType+
+    "; contact="+contact.contact_surrogate+
+    "; alreadySent="+bootstrapAlreadySent+
+    "; subscriptionIdAvailable="+!!pushBootstrapSubscriptionId+
+    "; subscriptionIdSuffix="+(pushBootstrapSubscriptionId?pushBootstrapSubscriptionId.slice(-8):"none")+".");
+   sharedInboxPort.postMessage({type:"PUBLISH_PAIRWISE_OUTBOUND_MESSAGE",requestId,contactSurrogate:contact.contact_surrogate,localUserId:state.supabaseUserId,messageType,body,dedupeKey,pushBootstrapSubscriptionId});
+  }catch(error){clearTimeout(timeout);sharedInboxPublishRequests.delete(requestId);reject(error);}})();
  }).then(result=>{
   if(messageType==="call_offer"){
    void sendPairwisePush(contact,"incoming_call",body?.call_id||state.pairwiseCall?.callId,Date.now()+45_000)
