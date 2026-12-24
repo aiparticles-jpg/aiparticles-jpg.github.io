@@ -83,15 +83,13 @@ function validatePushPermissionRequest(body, now, permissionPublicKey, credentia
     const signature = decodeBase64Url(parts[2]);
     if (JSON.stringify(payload) !== payloadText || signature.length !== 64 ||
         !crypto.verify(null, Buffer.from(PERMISSION_DOMAIN + payloadText, "utf8"), permissionPublicKey, signature)) return null;
-    const expected = ["allowed_sender_user_id","aud","owner_credential","owner_surrogate_for_redeemer","purpose","sender_surrogate_for_recipient","v"];
+    const expected = ["allowed_sender_user_id","aud","owner_credential","purpose","sender_surrogate_for_recipient","v"];
     if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
         Object.keys(payload).sort().join("|") !== expected.join("|") ||
         payload.v !== 2 || payload.purpose !== "voicelink-push-permission" ||
         payload.aud !== "voicelink-render-push" ||
         !isUuid(payload.allowed_sender_user_id) ||
         payload.allowed_sender_user_id.toLowerCase() !== body.user_id.toLowerCase() ||
-        typeof payload.owner_surrogate_for_redeemer !== "string" ||
-        !/^[0-9a-f]{16}$/.test(payload.owner_surrogate_for_redeemer) ||
         typeof payload.sender_surrogate_for_recipient !== "string" ||
         !/^[0-9a-f]{16}$/.test(payload.sender_surrogate_for_recipient)) return null;
     const ownerId = readCredentialOwnerId(payload.owner_credential, aesKeyHex);
