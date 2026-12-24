@@ -16,7 +16,7 @@ function makeCredential(){
  const iv=crypto.randomBytes(12);
  const cipher=crypto.createCipheriv("aes-256-gcm",Buffer.from(aesKey,"hex"),iv);
  cipher.setAAD(Buffer.from("voicelink:owner-push-credential:v2","utf8"));
- const payload={v:2,purpose:"voicelink-owner-push-credential",aud:"voicelink-render-push",owner_user_id:ownerId,subscription_id:subscriptionId};
+ const payload={o:ownerId,s:subscriptionId};
  const encrypted=Buffer.concat([cipher.update(JSON.stringify(payload),"utf8"),cipher.final(),cipher.getAuthTag()]);
  const ivText=iv.toString("base64url"),encryptedText=encrypted.toString("base64url");
  const signed="voicelink:owner-push-credential:v2:"+ownerId+":"+ivText+"."+encryptedText;
