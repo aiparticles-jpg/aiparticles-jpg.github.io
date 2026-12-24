@@ -1,7 +1,7 @@
 const DB_NAME = "voicelink-local-pairwise-v2";
 const DB_VERSION = 1;
 const USER_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const ENCRYPTED_PUSH_TARGET_RE = /^v2\\.[A-Za-z0-9_-]{16}\\.[A-Za-z0-9_-]{22,4096}\\.[A-Za-z0-9_-]{86}$/;
+const SIGNED_ENCRYPTED_PUSH_TARGET_RE = /^v2\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{70}\.[A-Za-z0-9_-]{86}$/;
 
 function openDatabase() {
   return new Promise((resolve, reject) => {
@@ -29,10 +29,10 @@ function requestValue(request) {
 
 function encryptedPushTargetKey(userId) {
   if (typeof userId !== "string" || !USER_RE.test(userId)) throw new TypeError("A valid Supabase Auth user ID is required.");
-  return "encrypted_push_target:" + userId.toLowerCase();
+  return "signed_encrypted_push_target:" + userId.toLowerCase();
 }
 
-export async function getPairwiseEncryptedPushTarget(userId) {
+export async function getPairwiseSignedEncryptedPushTarget(userId) {
   const key = encryptedPushTargetKey(userId);
   const db = await openDatabase();
   try {
@@ -40,14 +40,14 @@ export async function getPairwiseEncryptedPushTarget(userId) {
     const done = transactionDone(tx);
     const record = await requestValue(tx.objectStore("pairwise_meta").get(key));
     await done;
-    return typeof record?.value === "string" && ENCRYPTED_PUSH_TARGET_RE.test(record.value) ? record.value : null;
+    return typeof record?.value === "string" && SIGNED_ENCRYPTED_PUSH_TARGET_RE.test(record.value) ? record.value : null;
   } finally { db.close(); }
 }
 
-export async function setPairwiseEncryptedPushTarget(userId, encryptedPushTarget) {
+export async function setPairwiseSignedEncryptedPushTarget(userId, encryptedPushTarget) {
   const key = encryptedPushTargetKey(userId);
-  if (typeof encryptedPushTarget !== "string" || !ENCRYPTED_PUSH_TARGET_RE.test(encryptedPushTarget)) {
-    throw new TypeError("A valid opaque encrypted push target is required.");
+  if (typeof encryptedPushTarget !== "string" || !SIGNED_ENCRYPTED_PUSH_TARGET_RE.test(encryptedPushTarget)) {
+    throw new TypeError("A valid signed encrypted push target is required.");
   }
   const db = await openDatabase();
   try {

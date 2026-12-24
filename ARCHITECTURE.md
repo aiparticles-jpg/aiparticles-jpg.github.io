@@ -2,6 +2,13 @@
 
 This document describes the active Pairwise v2 application. Retired UUID-era contact packages, ntfy signaling, and the abandoned Cloudflare Worker transport are not part of the current design.
 
+## Design principles
+
+- At equal correctness and security, minimize bytes stored or transmitted and minimize the number of network transfers.
+- Do not duplicate information or add optional acknowledgements, checks, fallbacks, or defensive layers without a distinct requirement.
+- A successful verification step establishes its stated invariant. Do not repeat it later unless a later step receives a new, independently untrusted value.
+- Prefer the smallest protocol and implementation that meet the required behavior. Every field, request, state, and check must have a concrete purpose.
+
 ## iOS Home Screen Web App and Push
 
 - The app serves `/manifest.webmanifest` with `id` and `start_url` set to the site root, `scope: /`, and `display: standalone`. The manifest provides the 512px app icon; the HTML head provides the 180px Apple touch icon and iOS web-app metadata.
@@ -62,7 +69,7 @@ The invitation flow has two distinct server operations: a non-consuming preview 
    ```json
    {
      "v": 2,
-     "encrypted_push_target": "<opaque Render-signed encrypted push target>",
+     "encrypted_push_target": "<unsigned encrypted push target: v1.<IV>.<CIPHERTEXT>>",
      "sender_surrogate_for_recipient": "<16 lowercase hex characters>"
    }
    ```
@@ -76,7 +83,7 @@ The invitation flow has two distinct server operations: a non-consuming preview 
    `sender_surrogate_for_recipient` is B's local contact surrogate as A knows B. It is `row.redeemer_surrogate_for_owner`; Render includes it in push target data so A can resolve B locally. No other surrogate is needed in the push permission.
    - `encrypted_push_target` is opaque to the client. Its owner UUID is inside its encrypted payload, not in the permission JSON.
 
-   The Edge Function validates the encrypted push target against the invitation owner's server-side UUID before signing. Render decrypts the encrypted push target server-side to recover the owner UUID, verifies the credential signature against it, and obtains the subscription ID. The permission therefore does not expose A's UUID to B. No Render call is made during redemption. The Ed25519 signature authenticates the JSON fields but does not encrypt them.
+   The invitation-creation Edge Function verifies the incoming `signed_encrypted_push_target` against the authenticated owner's UUID, strips the Render signature, and stores only the resulting unsigned `encrypted_push_target`. Redemption reuses that already-verified ciphertext and does not repeat the Render-signature check. Render decrypts the ciphertext directly to obtain the Subscription ID. No owner UUID is embedded in the ciphertext or exposed to B. No Render call is made during redemption. The Supabase Ed25519 signature authenticates the permission JSON but does not encrypt it.
 5. The browser reconciles the result with its latest local contacts. If this is a new pair, the invitation ID (which remains local to B) becomes the initial local shared secret. If the pair already exists, the existing local shared secret and canonical-side role are retained; a newly returned push permission may replace the old one. A missing local record for a server-existing pair is not silently reconstructed with a new secret.
 6. B saves or updates the local contact first. Only after that local save succeeds does the browser enqueue the ordinary encrypted Pairwise Inbox message `PAIRWISE_CONTACT_LINKED`, with the exact body `{ "invitation_id": "<the invitation ID B redeemed>" }`. This body is E2EE-encrypted before transport; the raw secret is not sent as a Supabase request parameter or stored in the Inbox as plaintext.
 7. If local contact persistence fails, this encrypted linking message is not sent. If the send is temporarily unavailable, it follows the normal Pairwise Outbox/Inbox delivery path.
@@ -144,23 +151,23 @@ The recipient Inbox counter is global across a user's contacts and is retained; 
 #### Local subscription registration
 
 - Immediately after Supabase Anonymous Auth has restored or created the user's identity, the browser links that identity to OneSignal and checks the push subscription state in the background.
-- Push preparation has three distinct states: no OneSignal subscription; a OneSignal subscription/Subscription ID is available (`optedIn === true`); and the owner's opaque encrypted push target has been returned by Render and cached locally for this Supabase user.
+- Push preparation has three distinct states: no OneSignal subscription; a OneSignal subscription/Subscription ID is available (`optedIn === true`); and the owner's `signed_encrypted_push_target` has been returned by Render and cached locally for this Supabase user.
 - If browser notification permission is already `granted` but OneSignal is not opted in, the browser automatically calls OneSignal opt-in. Render registration starts only after OneSignal reports `optedIn === true`.
 - App startup never opens the browser notification permission prompt. If permission is `default`, opt-in waits for an explicit user action; if permission is `denied`, the user must change the site permission in browser settings.
 - Registration of the encrypted push target runs asynchronously and is deduplicated while in flight. It never blocks Inbox startup, contact loading, ordinary messages, calls, invitation creation, or contact linking. If no target is available yet, those operations continue without push bootstrap.
 
 #### Initial transfer: invitation creator A to redeemer B
 
-- When A creates an invitation, the browser includes A's already-cached encrypted push target if one is available. The create-invitation Edge Function verifies the Render signature against A's authenticated Supabase UUID and stores the opaque target in the invitation payload. If A has no target yet, the invitation is created without one; invitation creation does not wait for push registration.
-- When B redeems the invitation, the redemption Edge Function reads the Render-signed target already stored in the invitation. If it exists, Supabase creates a directional permission using the same permission payload and signing contract defined in **Encrypted target and signed permission formats** below. The inputs for this path are A's stored Render-signed target, B's sender surrogate as A knows B, and B's UUID from verified Auth. The permission is returned to B and saved in B's local contact record for A.
+- When A creates an invitation, the browser includes A's already-cached `signed_encrypted_push_target` if one is available. The create-invitation Edge Function verifies the Render signature against A's authenticated Supabase UUID, removes that signature, and stores only the unsigned `encrypted_push_target` in the invitation payload. If A has no target yet, the invitation is created without one; invitation creation does not wait for push registration.
+- When B redeems the invitation, the redemption Edge Function reads the unsigned `encrypted_push_target` already stored in the invitation. If it exists, Supabase creates a directional permission using the shared permission helper and contract defined in **Encrypted target and signed permission formats** below. The inputs are A's unsigned target, B's sender surrogate as A knows B, and B's UUID from verified Auth. The permission is returned to B and saved in B's local contact record for A.
 - This permission allows B to send Push to A. It does not give B A's plaintext Subscription ID: the target remains opaque, and only Render decrypts it during push delivery.
 - If the invitation had no target, redemption succeeds normally and returns no push permission. A can provide the missing target later through the ordinary outbound-message mechanism described below.
 
 #### Symmetric deferred transfer: either participant to the other
 
 - Each participant can register their own encrypted push target at any time after the contact exists. This includes a participant who initially denied browser notifications and later grants permission, or whose OneSignal Subscription ID becomes available only after contact creation.
-- On an outgoing message, the browser checks whether it has already completed push bootstrap for that contact. If not, and browser permission is `granted`, it reads the locally cached encrypted target for the current Supabase user. If a target is available, it passes that target to the SharedWorker with the ordinary outgoing message.
-- The SharedWorker submits that message through `submit-pairwise-message`, passing the sender's complete Render-signed encrypted target alongside the encrypted message envelope. The Edge Function verifies the Render signature against the authenticated sender's UUID, resolves the recipient and the recipient-side directional surrogate for this pair, and issues a permission using the same payload and signing contract defined below. The permission's external signed context identifies the recipient as the allowed sender. It is attached to the same Inbox payload as `push_permission_ciphertext`. There is no separate permission message or additional Render request.
+- On an outgoing message, the browser checks whether it has already completed push bootstrap for that contact. If not, and browser permission is `granted`, it reads the locally cached `signed_encrypted_push_target` for the current Supabase user. If available, it passes that signed target to the SharedWorker with the ordinary outgoing message.
+- The SharedWorker submits that message through `submit-pairwise-message`, passing `signed_encrypted_push_target` alongside the encrypted message envelope. The Edge Function verifies the Render signature against the authenticated sender's UUID, strips it to obtain the unsigned `encrypted_push_target`, resolves the recipient and the reverse directional surrogate returned by the pair resolver, and issues a permission through the same shared helper used by invitation redemption. The permission's external signed context identifies the recipient as the allowed sender. It is attached to the same Inbox payload as `push_permission_ciphertext`. There is no separate permission message or additional Render request.
 - The recipient's SharedWorker extracts `push_permission_ciphertext` from the Realtime event or recovered Inbox row and saves it in that contact's local record. The permission allows the recipient to send Push to the participant who sent the message and supplied the target.
 - Therefore the mechanism is symmetric: A can transfer A's target to B in an outgoing message, and B can transfer B's target to A in an outgoing message. The invitation is only the initial A-to-B opportunity; it is not required for later target transfer.
 - If a participant has no target when they send a message, the message is submitted normally without push bootstrap. When the target becomes available later, the next outgoing message to that contact can carry it. No polling, timer, separate registration message, or contact-wide database lookup is used for this deferred transfer.
@@ -169,27 +176,23 @@ The recipient Inbox counter is global across a user's contacts and is retained; 
 
 #### Encrypted target and signed permission formats
 
-- **Name and representation distinction:** call the incoming credential `render_signed_encrypted_push_target`. It is the complete Render-issued token `v2.<IV>.<CIPHERTEXT>.<RENDER_SIGNATURE>`, not merely the IV and ciphertext. The ciphertext is AES-256-GCM encryption of the raw UTF-8 OneSignal Subscription ID, with AAD `voicelink:encrypted-push-target:v2`. It contains no JSON and no owner UUID. The Render Ed25519 signature binds the IV and ciphertext to the registering owner's UUID as external signed context:
-  `voicelink:encrypted-push-target:v2:<owner_user_id>:<IV>.<CIPHERTEXT>`.
-- The Subscription ID is never sent to Supabase or exposed to the other browser. Supabase receives only this opaque Render-signed token. **The Render signature is not stripped when Supabase creates a permission.** The permission JSON field `encrypted_push_target` contains the same complete token, including its Render signature. There is no second, unsigned encrypted-target format in this protocol. The names distinguish the incoming credential from the field inside the permission; they do not indicate different cryptographic contents.
-- Supabase verifies the Render signature with `PUSH_CREDENTIAL_VERIFY_PUBLIC_KEY` when accepting a target: invitation creation verifies A's target against A's authenticated UUID; message submission verifies the sender's target against that sender's authenticated UUID. Redemption reads the previously verified token stored in the invitation and does not verify it again.
-- **One permission contract, two sources:** both invitation redemption and message submission must construct the same permission JSON shape and sign the same domain-separated message with `PUSH_PERMISSION_SIGNING_PRIVATE_KEY`. Only the source of the inputs differs. The shared permission payload is:
+- **`signed_encrypted_push_target`** is the complete Render-issued token: `v2.<IV>.<CIPHERTEXT>.<RENDER_SIGNATURE>`. The ciphertext is AES-256-GCM encryption of the raw UTF-8 OneSignal Subscription ID, with AAD `voicelink:encrypted-push-target:v2`. The Render Ed25519 signature binds the IV and ciphertext to the registering owner's UUID as external signed context: `voicelink:encrypted-push-target:v2:<owner_user_id>:<IV>.<CIPHERTEXT>`.
+- **`encrypted_push_target`** is only the encrypted Subscription ID, with no Render signature: `v1.<IV>.<CIPHERTEXT>`. This compact value is stored in invitation payloads and embedded in permissions. The Subscription ID is never sent to Supabase or exposed to the other browser.
+- Supabase verifies `signed_encrypted_push_target` with `PUSH_CREDENTIAL_VERIFY_PUBLIC_KEY` when it first accepts the value. It then strips the Render signature and retains only `encrypted_push_target`. Invitation creation performs this verification before storing the unsigned value. Message submission performs it before creating a permission. Redemption reuses the already-verified unsigned invitation value and does not repeat the Render verification.
+- **One permission contract, one implementation:** invitation redemption and message submission call the same helper to build and sign the exact same permission structure. The shared JSON payload is defined once:
   ```json
   {
     "v": 2,
-    "encrypted_push_target": "<complete Render-signed encrypted push target>",
+    "encrypted_push_target": "<v1.<IV>.<CIPHERTEXT>, without Render signature>",
     "sender_surrogate_for_recipient": "<16 lowercase hex characters>"
   }
   ```
-  The signed permission wire format is `v2.<BASE64URL_JSON>.<ED25519_SIGNATURE>`. The allowed sender's UUID is external signed context, not a JSON field:
-  `voicelink:push-permission:v2:<allowed_sender_user_id>:<exact JSON text>`.
-  For invitation redemption, the target comes from the invitation payload and the allowed sender is the redeemer. For message submission, the target comes from the outgoing request and the allowed sender is the message recipient resolved by Supabase. The directional surrogate must identify the target owner as that owner appears in the allowed sender's local contact list.
-- `sender_surrogate_for_recipient` is the surrogate by which the recipient identifies the participant whose target is embedded in the permission. It is included in push target data so the recipient can match the notification to its local contact. The permission does not include a plaintext user UUID.
-- Render checks that the UUID in the push request matches the authenticated Supabase user, verifies the Supabase permission signature using `PUSH_PERMISSION_SIGNING_PUBLIC_KEY`, decrypts the embedded target, and sends the push through OneSignal. Render does not need to recover an owner UUID from the target or verify a nested Render signature.
-- The only Render requests in the normal push flow are asynchronous encrypted-target registration and actual push delivery. Invitation creation, redemption, and message submission do not call Render to issue permissions or delegate credentials.
-- The existing `submit_pairwise_message_v1` RPC validates `push_permission_ciphertext` as `v2.<base64url-payload>.<86-character-Ed25519-signature>` (maximum 8192 characters). No push-specific table or new database function is required. The compact encrypted target fits within the existing 384-byte invitation payload limit.
-- The browser never reads or chooses a recipient's Subscription ID in a push request. It submits only its own opaque encrypted target when bootstrapping a contact; the recipient target is obtained only by Render from the signed permission.
-- **Current implementation gaps to correct:** the two Edge Functions currently duplicate the permission-signing implementation instead of calling one shared helper. The message-submit function also fills `sender_surrogate_for_recipient` from `body.contact_surrogate`, which is the recipient's surrogate in the sender's address book; it must instead use the sender's surrogate in the recipient's address book returned by the server-side pair resolver. The invitation-redemption function currently constructs the same permission shape separately. These are implementation discrepancies; the protocol contract above is shared and canonical.
+  The permission wire format is `v2.<BASE64URL_JSON>.<ED25519_SIGNATURE>`. The allowed sender's UUID is external signed context, not a JSON field: `voicelink:push-permission:v2:<allowed_sender_user_id>:<exact JSON text>`. For invitation redemption, the unsigned target comes from the invitation payload and the allowed sender is the redeemer. For message submission, it comes from the just-verified signed request and the allowed sender is the message recipient resolved by Supabase. The directional surrogate identifies the target owner as that owner appears in the allowed sender's local contact list.
+- `sender_surrogate_for_recipient` is the surrogate by which the recipient identifies the participant whose target is embedded in the permission. It is included in push target data; no plaintext user UUID is included in the permission JSON.
+- Render checks that the UUID in the push request matches the authenticated Supabase user, verifies the single Supabase permission signature using `PUSH_PERMISSION_SIGNING_PUBLIC_KEY`, decrypts the unsigned `encrypted_push_target`, and sends the push through OneSignal. The Render signature is not present inside the permission and is not checked again.
+- The only Render requests in the normal push flow are asynchronous signed-target registration and actual push delivery. Invitation creation, redemption, and message submission do not call Render.
+- The existing `submit_pairwise_message_v1` RPC validates `push_permission_ciphertext` as `v2.<base64url-payload>.<86-character-Ed25519-signature>`. No push-specific table or new database function is required. The compact unsigned target fits within the existing invitation payload limit.
+- The browser never reads or chooses a recipient's Subscription ID. It submits only its own signed target when bootstrapping a contact; the recipient target is obtained only by Render from the Supabase-signed permission.
 
 ## UI responsiveness and Render backend availability
 

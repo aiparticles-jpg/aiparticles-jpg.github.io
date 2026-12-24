@@ -2,7 +2,7 @@ const INVITATION_VERSION = "2026-12-17";
 const INVITATION_ID_RE = /^[A-Za-z0-9_-]{43}$/;
 const SURROGATE_RE = /^[0-9a-f]{16}$/;
 const PERMISSION_RE = /^v2\.[A-Za-z0-9_-]{1,8192}\.[A-Za-z0-9_-]{86}$/;
-const ENCRYPTED_PUSH_TARGET_RE = /^v2\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}\.[A-Za-z0-9_-]{86}$/;
+const SIGNED_ENCRYPTED_PUSH_TARGET_RE = /^v2\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{70}\.[A-Za-z0-9_-]{86}$/;
 
 function fail(message) { throw new Error(message); }
 
@@ -35,8 +35,8 @@ export function parsePairwiseInvitationPackage(value) {
 export async function createPairwiseInvitation(supabase, options = {}) {
   if (!supabase?.functions || typeof supabase.functions.invoke !== "function") fail("supabase_functions_client_required");
   const displayName=validateDisplayName(options.display_name);
-  const encryptedPushTarget=options.encrypted_push_target??null;
-  if(encryptedPushTarget!==null&&(typeof encryptedPushTarget!=="string"||!ENCRYPTED_PUSH_TARGET_RE.test(encryptedPushTarget))) fail("invalid_encrypted_push_target");
+  const signedEncryptedPushTarget=options.signed_encrypted_push_target??null;
+  if(signedEncryptedPushTarget!==null&&(typeof signedEncryptedPushTarget!=="string"||!SIGNED_ENCRYPTED_PUSH_TARGET_RE.test(signedEncryptedPushTarget))) fail("invalid_signed_encrypted_push_target");
   const invitationBytes = new Uint8Array(32);
   crypto.getRandomValues(invitationBytes);
   const invitationId = btoa(String.fromCharCode(...invitationBytes))
@@ -51,7 +51,7 @@ export async function createPairwiseInvitation(supabase, options = {}) {
     fail("supabase_auth_session_unavailable");
   }
   const {data,error}=await supabase.functions.invoke("create-pairwise-invitation",{
-    body:{invitation_hash:invitationHash,encrypted_push_target:encryptedPushTarget},
+    body:{invitation_hash:invitationHash,signed_encrypted_push_target:signedEncryptedPushTarget},
     headers:{Authorization:"Bearer "+session.access_token}
   });
   if(error)throw error;

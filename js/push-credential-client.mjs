@@ -1,18 +1,18 @@
-import { getPairwiseEncryptedPushTarget, setPairwiseEncryptedPushTarget } from "./pairwise-push-credential-store.mjs?v=2";
+import { getPairwiseSignedEncryptedPushTarget, setPairwiseSignedEncryptedPushTarget } from "./pairwise-push-credential-store.mjs?v=3";
 
 const UUID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const ENCRYPTED_PUSH_TARGET_RE=/^v2\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}\.[A-Za-z0-9_-]{86}$/;
+const SIGNED_ENCRYPTED_PUSH_TARGET_RE=/^v2\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{70}\.[A-Za-z0-9_-]{86}$/;
 const RENDER_URL="https://signal-backend-9tai.onrender.com/v2/register";
 const registrationInFlightByUser=new Map();
 const subscriptionNotReadyUsers=new Set();
 
-export async function getCachedOwnEncryptedPushTarget(userId,{readEncryptedPushTarget=getPairwiseEncryptedPushTarget}={}) {
+export async function getCachedOwnSignedEncryptedPushTarget(userId,{readEncryptedPushTarget=getPairwiseEncryptedPushTarget}={}) {
   if(typeof userId!=="string"||!UUID_RE.test(userId))return null;
   const stored=await readEncryptedPushTarget(userId.toLowerCase());
-  return typeof stored==="string"&&ENCRYPTED_PUSH_TARGET_RE.test(stored)?stored:null;
+  return typeof stored==="string"&&SIGNED_ENCRYPTED_PUSH_TARGET_RE.test(stored)?stored:null;
 }
 
-export async function registerOwnEncryptedPushTarget(userId,accessToken,{fetchImpl=globalThis.fetch,saveEncryptedPushTarget=setPairwiseEncryptedPushTarget,retryIfNotReady=false}={}) {
+export async function registerOwnSignedEncryptedPushTarget(userId,accessToken,{fetchImpl=globalThis.fetch,saveSignedEncryptedPushTarget=setPairwiseEncryptedPushTarget,retryIfNotReady=false}={}) {
   if(typeof userId!=="string"||!UUID_RE.test(userId)||typeof accessToken!=="string"||accessToken.length<20)
     throw new TypeError("Supabase Auth identity and access token are required before push registration.");
   if(typeof fetchImpl!=="function")throw new TypeError("fetch_unavailable");
@@ -28,10 +28,10 @@ export async function registerOwnEncryptedPushTarget(userId,accessToken,{fetchIm
       cache:"no-store"
     });
     const result=await response.json().catch(()=>({}));
-    if(response.ok&&result?.ok===true&&typeof result.encrypted_push_target==="string"&&ENCRYPTED_PUSH_TARGET_RE.test(result.encrypted_push_target)){
+    if(response.ok&&result?.ok===true&&typeof result.signed_encrypted_push_target==="string"&&SIGNED_ENCRYPTED_PUSH_TARGET_RE.test(result.signed_encrypted_push_target)){
       subscriptionNotReadyUsers.delete(normalizedUserId);
-      await saveEncryptedPushTarget(normalizedUserId,result.encrypted_push_target);
-      return result.encrypted_push_target;
+      await saveSignedEncryptedPushTarget(normalizedUserId,result.signed_encrypted_push_target);
+      return result.signed_encrypted_push_target;
     }
     const error=result?.error||"push_registration_http_"+response.status;
     // A 409 means OneSignal has not finished creating/linking the Web Push

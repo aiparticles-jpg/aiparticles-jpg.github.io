@@ -7,7 +7,7 @@ Render is the only component allowed to handle a OneSignal Subscription ID in pl
 - A OneSignal Subscription ID must never leave Render in plaintext.
 - Render encrypts only the OneSignal Subscription ID. Its Ed25519 signature binds the ciphertext to its registering user's Supabase Auth UUID.
 - The browser never reads `OneSignal.User.PushSubscription.id`.
-- Supabase receives only an opaque encrypted push target. It verifies the Render signature using the authenticated owner's UUID, but cannot decrypt the target or learn the Subscription ID.
+- Supabase initially receives `signed_encrypted_push_target`, verifies the Render signature against the authenticated owner's UUID, then strips the signature and stores/transports only `encrypted_push_target`.
 - Render verifies the caller's Supabase Auth access token before issuing encrypted push targets or accepting a push request.
 - Only Render decrypts the encrypted push target and calls OneSignal.
 - The shareable invitation contains only the one-time invitation ID. The encrypted push target is stored in the invitation's protected server-side payload.
@@ -18,7 +18,7 @@ Render is the only component allowed to handle a OneSignal Subscription ID in pl
 2. The browser initializes OneSignal and calls `OneSignal.login(user.id)` **before** asking for push permission or calling `optIn()`.
 3. After the user grants permission and the SDK opts in, the browser sends only its Supabase access token to `POST /v2/register`.
 4. Render verifies that token with Supabase Auth, looks up the OneSignal User by `external_id=user.id`, obtains the enabled Web Push Subscription ID, encrypts only that Subscription ID using the Render-only AES key, and signs the encrypted bytes with the registering user's UUID as signed context.
-5. Render returns only the opaque encrypted push target. The browser stores and forwards the encrypted push target without opening it. The Render registration response field is `encrypted_push_target`.
+5. Render returns `signed_encrypted_push_target`. The browser stores and forwards it without opening it. The Render registration response field is `signed_encrypted_push_target`.
 6. Invitation creation sends the signed opaque target to the Supabase Edge Function. Supabase verifies Render's signature using the authenticated creator's UUID and stores the target in the protected invitation payload. Redemption reuses the target already verified and stored by Supabase; it does not verify the Render signature again.
 7. The invitation URL itself still contains only the one-time `invitation_id`.
 
@@ -27,12 +27,12 @@ This ordering is enforced in the application: Auth identity is established first
 ## Pairwise permission flow
 
 - Render issues an encrypted push target containing only the AES-256-GCM encrypted Subscription ID. Its Ed25519 signature covers the IV and ciphertext together with the registering owner's UUID as external signed context. The UUID is not inside the ciphertext.
-- Invitation creation verifies the Render signature locally in the Edge Function using the authenticated creator's UUID and stores the target in the protected invitation payload. No Render request is made.
-- On invitation redemption, Supabase reuses the target already verified at invitation creation and signs the directional permission locally using its separate Ed25519 private key. No second Render-target signature check is needed, and no Render request is made.
-- On the first outbound pairwise message, the Edge Function verifies the sender's encrypted push target against the authenticated sender UUID, resolves the existing pair, and signs the reverse directional permission locally. No Render request is made.
+- Invitation creation verifies `signed_encrypted_push_target` locally using the authenticated creator's UUID, strips the Render signature, and stores only unsigned `encrypted_push_target` in the protected invitation payload. No Render request is made.
+- On invitation redemption, Supabase reuses the unsigned `encrypted_push_target` already stored at invitation creation and signs the directional permission locally. No second Render-target signature check is needed, and no Render request is made.
+- On the first outbound pairwise message, the Edge Function verifies the incoming `signed_encrypted_push_target` against the authenticated sender UUID, strips the Render signature, resolves the existing pair, and signs the reverse directional permission locally using the same helper as invitation redemption. No Render request is made.
 - The signed permission JSON contains `v`, `encrypted_push_target`, and `sender_surrogate_for_recipient`. The sender UUID is signed as external context rather than duplicated in the JSON. Render verifies the permission signature using Supabase's public key.
-- At push delivery, Render verifies the Supabase permission signature using the authenticated sender UUID, decrypts the embedded encrypted push target with its AES key to obtain the Subscription ID, and submits the notification to OneSignal. It does not recover an owner UUID or verify a nested Render signature.
-- The database stores/transports the signed permission payload containing the opaque encrypted push target. The Subscription ID remains encrypted and the browser never receives it.
+- At push delivery, Render verifies the single Supabase permission signature using the authenticated sender UUID, decrypts the embedded unsigned `encrypted_push_target` with its AES key to obtain the Subscription ID, and submits the notification to OneSignal. There is no nested Render signature.
+- The database stores/transports the Supabase-signed permission containing only the unsigned encrypted target. The Subscription ID remains encrypted and the browser never receives it.
 - The existing one-time-per-contact bootstrap marker is set only after message submission succeeds. Later messages do not repeat the encrypted push target.
 - Render does not query Supabase during push delivery.
 

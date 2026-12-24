@@ -1,7 +1,7 @@
 import {
   parsePairwiseInvitationPackage,
   redeemPairwiseInvitation
-} from "./pairwise-identity-client.mjs?v=20";
+} from "./pairwise-identity-client.mjs?v=21";
 
 const SURROGATE_RE = /^[0-9a-f]{16}$/;
 
