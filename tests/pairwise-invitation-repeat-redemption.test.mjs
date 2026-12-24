@@ -5,7 +5,7 @@ import { resolveRedeemedPairwiseContact } from "../js/pairwise-invitation-flow-v
 import { inspectPairwiseInvitation } from "../js/pairwise-identity-client.mjs";
 
 const invitation = id => ({ version: "2026-12-17", invitation_id: id });
-const permission = suffix => "v1." + "A".repeat(16) + "." + suffix.repeat(22);
+const permission = suffix => "v2." + "A".repeat(32) + "." + suffix.repeat(86);
 const alias = n => n.toString(16).padStart(16, "0");
 function makeSupabase({ surrogate, role = true, pairCreated = false, permissionCiphertext = permission("B") }) {
   const calls = [];
