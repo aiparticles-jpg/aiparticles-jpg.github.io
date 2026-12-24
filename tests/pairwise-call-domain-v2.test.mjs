@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   validatePairwiseCallMessage, createPairwiseOutgoingCallState,
-  reducePairwiseCallSignal
+  reducePairwiseCallSignal, isRestorableIncomingCallState
 } from "../js/pairwise-call-domain-v2.mjs";
 
 const now = 1_800_000_000_000;
@@ -81,4 +81,15 @@ test("reject and cancel only apply to the matching phase and call id", () => {
 test("does not accept an expired or non-incoming offer", () => {
   assert.throws(() => reducePairwiseCallSignal({ type: "call_offer", body: { ...offer(), expires_at: now }, localIsCanonicalA: false, now }));
   assert.equal(reducePairwiseCallSignal({ type: "call_offer", body: offer(), direction: "outgoing", localIsCanonicalA: false, now }).action, "ignore");
+});
+
+test("restores only a current unexpired incoming ringing state", () => {
+  const incoming = reducePairwiseCallSignal({
+    type: "call_offer", body: offer(), localIsCanonicalA: false, now
+  }).state;
+  assert.equal(isRestorableIncomingCallState(incoming, now), true);
+  assert.equal(isRestorableIncomingCallState(incoming, incoming.expires_at), false);
+  assert.equal(isRestorableIncomingCallState({ ...incoming, status: "ended" }, now), false);
+  assert.equal(isRestorableIncomingCallState({ ...incoming, direction: "outgoing" }, now), false);
+  assert.equal(isRestorableIncomingCallState({ ...incoming, call_id: "invalid" }, now), false);
 });
