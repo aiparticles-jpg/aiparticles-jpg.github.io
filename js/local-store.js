@@ -713,6 +713,27 @@ export async function markPairwiseOutboxSending(messageId, signedEncryptedPushTa
   return record;
 }
 
+/** Persist a definitive server rejection; this record remains the blocked head
+ * across page and worker restarts and is never retried automatically. */
+export async function markPairwiseOutboxBlocked(messageId, reason) {
+  if (typeof messageId !== "string" || !messageId || typeof reason !== "string" || !reason) {
+    throw new TypeError("A pairwise Outbox ID and rejection reason are required.");
+  }
+  const tx = await openTransaction("pairwise_outbox", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_outbox");
+  const record = await requestValue(store.get(messageId));
+  if (!record || record.status !== "sending") {
+    tx.abort(); try { await done; } catch {}
+    throw new Error("Only a sending pairwise Outbox item can be blocked.");
+  }
+  record.blocked_at = Date.now();
+  record.blocked_reason = reason.slice(0, 300);
+  store.put(record);
+  await done;
+  return record;
+}
+
 export async function deletePairwiseOutboxMessage(messageId) {
   if (typeof messageId !== "string" || !messageId) return false;
   const tx = await openTransaction("pairwise_outbox", "readwrite");

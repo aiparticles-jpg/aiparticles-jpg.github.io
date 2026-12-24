@@ -68,6 +68,7 @@ test("Outbox is queued locally and submitted only by the SUBSCRIBED queue proces
 
 test("push target is frozen atomically at pending -> sending", () => {
   assert.match(store, /export async function markPairwiseOutboxSending/);
+  assert.match(store, /export async function markPairwiseOutboxBlocked/);
   assert.match(store, /record\.status !== "pending"/);
   assert.match(store, /record\.signed_encrypted_push_target = signedEncryptedPushTarget/);
   assert.match(client, /markPairwiseOutboxSending\(queued\.id, target\)/);

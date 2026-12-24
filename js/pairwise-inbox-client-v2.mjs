@@ -2,6 +2,7 @@ import {
   enqueuePairwiseOutboxMessage,
   savePairwiseOutboxEnvelope,
   markPairwiseOutboxSending,
+  markPairwiseOutboxBlocked,
   deletePairwiseOutboxMessage,
   listPairwiseOutboxMessages,
   addPairwiseConversationEvent,
@@ -67,7 +68,9 @@ async function submitEnvelope(supabase, contact, senderSeq, envelope, pushBootst
   const row = Array.isArray(data) ? data[0] : data;
   if (!row || row.message_id == null || row.inbox_seq == null ||
       typeof row.created_at !== "string" || Number.isNaN(Date.parse(row.created_at))) {
-    throw new Error("Invalid pairwise submit acknowledgement.");
+    const failure = new Error("Invalid pairwise submit acknowledgement.");
+    failure.pairwiseSubmitAmbiguous = true;
+    throw failure;
   }
   return Object.freeze({
     message_id: String(row.message_id),
@@ -166,13 +169,20 @@ export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queu
     error.pairwiseSubmitAmbiguous = classifyPairwiseSubmitError(error) === "ambiguous";
     throw error;
   }
-  if (storedTarget) await markPairwisePushBootstrapSent(contact.contact_surrogate);
-  if (queued.type === "text" && typeof queued.message_id === "string") {
-    await updatePairwiseConversationDeliveryStatus(
-      contact.contact_surrogate, queued.message_id, "sent", acknowledgement.created_at
-    );
+  try {
+    if (storedTarget) await markPairwisePushBootstrapSent(contact.contact_surrogate);
+    if (queued.type === "text" && typeof queued.message_id === "string") {
+      await updatePairwiseConversationDeliveryStatus(
+        contact.contact_surrogate, queued.message_id, "sent", acknowledgement.created_at
+      );
+    }
+    await deletePairwiseOutboxMessage(queued.id);
+  } catch (error) {
+    // The server acknowledged the immutable Inbox insert. A local cleanup
+    // failure is therefore safe to resolve by retrying the same sending head.
+    error.pairwiseSubmitAmbiguous = true;
+    throw error;
   }
-  await deletePairwiseOutboxMessage(queued.id);
   return Object.freeze({
     ...acknowledgement,
     outbox_id: queued.id,
@@ -183,32 +193,50 @@ export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queu
 
 /** Drain one contact in strict sequence. A failed/ambiguous head blocks every
  * later item; only a successful acknowledgement permits advancing the queue. */
-export async function retryPairwiseOutboxMessagesV2(supabase, contactInput, requestPushTarget = null) {
+export async function retryPairwiseOutboxMessagesV2(supabase, contactInput, requestPushTarget = null, accessTokenValue = null, isSubscribed = () => true) {
   validateRpcClient(supabase);
   const contact = validateContact(contactInput);
   const results = [];
+  let bootstrapSent = !!contact.push_bootstrap_sent_at;
   while (true) {
+    if (!isSubscribed()) break;
     const records = await listPairwiseOutboxMessages(contact.contact_surrogate);
     const record = records[0];
     if (!record) break;
+    if (record.blocked_at) {
+      results.push({ id: record.id, status: "blocked", reason: record.blocked_reason || "definitive_submit_rejection" });
+      break;
+    }
     if (record.status === "legacy_requires_reencrypt" ||
         (record.sender_seq == null && !(record.status === "preparing" && record.body && typeof record.body === "object"))) {
       results.push({ id: record.id, status: "blocked", reason: "legacy_requires_reencrypt" });
       break;
     }
     let pushBootstrap = null;
-    if (record.status === "pending" && !contact.push_bootstrap_sent_at &&
+    if (record.status === "pending" && !bootstrapSent &&
         typeof requestPushTarget === "function") {
       const signedEncryptedPushTarget = await requestPushTarget();
       if (signedEncryptedPushTarget) pushBootstrap = { signedEncryptedPushTarget };
     }
+    if (!isSubscribed()) break;
     try {
-      const acknowledgement = await submitPairwiseOutboxMessageV2(supabase, contact, record, pushBootstrap);
+      const acknowledgement = await submitPairwiseOutboxMessageV2(
+        supabase, contact, record, { ...pushBootstrap, accessToken: accessTokenValue }
+      );
+      if (record.status === "pending" && pushBootstrap?.signedEncryptedPushTarget) bootstrapSent = true;
       results.push({ id: record.id, status: "sent", acknowledgement });
     } catch (error) {
+      const ambiguous = error?.pairwiseSubmitAmbiguous === true;
+      if (!ambiguous) {
+        try { await markPairwiseOutboxBlocked(record.id, String(error?.message || error)); }
+        catch (persistError) {
+          results.push({ id: record.id, status: "blocked", error: String(persistError?.message || persistError) });
+          break;
+        }
+      }
       results.push({
         id: record.id,
-        status: error?.pairwiseSubmitAmbiguous === true ? "ambiguous" : "blocked",
+        status: ambiguous ? "ambiguous" : "blocked",
         error: String(error?.message || error)
       });
       break;

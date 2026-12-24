@@ -202,7 +202,7 @@ The recipient Inbox counter is global across a user's contacts and is retained; 
 - The SharedWorker submits Outbox records only while Realtime is exactly `SUBSCRIBED`. A new enqueue starts processing immediately if already subscribed; otherwise it waits for the next `SUBSCRIBED` event. The same per-contact queue processor is used for new messages and reconnect recovery.
 - Each contact has one strictly ordered queue. Only its oldest record may be submitted; later records remain `pending`. Before the request, the head is atomically changed from `pending` to `sending`. A successful server acknowledgement deletes that local record, after which the next record may be processed.
 - An ambiguous network outcome leaves the head in `sending`. Only that record is retried, with the identical encrypted payload, `sender_seq`, and persisted push target. Processing pauses until Realtime emits `SUBSCRIBED` again.
-- A definitive Supabase/SQL rejection leaves the head in place and blocks that contact's queue; later records are not sent and the failed record is not automatically retried. Different contacts may drain independently.
+- A definitive Supabase/SQL rejection leaves the head in place with a durable local blocked marker and blocks that contact's queue, including after a worker/page restart; later records are not sent and the failed record is not automatically retried. Different contacts may drain independently.
 - The `signed_encrypted_push_target` is added only during the atomic `pending → sending` transition. It is immutable thereafter, including across ambiguous retries. If it was unavailable at that transition, it is not added to that record later; a later pending message may carry it.
 
 #### Encrypted target and signed permission formats

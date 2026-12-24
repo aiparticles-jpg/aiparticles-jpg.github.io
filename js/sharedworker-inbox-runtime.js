@@ -171,10 +171,18 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
     ? Promise.resolve() : advancePairwiseIncomingSequence(contactSurrogate, seq),
   persistConversationEvent: event => deletedPairwiseSurrogates.has(event.contact_surrogate)
     ? Promise.resolve() : addPairwiseConversationEvent(event),
-  sendDeliveryReceipt: (contact, messageId) => deletedPairwiseSurrogates.has(contact.contact_surrogate)
-    ? Promise.resolve() : queueAndSubmitPairwiseMessageV2(
+  sendDeliveryReceipt: async (contact, messageId) => {
+    if (deletedPairwiseSurrogates.has(contact.contact_surrogate)) return;
+    const result = await queueAndSubmitPairwiseMessageV2(
       client, contact, "delivered", { message_id: messageId }, "delivery-receipt:" + messageId
-    ),
+    );
+    if (realtimeStatus === "SUBSCRIBED") {
+      void drainPairwiseOutboxForContact(contact).catch(error => broadcast("WORKER_ERROR", {
+        message: "Pairwise Outbox drain after delivery receipt enqueue: " + String(error?.message || error).slice(0, 300)
+      }));
+    }
+    return result;
+  },
   updateDelivery: (contactSurrogate, messageId, status, createdAt) => deletedPairwiseSurrogates.has(contactSurrogate)
     ? Promise.resolve() : updatePairwiseConversationDeliveryStatus(contactSurrogate, messageId, status, createdAt),
   handlePushPermission: async ({ contact, row }) => {
@@ -258,7 +266,8 @@ async function drainPairwiseOutboxForContact(contact, preferredPort = null) {
     const currentContact = (await listPairwiseContacts()).find(item => item.contact_surrogate === key);
     if (!currentContact) return [];
     const sent = await retryPairwiseOutboxMessagesV2(
-      client, currentContact, () => requestPairwisePushTarget(preferredPort)
+      client, currentContact, () => requestPairwisePushTarget(preferredPort),
+      accessToken, () => realtimeStatus === "SUBSCRIBED"
     );
     if (sent.some(item => item.status === "ambiguous")) outboxAwaitingSubscribe.add(key);
     if (sent.some(item => item.status === "blocked")) outboxDefinitiveBlocked.add(key);
@@ -288,14 +297,12 @@ async function retryPairwiseOutboxes() {
   // ambiguous head. Definitive SQL rejections remain blocked.
   outboxAwaitingSubscribe.clear();
   const contacts = await listPairwiseContacts();
-  const results = [];
-  for (const contact of contacts) {
-    if (!contact || typeof contact.contact_surrogate !== "string" ||
-        typeof contact.shared_secret !== "string" ||
-        typeof contact.local_is_canonical_a !== "boolean") continue;
-    results.push(...await drainPairwiseOutboxForContact(contact));
-  }
-  return results;
+  const eligible = contacts.filter(contact => contact &&
+    typeof contact.contact_surrogate === "string" &&
+    typeof contact.shared_secret === "string" &&
+    typeof contact.local_is_canonical_a === "boolean");
+  const batches = await Promise.all(eligible.map(contact => drainPairwiseOutboxForContact(contact)));
+  return batches.flat();
 }
 async function recoverPairwiseInbox(source = "recovery") {
   if (!client || !userId || !accessToken) return { status: "not_ready", processed: 0 };
