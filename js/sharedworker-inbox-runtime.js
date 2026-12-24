@@ -167,9 +167,10 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
   updateDelivery: (contactSurrogate, messageId, status, createdAt) => deletedPairwiseSurrogates.has(contactSurrogate)
     ? Promise.resolve() : updatePairwiseConversationDeliveryStatus(contactSurrogate, messageId, status, createdAt),
   handlePushCredential: async ({ contact, row }) => {
-    const permissionCiphertext = row.push_permission_ciphertext;
-    if (typeof permissionCiphertext !== "string" || !permissionCiphertext) return;
-    await savePairwisePushPermission(contact.contact_surrogate, permissionCiphertext);
+    const pushCredential = row.push_credential;
+    const pushSurrogate = row.push_surrogate;
+    if (typeof pushCredential !== "string" || !pushCredential || typeof pushSurrogate !== "string") return;
+    await savePairwisePushCredential(contact.contact_surrogate, pushCredential, pushSurrogate);
     broadcast("PAIRWISE_PUSH_CREDENTIAL_UPDATED", { contactSurrogate: contact.contact_surrogate });
   },
   handleCallMessage: async ({ contact, row, message }) => {
