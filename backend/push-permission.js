@@ -83,11 +83,10 @@ function validatePushPermissionRequest(body, now, permissionPublicKey, credentia
     const signature = decodeBase64Url(parts[2]);
     if (JSON.stringify(payload) !== payloadText || signature.length !== 64 ||
         !crypto.verify(null, Buffer.from(PERMISSION_DOMAIN + payloadText, "utf8"), permissionPublicKey, signature)) return null;
-    const expected = ["allowed_sender_user_id","aud","owner_credential","purpose","sender_surrogate_for_recipient","v"];
+    const expected = ["allowed_sender_user_id","owner_credential","sender_surrogate_for_recipient","v"];
     if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
         Object.keys(payload).sort().join("|") !== expected.join("|") ||
-        payload.v !== 2 || payload.purpose !== "voicelink-push-permission" ||
-        payload.aud !== "voicelink-render-push" ||
+        payload.v !== 2 ||
         !isUuid(payload.allowed_sender_user_id) ||
         payload.allowed_sender_user_id.toLowerCase() !== body.user_id.toLowerCase() ||
         typeof payload.sender_surrogate_for_recipient !== "string" ||
