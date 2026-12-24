@@ -60,8 +60,13 @@ Deno.serve(async req=>{
   return json({ok:true,message_id:String(row.message_id),inbox_seq:String(row.inbox_seq),created_at:row.created_at});
  }
  try{
-  if(!surrogate.test(target.sender_surrogate_for_recipient))throw new Error("invalid_pairwise_push_surrogate");
-  const permission=await signPairwisePushPermission(encryptedPushTarget,target.sender_surrogate_for_recipient,target.recipient_id);
+  const {data:surrogateRows,error:surrogateError}=await admin.rpc("resolve_pairwise_push_sender_surrogate_v1",{
+   p_sender_id:target.recipient_id,p_recipient_id:user.id
+  });
+  const surrogateRow=Array.isArray(surrogateRows)?surrogateRows[0]:surrogateRows;
+  if(surrogateError||!surrogateRow||!surrogate.test(surrogateRow.sender_surrogate_for_recipient))
+   throw new Error("invalid_pairwise_push_surrogate");
+  const permission=await signPairwisePushPermission(encryptedPushTarget,surrogateRow.sender_surrogate_for_recipient,target.recipient_id);
   payload={...body.payload,push_permission_ciphertext:permission};
  }catch{
   return json({ok:false,error:"push_permission_issuance_failed"},503);

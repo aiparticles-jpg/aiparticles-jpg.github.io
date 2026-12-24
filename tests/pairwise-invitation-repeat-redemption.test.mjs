@@ -73,7 +73,7 @@ test("redemption returns pair role and creation status after push permission is 
   const source = await readFile(new URL("../supabase/functions/redeem-pairwise-invitation/index.ts", import.meta.url), "utf8");
   const payload = source.indexOf('admin.rpc("get_pairwise_invitation_payload_for_service_v1"');
   const redeem = source.indexOf('admin.rpc("redeem_pairwise_invitation_for_service_v2"');
-  const localPermission = source.indexOf("permissionCiphertext=await signPushPermission(");
+  const localPermission = source.indexOf("permissionCiphertext=await signPairwisePushPermission(");
   assert.ok(payload < redeem && redeem < localPermission);
   assert.equal(source.includes("/v2/permission"), false);
   assert.equal(source.includes("signal-backend-9tai.onrender.com"), false);
@@ -81,8 +81,10 @@ test("redemption returns pair role and creation status after push permission is 
   assert.doesNotMatch(source, /ownerSubscriptionCiphertext|await open\(|await seal\(/);
   assert.match(source, /local_is_canonical_a:row\.local_is_canonical_a/);
   assert.match(source, /pair_created:row\.pair_created/);
-  assert.match(source, /owner_surrogate_for_redeemer:row\.contact_surrogate/);
-  assert.match(source, /sender_surrogate_for_recipient:row\.redeemer_surrogate_for_owner/);
+  assert.match(source, /resolve_pairwise_push_sender_surrogate_v1/);
+  assert.match(source, /p_sender_id:user\.id,p_recipient_id:row\.owner_id/);
+  assert.match(source, /signPairwisePushPermission\(encryptedPushTarget,surrogateRow\.sender_surrogate_for_recipient,user\.id\)/);
+  assert.doesNotMatch(source, /row\.redeemer_surrogate_for_owner/);
   assert.match(source, /p_invitation_hash:invitationHash/);
   assert.doesNotMatch(source, /p_invitation_id:|const invitationId=body\?\.invitation_id/);
   assert.doesNotMatch(source, /p_expected_redeemer_surrogate_for_owner/);

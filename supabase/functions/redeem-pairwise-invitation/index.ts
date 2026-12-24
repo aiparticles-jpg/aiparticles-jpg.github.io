@@ -1,6 +1,8 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { signPairwisePushPermission } from "../_shared/push-permission.ts";
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const surrogate=/^[0-9a-f]{16}$/;
 const corsHeaders={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Vary":"Origin"};
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...corsHeaders,"Content-Type":"application/json"}});
 Deno.serve(async req=>{
@@ -30,21 +32,27 @@ Deno.serve(async req=>{
  if(prepareError||!prepared||typeof prepared!=="object"||Array.isArray(prepared))
   return json({ok:false,error:"invitation_invalid_or_already_used"},409);
  const invitationPayload=prepared.invitation_payload;
- if(!invitationPayload||typeof invitationPayload!=="object"||Array.isArray(invitationPayload))
+ if(!invitationPayload||typeof invitationPayload!=="object"||Array.isArray(invitationPayload)||
+    typeof prepared.owner_id!=="string"||!uuid.test(prepared.owner_id))
   return json({ok:false,error:"invalid_invitation_payload"},500);
  const encryptedPushTarget=invitationPayload.encrypted_push_target??null;
  if(encryptedPushTarget!==null&&(typeof encryptedPushTarget!=="string"||!/^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{70}$/.test(encryptedPushTarget)))
   return json({ok:false,error:"invalid_invitation_payload"},500);
  const {data:rows,error}=await admin.rpc("redeem_pairwise_invitation_for_service_v2",{p_invitation_hash:invitationHash,p_redeemer_id:user.id});
  const row=Array.isArray(rows)?rows[0]:rows;
- if(error||!row||typeof row.contact_surrogate!=="string"||!/^[0-9a-f]{16}$/.test(row.contact_surrogate)||
-    typeof row.redeemer_surrogate_for_owner!=="string"||!/^[0-9a-f]{16}$/.test(row.redeemer_surrogate_for_owner)||
+ if(error||!row||!surrogate.test(row.contact_surrogate)||row.owner_id!==prepared.owner_id||
     typeof row.local_is_canonical_a!=="boolean"||typeof row.pair_created!=="boolean")
   return json({ok:false,error:"invitation_invalid_or_already_used"},409);
  let permissionCiphertext:string|null=null;
  if(encryptedPushTarget!==null){
   try{
-   permissionCiphertext=await signPairwisePushPermission(encryptedPushTarget,row.redeemer_surrogate_for_owner,user.id);
+   const {data:surrogateRows,error:surrogateError}=await admin.rpc("resolve_pairwise_push_sender_surrogate_v1",{
+    p_sender_id:user.id,p_recipient_id:row.owner_id
+   });
+   const surrogateRow=Array.isArray(surrogateRows)?surrogateRows[0]:surrogateRows;
+   if(surrogateError||!surrogateRow||!surrogate.test(surrogateRow.sender_surrogate_for_recipient))
+    throw new Error("pairwise_push_sender_surrogate_unavailable");
+   permissionCiphertext=await signPairwisePushPermission(encryptedPushTarget,surrogateRow.sender_surrogate_for_recipient,user.id);
   }catch{
    // Contact redemption is independent of optional push permission issuance.
   }
