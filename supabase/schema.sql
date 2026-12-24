@@ -461,17 +461,8 @@ begin
   where m.sender_id = v_sender_id and m.recipient_id = v_pair.peer_id
     and m.sender_seq = p_sender_seq for update;
   if found then
-    if (v_existing.payload - 'push_permission_ciphertext') is distinct from (p_payload - 'push_permission_ciphertext') then
+    if v_existing.payload is distinct from p_payload then
       raise exception 'pairwise_message_idempotency_conflict' using errcode = '23505';
-    end if;
-    if v_existing.payload ? 'push_permission_ciphertext' and p_payload ? 'push_permission_ciphertext'
-       and v_existing.payload->>'push_permission_ciphertext' is distinct from p_payload->>'push_permission_ciphertext' then
-      raise exception 'pairwise_message_idempotency_conflict' using errcode = '23505';
-    end if;
-    if not (v_existing.payload ? 'push_permission_ciphertext') and p_payload ? 'push_permission_ciphertext' then
-      update private.pairwise_inbox_messages m
-      set payload = m.payload || jsonb_build_object('push_permission_ciphertext', p_payload->'push_permission_ciphertext')
-      where m.message_id = v_existing.message_id;
     end if;
     return query select v_existing.message_id, v_existing.inbox_seq, v_existing.created_at;
     return;
@@ -542,7 +533,7 @@ end;
 $function$;
 
 create trigger pairwise_inbox_messages_broadcast_insert
-after insert or update of payload on private.pairwise_inbox_messages
+after insert on private.pairwise_inbox_messages
 for each row execute function private.broadcast_pairwise_inbox_message_v1();
 
 -- Match the live function grants. private schema itself remains inaccessible to API roles.
