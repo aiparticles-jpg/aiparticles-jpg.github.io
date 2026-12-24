@@ -5,7 +5,7 @@ import { sendPairwisePushEvent } from "../js/pairwise-push-client.mjs";
 const userId="11111111-1111-4111-8111-111111111111";
 const accessToken="eyJhbGciOiJIUzI1NiJ9.test.access-token";
 const callId="22222222-2222-4222-8222-222222222222";
-const permission="v1."+ "A".repeat(16)+"."+ "B".repeat(24);
+const permission="v2."+ "A".repeat(32)+"."+ "B".repeat(86);
 
 test("sends only the v2 permission envelope to Render",async()=>{
  let request;
