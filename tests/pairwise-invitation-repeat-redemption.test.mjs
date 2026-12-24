@@ -81,7 +81,7 @@ test("redemption returns pair role and creation status after push permission is 
   assert.doesNotMatch(source, /ownerSubscriptionCiphertext|await open\(|await seal\(/);
   assert.match(source, /local_is_canonical_a:row\.local_is_canonical_a/);
   assert.match(source, /pair_created:row\.pair_created/);
-  assert.match(source, /resolve_pairwise_push_sender_surrogate_v1/);
+  assert.doesNotMatch(source, /resolve_pairwise_push_sender_surrogate_v1/);
   assert.match(source, /p_sender_id:user\.id,p_recipient_id:row\.owner_id/);
   assert.match(source, /signPairwisePushPermission\(encryptedPushTarget,surrogateRow\.sender_surrogate_for_recipient,user\.id\)/);
   assert.doesNotMatch(source, /row\.redeemer_surrogate_for_owner/);
