@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
 import { readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 
 const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
 
@@ -259,6 +260,7 @@ test("actual app save helper forwards existing contact credentials and role to t
   const context = {
     contact,
     pairwiseUiPeerId: () => "peer-ui-id",
+    hashPairwiseInvitationId: async invitationId => createHash("sha256").update(invitationId).digest("hex"),
     savePairwiseContact: async record => { ui.savedRecord = record; return record; },
     publishPairwiseTypedMessageInWorker: async (saved, type, body, dedupeKey) => { assert.ok(ui.savedRecord, "link event must be sent after local persistence"); ui.linkMessage = { saved, type, body, dedupeKey }; },
     refreshContactOptions: async () => {},
@@ -285,9 +287,10 @@ test("actual app save helper forwards existing contact credentials and role to t
   assert.equal(ui.savedRecord.shared_secret, "B".repeat(43));
   assert.equal(ui.savedRecord.local_is_canonical_a, true);
   assert.equal(ui.linkMessage.type, "PAIRWISE_CONTACT_LINKED");
-  assert.equal(ui.linkMessage.body.invitation_id, "C".repeat(43));
+  const invitationHash=createHash("sha256").update("C".repeat(43)).digest("hex");
+  assert.equal(ui.linkMessage.body.invitation_hash, invitationHash);
   assert.equal(Object.keys(ui.linkMessage.body).length, 1);
-  assert.equal(ui.linkMessage.dedupeKey, "pairwise-contact-linked:" + "C".repeat(43));
+  assert.equal(ui.linkMessage.dedupeKey, "pairwise-contact-linked:" + invitationHash);
 });
 
 
