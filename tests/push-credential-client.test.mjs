@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { registerOwnPushCredential, getCachedOwnPushCredential } from "../js/push-credential-client.mjs";
+import { registerOwnEncryptedPushTarget, getCachedOwnEncryptedPushTarget } from "../js/push-credential-client.mjs";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 const require=createRequire(import.meta.url);
@@ -13,11 +13,11 @@ const credential="v2.AAAAAAAAAAAAAAAA.BBBBBBBBBBBBBBBBBBBBBBBB."+ "C".repeat(86)
 test("Render registration sends only the Supabase Auth token and persists opaque credential through IndexedDB adapter",async()=>{
  const entries=new Map();
  let request;
- const result=await registerOwnPushCredential(userId,accessToken,{
+ const result=await registerOwnEncryptedPushTarget(userId,accessToken,{
   saveCredential:async(id,value)=>entries.set(id,value),
   fetchImpl:async(url,options)=>{
    request={url,options};
-   return {ok:true,status:200,json:async()=>({ok:true,credential})};
+   return {ok:true,status:200,json:async()=>({ok:true,encrypted_push_target:credential})};
   }
  });
  assert.equal(result,credential);
@@ -43,7 +43,7 @@ test("OneSignal browser Web Push subscription types are accepted and other chann
 test("cached credential reads only the current IndexedDB value",async()=>{
  const stored=new Map([[userId,credential]]);
  let localStorageTouched=false;
- const result=await getCachedOwnPushCredential(userId,{
+ const result=await getCachedOwnEncryptedPushTarget(userId,{
   readCredential:async id=>stored.get(id)||null,
   legacyStorage:{getItem(){localStorageTouched=true;return credential},removeItem(){localStorageTouched=true}}
  });
@@ -53,7 +53,7 @@ test("cached credential reads only the current IndexedDB value",async()=>{
 
 test("409 subscription-not-ready does not repeat OneSignal lookup",async()=>{
  let calls=0;
- const result=await registerOwnPushCredential(userId,accessToken,{
+ const result=await registerOwnEncryptedPushTarget(userId,accessToken,{
   fetchImpl:async()=>{
    calls++;
    return {ok:false,status:409,json:async()=>({ok:false,error:"web_push_subscription_not_ready"})};
@@ -68,8 +68,8 @@ test("concurrent Render registrations for one identity share a single request",a
  let calls=0,release;
  const pending=new Promise(resolve=>{release=resolve});
  const fetchImpl=async()=>{calls++;await pending;return {ok:false,status:409,json:async()=>({ok:false,error:"web_push_subscription_not_ready"})}};
- const first=registerOwnPushCredential(concurrentUserId,accessToken,{fetchImpl});
- const second=registerOwnPushCredential(concurrentUserId,accessToken,{fetchImpl});
+ const first=registerOwnEncryptedPushTarget(concurrentUserId,accessToken,{fetchImpl});
+ const second=registerOwnEncryptedPushTarget(concurrentUserId,accessToken,{fetchImpl});
  await Promise.resolve();
  assert.equal(calls,1);
  release();
@@ -81,16 +81,16 @@ test("409 suppresses repeated lookups until explicit retry",async()=>{
  const retryUserId="33333333-3333-4333-8333-333333333333";
  let calls=0;
  const fetchImpl=async()=>{calls++;return {ok:false,status:409,json:async()=>({ok:false,error:"web_push_subscription_not_ready"})}};
- assert.equal(await registerOwnPushCredential(retryUserId,accessToken,{fetchImpl}),null);
- assert.equal(await registerOwnPushCredential(retryUserId,accessToken,{fetchImpl}),null);
+ assert.equal(await registerOwnEncryptedPushTarget(retryUserId,accessToken,{fetchImpl}),null);
+ assert.equal(await registerOwnEncryptedPushTarget(retryUserId,accessToken,{fetchImpl}),null);
  assert.equal(calls,1);
- await registerOwnPushCredential(retryUserId,accessToken,{fetchImpl,retryIfNotReady:true});
+ await registerOwnEncryptedPushTarget(retryUserId,accessToken,{fetchImpl,retryIfNotReady:true});
  assert.equal(calls,2);
 });
 
 test("push registration fails closed without the Supabase identity and access token",async()=>{
  let called=false;
- await assert.rejects(registerOwnPushCredential(userId,"",{fetchImpl:async()=>{called=true;}}),/Supabase Auth identity/);
+ await assert.rejects(registerOwnEncryptedPushTarget(userId,"",{fetchImpl:async()=>{called=true;}}),/Supabase Auth identity/);
  assert.equal(called,false);
 });
 
@@ -102,7 +102,7 @@ test("browser code never reads the OneSignal Subscription ID and login precedes 
  assert.match(app,/await loginOneSignalUser\(state\.supabaseUserId\)[\s\S]*?await enableOneSignalPush\(\)/);
  assert.match(app,/let pushPermissionRequestInFlight=null/);
  assert.match(app,/if\(pushPermissionRequestInFlight\)return pushPermissionRequestInFlight/);
- assert.match(app,/await getCachedOwnPushCredential/);
+ assert.match(app,/await getCachedOwnEncryptedPushTarget/);
 });
 
 test("Supabase verifies Render-signed credentials locally and no longer calls Render for invitation or permission issuance",async()=>{
@@ -113,16 +113,16 @@ test("Supabase verifies Render-signed credentials locally and no longer calls Re
  const submit=await readFile(new URL("../supabase/functions/submit-pairwise-message/index.ts",import.meta.url),"utf8");
  assert.ok(server.includes('app.post("/v2/register"'));
  assert.ok(server.includes("PUSH_CREDENTIAL_SIGNING_PRIVATE_KEY"));
- assert.ok(server.includes("signOwnerCredential"));
+ assert.ok(server.includes("signEncryptedPushTarget"));
  assert.ok(server.includes("PUSH_PERMISSION_SIGNING_PUBLIC_KEY"));
  assert.ok(server.includes("PUSH_CREDENTIAL_SIGNING_PUBLIC_KEY"));
- assert.ok(invitation.includes("verifyOwnerCredential(pushCredential,user.id)"));
+ assert.ok(invitation.includes("verifyEncryptedPushTarget(encryptedPushTarget,user.id)"));
  assert.equal(invitation.includes("fetch("),false);
- assert.ok(redemption.includes("verifyOwnerCredential(ownerCredential,prepared.owner_id)"));
+ assert.ok(redemption.includes("verifyEncryptedPushTarget(encryptedPushTarget,prepared.owner_id)"));
  assert.ok(redemption.includes("signPushPermission"));
  assert.equal(redemption.includes("signal-backend-9tai.onrender.com"),false);
  assert.equal(redemption.includes("invalidate_pairwise_invitation_for_service_v1"),false);
- assert.ok(submit.includes("verifyOwnerCredential(body.push_credential,user.id)"));
+ assert.ok(submit.includes("verifyEncryptedPushTarget(body.encrypted_push_target,user.id)"));
  assert.ok(submit.includes("signPushPermission"));
  assert.equal(submit.includes("v2/delegate-permission"),false);
  assert.ok(submit.includes("resolve_pairwise_push_permission_target_v1"));
