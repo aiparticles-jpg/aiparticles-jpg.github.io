@@ -919,9 +919,11 @@ async function hangup({notifyPeer=true,remote=false,failure=false,reason="unknow
   const type=pairwiseCall.role==="outgoing"&&!state.peerPresent?"call_cancel":pairwiseCall.role==="incoming"&&!state.peerPresent?"call_reject":"call_hangup";
   try{
    await pairwiseCall.transport?.sendControl(type,reason==="unknown"?"user_ended":reason);
-   const pushEvent=type==="call_cancel"?"call_cancelled":type==="call_reject"?"call_ignored":"call_ended";
-   void sendPairwisePush(pairwiseCall.contact,pushEvent,pairwiseCall.callId,Date.now()+120_000)
-    .catch(error=>debug("[pairwise push] Не удалось отправить "+pushEvent+": "+(error.message||String(error))));
+   if(type!=="call_cancel"){
+    const pushEvent=type==="call_reject"?"call_ignored":"call_ended";
+    void sendPairwisePush(pairwiseCall.contact,pushEvent,pairwiseCall.callId,Date.now()+120_000)
+     .catch(error=>debug("[pairwise push] Не удалось отправить "+pushEvent+": "+(error.message||String(error))));
+   }
   }catch(error){debug("[pairwise call] Не удалось отправить "+type+": "+(error.message||String(error)));}
  }
  debug("[call-end] source="+reason+"; notifyPeer="+notifyPeer+"; remote="+remote+"; failure="+failure+"; peerPresent="+state.peerPresent+"; pcState="+(state.webrtc?.pc?.connectionState||"none")+"; accepted="+(!state.hangingUp)); if(state.hangingUp)return;
@@ -1309,8 +1311,9 @@ async function startSupabaseInbox(){
      const contact=await getPairwiseContact(message.contactSurrogate);
      if(contact&&message.type==="PAIRWISE_OUTBOX_SENT"){
       if(message.callId&&message.messageType==="call_offer"){
-       void sendPairwisePush(contact,"incoming_call",message.callId,Date.now()+45_000)
-        .catch(error=>debug("[pairwise push] Не удалось отправить push входящего вызова: "+(error.message||String(error))));
+       void queuePairwiseCallPush(contact,"incoming_call",message.callId,Date.now()+45_000);
+      }else if(message.callId&&message.messageType==="call_cancel"){
+       void queuePairwiseCallPush(contact,"call_cancelled",message.callId,Date.now()+120_000);
       }else if(message.messageId&&message.messageType==="text"){
        void sendPairwisePush(contact,"new_message",message.pushCallId,Date.now()+24*60*60*1000)
         .catch(error=>debug("[pairwise push] Не удалось отправить push сообщения: "+(error.message||String(error))));
@@ -2111,6 +2114,16 @@ async function resolvePairwiseUiContact(peerKey){
  const contact=await getPairwiseContact(peerKey.slice("pairwise:".length));
  if(!contact||typeof contact.shared_secret!=="string"||typeof contact.local_is_canonical_a!=="boolean")return null;
  return contact;
+}
+const pairwiseCallPushQueues=new Map();
+function queuePairwiseCallPush(contact,event,callId,expiresAt){
+ const key=contact.contact_surrogate;
+ const previous=pairwiseCallPushQueues.get(key)||Promise.resolve();
+ const next=previous.catch(()=>{}).then(()=>sendPairwisePush(contact,event,callId,expiresAt));
+ pairwiseCallPushQueues.set(key,next);
+ void next.catch(error=>debug("[pairwise push] Не удалось отправить "+event+": "+(error.message||String(error))))
+  .finally(()=>{if(pairwiseCallPushQueues.get(key)===next)pairwiseCallPushQueues.delete(key)});
+ return next;
 }
 async function sendPairwisePush(contact,event,callId,expiresAt){
  if(!contact?.contact_surrogate||!state.supabaseUserId)return false;
