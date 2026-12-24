@@ -6,13 +6,13 @@ const RENDER_URL="https://signal-backend-9tai.onrender.com/v2/register";
 const registrationInFlightByUser=new Map();
 const subscriptionNotReadyUsers=new Set();
 
-export async function getCachedOwnSignedEncryptedPushTarget(userId,{readEncryptedPushTarget=getPairwiseEncryptedPushTarget}={}) {
+export async function getCachedOwnSignedEncryptedPushTarget(userId,{readSignedEncryptedPushTarget=getPairwiseSignedEncryptedPushTarget}={}) {
   if(typeof userId!=="string"||!UUID_RE.test(userId))return null;
-  const stored=await readEncryptedPushTarget(userId.toLowerCase());
+  const stored=await readSignedEncryptedPushTarget(userId.toLowerCase());
   return typeof stored==="string"&&SIGNED_ENCRYPTED_PUSH_TARGET_RE.test(stored)?stored:null;
 }
 
-export async function registerOwnSignedEncryptedPushTarget(userId,accessToken,{fetchImpl=globalThis.fetch,saveSignedEncryptedPushTarget=setPairwiseEncryptedPushTarget,retryIfNotReady=false}={}) {
+export async function registerOwnSignedEncryptedPushTarget(userId,accessToken,{fetchImpl=globalThis.fetch,saveSignedEncryptedPushTarget=setPairwiseSignedEncryptedPushTarget,retryIfNotReady=false}={}) {
   if(typeof userId!=="string"||!UUID_RE.test(userId)||typeof accessToken!=="string"||accessToken.length<20)
     throw new TypeError("Supabase Auth identity and access token are required before push registration.");
   if(typeof fetchImpl!=="function")throw new TypeError("fetch_unavailable");

@@ -12,8 +12,8 @@ test("pairwise UI peer IDs strip the complete pairwise: prefix",()=>{
 });
 
 test("pairwise invitation bootstrap carries only the opaque Render encrypted push target",()=>{
- assert.match(app,/ensureOwnEncryptedPushTarget/);
- assert.match(app,/encrypted_push_target:ownEncryptedPushTarget/);
+ assert.match(app,/ensureOwnSignedEncryptedPushTarget/);
+ assert.match(app,/signed_encrypted_push_target:ownSignedEncryptedPushTarget/);
  assert.match(app,/savePairwisePushPermission/);
  assert.doesNotMatch(app,/getOptionalOneSignalSubscriptionId|subscription_id/);
  assert.doesNotMatch(app,/issuePairwisePushPermissions|refreshPairwisePushPermissions|registerOneSignalDevice/);
@@ -79,24 +79,24 @@ test("reverse push permission is signed locally by Supabase and verified by Rend
  assert.equal(app.includes("5*60*1000"),false);
  const outbound=app.match(/async function publishPairwiseTypedMessageInWorker\([\s\S]*?\n\}/)?.[0]||"";
  const invitation=app.match(/async function createContactInvitationNow\([\s\S]*?\n\}/)?.[0]||"";
- assert.match(outbound,/await getCachedOwnEncryptedPushTarget\(state\.supabaseUserId\)/);
- assert.doesNotMatch(outbound,/await ensureOwnEncryptedPushTarget/);
- assert.match(invitation,/await getCachedOwnEncryptedPushTarget\(state\.supabaseUserId\)/);
- assert.doesNotMatch(invitation,/await ensureOwnEncryptedPushTarget/);
- assert.match(app,/pushBootstrapEncryptedPushTarget/);
+ assert.match(outbound,/await getCachedOwnSignedEncryptedPushTarget\(state\.supabaseUserId\)/);
+ assert.doesNotMatch(outbound,/await ensureOwnSignedEncryptedPushTarget/);
+ assert.match(invitation,/await getCachedOwnSignedEncryptedPushTarget\(state\.supabaseUserId\)/);
+ assert.doesNotMatch(invitation,/await ensureOwnSignedEncryptedPushTarget/);
+ assert.match(app,/pushBootstrapSignedEncryptedPushTarget/);
  assert.match(runtime,/savePairwisePushPermission\(contact\.contact_surrogate, permissionCiphertext\)/);
  assert.match(client,/encrypted_push_target: pushBootstrap\.credential/);
  assert.match(client,/submit-pairwise-message/);
- assert.match(submit,/verifyEncryptedPushTarget/);
- assert.match(submit,/signPushPermission/);
+ assert.match(submit,/extractVerifiedEncryptedPushTarget/);
+ assert.match(submit,/signPairwisePushPermission/);
  assert.match(submit,/resolve_pairwise_push_permission_target_v1/);
  assert.doesNotMatch(submit,/signal-backend-9tai\.onrender\.com|delegate-permission/);
  assert.match(submit,/push_permission_ciphertext:permission/);
- assert.match(redeem,/verifyEncryptedPushTarget/);
- assert.match(redeem,/signPushPermission/);
+ assert.doesNotMatch(redeem,/extractVerifiedEncryptedPushTarget/);
+ assert.match(redeem,/signPairwisePushPermission/);
  assert.doesNotMatch(redeem,/signal-backend-9tai\.onrender\.com|v2\/permission|validate-invitation-credential/);
  assert.match(redeem,/get_pairwise_invitation_payload_for_service_v1/);
- assert.match(redeem,/sender_surrogate_for_recipient:row\.redeemer_surrogate_for_owner/);
+ assert.match(redeem,/signPairwisePushPermission\(encryptedPushTarget,row\.redeemer_surrogate_for_owner,user\.id\)/);
  assert.match(redeem,/permission_ciphertext/);
  assert.match(redeem,/redeem_pairwise_invitation_for_service_v2/);
  assert.ok(schema.includes("'^v2[.][A-Za-z0-9_-]{1,8102}[.][A-Za-z0-9_-]{86}$'"));
@@ -130,8 +130,8 @@ test("push opt-in stays user initiated while Render credential registration runs
  const request=app.match(/async function requestPushPermissionForAction\(action\)\{[\s\S]*?\n\}/)?.[0]||"";
  assert.match(request,/await loginOneSignalUser\(state\.supabaseUserId\)/);
  assert.match(request,/await enableOneSignalPush\(\)/);
- assert.match(request,/void ensureOwnEncryptedPushTarget\(\{retryIfNotReady:action==="explicit_enable_push"\}\)\.then/);
- assert.doesNotMatch(request,/await ensureOwnEncryptedPushTarget/);
+ assert.match(request,/void ensureOwnSignedEncryptedPushTarget\(\{retryIfNotReady:action==="explicit_enable_push"\}\)\.then/);
+ assert.doesNotMatch(request,/await ensureOwnSignedEncryptedPushTarget/);
  assert.match(app,/await requestPushPermissionForAction\(\"create_invitation\"\)/);
  assert.match(app,/await requestPushPermissionForAction\(\"add_contact\"\);await importContactFromInput\(\)/);
  assert.match(app,/await requestPushPermissionForAction\(\"update_contact\"\);await importContactFromInput\(\{keepExistingName:true\}\)/);

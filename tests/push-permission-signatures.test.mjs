@@ -17,10 +17,7 @@ function makeEncryptedPushTarget(){
  cipher.setAAD(Buffer.from("voicelink:encrypted-push-target:v2","utf8"));
  const encrypted=Buffer.concat([cipher.update(subscriptionId,"utf8"),cipher.final(),cipher.getAuthTag()]);
  const ivText=iv.toString("base64url"),encryptedText=encrypted.toString("base64url");
- const signed="voicelink:encrypted-push-target:v2:"+ownerId+":"+ivText+"."+encryptedText;
- const render=crypto.generateKeyPairSync("ed25519");
- const signature=crypto.sign(null,Buffer.from(signed,"utf8"),render.privateKey);
- return "v2."+ivText+"."+encryptedText+"."+signature.toString("base64url");
+ return "v1."+ivText+"."+encryptedText;
 }
 function makePermission(encryptedPushTarget,allowedSender=senderId){
  const payload={v:2,encrypted_push_target:encryptedPushTarget,sender_surrogate_for_recipient:"0123456789abcdef"};
@@ -34,7 +31,7 @@ function request(permission,now=Date.now()){
 const supabasePublicKey=supabase.publicKey.export({type:"spki",format:"pem"});
 test("Render verifies the Supabase permission and decrypts only the Subscription ID",()=>{
  const encryptedPushTarget=makeEncryptedPushTarget();
- assert.ok(encryptedPushTarget.length<350,"signed encrypted push target stays within the 384-byte invitation payload budget");
+ assert.equal(encryptedPushTarget.split(".").length,3,"permission contains only the unsigned encrypted target");
  assert.ok(Buffer.byteLength(JSON.stringify({encrypted_push_target:encryptedPushTarget}))<=384);
  const permission=makePermission(encryptedPushTarget);
  const permissionPayload=JSON.parse(Buffer.from(permission.split(".")[1],"base64url").toString("utf8"));

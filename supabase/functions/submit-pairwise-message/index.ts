@@ -36,7 +36,7 @@ async function extractVerifiedEncryptedPushTarget(token: unknown, ownerId: strin
     const signed=new TextEncoder().encode(CREDENTIAL_DOMAIN+ownerId.toLowerCase()+":"+parts[1]+"."+parts[2]);
     const valid=await crypto.subtle.verify({name:"Ed25519"},key,asArrayBuffer(signature),asArrayBuffer(signed));
     return valid?"v1."+parts[1]+"."+parts[2]:null;
-  } catch { return false; }
+  } catch { return null; }
 }
 Deno.serve(async req=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:corsHeaders});

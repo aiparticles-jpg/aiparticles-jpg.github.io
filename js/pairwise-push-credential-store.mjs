@@ -27,13 +27,13 @@ function requestValue(request) {
   });
 }
 
-function encryptedPushTargetKey(userId) {
+function signedEncryptedPushTargetKey(userId) {
   if (typeof userId !== "string" || !USER_RE.test(userId)) throw new TypeError("A valid Supabase Auth user ID is required.");
   return "signed_encrypted_push_target:" + userId.toLowerCase();
 }
 
 export async function getPairwiseSignedEncryptedPushTarget(userId) {
-  const key = encryptedPushTargetKey(userId);
+  const key = signedEncryptedPushTargetKey(userId);
   const db = await openDatabase();
   try {
     const tx = db.transaction("pairwise_meta", "readonly");
@@ -44,17 +44,17 @@ export async function getPairwiseSignedEncryptedPushTarget(userId) {
   } finally { db.close(); }
 }
 
-export async function setPairwiseSignedEncryptedPushTarget(userId, encryptedPushTarget) {
-  const key = encryptedPushTargetKey(userId);
-  if (typeof encryptedPushTarget !== "string" || !SIGNED_ENCRYPTED_PUSH_TARGET_RE.test(encryptedPushTarget)) {
+export async function setPairwiseSignedEncryptedPushTarget(userId, signedEncryptedPushTarget) {
+  const key = signedEncryptedPushTargetKey(userId);
+  if (typeof signedEncryptedPushTarget !== "string" || !SIGNED_ENCRYPTED_PUSH_TARGET_RE.test(signedEncryptedPushTarget)) {
     throw new TypeError("A valid signed encrypted push target is required.");
   }
   const db = await openDatabase();
   try {
     const tx = db.transaction("pairwise_meta", "readwrite");
     const done = transactionDone(tx);
-    tx.objectStore("pairwise_meta").put({ key, value: encryptedPushTarget, updated_at: Date.now() });
+    tx.objectStore("pairwise_meta").put({ key, value: signedEncryptedPushTarget, updated_at: Date.now() });
     await done;
-    return encryptedPushTarget;
+    return signedEncryptedPushTarget;
   } finally { db.close(); }
 }
