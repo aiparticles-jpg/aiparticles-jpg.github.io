@@ -52,7 +52,7 @@ test("cached credential reads only the current IndexedDB value",async()=>{
 
 test("409 subscription-not-ready does not repeat OneSignal lookup",async()=>{
  let calls=0;
- const result=await registerOwnSignedEncryptedPushTarget(userId,accessToken,{
+ const result=await registerOwnSignedEncryptedPushTarget(userId,{
   fetchImpl:async()=>{
    calls++;
    return {ok:false,status:409,json:async()=>({ok:false,error:"web_push_subscription_not_ready"})};
@@ -68,7 +68,7 @@ test("concurrent Render registrations for one identity share a single request",a
  const pending=new Promise(resolve=>{release=resolve});
  const fetchImpl=async()=>{calls++;await pending;return {ok:false,status:409,json:async()=>({ok:false,error:"web_push_subscription_not_ready"})}};
  const first=registerOwnSignedEncryptedPushTarget(concurrentUserId,{fetchImpl});
- const second=registerOwnSignedEncryptedPushTarget(concurrentUserId,accessToken,{fetchImpl});
+ const second=registerOwnSignedEncryptedPushTarget(concurrentUserId,{fetchImpl});
  await Promise.resolve();
  assert.equal(calls,1);
  release();
@@ -81,7 +81,7 @@ test("409 suppresses repeated lookups until explicit retry",async()=>{
  let calls=0;
  const fetchImpl=async()=>{calls++;return {ok:false,status:409,json:async()=>({ok:false,error:"web_push_subscription_not_ready"})}};
  assert.equal(await registerOwnSignedEncryptedPushTarget(retryUserId,{fetchImpl}),null);
- assert.equal(await registerOwnSignedEncryptedPushTarget(retryUserId,accessToken,{fetchImpl}),null);
+ assert.equal(await registerOwnSignedEncryptedPushTarget(retryUserId,{fetchImpl}),null);
  assert.equal(calls,1);
  await registerOwnSignedEncryptedPushTarget(retryUserId,{fetchImpl,retryIfNotReady:true});
  assert.equal(calls,2);
@@ -111,6 +111,10 @@ test("Supabase verifies Render-signed credentials locally and no longer calls Re
  const redemption=await readFile(new URL("../supabase/functions/redeem-pairwise-invitation/index.ts",import.meta.url),"utf8");
  const submit=await readFile(new URL("../supabase/functions/submit-pairwise-message/index.ts",import.meta.url),"utf8");
  assert.ok(server.includes('app.post("/v2/register"'));
+ assert.equal(server.includes("SUPABASE_URL"),false);
+ assert.equal(server.includes("/auth/v1/user"),false);
+ assert.equal(server.includes("authenticatedSupabaseUser"),false);
+ assert.equal(server.includes("req.get(\"Authorization\" )"),false);
  assert.ok(server.includes("PUSH_CREDENTIAL_SIGNING_PRIVATE_KEY"));
  assert.ok(server.includes("signEncryptedPushTarget"));
  assert.ok(server.includes("PUSH_PERMISSION_SIGNING_PUBLIC_KEY"));
