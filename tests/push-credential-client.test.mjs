@@ -49,6 +49,18 @@ test("legacy credential remains in localStorage if IndexedDB migration fails",as
  assert.equal(legacy.get("voicelink.push-credential.v1:"+userId),credential);
 });
 
+test("409 subscription-not-ready does not repeat OneSignal lookup",async()=>{
+ let calls=0;
+ const result=await registerOwnPushCredential(userId,accessToken,{
+  fetchImpl:async()=>{
+   calls++;
+   return {ok:false,status:409,json:async()=>({ok:false,error:"web_push_subscription_not_ready"})};
+  }
+ });
+ assert.equal(result,null);
+ assert.equal(calls,1);
+});
+
 test("push registration fails closed without the Supabase identity and access token",async()=>{
  let called=false;
  await assert.rejects(registerOwnPushCredential(userId,"",{fetchImpl:async()=>{called=true;}}),/Supabase Auth identity/);
