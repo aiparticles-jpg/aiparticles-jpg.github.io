@@ -269,28 +269,6 @@ async function authenticatedSupabaseUser(req) {
   return { user, accessToken: match[1] };
 }
 
-function validOwnerCredential(payload) {
-  return !!payload && typeof payload === "object" && !Array.isArray(payload) &&
-    Object.keys(payload).sort().join("|") === "aud|owner_user_id|purpose|subscription_id|v" &&
-    payload.v === 1 && payload.purpose === "voicelink-owner-push-credential" &&
-    payload.aud === "voicelink-render-push" &&
-    /^[0-9a-f-]{36}$/i.test(payload.owner_user_id || "") &&
-    /^[0-9a-f-]{36}$/i.test(payload.subscription_id || "");
-}
-
-async function issueDirectionalPermission({ credential, allowedSenderUserId, senderSurrogateForRecipient, keyHex }) {
-  const owner = decodeCredential(credential, keyHex);
-  if (!validOwnerCredential(owner) ||
-      !/^[0-9a-f-]{36}$/i.test(allowedSenderUserId || "") ||
-      !/^[0-9a-f]{16}$/.test(senderSurrogateForRecipient || "")) throw new Error("invalid_push_credential");
-  return sealToken({
-    v: 1, purpose: "voicelink-push-permission", aud: "voicelink-render-push",
-    allowed_sender_user_id: allowedSenderUserId.toLowerCase(),
-    recipient_subscription_id: owner.subscription_id,
-    sender_surrogate_for_recipient: senderSurrogateForRecipient
-  }, keyHex, "voicelink:push-permission:v1");
-}
-
 // Browser sends only its Supabase Auth token. Render looks up the OneSignal
 // Subscription by the External ID that was linked after Auth became available.
 app.post("/v2/register", async (req, res) => {
