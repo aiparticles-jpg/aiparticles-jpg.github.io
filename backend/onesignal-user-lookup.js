@@ -48,4 +48,5 @@ function createOneSignalUserLookup({
 
   return { lookup };
 }
-\nmodule.exports = { createOneSignalUserLookup };\n
+
+module.exports = { createOneSignalUserLookup };
