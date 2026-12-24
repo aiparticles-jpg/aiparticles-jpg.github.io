@@ -12,7 +12,7 @@ function fixture(rows, options = {}) {
   const transport = new Map();
   const inner = new Map();
   const pending = new Map();
-  const events = [], deliveries = [], quarantine = [], receipts = [];
+  const events = [], deliveries = [], quarantine = [], receipts = [], pushPermissions = [];
   let fetchCount = 0;
   let failOnce = options.failOnce || false;
   const processor = createPairwiseSharedWorkerInboxProcessor({
@@ -64,7 +64,8 @@ function fixture(rows, options = {}) {
     },
     updateDelivery: async (...args) => { deliveries.push(args); },
     quarantine: async (row, reason) => { quarantine.push({ row, reason }); },
-    handlePushPermission: async () => {
+    handlePushPermission: async ({ contact, row }) => {
+      pushPermissions.push({ contact: contact.contact_surrogate, permission: row.push_permission_ciphertext });
       if (failOnce) { failOnce = false; throw new Error("permission store unavailable"); }
     },
     handleCallMessage: async () => {},
@@ -74,7 +75,7 @@ function fixture(rows, options = {}) {
     ...(options.onContactLinked ? { onContactLinked: options.onContactLinked } : {})
   });
   return {
-    processor, events, deliveries, quarantine, receipts, pending, transport, inner,
+    processor, events, deliveries, quarantine, receipts, pushPermissions, pending, transport, inner,
     get cursor(){return inboxCursor;},
     get fetchCount(){return fetchCount;}
   };
@@ -93,6 +94,27 @@ test("Realtime INSERT payload is processed directly without an Inbox fetch", asy
   assert.equal(result.cursor, "0");
   assert.equal(f.fetchCount, 0);
   assert.equal(f.events.length, 1);
+  assert.equal(f.pending.size, 0);
+});
+
+test("Realtime INSERT extracts directional push permission from the payload", async () => {
+  const permission = "v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA";
+  const incoming = {
+    ...row(0, a, 0, 1),
+    message: undefined,
+    payload: { v: 2, data: "encrypted-envelope", push_permission_ciphertext: permission }
+  };
+  const f = fixture([incoming], {
+    decryptMessage: async () => ({
+      type: "text", seq: "1",
+      body: { message_id: "m0", text: "hello 0" }
+    })
+  });
+  const result = await f.processor.processRealtimeRows([incoming]);
+  assert.equal(result.status, "ok");
+  assert.equal(result.processed, 1);
+  assert.deepEqual(f.pushPermissions, [{ contact: a, permission }]);
+  assert.equal(f.fetchCount, 0);
   assert.equal(f.pending.size, 0);
 });
 
