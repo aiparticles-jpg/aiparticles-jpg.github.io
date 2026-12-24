@@ -18,7 +18,7 @@ Render is the only component allowed to handle a OneSignal Subscription ID in pl
 2. The browser initializes OneSignal and calls `OneSignal.login(user.id)` **before** asking for push permission or calling `optIn()`.
 3. After the user grants permission and the SDK opts in, the browser sends only its Supabase access token to `POST /v2/register`.
 4. Render verifies that token with Supabase Auth, looks up the OneSignal User by `external_id=user.id`, obtains the enabled Web Push Subscription ID, and encrypts `(owner_user_id, subscription_id)` using the Render-only key.
-5. Render returns only the opaque encrypted push target. The browser stores and forwards the encrypted push target without opening it.
+5. Render returns only the opaque encrypted push target. The browser stores and forwards the encrypted push target without opening it. The Render registration response field is `encrypted_push_target`.
 6. Invitation creation sends the signed opaque credential to the Supabase Edge Function, which verifies Render's signature locally and stores the encrypted push target in the protected invitation payload without contacting Render. Redemption verifies the encrypted push target signature again against the invitation's actual owner ID.
 7. The invitation URL itself still contains only the one-time `invitation_id`.
 
