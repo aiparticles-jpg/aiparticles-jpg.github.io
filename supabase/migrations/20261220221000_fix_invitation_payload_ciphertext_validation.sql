@@ -12,6 +12,50 @@ begin
     raise exception 'owner_required' using errcode='22023';
   end if;
   if p_invitation_hash is null or p_invitation_hash !~ '^[0-9a-f]{64}
+    raise exception 'invalid_invitation_hash' using errcode='22023';
+  end if;
+  if p_invitation_payload is null
+     or jsonb_typeof(p_invitation_payload) <> 'object'
+     or char_length(p_invitation_payload::text) > 128 then
+    raise exception 'invalid_invitation_payload' using errcode='22023';
+  end if;
+  if p_invitation_payload ? 'push_subscription_ciphertext' and
+     (jsonb_typeof(p_invitation_payload->'push_subscription_ciphertext') <> 'string'
+      or (p_invitation_payload->>'push_subscription_ciphertext') !~ '^v1[.][A-Za-z0-9_-]{16}[.][A-Za-z0-9_-]+
+    raise exception 'invalid_push_subscription_ciphertext' using errcode='22023';
+  end if;
+  insert into private.pairwise_invitation_bindings(token_hash,owner_id,invitation_payload)
+  values(decode(p_invitation_hash,'hex'),p_owner_id,p_invitation_payload);
+  return p_invitation_hash;
+end;
+$function$;
+ then
+    raise exception 'invalid_invitation_hash' using errcode='22023';
+  end if;
+  if p_invitation_payload is null
+     or jsonb_typeof(p_invitation_payload) <> 'object'
+     or char_length(p_invitation_payload::text) > 128 then
+    raise exception 'invalid_invitation_payload' using errcode='22023';
+  end if;
+  if p_invitation_payload ? 'push_subscription_ciphertext' and
+     (jsonb_typeof(p_invitation_payload->'push_subscription_ciphertext') <> 'string'
+      or (p_invitation_payload->>'push_subscription_ciphertext') !~ '^v1[.][A-Za-z0-9_-]{16}[.][A-Za-z0-9_-]+
+) then
+    raise exception 'invalid_push_subscription_ciphertext' using errcode='22023';
+  end if;
+  insert into private.pairwise_invitation_bindings(token_hash,owner_id,invitation_payload)
+  values(decode(p_invitation_hash,'hex'),p_owner_id,p_invitation_payload);
+  return p_invitation_hash;
+end;
+$function$;
+) then
+    raise exception 'invalid_push_subscription_ciphertext' using errcode='22023';
+  end if;
+  insert into private.pairwise_invitation_bindings(token_hash,owner_id,invitation_payload)
+  values(decode(p_invitation_hash,'hex'),p_owner_id,p_invitation_payload);
+  return p_invitation_hash;
+end;
+$function$;
  then
     raise exception 'invalid_invitation_hash' using errcode='22023';
   end if;
