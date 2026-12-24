@@ -540,6 +540,7 @@ const PAIRWISE_CLIENT_REQUESTS = new Set([
   "DISCONNECT",
   "AUTH_UNAVAILABLE",
   "STATUS",
+  "GET_PAIRWISE_CALL_STATE",
   "PUBLISH_PAIRWISE_OUTBOUND_MESSAGE",
   "PAIRWISE_PUSH_TARGET_RESULT",
   "BEGIN_DELETE_PAIRWISE_CONTACT",
@@ -732,6 +733,24 @@ function handlePortMessage(port, message) {
     }).catch(error => {
       broadcast("WORKER_DEBUG", { message: "[Pairwise outbound] failed; type=" + String(data.messageType || "unknown") + "; error=" + String(error?.message || error).slice(0, 220) + "." });
       send(port, "PAIRWISE_OUTBOUND_MESSAGE_RESULT", {
+        requestId: data.requestId, ok: false,
+        error: { name: String(error?.name || "Error"), message: String(error?.message || error).slice(0, 240) }
+      });
+    });
+  } else if (data.type === "GET_PAIRWISE_CALL_STATE") {
+    const contactSurrogate = String(data.contactSurrogate || "");
+    Promise.resolve().then(async () => {
+      if (!connectedPorts.has(port) || !userId || userId !== String(data.localUserId || "").toLowerCase()) {
+        throw new Error("SharedWorker Supabase session is not ready for pairwise call-state lookup.");
+      }
+      if (!/^[0-9a-f]{16}$/.test(contactSurrogate)) {
+        throw new TypeError("Invalid pairwise contact surrogate for call-state lookup.");
+      }
+      return { contactSurrogate, state: await getPairwiseCallState(contactSurrogate) };
+    }).then(result => {
+      send(port, "PAIRWISE_CALL_STATE_RESULT", { requestId: data.requestId, ok: true, result });
+    }).catch(error => {
+      send(port, "PAIRWISE_CALL_STATE_RESULT", {
         requestId: data.requestId, ok: false,
         error: { name: String(error?.name || "Error"), message: String(error?.message || error).slice(0, 240) }
       });
