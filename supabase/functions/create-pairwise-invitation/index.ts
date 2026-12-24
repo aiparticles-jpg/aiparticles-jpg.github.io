@@ -18,7 +18,7 @@ function pemBytes(value: string): ArrayBuffer {
   const body=value.replace(/-----BEGIN [^-]+-----/g,"").replace(/-----END [^-]+-----/g,"").replace(/\s/g,"");
   return asArrayBuffer(decodeB64Url(body.replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"")));
 }
-const CREDENTIAL_DOMAIN="voicelink:encrypted-push-target:v2:";
+const SIGNED_ENCRYPTED_PUSH_TARGET_DOMAIN="voicelink:encrypted-push-target:v2:";
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 async function extractVerifiedEncryptedPushTarget(token: unknown, ownerId: string): Promise<string|null> {
   if(typeof token!=="string"||!uuid.test(ownerId))return null;
@@ -29,7 +29,7 @@ async function extractVerifiedEncryptedPushTarget(token: unknown, ownerId: strin
   try {
     const signature=decodeB64Url(parts[3]);
     const key=await crypto.subtle.importKey("spki",pemBytes(publicPem),{name:"Ed25519"},false,["verify"]);
-    const signed=new TextEncoder().encode(CREDENTIAL_DOMAIN+ownerId.toLowerCase()+":"+parts[1]+"."+parts[2]);
+    const signed=new TextEncoder().encode(SIGNED_ENCRYPTED_PUSH_TARGET_DOMAIN+ownerId.toLowerCase()+":"+parts[1]+"."+parts[2]);
     const valid=await crypto.subtle.verify({name:"Ed25519"},key,asArrayBuffer(signature),asArrayBuffer(signed));
     return valid?"v1."+parts[1]+"."+parts[2]:null;
   } catch { return null; }
