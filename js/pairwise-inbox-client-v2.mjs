@@ -118,14 +118,14 @@ function classifyPairwiseSubmitError(error) {
   if (status >= 400 && status < 500) return "definitive";
   if (error?.code) {
     const code = String(error.code).toUpperCase();
-    if (/^(FETCH_ERROR|NETWORK_ERROR|ECONNRESET|ETIMEDOUT|ECONNREFUSED|UND_ERR_CONNECT_TIMEOUT|UND_ERR_SOCKET)$/.test(code)) return "ambiguous";
+    if (/^(FETCH_ERROR|NETWORK_ERROR|ECONNRESET|ETIMEDOUT|ECONNREFUSED|ECONNABORTED|UND_ERR_.*TIMEOUT|UND_ERR_SOCKET)$/.test(code)) return "ambiguous";
     return "definitive";
   }
   const failureName = String(error?.name || "");
   const failureText = String(error?.message || "");
   const causeName = String(error?.cause?.name || "");
   const causeText = String(error?.cause?.message || "");
-  if (/FetchError|NetworkError|TimeoutError/i.test(failureName) ||
+  if (/FetchError|NetworkError|TimeoutError|RelayError/i.test(failureName) ||
       failureName === "AbortError" ||
       ((failureName === "TypeError" || causeName === "TypeError" || causeName === "AbortError") &&
        /fetch|network|load failed|timeout|connection/i.test(failureText + " " + causeText))) {
@@ -248,7 +248,7 @@ export async function retryPairwiseOutboxMessagesV2(supabase, contactInput, requ
       const acknowledgement = await submitPairwiseOutboxMessageV2(
         supabase, contact, record, { ...pushBootstrap, accessToken: accessTokenValue }
       );
-      if (record.status === "pending" && pushBootstrap?.signedEncryptedPushTarget) bootstrapSent = true;
+      if (record.signed_encrypted_push_target || pushBootstrap?.signedEncryptedPushTarget) bootstrapSent = true;
       results.push({ id: record.id, status: "sent", acknowledgement });
     } catch (error) {
       const ambiguous = error?.pairwiseSubmitAmbiguous === true;
