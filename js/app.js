@@ -2,10 +2,10 @@ import { WebRtcAudio } from "./webrtc.js?v=47";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
 import { saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, listPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=72";
 import { createPairwiseInvitation, inspectPairwiseInvitation, hashPairwiseInvitationId } from "./pairwise-identity-client.mjs?v=23";
-import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=3";
+import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=4";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=17";
 import { loginOneSignalUser, getOneSignalPushDiagnostics, enableOneSignalPush } from "./onesignal.js?v=12";
-import { registerOwnSignedEncryptedPushTarget, getCachedOwnSignedEncryptedPushTarget } from "./signed-encrypted-push-target-client.mjs?v=1";
+import { registerOwnSignedEncryptedPushTarget, getCachedOwnSignedEncryptedPushTarget } from "./signed-encrypted-push-target-client.mjs?v=2";
 import { getSupabaseIdentity, getSupabaseClient, submitSupabaseDiagnosticSnapshot } from "./supabase-client.js?v=21";
 import { collectKeyInventory, fingerprintKeyMaterial } from "./key-diagnostics.mjs?v=3";
 import { createPairwiseCallSignalingTransport } from "./pairwise-call-signaling-v2.mjs?v=2";
@@ -303,15 +303,7 @@ async function ensureOwnSignedEncryptedPushTarget({retryIfNotReady=false}={}){
  const cached=await getCachedOwnSignedEncryptedPushTarget(userId);
  if(cached)return cached;
  if(ownSignedEncryptedPushTargetRegistrationInFlight)return ownSignedEncryptedPushTargetRegistrationInFlight;
- const operation=(async()=>{
-  const supabase=getSupabaseClient();
-  const {data,error}=await supabase.auth.getSession();
-  if(error)throw error;
-  if(state.supabaseUserId!==userId)throw new Error("Supabase Auth identity changed during push registration.");
-  const accessToken=data?.session?.access_token;
-  if(typeof accessToken!=="string"||accessToken.length<20)throw new Error("Supabase access token is not available.");
-  return registerOwnSignedEncryptedPushTarget(userId,accessToken,{retryIfNotReady});
- })();
+ const operation=registerOwnSignedEncryptedPushTarget(userId,{retryIfNotReady});
  ownSignedEncryptedPushTargetRegistrationInFlight=operation;
  try{return await operation}
  finally{if(ownSignedEncryptedPushTargetRegistrationInFlight===operation)ownSignedEncryptedPushTargetRegistrationInFlight=null}
@@ -2152,11 +2144,9 @@ async function sendPairwisePush(contact,event,callId,expiresAt){
   debug("[pairwise push] Нет направленного разрешения для "+contact.contact_surrogate.slice(0,12)+"…; push не отправлен.");
   return false;
  }
- const {data:sessionData,error:sessionError}=await getSupabaseClient().auth.getSession();
- if(sessionError||typeof sessionData?.session?.access_token!=="string")throw new Error("Supabase Auth token is unavailable for push delivery.");
  const result=await sendPairwisePushEvent({
-  userId:state.supabaseUserId,accessToken:sessionData.session.access_token,
-  permissionCiphertext:permission,event,callId,expiresAt,senderName:getProfileDisplayName()
+  userId:state.supabaseUserId,permissionCiphertext:permission,event,callId,expiresAt,
+  senderName:getProfileDisplayName()
  });
  debug("[pairwise push] Render принял "+event+" для "+contact.contact_surrogate.slice(0,12)+"…; call_id="+result.call_id+".");
  return true;
