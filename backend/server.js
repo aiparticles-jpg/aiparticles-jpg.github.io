@@ -231,11 +231,11 @@ app.get("/health", (req, res) => {
 
 
 
-function sealToken(payload, keyHex, aadText) {
+function sealEncryptedPushTarget(subscriptionId, keyHex) {
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv("aes-256-gcm", Buffer.from(keyHex, "hex"), iv);
-  cipher.setAAD(Buffer.from(aadText, "utf8"));
-  const encrypted = Buffer.concat([cipher.update(JSON.stringify(payload), "utf8"), cipher.final(), cipher.getAuthTag()]);
+  cipher.setAAD(Buffer.from("voicelink:encrypted-push-target:v2", "utf8"));
+  const encrypted = Buffer.concat([cipher.update(subscriptionId, "utf8"), cipher.final(), cipher.getAuthTag()]);
   return "v1." + iv.toString("base64url") + "." + encrypted.toString("base64url");
 }
 
@@ -244,7 +244,7 @@ function signEncryptedPushTarget(encryptedToken, ownerId) {
   if (parts.length !== 3 || parts[0] !== "v1") throw new Error("invalid_encrypted_push_target");
   const privateKey = process.env.PUSH_CREDENTIAL_SIGNING_PRIVATE_KEY;
   if (!privateKey) throw new Error("encrypted_push_target_signing_not_configured");
-  const signed = "voicelink:owner-push-credential:v2:" + ownerId.toLowerCase() + ":" + parts[1] + "." + parts[2];
+  const signed = "voicelink:encrypted-push-target:v2:" + ownerId.toLowerCase() + ":" + parts[1] + "." + parts[2];
   const signature = crypto.sign(null, Buffer.from(signed, "utf8"), privateKey);
   return "v2." + parts[1] + "." + parts[2] + "." + signature.toString("base64url");
 }
@@ -314,9 +314,7 @@ app.post("/v2/register", async (req, res) => {
       })) : []
     }));
     if (!subscription) return res.status(409).json({ ok: false, error: "web_push_subscription_not_ready" });
-    const encryptedPayload = sealToken({
-      o: auth.user.id.toLowerCase(), s: subscription.id.toLowerCase()
-    }, keyHex, "voicelink:owner-push-credential:v2");
+    const encryptedPayload = sealEncryptedPushTarget(subscription.id.toLowerCase(), keyHex);
     const encryptedPushTarget = signEncryptedPushTarget(encryptedPayload, auth.user.id);
     return res.status(200).json({ ok: true, encrypted_push_target: encryptedPushTarget });
   } catch (error) {
@@ -336,13 +334,12 @@ app.post("/v2/push", async (req, res) => {
   cleanupCache(rateCache, now);
 
   const permissionPublicKey = process.env.PUSH_PERMISSION_SIGNING_PUBLIC_KEY;
-  const credentialPublicKey = process.env.PUSH_CREDENTIAL_SIGNING_PUBLIC_KEY;
   const credentialEncryptionKey = process.env.PUSH_PERMISSION_AES256GCM_KEY;
-  if (!permissionPublicKey || !credentialPublicKey || !credentialEncryptionKey) {
+  if (!permissionPublicKey || !credentialEncryptionKey) {
     return res.status(503).json({ ok: false, error: "push_permission_not_configured" });
   }
 
-  const event = validatePushPermissionRequest(req.body, now, permissionPublicKey, credentialPublicKey, credentialEncryptionKey);
+  const event = validatePushPermissionRequest(req.body, now, permissionPublicKey, credentialEncryptionKey);
   if (!event) return res.status(400).json({ ok: false, error: "invalid_request_or_permission" });
 
   const ip = req.ip || req.socket.remoteAddress || "unknown";
