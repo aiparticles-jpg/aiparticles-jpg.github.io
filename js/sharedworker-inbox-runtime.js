@@ -656,10 +656,11 @@ function handlePortMessage(port, message) {
       });
       return;
     }
-    deletingPairwiseSurrogates.delete(contactSurrogate);
-    deletedPairwiseSurrogates.add(contactSurrogate);
+    deletingPairwiseSurrogates.add(contactSurrogate);
     Promise.resolve().then(async () => {
       await deletePairwiseContact(contactSurrogate, sharedSecret, ownInvitationUrlToClear);
+      deletedPairwiseSurrogates.add(contactSurrogate);
+      deletingPairwiseSurrogates.delete(contactSurrogate);
       broadcast("PAIRWISE_CONTACT_DELETED", { contactSurrogate });
       if (realtimeStatus === "SUBSCRIBED") {
         void retryPairwiseContactDeletions().catch(error => broadcast("WORKER_ERROR", {
@@ -670,6 +671,10 @@ function handlePortMessage(port, message) {
     }).then(result => {
       send(port, "PAIRWISE_CONTACT_DELETE_RESULT", { requestId: data.requestId, ok: true, result });
     }).catch(error => {
+      deletingPairwiseSurrogates.delete(contactSurrogate);
+      void enqueue(() => pairwiseInboxProcessor.processPendingContacts()).catch(resumeError => broadcast("WORKER_ERROR", {
+        message: "Pairwise Inbox resume after failed local deletion: " + String(resumeError?.message || resumeError).slice(0, 300)
+      }));
       send(port, "PAIRWISE_CONTACT_DELETE_RESULT", {
         requestId: data.requestId, ok: false,
         error: { name: String(error?.name || "Error"), message: String(error?.message || error).slice(0, 240) }
