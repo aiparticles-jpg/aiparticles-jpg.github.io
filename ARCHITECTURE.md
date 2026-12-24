@@ -259,3 +259,12 @@ The recipient Inbox counter is global across a user's contacts and is retained; 
 - GitHub Pages publishes the static frontend from `main`.
 - The Render service runs from `backend/`.
 - Supabase Edge Functions and the one-shot clean-install schema/verification SQL are maintained under `supabase/`.
+
+
+## Incoming call restoration and cancellation notifications
+
+- The SharedWorker persists the latest pairwise call state in the existing local IndexedDB pairwise_meta store before broadcasting a call event. The page does not treat a broadcast as the only copy of an incoming ring.
+- If a page receives a ring event while hidden, its UI handler does not open the call screen or start ringing in the background. When the page becomes visible again (including pageshow and focus), and after the SharedWorker connects, it requests the current call state from the SharedWorker for each local contact.
+- The page restores only a state whose direction is incoming, status is incoming_ringing, call ID is valid, and expires_at is still in the future. A cancellation already processed by the SharedWorker changes the persisted state to ended, so it cannot be restored. Expired calls are likewise ignored. The existing per-contact tab lock still decides which visible tab may own the incoming call.
+- call_cancel remains an encrypted pairwise Inbox control message and remains authoritative for changing the recipient's call state. The accompanying call_cancelled Push is retained only as a silent Service Worker control event: it closes the already displayed incoming_call notification for the same sender and call_id. It never creates a second visible “call cancelled” notification. If the notification has already been dismissed or is absent, the control event does nothing.
+- These changes use the existing IndexedDB state, SharedWorker, Inbox, and Push path. They add no Supabase tables, migrations, RPCs, or Edge Functions.
