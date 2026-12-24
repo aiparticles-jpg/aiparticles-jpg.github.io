@@ -275,7 +275,7 @@ async function vlHandlePush(event){
   // Legacy contact-request pushes belong to the retired UUID invitation protocol.
   // Preserve receipt evidence, but never surface or act on these stale events.
   if(data.event==="contact_request"){
-   await vlWriteLog("legacy_contact_request_ignored",{invitationIdPresent:typeof data.invitation_id==="string"});
+   await vlWriteLog("legacy_contact_request_ignored");
    return;
   }
   // App notifications are accepted only for an active pairwise contact.
