@@ -46,14 +46,17 @@ try{
   const client=await import("/js/pairwise-inbox-client-v2.mjs?fresh-install-test=1");
   const firstTarget="v2."+"E".repeat(16)+"."+"F".repeat(70)+"."+"G".repeat(86);
   const secondTarget="v2."+"H".repeat(16)+"."+"I".repeat(70)+"."+"J".repeat(86);
+  const thirdTarget="v2."+"K".repeat(16)+"."+"L".repeat(70)+"."+"M".repeat(86);
   const submissions=[];
   let submitCount=0;
+  let targetRequests=0;
   const supabase={
    rpc:async()=>({data:null,error:null}),
    functions:{invoke:async(name,options)=>{
     submissions.push({name,body:options.body});
     submitCount++;
     if(submitCount===1)return {data:null,error:{status:400,message:"definitive test rejection"}};
+    if(submitCount===2)return {data:null,error:{status:500,message:"ambiguous test response"}};
     return {data:{ok:true,message_id:"server-retry-message",inbox_seq:"1",created_at:"2026-12-25T10:00:00.000Z"},error:null};
    }}
   };
@@ -62,14 +65,18 @@ try{
    supabase,retryContact,"text",{text:"retry body",message_id:"retry-message"},"retry-dedupe"
   );
   const firstAttempt=await client.retryPairwiseOutboxMessagesV2(
-   supabase,retryContact,async()=>firstTarget,"T".repeat(30),()=>true
+   supabase,retryContact,async()=>{targetRequests++;return firstTarget},"T".repeat(30),()=>true
   );
   const afterDefinitiveReject=(await store.listPairwiseOutboxMessages(saved.contact_surrogate))[0];
   const changedContact=await store.savePairwiseContact({
    contact_surrogate:saved.contact_surrogate,shared_secret:"M".repeat(43),local_is_canonical_a:false
   });
   const secondAttempt=await client.retryPairwiseOutboxMessagesV2(
-   supabase,changedContact,async()=>secondTarget,"T".repeat(30),()=>true
+   supabase,changedContact,async()=>{targetRequests++;return secondTarget},"T".repeat(30),()=>true
+  );
+  const afterAmbiguous=(await store.listPairwiseOutboxMessages(saved.contact_surrogate))[0];
+  const thirdAttempt=await client.retryPairwiseOutboxMessagesV2(
+   supabase,changedContact,async()=>{targetRequests++;return thirdTarget},"T".repeat(30),()=>true
   );
   const afterSuccessfulRetry=await store.listPairwiseOutboxMessages(saved.contact_surrogate);
   await store.saveIssuedPairwiseInvitation(secret,"Имя контакта");
@@ -96,8 +103,9 @@ try{
   const contactsAfter=await store.listPairwiseContacts();
   const invitationsAfter=await store.listIssuedPairwiseInvitations();
   return {version,names,expected,counts,signedEncryptedPushTargetRead,contactsBefore:contactsBefore.length,invitationsBefore:invitationsBefore.length,
-    saved:saved.contact_surrogate,invitationsWithContact:invitationsWithContact.length,savedInvitationName,deleted,\n    lifecycle:{initialStatus:initialQueue.status,initialBody:initialQueue.body.text,sendingFromPendingRejected,preparingStatus:preparing.status,preparedStatus:prepared.status,preparedBody:prepared.body.text,preparedHasPayload:!!prepared.payload,sendingStatus:sending.status,sendingBody:sendingQueue.body.text,sendingTarget:sendingQueue.signed_encrypted_push_target,rePreparingStatus:rePreparing.status,resetStatus:resetQueue.status,resetBody:resetQueue.body.text,resetHasPayload:!!resetQueue.payload,resetHasTarget:!!resetQueue.signed_encrypted_push_target,preparedAgainStatus:preparedAgain.status,sendingAgainStatus:sendingAgain.status,finalBody:finalLifecycleQueue.body.text,finalHasPayload:!!finalLifecycleQueue.payload,finalHasTarget:!!finalLifecycleQueue.signed_encrypted_push_target},
-    retryLifecycle:{queued:queuedForRetry.queued,firstStatus:firstAttempt[0]?.status,afterRejectStatus:afterDefinitiveReject.status,afterRejectBody:afterDefinitiveReject.body.text,afterRejectHasPayload:!!afterDefinitiveReject.payload,afterRejectHasTarget:!!afterDefinitiveReject.signed_encrypted_push_target,sequenceAfterReject:afterDefinitiveReject.sequence,senderSeqAfterReject:afterDefinitiveReject.sender_seq,secondStatus:secondAttempt[0]?.status,submissions:submissions.map(item=>({name:item.name,payload:item.body.payload.data,sender_seq:item.body.sender_seq,target:item.body.signed_encrypted_push_target})),queueAfterSuccess:afterSuccessfulRetry.length},
+    saved:saved.contact_surrogate,invitationsWithContact:invitationsWithContact.length,savedInvitationName,deleted,
+    lifecycle:{initialStatus:initialQueue.status,initialBody:initialQueue.body.text,sendingFromPendingRejected,preparingStatus:preparing.status,preparedStatus:prepared.status,preparedBody:prepared.body.text,preparedHasPayload:!!prepared.payload,sendingStatus:sending.status,sendingBody:sendingQueue.body.text,sendingTarget:sendingQueue.signed_encrypted_push_target,rePreparingStatus:rePreparing.status,resetStatus:resetQueue.status,resetBody:resetQueue.body.text,resetHasPayload:!!resetQueue.payload,resetHasTarget:!!resetQueue.signed_encrypted_push_target,preparedAgainStatus:preparedAgain.status,sendingAgainStatus:sendingAgain.status,finalBody:finalLifecycleQueue.body.text,finalHasPayload:!!finalLifecycleQueue.payload,finalHasTarget:!!finalLifecycleQueue.signed_encrypted_push_target},
+    retryLifecycle:{queued:queuedForRetry.queued,firstStatus:firstAttempt[0]?.status,afterRejectStatus:afterDefinitiveReject.status,afterRejectBody:afterDefinitiveReject.body.text,afterRejectHasPayload:!!afterDefinitiveReject.payload,afterRejectHasTarget:!!afterDefinitiveReject.signed_encrypted_push_target,sequenceAfterReject:afterDefinitiveReject.sequence,senderSeqAfterReject:afterDefinitiveReject.sender_seq,secondStatus:secondAttempt[0]?.status,afterAmbiguousStatus:afterAmbiguous.status,afterAmbiguousBody:afterAmbiguous.body.text,afterAmbiguousHasPayload:!!afterAmbiguous.payload,afterAmbiguousTarget:afterAmbiguous.signed_encrypted_push_target,thirdStatus:thirdAttempt[0]?.status,targetRequests,submissions:submissions.map(item=>({name:item.name,payload:item.body.payload.data,sender_seq:item.body.sender_seq,target:item.body.signed_encrypted_push_target})),queueAfterSuccess:afterSuccessfulRetry.length},
     ownInvitationAfter,deletedSecond,ownInvitationAfterMismatch,
     firstDeletionOperations,allDeletionOperations,readdRejected,
     contactsAfter:contactsAfter.length,invitationsAfter:invitationsAfter.length};
@@ -118,23 +126,34 @@ try{
   rePreparingStatus:"preparing",resetStatus:"preparing",resetBody:"lifecycle body",resetHasPayload:false,resetHasTarget:false,
   preparedAgainStatus:"preparing",sendingAgainStatus:"sending",finalBody:"lifecycle body",finalHasPayload:true,finalHasTarget:false
  },"Outbox must preserve plaintext while preparing, freeze the envelope only at sending, and rebuild after a definitive rejection");
- assert.deepEqual(result.retryLifecycle,{
-  queued:true,firstStatus:"preparing",afterRejectStatus:"preparing",afterRejectBody:"retry body",
-  afterRejectHasPayload:false,afterRejectHasTarget:false,
-  sequenceAfterReject:"2",senderSeqAfterReject:result.retryLifecycle.senderSeqAfterReject,
-  secondStatus:"sent",
-  submissions:[
-   {name:"submit-pairwise-message",payload:result.retryLifecycle.submissions[0].payload,sender_seq:result.retryLifecycle.submissions[0].sender_seq,target:result.retryLifecycle.submissions[0].target},
-   {name:"submit-pairwise-message",payload:result.retryLifecycle.submissions[1].payload,sender_seq:result.retryLifecycle.submissions[1].sender_seq,target:result.retryLifecycle.submissions[1].target}
-  ],
-  queueAfterSuccess:0
- });
+ assert.equal(result.retryLifecycle.queued,true);
+ assert.equal(result.retryLifecycle.firstStatus,"preparing");
+ assert.equal(result.retryLifecycle.afterRejectStatus,"preparing");
+ assert.equal(result.retryLifecycle.afterRejectBody,"retry body");
+ assert.equal(result.retryLifecycle.afterRejectHasPayload,false);
+ assert.equal(result.retryLifecycle.afterRejectHasTarget,false);
+ assert.equal(result.retryLifecycle.sequenceAfterReject,"2");
+ assert.ok(result.retryLifecycle.senderSeqAfterReject);
+ assert.equal(result.retryLifecycle.secondStatus,"ambiguous");
+ assert.equal(result.retryLifecycle.afterAmbiguousStatus,"sending");
+ assert.equal(result.retryLifecycle.afterAmbiguousBody,"retry body");
+ assert.equal(result.retryLifecycle.afterAmbiguousHasPayload,true);
+ assert.equal(result.retryLifecycle.afterAmbiguousTarget,"v2."+"H".repeat(16)+"."+"I".repeat(70)+"."+"J".repeat(86));
+ assert.equal(result.retryLifecycle.thirdStatus,"sent");
+ assert.equal(result.retryLifecycle.targetRequests,2,"the ambiguous sending retry must not request or replace its frozen push target");
+ assert.equal(result.retryLifecycle.submissions.length,3);
+ assert.ok(result.retryLifecycle.submissions.every(item=>item.name==="submit-pairwise-message"));
  assert.notEqual(result.retryLifecycle.submissions[0].payload,result.retryLifecycle.submissions[1].payload,
   "a definitive rejection must re-encrypt from the latest key");
  assert.equal(result.retryLifecycle.submissions[0].sender_seq,result.retryLifecycle.submissions[1].sender_seq,
   "a definitive retry must preserve the reserved transport sequence");
+ assert.equal(result.retryLifecycle.submissions[1].payload,result.retryLifecycle.submissions[2].payload,
+  "an ambiguous retry must reuse the exact prepared envelope");
+ assert.equal(result.retryLifecycle.submissions[1].sender_seq,result.retryLifecycle.submissions[2].sender_seq);
+ assert.equal(result.retryLifecycle.submissions[1].target,result.retryLifecycle.submissions[2].target);
  assert.equal(result.retryLifecycle.submissions[0].target,"v2."+"E".repeat(16)+"."+"F".repeat(70)+"."+"G".repeat(86));
  assert.equal(result.retryLifecycle.submissions[1].target,"v2."+"H".repeat(16)+"."+"I".repeat(70)+"."+"J".repeat(86));
+ assert.equal(result.retryLifecycle.queueAfterSuccess,0);
  assert.equal(result.deleted,true);
  assert.equal(result.firstDeletionOperations.length,1);
  assert.equal(result.readdRejected,true,"a pending server deletion must prevent recreating the same surrogate locally");
