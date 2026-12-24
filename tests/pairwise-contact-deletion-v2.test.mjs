@@ -31,7 +31,8 @@ test("the SharedWorker sends queued deletions only while SUBSCRIBED and retries 
   assert.match(worker, /realtimeStatus !== "SUBSCRIBED"/);
   assert.match(worker, /contactDeletionAwaitingGeneration/);
   assert.match(worker, /deletedPairwiseSurrogates\.add\(operation\.contact_surrogate\)/);
-  const loadPending = worker.indexOf("listPairwiseContactDeletionOperations()");
+  const connect = worker.indexOf("async function connect(port, id, token)");
+  const loadPending = worker.indexOf("for (const operation of await listPairwiseContactDeletionOperations())", connect);
   const subscribe = worker.indexOf(".subscribe((status, error) =>", loadPending);
   assert.ok(loadPending >= 0 && subscribe > loadPending,
     "pending deletion barriers must load before Realtime can start Inbox recovery");
