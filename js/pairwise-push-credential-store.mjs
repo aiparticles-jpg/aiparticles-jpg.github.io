@@ -29,10 +29,10 @@ function requestValue(request) {
 
 function credentialKey(userId) {
   if (typeof userId !== "string" || !USER_RE.test(userId)) throw new TypeError("A valid Supabase Auth user ID is required.");
-  return "push_credential:" + userId.toLowerCase();
+  return "encrypted_push_target:" + userId.toLowerCase();
 }
 
-export async function getPairwisePushCredential(userId) {
+export async function getPairwiseEncryptedPushTarget(userId) {
   const key = credentialKey(userId);
   const db = await openDatabase();
   try {
@@ -44,7 +44,7 @@ export async function getPairwisePushCredential(userId) {
   } finally { db.close(); }
 }
 
-export async function setPairwisePushCredential(userId, credential) {
+export async function setPairwiseEncryptedPushTarget(userId, credential) {
   const key = credentialKey(userId);
   if (typeof credential !== "string" || !CREDENTIAL_RE.test(credential)) {
     throw new TypeError("A valid opaque owner push credential is required.");
