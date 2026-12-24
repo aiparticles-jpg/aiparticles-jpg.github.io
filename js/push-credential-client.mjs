@@ -28,10 +28,10 @@ export async function registerOwnEncryptedPushTarget(userId,accessToken,{fetchIm
       cache:"no-store"
     });
     const result=await response.json().catch(()=>({}));
-    if(response.ok&&result?.ok===true&&typeof result.encrypted_push_target==="string"&&ENCRYPTED_PUSH_TARGET_RE.test(result.credential)){
+    if(response.ok&&result?.ok===true&&typeof result.encrypted_push_target==="string"&&ENCRYPTED_PUSH_TARGET_RE.test(result.encrypted_push_target)){
       subscriptionNotReadyUsers.delete(normalizedUserId);
-      await saveEncryptedPushTarget(normalizedUserId,result.credential);
-      return result.credential;
+      await saveEncryptedPushTarget(normalizedUserId,result.encrypted_push_target);
+      return result.encrypted_push_target;
     }
     const error=result?.error||"push_registration_http_"+response.status;
     // A 409 means OneSignal has not finished creating/linking the Web Push
