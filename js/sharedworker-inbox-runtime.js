@@ -82,6 +82,11 @@ function enqueue(task) {
   queueTail = result.catch(() => {});
   return result;
 }
+
+async function hashPairwiseInvitationId(invitationId) {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(invitationId)));
+  return Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
+}
 async function resolveUnlinkedPairwiseContact(row) {
   if (!row || typeof row.sender_surrogate !== "string" ||
       !/^[0-9a-f]{16}$/.test(row.sender_surrogate) ||
@@ -93,7 +98,8 @@ async function resolveUnlinkedPairwiseContact(row) {
   broadcast("WORKER_DEBUG", { message: "[Pairwise link] неизвестный sender=" + row.sender_surrogate.slice(0, 8) +
     "; issued invitations=" + invitationIds.length + "; inbox_seq=" + String(row.inbox_seq) + "." });
   if (!invitationIds.length) return null;
-  const issuedSet = new Set(invitationIds);
+  const invitationHashById = new Map();
+  for (const invitationId of invitationIds) invitationHashById.set(invitationId, await hashPairwiseInvitationId(invitationId));
   const matches = [];
   for (const secret of invitationIds) {
     for (const localIsCanonicalA of [false, true]) {
@@ -105,8 +111,9 @@ async function resolveUnlinkedPairwiseContact(row) {
         });
         const keys = Object.keys(message.body || {}).sort();
         if (message.type === "PAIRWISE_CONTACT_LINKED" &&
-            keys.length === 1 && keys[0] === "invitation_id" &&
-            issuedSet.has(message.body.invitation_id)) {
+            keys.length === 1 && keys[0] === "invitation_hash" &&
+            typeof message.body.invitation_hash === "string" &&
+            invitationHashById.get(secret) === message.body.invitation_hash) {
           matches.push({ secret, localIsCanonicalA });
         }
       } catch {}
@@ -209,7 +216,18 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
   handleContactLinked: async ({ message, row }) => {
     broadcast("WORKER_DEBUG", { message: "[Pairwise link] invitation validation started; inbox_seq=" + String(row?.inbox_seq) + "." });
     const issued = await listIssuedPairwiseInvitations();
-    const valid = issued.some(item => item?.invitation_id === message?.body?.invitation_id);
+    const invitationHash = message?.body?.invitation_hash;
+    let valid = false;
+    if (typeof invitationHash === "string" && /^[0-9a-f]{64}$/.test(invitationHash)) {
+      for (const item of issued) {
+        const invitationId = item?.invitation_id;
+        if (typeof invitationId === "string" && /^[A-Za-z0-9_-]{43}$/.test(invitationId) &&
+            await hashPairwiseInvitationId(invitationId) === invitationHash) {
+          valid = true;
+          break;
+        }
+      }
+    }
     broadcast("WORKER_DEBUG", { message: "[Pairwise link] invitation validation completed; valid=" + String(valid) + "." });
     return valid;
   },
