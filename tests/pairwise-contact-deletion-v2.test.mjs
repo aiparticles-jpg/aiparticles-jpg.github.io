@@ -39,10 +39,11 @@ test("the SharedWorker sends queued deletions only while SUBSCRIBED and retries 
 
 test("the local deletion handler blocks the contact, erases local data, then leaves server work in Outbox", async () => {
   const worker = await readFile(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
-  const block = worker.indexOf("deletedPairwiseSurrogates.add(contactSurrogate)");
+  const block = worker.indexOf("deletingPairwiseSurrogates.add(contactSurrogate)");
   const erase = worker.indexOf("await deletePairwiseContact(contactSurrogate, sharedSecret, ownInvitationUrlToClear)", block);
-  const schedule = worker.indexOf("retryPairwiseContactDeletions()", erase);
-  assert.ok(block >= 0 && erase > block && schedule > erase);
+  const finalize = worker.indexOf("deletedPairwiseSurrogates.add(contactSurrogate)", erase);
+  const schedule = worker.indexOf("retryPairwiseContactDeletions()", finalize);
+  assert.ok(block >= 0 && erase > block && finalize > erase && schedule > finalize);
   assert.match(worker, /await enqueue\(async \(\) => \{\}\)/,
     "deletion must wait for Inbox work already queued before erasing local state");
   const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
