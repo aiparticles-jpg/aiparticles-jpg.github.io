@@ -15,6 +15,8 @@ alter table private.pairwise_contacts
 
 -- Return only the metadata the redeemer needs to initialize a newly-created pair.
 -- Existing pairs must keep their original local shared secret.
+-- Remove the obsolete overload that accepted the raw invitation secret.
+drop function if exists public.redeem_pairwise_invitation_for_service_v2(text, uuid, text);
 drop function if exists public.redeem_pairwise_invitation_for_service_v2(text, uuid);
 create function public.redeem_pairwise_invitation_for_service_v2(
   p_invitation_hash text,
