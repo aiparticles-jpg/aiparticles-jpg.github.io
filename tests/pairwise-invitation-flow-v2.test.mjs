@@ -16,7 +16,7 @@ const createdPackage = await createPairwiseInvitation({
 assert.match(createdPackage.invitation_id, /^[A-Za-z0-9_-]{43}$/);
 assert.equal(creationCalls.length, 1);
 assert.equal(creationCalls[0].name, "create-pairwise-invitation");
-assert.deepEqual(Object.keys(creationCalls[0].args.body).sort(), ["invitation_hash", "encrypted_push_target"]);
+assert.deepEqual(Object.keys(creationCalls[0].args.body).sort(), ["invitation_hash", "signed_encrypted_push_target"]);
 assert.equal(creationCalls[0].args.body.invitation_hash,
   Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
     new TextEncoder().encode(createdPackage.invitation_id))),
