@@ -7,10 +7,19 @@ const browserGeneratedCreation=await readFile(new URL("../supabase/migrations/20
 const browserCreationBlock=browserGeneratedCreation.slice(
   browserGeneratedCreation.indexOf("create function public.create_pairwise_invitation_with_payload_v1"),
   browserGeneratedCreation.indexOf("revoke all on function public.create_pairwise_invitation_with_payload_v1")
-).toLowerCase().replace(/\\s+/g," ");
+).toLowerCase().replace(/\s+/g," ");
 assert.match(browserCreationBlock,/p_invitation_hash text/);
 assert.match(browserCreationBlock,/decode\(p_invitation_hash,'hex'\)/);
 assert.doesNotMatch(browserCreationBlock,/gen_random_bytes|invitation_id/);
+const finalCreationMigration=await readFile(new URL("../supabase/migrations/20261220221000_fix_invitation_payload_ciphertext_validation.sql",import.meta.url),"utf8");
+const finalCreationBlock=finalCreationMigration.slice(
+  finalCreationMigration.indexOf("create or replace function public.create_pairwise_invitation_with_payload_v1"),
+  finalCreationMigration.indexOf("$function$;",finalCreationMigration.indexOf("create or replace function public.create_pairwise_invitation_with_payload_v1"))+"$function$;".length
+).toLowerCase().replace(/\s+/g," ");
+assert.match(finalCreationBlock,/p_invitation_hash text/);
+assert.match(finalCreationBlock,/decode\(p_invitation_hash,'hex'\)/);
+assert.doesNotMatch(finalCreationBlock,/gen_random_bytes|invitation_id/);
+
 const normalized=migration.toLowerCase().replace(/\s+/g," ");
 assert.match(normalized,/get_push_permission_key_for_service_v1/);
 assert.match(normalized,/create_pairwise_invitation_with_push_v1\(uuid,text\)/);
