@@ -14,7 +14,7 @@ test("Render registration sends only the Supabase Auth token and persists opaque
  const entries=new Map();
  let request;
  const result=await registerOwnEncryptedPushTarget(userId,accessToken,{
-  saveCredential:async(id,value)=>entries.set(id,value),
+  saveEncryptedPushTarget:async(id,value)=>entries.set(id,value),
   fetchImpl:async(url,options)=>{
    request={url,options};
    return {ok:true,status:200,json:async()=>({ok:true,encrypted_push_target:credential})};
@@ -44,7 +44,7 @@ test("cached credential reads only the current IndexedDB value",async()=>{
  const stored=new Map([[userId,credential]]);
  let localStorageTouched=false;
  const result=await getCachedOwnEncryptedPushTarget(userId,{
-  readCredential:async id=>stored.get(id)||null,
+  readEncryptedPushTarget:async id=>stored.get(id)||null,
   legacyStorage:{getItem(){localStorageTouched=true;return credential},removeItem(){localStorageTouched=true}}
  });
  assert.equal(result,credential);
