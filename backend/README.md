@@ -26,23 +26,21 @@ This ordering is enforced in the application: Auth identity is established first
 
 ## Pairwise permission flow
 
-- On invitation redemption, the Edge Function first asks Render `POST /v2/validate-invitation-credential` to authenticate the credential and confirm that its embedded owner matches the invitation owner. Only then does it atomically redeem the invitation and ask Render `POST /v2/permission` to create the directional permission. A confirmed invalid credential causes the invitation row to be invalidated without creating a contact; temporary Render unavailability leaves the invitation intact.
-- On the first outbound pairwise message to a contact, the sender may attach its opaque owner credential as bootstrap metadata. The Edge Function resolves the existing pair, then asks Render `POST /v2/delegate-permission` to create the reverse directional permission for that contact.
-- The Supabase database stores/transports only the resulting encrypted directional permission. The browser never receives the recipient Subscription ID.
-- The existing one-time-per-contact bootstrap marker is set only after the message submission succeeds. Later messages do not repeat the credential.
-- Push delivery uses `POST /v2/push` with the sender's Supabase access token, event metadata, and the opaque directional permission. Render verifies that the token's user ID matches the permission's allowed sender, decrypts the permission, and submits the notification to OneSignal.
+- Render issues an owner credential containing an AES-256-GCM encrypted owner ID and Subscription ID plus an Ed25519 signature over the encrypted bytes and owner ID. Supabase verifies the signature using Render's public key; it never receives the AES key and cannot decrypt the Subscription ID.
+- Invitation creation verifies the Render signature locally in the Edge Function and stores the opaque credential in the protected invitation payload. No Render request is made.
+- On invitation redemption, the Edge Function verifies the signature against the invitation's actual owner ID before consuming the invitation. It then signs the directional permission locally using a separate Supabase Ed25519 private key. No Render request is made.
+- On the first outbound pairwise message, the Edge Function resolves the existing pair and signs the reverse directional permission locally. No Render request is made.
+- The signed permission contains the opaque owner credential, owner ID, allowed sender ID, and recipient-view sender surrogate. Render verifies the permission signature using Supabase's public key.
+- At push delivery, Render verifies the Supabase permission signature, verifies the embedded Render credential signature, decrypts the credential with its AES key, checks the authenticated sender binding, and submits the notification to OneSignal.
+- The database stores/transports only the opaque signed permission. The browser never receives the Subscription ID.
+- The existing one-time-per-contact bootstrap marker is set only after message submission succeeds. Later messages do not repeat the credential.
 - Render does not query Supabase during push delivery.
-- Push registration is optional. If an invitation has no owner credential, redemption does not depend on Render. If it contains a credential, Render must validate it before redemption; a temporary Render outage returns a retryable error and leaves the invitation intact. Directional permission issuance after successful validation remains optional, and a later outbound message can perform the one-time reverse bootstrap.
 
 ## Render endpoints
 
 - `GET /health` — service health.
-- `POST /v2/register` — verifies Supabase Auth, looks up the Web Push Subscription by OneSignal External ID, and returns an opaque owner-bound credential.
-- `POST /v2/validate-owner-credential` — legacy endpoint retained for direct owner validation.
-- `POST /v2/validate-invitation-credential` — verifies that an invitation credential is valid and belongs to the invitation owner, not the redeemer.
-- `POST /v2/permission` — turns an inviter's opaque owner credential into a permission for the authenticated redeemer.
-- `POST /v2/delegate-permission` — turns the authenticated sender's owner credential into a directional permission for the other member of an existing pair.
-- `POST /v2/push` — verifies Supabase Auth, decrypts a directional permission, and sends the push notification through OneSignal.
+- `POST /v2/register` — verifies Supabase Auth, looks up the Web Push Subscription by OneSignal External ID, encrypts the owner credential, and signs it.
+- `POST /v2/push` — verifies Supabase Auth and both Ed25519 signature layers, decrypts the owner credential, and sends the push notification through OneSignal.
 
 There is no UUID-era `/v1/push` compatibility endpoint and no test-only Realtime publishing route.
 
@@ -58,12 +56,18 @@ Configure the Render Web Service with:
 Required environment variables:
 
 - `ONESIGNAL_REST_API_KEY`
-- `PUSH_PERMISSION_AES256GCM_KEY` — 32-byte key encoded as 64 hexadecimal characters; Render only.
+- `PUSH_PERMISSION_AES256GCM_KEY` — 32-byte AES key encoded as 64 hexadecimal characters; Render only.
+- `PUSH_CREDENTIAL_SIGNING_PRIVATE_KEY` — Render Ed25519 PKCS#8 PEM private key.
+- `PUSH_CREDENTIAL_SIGNING_PUBLIC_KEY` — matching Render Ed25519 SPKI PEM public key.
+- `PUSH_PERMISSION_SIGNING_PUBLIC_KEY` — Supabase Ed25519 SPKI PEM public key.
 - `SUPABASE_URL` — VoiceLink Supabase project URL.
 - `SUPABASE_PUBLISHABLE_KEY` or `SUPABASE_ANON_KEY` — Supabase publishable/anon key used by Render to verify access tokens through Auth.
 
 Secrets must remain on Render. Never put them in frontend code or commit them to the repository. Do not log Subscription IDs, decrypted credentials, ciphertexts, user IDs, request bodies, or OneSignal response bodies.
 
-## Implementation boundary
+## Supabase Edge Function secrets
 
-The invitation payload lookup returns its owner ID for Render-side credential binding. A narrowly scoped service-role SQL function invalidates an invitation only after Render confirms its credential is invalid; it does not create a pair. The Edge Functions pass opaque values to Render; they do not decrypt Subscription IDs or encrypt push permissions themselves.
+- `PUSH_CREDENTIAL_VERIFY_PUBLIC_KEY` — Render's Ed25519 SPKI PEM public key.
+- `PUSH_PERMISSION_SIGNING_PRIVATE_KEY` — Supabase's Ed25519 PKCS#8 PEM private key.
+
+The Supabase private signing key must never be placed on Render or in the browser. The Render credential private key must never be placed in Supabase. The two key pairs have separate purposes.
