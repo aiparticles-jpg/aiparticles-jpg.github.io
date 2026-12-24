@@ -1,6 +1,7 @@
 import {
   enqueuePairwiseOutboxMessage,
   savePairwiseOutboxEnvelope,
+  markPairwiseOutboxPreparing,
   markPairwiseOutboxSending,
   markPairwiseOutboxBlocked,
   deletePairwiseOutboxMessage,
@@ -167,22 +168,14 @@ export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queu
       typeof queuedInput.id !== "string") {
     throw new TypeError("A matching pairwise outbox item is required.");
   }
-  let queued = queuedInput;
-  if (queued.status === "preparing") validateContact(contact);
+  const queued = queuedInput;
+  if (queued.status !== "sending") {
+    throw new Error("pairwise_outbox_head_is_not_sending");
+  }
   if (queued.sender_seq == null) {
     throw new Error("pairwise_outbox_missing_sender_seq");
   }
   const senderSeq = decimal(queued.sender_seq, "sender sequence", true);
-  if (queued.status === "preparing") {
-    queued = await preparePairwiseOutboxEnvelope(contact, queued);
-  }
-  if (queued.status === "pending") {
-    const target = typeof pushBootstrap?.signedEncryptedPushTarget === "string"
-      ? pushBootstrap.signedEncryptedPushTarget : null;
-    queued = await markPairwiseOutboxSending(queued.id, target);
-  } else if (queued.status !== "sending") {
-    throw new Error("pairwise_outbox_head_is_not_sendable");
-  }
   if (!queued.payload || queued.payload.v !== 2 || typeof queued.payload.data !== "string") {
     throw new Error("pairwise_outbox_sending_envelope_missing");
   }
@@ -287,16 +280,42 @@ export async function retryPairwiseOutboxMessagesV2(supabase, contactInput, requ
       results.push({ id: record.id, status: "blocked", reason: "missing_sender_seq" });
       break;
     }
-    let pushBootstrap = null;
-    if (record.status === "pending" && !bootstrapSent &&
-        typeof requestPushTarget === "function") {
-      const signedEncryptedPushTarget = await requestPushTarget();
-      if (signedEncryptedPushTarget) pushBootstrap = { signedEncryptedPushTarget };
+    let sendRecord = record;
+    if (record.status === "pending" || record.status === "preparing") {
+      try {
+        if (sendRecord.status === "pending") {
+          sendRecord = await markPairwiseOutboxPreparing(sendRecord.id);
+        }
+        validateContact(contact);
+        // The same preparation operation is used for first send and every
+        // deterministic retry. Until the next atomic sending transition,
+        // the plaintext body remains available and no request has been made.
+        sendRecord = await preparePairwiseOutboxEnvelope(contact, sendRecord);
+        let signedEncryptedPushTarget = null;
+        if (!bootstrapSent && typeof requestPushTarget === "function") {
+          signedEncryptedPushTarget = await requestPushTarget();
+        }
+        if (!isSubscribed()) break;
+        sendRecord = await markPairwiseOutboxSending(
+          sendRecord.id,
+          typeof signedEncryptedPushTarget === "string" ? signedEncryptedPushTarget : null
+        );
+      } catch (error) {
+        results.push({
+          id: record.id,
+          status: "preparing",
+          reason: String(error?.message || error)
+        });
+        break;
+      }
+    } else if (record.status !== "sending") {
+      results.push({ id: record.id, status: "blocked", reason: "invalid_outbox_status" });
+      break;
     }
     if (!isSubscribed()) break;
     try {
       const acknowledgement = await submitPairwiseOutboxMessageV2(
-        supabase, contact, record, { ...pushBootstrap, accessToken: accessTokenValue },
+        supabase, contact, sendRecord, { accessToken: accessTokenValue },
         isContactBeingDeleted
       );
       if (record.signed_encrypted_push_target || pushBootstrap?.signedEncryptedPushTarget) bootstrapSent = true;
@@ -314,15 +333,30 @@ export async function retryPairwiseOutboxMessagesV2(supabase, contactInput, requ
         }
       }
       if (!ambiguous) {
-        try { await markPairwiseOutboxBlocked(record.id, String(error?.message || error)); }
-        catch (persistError) {
-          results.push({ id: record.id, status: "blocked", error: String(persistError?.message || persistError) });
-          break;
+        try {
+          // A definitive rejection means this exact envelope was not accepted.
+          // Keep the original body and sequences, discard the prepared data,
+          // and wait for the next SUBSCRIBED before rebuilding it.
+          await markPairwiseOutboxPreparing(record.id);
+          results.push({
+            id: record.id,
+            status: "preparing",
+            reason: String(error?.message || error)
+          });
+        } catch (resetError) {
+          try { await markPairwiseOutboxBlocked(record.id, String(resetError?.message || resetError)); }
+          catch {}
+          results.push({
+            id: record.id,
+            status: "blocked",
+            error: String(resetError?.message || resetError)
+          });
         }
+        break;
       }
       results.push({
         id: record.id,
-        status: ambiguous ? "ambiguous" : "blocked",
+        status: "ambiguous",
         error: String(error?.message || error)
       });
       break;
