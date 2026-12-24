@@ -21,8 +21,9 @@ try{
   const version=db.version;db.close();
   const pushUserId="11111111-1111-4111-8111-111111111111";
   const pushCredential="v1.AAAAAAAAAAAAAAAA.BBBBBBBBBBBBBBBBBBBBBBBB";
-  await store.setPairwisePushCredential(pushUserId,pushCredential);
-  const pushCredentialRead=await store.getPairwisePushCredential(pushUserId);
+  const pushCredentialStore=await import("/js/pairwise-push-credential-store.mjs?fresh-install-test=1");
+  await pushCredentialStore.setPairwisePushCredential(pushUserId,pushCredential);
+  const pushCredentialRead=await pushCredentialStore.getPairwisePushCredential(pushUserId);
   const secret="N".repeat(43);
   const saved=await store.savePairwiseContact({contact_surrogate:"0123456789abcdef",display_name:"Новый контакт",shared_secret:secret});
   await store.saveIssuedPairwiseInvitation(secret);
@@ -45,7 +46,8 @@ try{
     ownInvitationAfter,deletedSecond,ownInvitationAfterMismatch,
     contactsAfter:contactsAfter.length,invitationsAfter:invitationsAfter.length};
  });
- assert.equal(result.version,1);\n assert.equal(result.pushCredentialRead,"v1.AAAAAAAAAAAAAAAA.BBBBBBBBBBBBBBBBBBBBBBBB");
+ assert.equal(result.version,1);
+ assert.equal(result.pushCredentialRead,"v1.AAAAAAAAAAAAAAAA.BBBBBBBBBBBBBBBBBBBBBBBB");
  assert.deepEqual(result.names,result.expected);
  assert.ok(result.counts.every(count=>count===0),"fresh database must not contain migrated records");
  assert.equal(result.contactsBefore,0);
