@@ -37,6 +37,8 @@ test("Render verifies Supabase permission and nested Render credential signature
  assert.ok(credential.length<350,"signed owner credential stays within the 384-byte invitation payload budget");
  assert.ok(Buffer.byteLength(JSON.stringify({push_credential:credential}).replace(/:/g,": "))<=384);
  const permission=makePermission(credential);
+ const permissionPayload=JSON.parse(Buffer.from(permission.split(".")[1],"base64url").toString("utf8"));
+ assert.deepEqual(Object.keys(permissionPayload).sort(),["owner_credential","sender_surrogate_for_recipient","v"]);
  const now=Date.now();
  const result=validatePushPermissionRequest(request(permission,now),now,
   supabase.publicKey.export({type:"spki",format:"pem"}),
@@ -46,7 +48,7 @@ test("Render verifies Supabase permission and nested Render credential signature
   recipient_subscription_id:subscriptionId,sender_surrogate:"0123456789abcdef",expires_at:now+30000
  });
 });
-test("Render rejects a permission whose allowed sender was changed",()=>{
+test("Render rejects a permission when the sender UUID changes",()=>{
  const credential=makeCredential();
  const permission=makePermission(credential,senderId);
  const body=request(permission);
