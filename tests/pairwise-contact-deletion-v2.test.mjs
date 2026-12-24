@@ -13,6 +13,9 @@ test("contact deletion is persisted as a typed local Outbox operation, not a mes
   assert.match(localStore, /listPairwiseContactDeletionOperations/);
   assert.match(localStore, /markPairwiseContactDeletionSending/);
   assert.match(localStore, /deletePairwiseContactDeletionOperation/);
+  const saveStart = localStore.indexOf("export async function savePairwiseContact(");
+  const saveEnd = localStore.indexOf("\nexport async function getPairwiseContact", saveStart);
+  assert.match(localStore.slice(saveStart, saveEnd), /pairwise_contact_deletion_pending/);
   const deleteStart = localStore.indexOf("export async function deletePairwiseContact(");
   const deleteEnd = localStore.indexOf("\nfunction validatePairwiseSurrogate", deleteStart);
   const deletion = localStore.slice(deleteStart, deleteEnd);
