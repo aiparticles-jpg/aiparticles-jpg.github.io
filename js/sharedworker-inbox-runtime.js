@@ -8,8 +8,8 @@ import {
   savePairwiseInboxQuarantine, getPairwiseCallState, setPairwiseCallState, savePairwisePushPermission,
   listIssuedPairwiseInvitations, savePairwiseContact, deletePairwiseContact,
   listPairwiseContactDeletionOperations
-} from "./local-store.js?v=71";
-import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=30";
+} from "./local-store.js?v=72";
+import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=31";
 import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=25";
 import { decryptPairwiseEnvelopeV2 } from "./pairwise-envelope-v2.mjs?v=3";
 import { reducePairwiseCallSignal } from "./pairwise-call-domain-v2.mjs?v=2";
@@ -309,7 +309,7 @@ async function drainPairwiseOutboxForContact(contact, preferredPort = null) {
     );
     broadcast("WORKER_DEBUG", { message: "[Pairwise Outbox drain] completed; contact=" + key +
       "; results=" + JSON.stringify(sent.map(item => ({ status: item.status, reason: item.reason || null }))) + "." });
-    if (sent.some(item => item.status === "ambiguous")) outboxAwaitingSubscribe.set(key, subscribedGeneration);
+    if (sent.some(item => item.status === "ambiguous" || item.status === "preparing")) outboxAwaitingSubscribe.set(key, subscribedGeneration);
     if (sent.some(item => item.status === "blocked")) outboxDefinitiveBlocked.add(key);
     for (const item of sent) {
       if (item.status === "deleted") {
