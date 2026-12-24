@@ -784,33 +784,6 @@ export async function deletePairwiseInboxPending(inboxSeqValue) {
   return exists !== undefined;
 }
 
-const PAIRWISE_PUSH_USER_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const PAIRWISE_PUSH_CREDENTIAL_RE = /^v1\\.[A-Za-z0-9_-]{16}\\.[A-Za-z0-9_-]{22,4096}$/;
-
-export async function getPairwisePushCredential(userId) {
-  if (typeof userId !== "string" || !PAIRWISE_PUSH_USER_RE.test(userId)) return null;
-  const key = "push_credential:" + userId.toLowerCase();
-  const tx = await openTransaction("pairwise_meta", "readonly");
-  const done = transactionDone(tx);
-  const record = await requestValue(tx.objectStore("pairwise_meta").get(key));
-  await done;
-  return typeof record?.value === "string" && PAIRWISE_PUSH_CREDENTIAL_RE.test(record.value)
-    ? record.value : null;
-}
-
-export async function setPairwisePushCredential(userId, credential) {
-  if (typeof userId !== "string" || !PAIRWISE_PUSH_USER_RE.test(userId) ||
-      typeof credential !== "string" || !PAIRWISE_PUSH_CREDENTIAL_RE.test(credential)) {
-    throw new TypeError("A valid pairwise owner push credential is required.");
-  }
-  const key = "push_credential:" + userId.toLowerCase();
-  const tx = await openTransaction("pairwise_meta", "readwrite");
-  const done = transactionDone(tx);
-  tx.objectStore("pairwise_meta").put({ key, value: credential, updated_at: Date.now() });
-  await done;
-  return credential;
-}
-
 export async function getPairwiseInboxCursor() {
   const tx = await openTransaction("pairwise_meta", "readonly");
   const done = transactionDone(tx);
