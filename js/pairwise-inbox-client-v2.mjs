@@ -199,8 +199,11 @@ export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queu
     throw error;
   }
   try {
-    if (storedTarget) await markPairwisePushBootstrapSent(contact.contact_surrogate);
-    if (queued.type === "text" && typeof queued.message_id === "string") {
+    if (storedTarget && typeof contact.local_is_canonical_a === "boolean") {
+      await markPairwisePushBootstrapSent(contact.contact_surrogate);
+    }
+    if (typeof contact.local_is_canonical_a === "boolean" &&
+        queued.type === "text" && typeof queued.message_id === "string") {
       await updatePairwiseConversationDeliveryStatus(
         contact.contact_surrogate, queued.message_id, "sent", acknowledgement.created_at
       );
