@@ -20,7 +20,7 @@ test("pairwise invitation bootstrap carries only the opaque Render encrypted pus
  assert.doesNotMatch(app,/issuePairwisePushPermissions|refreshPairwisePushPermissions|registerOneSignalDevice/);
 });
 
-test("pairwise message and outgoing call paths send v2 pushes after durable signaling succeeds",()=>{
+test("pairwise message and outgoing call paths send v2 pushes after durable signaling succeeds",async()=>{
  assert.match(app,/sendPairwisePush\(contact,"new_message",message\.pushCallId/);
  assert.match(runtime,/messageType: acknowledgement\.type/);
  assert.match(runtime,/pushCallId: acknowledgement\.push_call_id/);
