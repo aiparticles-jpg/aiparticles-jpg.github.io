@@ -548,7 +548,7 @@ for each row execute function private.broadcast_pairwise_inbox_message_v1();
 -- Match the live function grants. private schema itself remains inaccessible to API roles.
 revoke all on function private.broadcast_pairwise_inbox_message_v1() from public, anon, authenticated, service_role;
 revoke all on function private.resolve_pairwise_contact_v1(uuid, text) from public, anon, authenticated, service_role;
-grant execute on function private.resolve_pairwise_contact_v1(uuid, text) to public, service_role;
+-- Internal helper: callable only by its owner inside SECURITY DEFINER routines.
 
 revoke all on function public.create_pairwise_invitation_with_payload_v1(uuid, text, jsonb) from public, anon, authenticated, service_role;
 grant execute on function public.create_pairwise_invitation_with_payload_v1(uuid, text, jsonb) to service_role;
