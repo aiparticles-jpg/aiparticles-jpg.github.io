@@ -325,7 +325,7 @@ app.post("/v2/register", async (req, res) => {
   }
 });
 
-// Pairwise push endpoint. Render verifies the signed directional permission and decrypts its embedded owner credential.
+// Pairwise push endpoint. Render verifies and decrypts the recipient owner credential.
 app.post("/v2/push", async (req, res) => {
   const auth = await authenticatedSupabaseUser(req);
   if (!auth || auth.user.id.toLowerCase() !== String(req.body?.user_id || "").toLowerCase()) {
@@ -335,14 +335,13 @@ app.post("/v2/push", async (req, res) => {
   cleanupCache(idempotencyCache, now);
   cleanupCache(rateCache, now);
 
-  const permissionPublicKey = process.env.PUSH_PERMISSION_SIGNING_PUBLIC_KEY;
   const credentialPublicKey = process.env.PUSH_CREDENTIAL_SIGNING_PUBLIC_KEY;
   const credentialEncryptionKey = process.env.PUSH_PERMISSION_AES256GCM_KEY;
-  if (!permissionPublicKey || !credentialPublicKey || !credentialEncryptionKey) {
+  if (!credentialPublicKey || !credentialEncryptionKey) {
     return res.status(503).json({ ok: false, error: "push_permission_not_configured" });
   }
 
-  const event = validatePushPermissionRequest(req.body, now, permissionPublicKey, credentialPublicKey, credentialEncryptionKey);
+  const event = validatePushPermissionRequest(req.body, now, credentialPublicKey, credentialEncryptionKey);
   if (!event) return res.status(400).json({ ok: false, error: "invalid_request_or_permission" });
 
   const ip = req.ip || req.socket.remoteAddress || "unknown";
