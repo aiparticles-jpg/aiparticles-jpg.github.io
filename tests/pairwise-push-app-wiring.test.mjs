@@ -151,3 +151,10 @@ test("push opt-in stays user initiated while Render credential registration runs
  assert.match(app,/await requestPushPermissionForAction\(\"update_contact\"\);await importContactFromInput\(\{keepExistingName:true\}\)/);
  assert.match(app,/els\.addContactFab\.addEventListener\(\"click\",\(\)=>\{void requestPushPermissionForAction\(\"open_add_contact\"\);openAddContactScreen\(false\)\}\)/);
 });
+
+test("diagnostics are enabled by default on a clean install and respect an explicit saved preference",()=>{
+ assert.match(app,/const savedDebugMode=localStorage\.getItem\("vl\.debugMode\.v1"\)/);
+ assert.match(app,/els\.debugMode\.checked=savedDebugMode===null\|\|savedDebugMode==="1"/);
+ assert.match(app,/if\(savedDebugMode===null\)localStorage\.setItem\("vl\.debugMode\.v1","1"\)/);
+ assert.match(app,/catch\{els\.debugMode\.checked=true\}/);
+});
