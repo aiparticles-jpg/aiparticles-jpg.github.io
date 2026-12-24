@@ -49,7 +49,11 @@ assert.deepEqual(redeemed, { contact_surrogate: surrogate, local_is_canonical_a:
   shared_secret: invitationId, permission_ciphertext: permission, display_name: "Local Damir" });
 assert.equal(calls.length, 1);
 assert.equal(calls[0].name, "redeem-pairwise-invitation");
-assert.deepEqual(calls[0].args, { body: { invitation_id: invitationId } });
+assert.deepEqual(Object.keys(calls[0].args.body), ["invitation_hash"]);
+assert.equal(calls[0].args.body.invitation_hash,
+  Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(invitationId))),
+    byte => byte.toString(16).padStart(2, "0")).join(""));
+assert.equal(JSON.stringify(calls[0].args.body).includes(invitationId), false);
 assert.equal(JSON.stringify(redeemed).includes("user_id"), false);
 
 const oldSecret = "B".repeat(43);
