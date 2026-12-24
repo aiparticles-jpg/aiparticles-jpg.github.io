@@ -266,6 +266,37 @@ export async function touchPairwiseContactActivity(contactSurrogate, timestamp =
   return contact;
 }
 
+/**
+ * Re-arm one-time credential bootstrap for existing contacts whose incoming
+ * directional permission was missed by the old Realtime row projection.
+ * The local marker makes this repair idempotent across reloads.
+ */
+export async function resetPairwisePushBootstrapForMissingPermissionsOnce() {
+  const markerKey = "pairwise_push_bootstrap_realtime_repair_v1";
+  const tx = await openTransaction(["pairwise_contacts", "pairwise_meta"], "readwrite");
+  const done = transactionDone(tx);
+  const meta = tx.objectStore("pairwise_meta");
+  const marker = await requestValue(meta.get(markerKey));
+  if (marker) {
+    await done;
+    return 0;
+  }
+  const contacts = tx.objectStore("pairwise_contacts");
+  const records = await requestValue(contacts.getAll());
+  let resetCount = 0;
+  for (const record of records) {
+    if (!record?.permission_ciphertext && record?.push_bootstrap_sent_at) {
+      delete record.push_bootstrap_sent_at;
+      record.updated_at = new Date().toISOString();
+      contacts.put(record);
+      resetCount++;
+    }
+  }
+  meta.put({ key: markerKey, value: true, updated_at: Date.now() });
+  await done;
+  return resetCount;
+}
+
 export async function markPairwisePushBootstrapSent(contactSurrogate) {
   const contact = validatePairwiseSurrogate(contactSurrogate);
   const tx = await openTransaction("pairwise_contacts", "readwrite");
