@@ -39,7 +39,7 @@ function createOneSignalUserLookup({
         });
         if (response.status !== 429 || attempt >= maxRateLimitRetries) return response;
         await sleep(retryAfterMs);
-        nextAllowedAt = Math.max(nextAllowedAt, now() + minIntervalMs);
+
       }
     });
     queue = operation.then(() => undefined, () => undefined);
