@@ -21,22 +21,7 @@ function pemBytes(value: string): ArrayBuffer {
   const body=value.replace(/-----BEGIN [^-]+-----/g,"").replace(/-----END [^-]+-----/g,"").replace(/\s/g,"");
   return asArrayBuffer(decodeB64Url(body.replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"")));
 }
-const CREDENTIAL_DOMAIN="voicelink:owner-push-credential:v2:";
 const PERMISSION_DOMAIN="voicelink:push-permission:v2:";
-const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-async function verifyEncryptedPushTarget(token: unknown, ownerId: string): Promise<boolean> {
-  if(typeof token!=="string"||token.length>4096||!uuid.test(ownerId))return false;
-  const parts=token.split(".");
-  if(parts.length!==4||parts[0]!=="v2")return false;
-  const publicPem=Deno.env.get("PUSH_CREDENTIAL_VERIFY_PUBLIC_KEY");
-  if(!publicPem)return false;
-  try {
-    const signature=decodeB64Url(parts[3]);
-    const key=await crypto.subtle.importKey("spki",pemBytes(publicPem),{name:"Ed25519"},false,["verify"]);
-    const signed=new TextEncoder().encode(CREDENTIAL_DOMAIN+ownerId.toLowerCase()+":"+parts[1]+"."+parts[2]);
-    return await crypto.subtle.verify({name:"Ed25519"},key,asArrayBuffer(signature),asArrayBuffer(signed));
-  } catch { return false; }
-}
 async function signPushPermission(payload: Record<string,unknown>, allowedSenderUserId: string): Promise<string> {
   const privatePem=Deno.env.get("PUSH_PERMISSION_SIGNING_PRIVATE_KEY");
   if(!privatePem)throw new Error("push_permission_signing_not_configured");
@@ -76,12 +61,8 @@ Deno.serve(async req=>{
  if(!invitationPayload||typeof invitationPayload!=="object"||Array.isArray(invitationPayload))
   return json({ok:false,error:"invalid_invitation_payload"},500);
  const encryptedPushTarget=invitationPayload.encrypted_push_target??null;
- if(encryptedPushTarget!==null){
-  if(typeof prepared.owner_id!=="string"||!uuid.test(prepared.owner_id))
-   return json({ok:false,error:"invalid_invitation_payload"},500);
-  if(!await verifyEncryptedPushTarget(encryptedPushTarget,prepared.owner_id))
-   return json({ok:false,error:"invalid_invitation_encrypted_push_target"},409);
- }
+ if(encryptedPushTarget!==null&&typeof encryptedPushTarget!=="string")
+  return json({ok:false,error:"invalid_invitation_payload"},500);
  const {data:rows,error}=await admin.rpc("redeem_pairwise_invitation_for_service_v2",{p_invitation_hash:invitationHash,p_redeemer_id:user.id});
  const row=Array.isArray(rows)?rows[0]:rows;
  if(error||!row||typeof row.contact_surrogate!=="string"||!/^[0-9a-f]{16}$/.test(row.contact_surrogate)||
