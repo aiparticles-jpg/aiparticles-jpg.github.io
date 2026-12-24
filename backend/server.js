@@ -231,29 +231,22 @@ app.get("/health", (req, res) => {
 
 
 
-function decodeCredential(token, keyHex) {
-  if (typeof token !== "string" || token.length > 4096 ||
-      typeof keyHex !== "string" || !/^[0-9a-f]{64}$/i.test(keyHex)) throw new Error("invalid_push_credential");
-  const parts = token.split(".");
-  if (parts.length !== 3 || parts[0] !== "v1") throw new Error("invalid_push_credential");
-  const iv = Buffer.from(parts[1], "base64url");
-  const encrypted = Buffer.from(parts[2], "base64url");
-  if (iv.length !== 12 || encrypted.length < 17) throw new Error("invalid_push_credential");
-  const decipher = crypto.createDecipheriv("aes-256-gcm", Buffer.from(keyHex, "hex"), iv);
-  decipher.setAAD(Buffer.from("voicelink:owner-push-credential:v1", "utf8"));
-  decipher.setAuthTag(encrypted.subarray(encrypted.length - 16));
-  return JSON.parse(Buffer.concat([
-    decipher.update(encrypted.subarray(0, encrypted.length - 16)),
-    decipher.final()
-  ]).toString("utf8"));
-}
-
 function sealToken(payload, keyHex, aadText) {
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv("aes-256-gcm", Buffer.from(keyHex, "hex"), iv);
   cipher.setAAD(Buffer.from(aadText, "utf8"));
   const encrypted = Buffer.concat([cipher.update(JSON.stringify(payload), "utf8"), cipher.final(), cipher.getAuthTag()]);
   return "v1." + iv.toString("base64url") + "." + encrypted.toString("base64url");
+}
+
+function signOwnerCredential(encryptedToken, ownerId) {
+  const parts = encryptedToken.split(".");
+  if (parts.length !== 3 || parts[0] !== "v1") throw new Error("invalid_encrypted_credential");
+  const privateKey = process.env.PUSH_CREDENTIAL_SIGNING_PRIVATE_KEY;
+  if (!privateKey) throw new Error("push_credential_signing_not_configured");
+  const signed = "voicelink:owner-push-credential:v2:" + ownerId.toLowerCase() + ":" + parts[1] + "." + parts[2];
+  const signature = crypto.sign(null, Buffer.from(signed, "utf8"), privateKey);
+  return "v2." + parts[1] + "." + parts[2] + "." + signature.toString("base64url");
 }
 
 async function authenticatedSupabaseUser(req) {
@@ -276,28 +269,6 @@ async function authenticatedSupabaseUser(req) {
   return { user, accessToken: match[1] };
 }
 
-function validOwnerCredential(payload) {
-  return !!payload && typeof payload === "object" && !Array.isArray(payload) &&
-    Object.keys(payload).sort().join("|") === "aud|owner_user_id|purpose|subscription_id|v" &&
-    payload.v === 1 && payload.purpose === "voicelink-owner-push-credential" &&
-    payload.aud === "voicelink-render-push" &&
-    /^[0-9a-f-]{36}$/i.test(payload.owner_user_id || "") &&
-    /^[0-9a-f-]{36}$/i.test(payload.subscription_id || "");
-}
-
-async function issueDirectionalPermission({ credential, allowedSenderUserId, senderSurrogateForRecipient, keyHex }) {
-  const owner = decodeCredential(credential, keyHex);
-  if (!validOwnerCredential(owner) ||
-      !/^[0-9a-f-]{36}$/i.test(allowedSenderUserId || "") ||
-      !/^[0-9a-f]{16}$/.test(senderSurrogateForRecipient || "")) throw new Error("invalid_push_credential");
-  return sealToken({
-    v: 1, purpose: "voicelink-push-permission", aud: "voicelink-render-push",
-    allowed_sender_user_id: allowedSenderUserId.toLowerCase(),
-    recipient_subscription_id: owner.subscription_id,
-    sender_surrogate_for_recipient: senderSurrogateForRecipient
-  }, keyHex, "voicelink:push-permission:v1");
-}
-
 // Browser sends only its Supabase Auth token. Render looks up the OneSignal
 // Subscription by the External ID that was linked after Auth became available.
 app.post("/v2/register", async (req, res) => {
@@ -306,7 +277,7 @@ app.post("/v2/register", async (req, res) => {
     if (!auth) return res.status(401).json({ ok: false, error: "anonymous_authentication_required" });
     const apiKey = process.env.ONESIGNAL_REST_API_KEY;
     const keyHex = process.env.PUSH_PERMISSION_AES256GCM_KEY;
-    if (!apiKey || !keyHex) return res.status(503).json({ ok: false, error: "push_registration_not_configured" });
+    if (!apiKey || !keyHex || !process.env.PUSH_CREDENTIAL_SIGNING_PRIVATE_KEY) return res.status(503).json({ ok: false, error: "push_registration_not_configured" });
     const lookupStartedAt = Date.now();
     const lookup = await oneSignalUserLookup.lookup({ appId: APP_ID, externalId: auth.user.id, apiKey });
     if (!lookup.ok) {
@@ -343,10 +314,10 @@ app.post("/v2/register", async (req, res) => {
       })) : []
     }));
     if (!subscription) return res.status(409).json({ ok: false, error: "web_push_subscription_not_ready" });
-    const credential = sealToken({
-      v: 1, purpose: "voicelink-owner-push-credential", aud: "voicelink-render-push",
-      owner_user_id: auth.user.id.toLowerCase(), subscription_id: subscription.id.toLowerCase()
-    }, keyHex, "voicelink:owner-push-credential:v1");
+    const encryptedCredential = sealToken({
+      o: auth.user.id.toLowerCase(), s: subscription.id.toLowerCase()
+    }, keyHex, "voicelink:owner-push-credential:v2");
+    const credential = signOwnerCredential(encryptedCredential, auth.user.id);
     return res.status(200).json({ ok: true, credential });
   } catch (error) {
     console.error(JSON.stringify({ event: "push_registration_failed", category: "internal" }));
@@ -354,100 +325,7 @@ app.post("/v2/register", async (req, res) => {
   }
 });
 
-// Verify that an opaque owner credential was issued for the authenticated caller.
-app.post("/v2/validate-owner-credential", async (req, res) => {
-  try {
-    const auth = await authenticatedSupabaseUser(req);
-    if (!auth) return res.status(401).json({ ok: false, error: "anonymous_authentication_required" });
-    const keyHex = process.env.PUSH_PERMISSION_AES256GCM_KEY;
-    if (!keyHex) return res.status(503).json({ ok: false, error: "push_permission_not_configured" });
-    const owner = decodeCredential(req.body?.credential, keyHex);
-    if (!validOwnerCredential(owner) || owner.owner_user_id.toLowerCase() !== auth.user.id.toLowerCase()) {
-      return res.status(400).json({ ok: false, error: "invalid_push_credential" });
-    }
-    return res.status(200).json({ ok: true });
-  } catch {
-    return res.status(400).json({ ok: false, error: "invalid_push_credential" });
-  }
-});
-
-// Validate an invitation credential against the actual invitation owner before
-// the invitation is consumed. The redeemer is authenticated independently.
-app.post("/v2/validate-invitation-credential", async (req, res) => {
-  try {
-    const auth = await authenticatedSupabaseUser(req);
-    if (!auth) return res.status(401).json({ ok: false, error: "anonymous_authentication_required" });
-    const keyHex = process.env.PUSH_PERMISSION_AES256GCM_KEY;
-    if (!keyHex) return res.status(503).json({ ok: false, error: "push_permission_not_configured" });
-
-    const expectedOwnerId = req.body?.expected_owner_user_id;
-    if (!/^[0-9a-f-]{36}$/i.test(expectedOwnerId || "") ||
-        expectedOwnerId.toLowerCase() === auth.user.id.toLowerCase()) {
-      return res.status(400).json({ ok: false, error: "invalid_invitation_push_credential" });
-    }
-
-    const owner = decodeCredential(req.body?.credential, keyHex);
-    if (!validOwnerCredential(owner) ||
-        owner.owner_user_id.toLowerCase() !== expectedOwnerId.toLowerCase()) {
-      return res.status(400).json({ ok: false, error: "invalid_invitation_push_credential" });
-    }
-
-    return res.status(200).json({ ok: true });
-  } catch {
-    return res.status(400).json({ ok: false, error: "invalid_invitation_push_credential" });
-  }
-});
-
-// Convert an inviter's opaque owner credential into a permission for the
-// authenticated redeemer. No Subscription ID leaves Render.
-app.post("/v2/permission", async (req, res) => {
-  try {
-    const auth = await authenticatedSupabaseUser(req);
-    if (!auth) return res.status(401).json({ ok: false, error: "anonymous_authentication_required" });
-    const keyHex = process.env.PUSH_PERMISSION_AES256GCM_KEY;
-    if (!keyHex) return res.status(503).json({ ok: false, error: "push_permission_not_configured" });
-    const owner = decodeCredential(req.body?.owner_credential, keyHex);
-    if (!validOwnerCredential(owner) || owner.owner_user_id.toLowerCase() === auth.user.id.toLowerCase()) {
-      return res.status(400).json({ ok: false, error: "invalid_push_credential" });
-    }
-    const permission = await issueDirectionalPermission({
-      credential: req.body.owner_credential,
-      allowedSenderUserId: auth.user.id,
-      senderSurrogateForRecipient: req.body.sender_surrogate_for_recipient,
-      keyHex
-    });
-    return res.status(200).json({ ok: true, permission });
-  } catch {
-    return res.status(400).json({ ok: false, error: "invalid_push_credential" });
-  }
-});
-
-// The sender shares their opaque owner credential through an E2EE pairwise
-// message. Supabase resolves the existing pair and asks Render to delegate it
-// to that pair's other Auth identity.
-app.post("/v2/delegate-permission", async (req, res) => {
-  try {
-    const auth = await authenticatedSupabaseUser(req);
-    if (!auth) return res.status(401).json({ ok: false, error: "anonymous_authentication_required" });
-    const keyHex = process.env.PUSH_PERMISSION_AES256GCM_KEY;
-    if (!keyHex) return res.status(503).json({ ok: false, error: "push_permission_not_configured" });
-    const owner = decodeCredential(req.body?.owner_credential, keyHex);
-    if (!validOwnerCredential(owner) || owner.owner_user_id.toLowerCase() !== auth.user.id.toLowerCase()) {
-      return res.status(400).json({ ok: false, error: "invalid_push_credential" });
-    }
-    const permission = await issueDirectionalPermission({
-      credential: req.body.owner_credential,
-      allowedSenderUserId: req.body.allowed_sender_user_id,
-      senderSurrogateForRecipient: req.body.sender_surrogate_for_recipient,
-      keyHex
-    });
-    return res.status(200).json({ ok: true, permission });
-  } catch {
-    return res.status(400).json({ ok: false, error: "invalid_push_credential" });
-  }
-});
-
-// Pairwise push endpoint. The recipient is resolved only from the encrypted directional permission.
+// Pairwise push endpoint. Render verifies the signed directional permission and decrypts its embedded owner credential.
 app.post("/v2/push", async (req, res) => {
   const auth = await authenticatedSupabaseUser(req);
   if (!auth || auth.user.id.toLowerCase() !== String(req.body?.user_id || "").toLowerCase()) {
@@ -457,12 +335,14 @@ app.post("/v2/push", async (req, res) => {
   cleanupCache(idempotencyCache, now);
   cleanupCache(rateCache, now);
 
-  const permissionKey = process.env.PUSH_PERMISSION_AES256GCM_KEY;
-  if (!permissionKey) {
+  const permissionPublicKey = process.env.PUSH_PERMISSION_SIGNING_PUBLIC_KEY;
+  const credentialPublicKey = process.env.PUSH_CREDENTIAL_SIGNING_PUBLIC_KEY;
+  const credentialEncryptionKey = process.env.PUSH_PERMISSION_AES256GCM_KEY;
+  if (!permissionPublicKey || !credentialPublicKey || !credentialEncryptionKey) {
     return res.status(503).json({ ok: false, error: "push_permission_not_configured" });
   }
 
-  const event = validatePushPermissionRequest(req.body, now, permissionKey);
+  const event = validatePushPermissionRequest(req.body, now, permissionPublicKey, credentialPublicKey, credentialEncryptionKey);
   if (!event) return res.status(400).json({ ok: false, error: "invalid_request_or_permission" });
 
   const ip = req.ip || req.socket.remoteAddress || "unknown";

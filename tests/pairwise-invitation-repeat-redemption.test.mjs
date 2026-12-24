@@ -5,7 +5,7 @@ import { resolveRedeemedPairwiseContact } from "../js/pairwise-invitation-flow-v
 import { inspectPairwiseInvitation } from "../js/pairwise-identity-client.mjs";
 
 const invitation = id => ({ version: "2026-12-17", invitation_id: id });
-const permission = suffix => "v1." + "A".repeat(16) + "." + suffix.repeat(22);
+const permission = suffix => "v2." + "A".repeat(32) + "." + suffix.repeat(86);
 const alias = n => n.toString(16).padStart(16, "0");
 function makeSupabase({ surrogate, role = true, pairCreated = false, permissionCiphertext = permission("B") }) {
   const calls = [];
@@ -73,8 +73,10 @@ test("redemption returns pair role and creation status after push permission is 
   const source = await readFile(new URL("../supabase/functions/redeem-pairwise-invitation/index.ts", import.meta.url), "utf8");
   const payload = source.indexOf('admin.rpc("get_pairwise_invitation_payload_for_service_v1"');
   const redeem = source.indexOf('admin.rpc("redeem_pairwise_invitation_for_service_v2"');
-  const renderPermission = source.indexOf('/v2/permission');
-  assert.ok(payload < redeem && redeem < renderPermission);
+  const localPermission = source.indexOf("permissionCiphertext=await signPushPermission(");
+  assert.ok(payload < redeem && redeem < localPermission);
+  assert.equal(source.includes("/v2/permission"), false);
+  assert.equal(source.includes("signal-backend-9tai.onrender.com"), false);
   assert.match(source, /ownerCredential=invitationPayload\.push_credential/);
   assert.doesNotMatch(source, /ownerSubscriptionCiphertext|await open\(|await seal\(/);
   assert.match(source, /local_is_canonical_a:row\.local_is_canonical_a/);

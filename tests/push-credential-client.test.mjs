@@ -8,7 +8,7 @@ const { isActiveWebPushSubscription }=require("../backend/onesignal-subscription
 
 const userId="11111111-1111-4111-8111-111111111111";
 const accessToken="eyJhbGciOiJIUzI1NiJ9.test.access-token";
-const credential="v1.AAAAAAAAAAAAAAAA.BBBBBBBBBBBBBBBBBBBBBBBB";
+const credential="v2.AAAAAAAAAAAAAAAA.BBBBBBBBBBBBBBBBBBBBBBBB."+ "C".repeat(86);
 
 test("Render registration sends only the Supabase Auth token and persists opaque credential through IndexedDB adapter",async()=>{
  const entries=new Map();
@@ -40,27 +40,15 @@ test("OneSignal browser Web Push subscription types are accepted and other chann
  assert.equal(isActiveWebPushSubscription({type:"FirefoxPush",enabled:true,notification_types:0,id:"11111111-1111-4111-8111-111111111111"}),false);
 });
 
-test("legacy localStorage credential migrates to IndexedDB and is removed only after successful write",async()=>{
- const legacy=new Map([["voicelink.push-credential.v1:"+userId,credential]]);
- const stored=new Map();
+test("cached credential reads only the current IndexedDB value",async()=>{
+ const stored=new Map([[userId,credential]]);
+ let localStorageTouched=false;
  const result=await getCachedOwnPushCredential(userId,{
   readCredential:async id=>stored.get(id)||null,
-  writeCredential:async(id,value)=>stored.set(id,value),
-  legacyStorage:{getItem:key=>legacy.get(key)||null,removeItem:key=>legacy.delete(key)}
+  legacyStorage:{getItem(){localStorageTouched=true;return credential},removeItem(){localStorageTouched=true}}
  });
  assert.equal(result,credential);
- assert.equal(stored.get(userId),credential);
- assert.equal(legacy.has("voicelink.push-credential.v1:"+userId),false);
-});
-
-test("legacy credential remains in localStorage if IndexedDB migration fails",async()=>{
- const legacy=new Map([["voicelink.push-credential.v1:"+userId,credential]]);
- await assert.rejects(getCachedOwnPushCredential(userId,{
-  readCredential:async()=>null,
-  writeCredential:async()=>{throw new Error("indexeddb unavailable");},
-  legacyStorage:{getItem:key=>legacy.get(key)||null,removeItem:key=>legacy.delete(key)}
- }),/indexeddb unavailable/);
- assert.equal(legacy.get("voicelink.push-credential.v1:"+userId),credential);
+ assert.equal(localStorageTouched,false);
 });
 
 test("409 subscription-not-ready does not repeat OneSignal lookup",async()=>{
@@ -117,23 +105,29 @@ test("browser code never reads the OneSignal Subscription ID and login precedes 
  assert.match(app,/await getCachedOwnPushCredential/);
 });
 
-test("Render validates invitation credentials against the invitation owner before redemption",async()=>{
+test("Supabase verifies Render-signed credentials locally and no longer calls Render for invitation or permission issuance",async()=>{
  const server=await readFile(new URL("../backend/server.js",import.meta.url),"utf8");
- const lookup=await readFile(new URL("../backend/onesignal-user-lookup.js",import.meta.url),"utf8");
+ const permission=await readFile(new URL("../backend/push-permission.js",import.meta.url),"utf8");
  const invitation=await readFile(new URL("../supabase/functions/create-pairwise-invitation/index.ts",import.meta.url),"utf8");
  const redemption=await readFile(new URL("../supabase/functions/redeem-pairwise-invitation/index.ts",import.meta.url),"utf8");
+ const submit=await readFile(new URL("../supabase/functions/submit-pairwise-message/index.ts",import.meta.url),"utf8");
  assert.ok(server.includes('app.post("/v2/register"'));
- assert.ok(lookup.includes("users/by/external_id"));
- assert.ok(server.includes("owner_user_id: auth.user.id.toLowerCase()"));
- assert.ok(server.includes("subscription_id: subscription.id.toLowerCase()"));
- assert.ok(server.includes('app.post("/v2/validate-invitation-credential"'));
- assert.ok(server.includes("owner.owner_user_id.toLowerCase() !== expectedOwnerId.toLowerCase()"));
- assert.equal(invitation.includes("validate-owner-credential"),false);
- assert.equal(invitation.includes("credentialPattern"),false);
+ assert.ok(server.includes("PUSH_CREDENTIAL_SIGNING_PRIVATE_KEY"));
+ assert.ok(server.includes("signOwnerCredential"));
+ assert.ok(server.includes("PUSH_PERMISSION_SIGNING_PUBLIC_KEY"));
+ assert.ok(server.includes("PUSH_CREDENTIAL_SIGNING_PUBLIC_KEY"));
+ assert.ok(invitation.includes("verifyOwnerCredential(pushCredential,user.id)"));
  assert.equal(invitation.includes("fetch("),false);
- assert.ok(invitation.includes("invitationPayload=pushCredential===null?{}:{push_credential:pushCredential}"));
- assert.ok(redemption.includes("v2/validate-invitation-credential"));
- assert.ok(redemption.includes("invalidate_pairwise_invitation_for_service_v1"));
- assert.ok(redemption.indexOf("invalidate_pairwise_invitation_for_service_v1") < redemption.indexOf("redeem_pairwise_invitation_for_service_v2"));
- assert.equal(invitation.includes("subscription_id"),false);
+ assert.ok(redemption.includes("verifyOwnerCredential(ownerCredential,prepared.owner_id)"));
+ assert.ok(redemption.includes("signPushPermission"));
+ assert.equal(redemption.includes("signal-backend-9tai.onrender.com"),false);
+ assert.equal(redemption.includes("invalidate_pairwise_invitation_for_service_v1"),false);
+ assert.ok(submit.includes("verifyOwnerCredential(body.push_credential,user.id)"));
+ assert.ok(submit.includes("signPushPermission"));
+ assert.equal(submit.includes("v2/delegate-permission"),false);
+ assert.ok(submit.includes("resolve_pairwise_push_permission_target_v1"));
+ assert.ok(submit.includes("push_permission_ciphertext:permission"));
+ assert.equal(server.includes('app.post("/v2/validate-invitation-credential"'),false);
+ assert.equal(server.includes('app.post("/v2/permission"'),false);
+ assert.equal(server.includes('app.post("/v2/delegate-permission"'),false);
 });
