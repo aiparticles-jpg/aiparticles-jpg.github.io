@@ -15,7 +15,7 @@ function decodeBase64Url(value) {
   if (bytes.toString("base64url") !== value) throw new Error("invalid_encoding");
   return bytes;
 }
-function verifyCredential(token, expectedOwnerId, credentialPublicKey, aesKeyHex) {
+function verifyEncryptedPushTarget(token, expectedOwnerId, credentialPublicKey, aesKeyHex) {
   if (!isUuid(expectedOwnerId) || typeof credentialPublicKey !== "string" ||
       typeof aesKeyHex !== "string" || !/^[0-9a-f]{64}$/i.test(aesKeyHex) ||
       typeof token !== "string" || token.length > 4096) throw new Error("invalid_encrypted_push_target");
@@ -44,7 +44,7 @@ function verifyCredential(token, expectedOwnerId, credentialPublicKey, aesKeyHex
   }
   return owner;
 }
-function readCredentialOwnerId(token, aesKeyHex) {
+function readEncryptedPushTargetOwnerId(token, aesKeyHex) {
   if (typeof token !== "string" || token.length > 4096 || typeof aesKeyHex !== "string" || !/^[0-9a-f]{64}$/i.test(aesKeyHex)) throw new Error("invalid_encrypted_push_target");
   const parts = token.split(".");
   if (parts.length !== 4 || parts[0] !== "v2") throw new Error("invalid_encrypted_push_target");
@@ -89,9 +89,9 @@ function validatePushPermissionRequest(body, now, permissionPublicKey, credentia
         payload.v !== 2 ||
         typeof payload.sender_surrogate_for_recipient !== "string" ||
         !/^[0-9a-f]{16}$/.test(payload.sender_surrogate_for_recipient)) return null;
-    const ownerId = readCredentialOwnerId(payload.encrypted_push_target, aesKeyHex);
+    const ownerId = readEncryptedPushTargetOwnerId(payload.encrypted_push_target, aesKeyHex);
     if (ownerId === body.user_id.toLowerCase()) return null;
-    const owner = verifyCredential(payload.encrypted_push_target, ownerId, credentialPublicKey, aesKeyHex);
+    const owner = verifyEncryptedPushTarget(payload.encrypted_push_target, ownerId, credentialPublicKey, aesKeyHex);
     return {
       user_id: body.user_id,
       event: body.event,
@@ -106,4 +106,4 @@ function validatePushPermissionRequest(body, now, permissionPublicKey, credentia
     return null;
   }
 }
-module.exports = { validatePushPermissionRequest, verifyCredential };
+module.exports = { validatePushPermissionRequest, verifyEncryptedPushTarget };
