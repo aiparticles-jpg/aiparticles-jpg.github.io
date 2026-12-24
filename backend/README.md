@@ -19,14 +19,14 @@ Render is the only component allowed to handle a OneSignal Subscription ID in pl
 3. After the user grants permission and the SDK opts in, the browser sends only its Supabase access token to `POST /v2/register`.
 4. Render verifies that token with Supabase Auth, looks up the OneSignal User by `external_id=user.id`, obtains the enabled Web Push Subscription ID, and encrypts `(owner_user_id, subscription_id)` using the Render-only key.
 5. Render returns only the opaque encrypted owner credential. The browser stores/forwards that credential without opening it.
-6. Invitation creation sends the opaque credential to the Supabase Edge Function. The Edge Function asks Render to verify that it belongs to the authenticated Supabase user, then stores it in the invitation payload; it does not decrypt or re-encrypt it.
+6. Invitation creation sends the opaque credential to the Supabase Edge Function, which stores it in the protected invitation payload without contacting Render. Credential verification is deferred until redemption.
 7. The invitation URL itself still contains only the one-time `invitation_id`.
 
 This ordering is enforced in the application: Auth identity is established first, OneSignal is logged in with that identity second, and Render registration happens only after that and after Web Push is subscribed.
 
 ## Pairwise permission flow
 
-- On invitation redemption, the Edge Function atomically redeems the invitation and asks Render `POST /v2/permission` to convert the inviter's opaque owner credential into a directional permission for the authenticated redeemer.
+- On invitation redemption, the Edge Function first asks Render `POST /v2/validate-invitation-credential` to authenticate the credential and confirm that its embedded owner matches the invitation owner. Only then does it atomically redeem the invitation and ask Render `POST /v2/permission` to create the directional permission. A confirmed invalid credential causes the invitation row to be invalidated without creating a contact; temporary Render unavailability leaves the invitation intact.
 - On the first outbound pairwise message to a contact, the sender may attach its opaque owner credential as bootstrap metadata. The Edge Function resolves the existing pair, then asks Render `POST /v2/delegate-permission` to create the reverse directional permission for that contact.
 - The Supabase database stores/transports only the resulting encrypted directional permission. The browser never receives the recipient Subscription ID.
 - The existing one-time-per-contact bootstrap marker is set only after the message submission succeeds. Later messages do not repeat the credential.
@@ -38,7 +38,8 @@ This ordering is enforced in the application: Auth identity is established first
 
 - `GET /health` — service health.
 - `POST /v2/register` — verifies Supabase Auth, looks up the Web Push Subscription by OneSignal External ID, and returns an opaque owner-bound credential.
-- `POST /v2/validate-owner-credential` — verifies that an opaque owner credential belongs to the authenticated caller before Supabase stores it in an invitation payload.
+- `POST /v2/validate-owner-credential` — legacy endpoint retained for direct owner validation.
+- `POST /v2/validate-invitation-credential` — verifies that an invitation credential is valid and belongs to the invitation owner, not the redeemer.
 - `POST /v2/permission` — turns an inviter's opaque owner credential into a permission for the authenticated redeemer.
 - `POST /v2/delegate-permission` — turns the authenticated sender's owner credential into a directional permission for the other member of an existing pair.
 - `POST /v2/push` — verifies Supabase Auth, decrypts a directional permission, and sends the push notification through OneSignal.
@@ -65,4 +66,4 @@ Secrets must remain on Render. Never put them in frontend code or commit them to
 
 ## Implementation boundary
 
-No database migrations, schema changes, or new SQL functions are part of this implementation. The database will be cleared before the clean start. The Edge Functions pass opaque values to Render; they do not decrypt Subscription IDs or encrypt push permissions themselves.
+The invitation payload lookup returns its owner ID for Render-side credential binding. A narrowly scoped service-role SQL function invalidates an invitation only after Render confirms its credential is invalid; it does not create a pair. The Edge Functions pass opaque values to Render; they do not decrypt Subscription IDs or encrypt push permissions themselves.

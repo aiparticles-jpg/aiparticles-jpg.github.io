@@ -10,7 +10,6 @@ const corsHeaders = {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { ...corsHeaders, "Content-Type": "application/json" }
 });
-const credentialPattern = /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}$/;
 Deno.serve(async req => {
   if (req.method === "OPTIONS") return new Response("ok",{headers:corsHeaders});
   if (req.method !== "POST") return json({ok:false,error:"method_not_allowed"},405);
@@ -21,24 +20,8 @@ Deno.serve(async req => {
   if(userError||!user||user.is_anonymous!==true) return json({ok:false,error:"anonymous_authentication_required"},401);
   let body:any; try{body=await req.json()}catch{return json({ok:false,error:"invalid_json"},400)}
   const pushCredential=body?.push_credential ?? null;
-  if(pushCredential!==null&&(typeof pushCredential!=="string"||!credentialPattern.test(pushCredential))) return json({ok:false,error:"invalid_push_credential"},400);
-  let validatedPushCredential:string|null=null;
-  if(pushCredential){
-    try{
-      const verification=await fetch("https://signal-backend-9tai.onrender.com/v2/validate-owner-credential",{
-        method:"POST",
-        headers:{"Content-Type":"application/json",Authorization:auth},
-        body:JSON.stringify({credential:pushCredential})
-      });
-      const result=await verification.json().catch(()=>({}));
-      if(verification.status===400)return json({ok:false,error:"invalid_push_credential"},400);
-      if(verification.ok&&result?.ok===true)validatedPushCredential=pushCredential;
-    }catch{
-      // Push is optional; invitation creation must not depend on Render availability.
-    }
-  }
   const admin=createClient(url,service,{auth:{persistSession:false}});
-  const invitationPayload=validatedPushCredential?{push_credential:validatedPushCredential}:{};
+  const invitationPayload=pushCredential===null?{}:{push_credential:pushCredential};
   const {data:invitationId,error}=await admin.rpc("create_pairwise_invitation_with_payload_v1",{p_owner_id:user.id,p_invitation_payload:invitationPayload});
   if(error||typeof invitationId!=="string") return json({ok:false,error:"invitation_creation_failed"},500);
   return json({ok:true,invitation_id:invitationId});

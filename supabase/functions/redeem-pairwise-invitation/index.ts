@@ -10,7 +10,6 @@ const corsHeaders = {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { ...corsHeaders, "Content-Type": "application/json" }
 });
-const credentialPattern = /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}$/;
 Deno.serve(async req=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:corsHeaders});
  if(req.method!=="POST")return json({ok:false,error:"method_not_allowed"},405);
@@ -40,8 +39,34 @@ Deno.serve(async req=>{
   return json({ok:false,error:"invalid_invitation_payload"},500);
 
  const ownerCredential=invitationPayload.push_credential??null;
- if(ownerCredential!==null&&(typeof ownerCredential!=="string"||!credentialPattern.test(ownerCredential)))
-  return json({ok:false,error:"invalid_invitation_push_credential"},500);
+ if(ownerCredential!==null){
+  if(typeof prepared.owner_id!=="string"||!/^[0-9a-f-]{36}$/i.test(prepared.owner_id))
+   return json({ok:false,error:"invalid_invitation_payload"},500);
+
+  let validationResponse:Response;
+  try{
+   validationResponse=await fetch("https://signal-backend-9tai.onrender.com/v2/validate-invitation-credential",{
+    method:"POST",
+    headers:{"Content-Type":"application/json",Authorization:auth},
+    body:JSON.stringify({credential:ownerCredential,expected_owner_user_id:prepared.owner_id})
+   });
+  }catch{
+   return json({ok:false,error:"invitation_credential_validation_unavailable"},503);
+  }
+
+  const validation=await validationResponse.json().catch(()=>({}));
+  if(validationResponse.status===400){
+   const {data:invalidated,error:invalidateError}=await admin.rpc("invalidate_pairwise_invitation_for_service_v1",{
+    p_invitation_id:invitationId,
+    p_redeemer_id:user.id,
+    p_expected_owner_id:prepared.owner_id
+   });
+   if(invalidateError)return json({ok:false,error:"invitation_invalidation_failed"},500);
+   return json({ok:false,error:"invalid_invitation_push_credential",invalidated:invalidated===true},409);
+  }
+  if(!validationResponse.ok||validation?.ok!==true)
+   return json({ok:false,error:"invitation_credential_validation_unavailable"},503);
+ }
 
  const {data:rows,error}=await admin.rpc("redeem_pairwise_invitation_for_service_v2",{
   p_invitation_id:invitationId,p_redeemer_id:user.id
@@ -53,7 +78,7 @@ Deno.serve(async req=>{
   return json({ok:false,error:"invitation_invalid_or_already_used"},409);
 
  let permissionCiphertext:string|null=null;
- if(ownerCredential){
+ if(ownerCredential!==null){
   try{
    const response=await fetch("https://signal-backend-9tai.onrender.com/v2/permission",{
     method:"POST",
