@@ -30,23 +30,29 @@ export async function createPairwiseInvitation(supabase, options = {}) {
   const displayName=validateDisplayName(options.display_name);
   const pushCredential=options.push_credential??null;
   if(pushCredential!==null&&(typeof pushCredential!=="string"||!PUSH_CREDENTIAL_RE.test(pushCredential))) fail("invalid_push_credential");
+  const invitationBytes = new Uint8Array(32);
+  crypto.getRandomValues(invitationBytes);
+  const invitationId = btoa(String.fromCharCode(...invitationBytes))
+    .replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/g, "");
+  if (!INVITATION_ID_RE.test(invitationId)) fail("invalid_generated_invitation_id");
+  const digest = new Uint8Array(await crypto.subtle.digest(
+    "SHA-256", new TextEncoder().encode(invitationId)
+  ));
+  const invitationHash = Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
+
   const {data:authData,error:authError}=await supabase.auth.getSession();
   if(authError)throw authError;
   const session=authData?.session;
-  const expectedUserId=typeof options.user_id==="string"?options.user_id.toLowerCase():null;
-  if(!session?.user?.id||typeof session.access_token!=="string"||session.access_token.length<20||
-     (expectedUserId&&session.user.id.toLowerCase()!==expectedUserId)) {
+  if(typeof session?.access_token!=="string"||session.access_token.length<20) {
     fail("supabase_auth_session_unavailable");
   }
   const {data,error}=await supabase.functions.invoke("create-pairwise-invitation",{
-    body:{push_credential:pushCredential},
+    body:{invitation_hash:invitationHash,push_credential:pushCredential},
     headers:{Authorization:"Bearer "+session.access_token}
   });
   if(error)throw error;
-  if(data?.ok!==true||typeof data.invitation_id!=="string"||!INVITATION_ID_RE.test(data.invitation_id)) {
-    fail(data?.error||"invalid_server_invitation_response");
-  }
-  return Object.freeze({version:INVITATION_VERSION,invitation_id:data.invitation_id,...(displayName?{display_name:displayName}:{})});
+  if(data?.ok!==true) fail(data?.error||"invitation_creation_failed");
+  return Object.freeze({version:INVITATION_VERSION,invitation_id:invitationId,...(displayName?{display_name:displayName}:{})});
 }
 
 export async function inspectPairwiseInvitation(supabase, invitationPackage) {
