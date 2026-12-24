@@ -23,7 +23,6 @@ function pemBytes(value: string): ArrayBuffer {
   return asArrayBuffer(decodeB64Url(body.replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"")));
 }
 const CREDENTIAL_DOMAIN="voicelink:owner-push-credential:v2:";
-const PERMISSION_DOMAIN="voicelink:push-permission:v2:";
 async function verifyOwnerCredential(token: unknown, ownerId: string): Promise<boolean> {
   if(typeof token!=="string"||token.length>4096||!uuid.test(ownerId))return false;
   const parts=token.split(".");
@@ -37,14 +36,7 @@ async function verifyOwnerCredential(token: unknown, ownerId: string): Promise<b
     return await crypto.subtle.verify({name:"Ed25519"},key,asArrayBuffer(signature),asArrayBuffer(signed));
   } catch { return false; }
 }
-async function signPushPermission(payload: Record<string,unknown>): Promise<string> {
-  const privatePem=Deno.env.get("PUSH_PERMISSION_SIGNING_PRIVATE_KEY");
-  if(!privatePem)throw new Error("push_permission_signing_not_configured");
-  const encoded=JSON.stringify(payload);
-  const key=await crypto.subtle.importKey("pkcs8",pemBytes(privatePem),{name:"Ed25519"},false,["sign"]);
-  const signature=new Uint8Array(await crypto.subtle.sign({name:"Ed25519"},key,asArrayBuffer(new TextEncoder().encode(PERMISSION_DOMAIN+encoded))));
-  return "v2."+encodeB64Url(new TextEncoder().encode(encoded))+"."+encodeB64Url(signature);
-}
+
 
 Deno.serve(async req=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:corsHeaders});
@@ -64,9 +56,8 @@ Deno.serve(async req=>{
  const {data:targetRows,error:targetError}=await admin.rpc("resolve_pairwise_push_permission_target_v1",{p_sender_id:user.id,p_contact_surrogate:body.contact_surrogate});
  const target=Array.isArray(targetRows)?targetRows[0]:targetRows;
  if(targetError&&targetError.code!=="P0002")return json({ok:false,error:"pairwise_push_target_unavailable"},503);
- let payload=body.payload;
- if(!target||!uuid.test(target.recipient_id)){
-  const {data:rows,error}=await userClient.rpc("submit_pairwise_message_v1",{p_contact_surrogate:body.contact_surrogate,p_sender_seq:body.sender_seq,p_payload:payload});
+ const payload={...body.payload,push_credential:body.push_credential,push_surrogate:body.contact_surrogate};
+ const {data:rows,error}=await userClient.rpc("submit_pairwise_message_v1",{p_contact_surrogate:body.contact_surrogate,p_sender_seq:body.sender_seq,p_payload:payload});
   const row=Array.isArray(rows)?rows[0]:rows;
   if(error||!row)return json({ok:false,error:"pairwise_message_submit_failed"},409);
   return json({ok:true,message_id:String(row.message_id),inbox_seq:String(row.inbox_seq),created_at:row.created_at});
