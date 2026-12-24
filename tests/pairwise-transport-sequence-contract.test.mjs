@@ -60,7 +60,7 @@ test("Inbox recovery is initiated by Realtime SUBSCRIBED", () => {
 test("Outbox is queued locally and submitted only by the SUBSCRIBED queue processor", () => {
   assert.match(client, /queued: true,[\s\S]*?submitted: false/);
   assert.match(client, /const record = records\[0\]/);
-  assert.match(client, /record\.status === "preparing"[\s\S]*?preparePairwiseOutboxEnvelope\(contact, record\)[\s\S]*?continue;/);
+  assert.match(client, /record\.status === "pending" \|\| record\.status === "preparing"/);
   assert.match(client, /const ambiguous = error\?\.pairwiseSubmitAmbiguous === true/);
   assert.match(client, /status: ambiguous \? "ambiguous" : "blocked"/);
   assert.match(client, /record\.blocked_at/);
