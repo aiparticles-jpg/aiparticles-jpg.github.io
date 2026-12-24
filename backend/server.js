@@ -84,7 +84,6 @@ function notificationText(event) {
   switch (event.event) {
     case "incoming_call": return "Входящий звонок в VoiceLink.";
     case "new_message": return "Новое сообщение в VoiceLink.";
-    case "contact_request": return "Пользователь хочет добавить вас в контакты VoiceLink.";
     case "call_cancelled": return "Входящий вызов отменён.";
     case "call_ignored": return "Вызов отклонён.";
     case "call_ended": return "Звонок завершён.";
@@ -119,7 +118,6 @@ async function submitOneSignal(event) {
         sender_id: event.sender_surrogate || event.user_id,
         call_id: event.call_id,
         expires_at: event.expires_at,
-        ...(event.event === "contact_request" ? { invitation_id: event.invitation_id } : {}),
         ...(event.sender_name ? { sender_name: event.sender_name } : {})
       }
     })
