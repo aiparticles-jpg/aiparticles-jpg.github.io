@@ -1997,7 +1997,11 @@ function applyDebugMode(){
  els.diagnosticDockButton.classList.remove("hidden");
  els.contactDiagnosticButton.classList.toggle("hidden",!enabled);
 }
-try{els.debugMode.checked=localStorage.getItem("vl.debugMode.v1")==="1"}catch{els.debugMode.checked=false}
+try{
+ const savedDebugMode=localStorage.getItem("vl.debugMode.v1");
+ els.debugMode.checked=savedDebugMode===null||savedDebugMode==="1";
+ if(savedDebugMode===null)localStorage.setItem("vl.debugMode.v1","1");
+}catch{els.debugMode.checked=true}
 applyDebugMode();
 els.debugMode.addEventListener("change",()=>{
  try{localStorage.setItem("vl.debugMode.v1",els.debugMode.checked?"1":"0")}catch{}
