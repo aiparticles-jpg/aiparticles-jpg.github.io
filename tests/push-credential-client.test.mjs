@@ -68,9 +68,10 @@ test("browser code never reads the OneSignal Subscription ID and login precedes 
 
 test("Render issues and validates owner-bound credentials without exposing Subscription IDs",async()=>{
  const server=await readFile(new URL("../backend/server.js",import.meta.url),"utf8");
+ const lookup=await readFile(new URL("../backend/onesignal-user-lookup.js",import.meta.url),"utf8");
  const invitation=await readFile(new URL("../supabase/functions/create-pairwise-invitation/index.ts",import.meta.url),"utf8");
  assert.match(server,/app\.post\("\/v2\/register"/);
- assert.match(server,/users\/by\/external_id/);
+ assert.match(lookup,/users\/by\/external_id/);
  assert.match(server,/owner_user_id: auth\.user\.id\.toLowerCase\(\)/);
  assert.match(server,/subscription_id: subscription\.id\.toLowerCase\(\)/);
  assert.match(server,/app\.post\("\/v2\/validate-owner-credential"/);
