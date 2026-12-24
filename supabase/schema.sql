@@ -8,6 +8,7 @@ create extension if not exists pgcrypto with schema extensions;
 create extension if not exists "uuid-ossp" with schema extensions;
 
 create schema private authorization postgres;
+grant usage on schema public to anon, authenticated, service_role;
 
 create table private.pairwise_contacts (
   user_a uuid not null,
