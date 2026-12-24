@@ -661,19 +661,21 @@ function handlePortMessage(port, message) {
       return;
     }
     deletingPairwiseSurrogates.add(contactSurrogate);
-    Promise.resolve().then(async () => {
+    Promise.resolve().then(() => enqueue(async () => {
       await deletePairwiseContact(contactSurrogate, sharedSecret, ownInvitationUrlToClear);
       deletedPairwiseSurrogates.add(contactSurrogate);
       deletingPairwiseSurrogates.delete(contactSurrogate);
+    })).then(() => {
       broadcast("PAIRWISE_CONTACT_DELETED", { contactSurrogate });
       if (realtimeStatus === "SUBSCRIBED") {
         void retryPairwiseContactDeletions().catch(error => broadcast("WORKER_ERROR", {
           message: "Pairwise contact deletion Outbox: " + String(error?.message || error).slice(0, 300)
         }));
       }
-      return { contactSurrogate, serverDeletionQueued: true };
-    }).then(result => {
-      send(port, "PAIRWISE_CONTACT_DELETE_RESULT", { requestId: data.requestId, ok: true, result });
+      send(port, "PAIRWISE_CONTACT_DELETE_RESULT", {
+        requestId: data.requestId, ok: true,
+        result: { contactSurrogate, serverDeletionQueued: true }
+      });
     }).catch(error => {
       deletingPairwiseSurrogates.delete(contactSurrogate);
       void enqueue(() => pairwiseInboxProcessor.processPendingContacts()).catch(resumeError => broadcast("WORKER_ERROR", {
