@@ -28,23 +28,21 @@ export async function registerOwnPushCredential(userId,accessToken,{fetchImpl=gl
   if(typeof userId!=="string"||!UUID_RE.test(userId)||typeof accessToken!=="string"||accessToken.length<20)
     throw new TypeError("Supabase Auth identity and access token are required before push registration.");
   if(typeof fetchImpl!=="function")throw new TypeError("fetch_unavailable");
-  let lastError="push_registration_unavailable";
-  for(let attempt=0;attempt<30;attempt++){
-    const response=await fetchImpl(RENDER_URL,{
-      method:"POST",
-      headers:{"Content-Type":"application/json",Authorization:"Bearer "+accessToken},
-      body:"{}",
-      cache:"no-store"
-    });
-    const result=await response.json().catch(()=>({}));
-    if(response.ok&&result?.ok===true&&typeof result.credential==="string"&&CREDENTIAL_RE.test(result.credential)){
-      await saveCredential(userId.toLowerCase(),result.credential);
-      return result.credential;
-    }
-    lastError=result?.error||"push_registration_http_"+response.status;
-    if(response.status!==409)throw new Error(lastError);
-    if(attempt<29)await new Promise(resolve=>setTimeout(resolve,500));
+  const response=await fetchImpl(RENDER_URL,{
+    method:"POST",
+    headers:{"Content-Type":"application/json",Authorization:"Bearer "+accessToken},
+    body:"{}",
+    cache:"no-store"
+  });
+  const result=await response.json().catch(()=>({}));
+  if(response.ok&&result?.ok===true&&typeof result.credential==="string"&&CREDENTIAL_RE.test(result.credential)){
+    await saveCredential(userId.toLowerCase(),result.credential);
+    return result.credential;
   }
-  if(lastError==="web_push_subscription_not_ready"||lastError==="onesignal_user_not_ready")return null;
-  throw new Error(lastError);
+  const error=result?.error||"push_registration_http_"+response.status;
+  // A 409 means the OneSignal user or Web Push subscription is not ready.
+  // Repeating the same lookup cannot create that subscription; retry only
+  // after a later app start or an explicit user-initiated opt-in.
+  if(response.status===409&&["web_push_subscription_not_ready","onesignal_user_not_ready"].includes(error))return null;
+  throw new Error(error);
 }
