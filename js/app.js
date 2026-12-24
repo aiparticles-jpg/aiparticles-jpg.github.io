@@ -3,7 +3,7 @@ import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
 import { saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, listPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=68";
 import { createPairwiseInvitation, inspectPairwiseInvitation, deletePairwiseContactV2, hashPairwiseInvitationId } from "./pairwise-identity-client.mjs?v=22";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=3";
-import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=16";
+import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=17";
 import { loginOneSignalUser, getOneSignalPushDiagnostics, enableOneSignalPush } from "./onesignal.js?v=12";
 import { registerOwnSignedEncryptedPushTarget, getCachedOwnSignedEncryptedPushTarget } from "./signed-encrypted-push-target-client.mjs?v=1";
 import { getSupabaseIdentity, getSupabaseClient, submitSupabaseDiagnosticSnapshot } from "./supabase-client.js?v=21";
@@ -1317,7 +1317,7 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=117",{
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=118",{
     name:"voicelink-pairwise-inbox-v2",type:"module"
    });
    sharedInboxPort=sharedInboxWorker.port;
