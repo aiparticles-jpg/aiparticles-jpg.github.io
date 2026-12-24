@@ -239,11 +239,11 @@ function sealToken(payload, keyHex, aadText) {
   return "v1." + iv.toString("base64url") + "." + encrypted.toString("base64url");
 }
 
-function signOwnerCredential(encryptedToken, ownerId) {
+function signEncryptedPushTarget(encryptedToken, ownerId) {
   const parts = encryptedToken.split(".");
   if (parts.length !== 3 || parts[0] !== "v1") throw new Error("invalid_encrypted_credential");
   const privateKey = process.env.PUSH_CREDENTIAL_SIGNING_PRIVATE_KEY;
-  if (!privateKey) throw new Error("push_credential_signing_not_configured");
+  if (!privateKey) throw new Error("encrypted_push_target_signing_not_configured");
   const signed = "voicelink:owner-push-credential:v2:" + ownerId.toLowerCase() + ":" + parts[1] + "." + parts[2];
   const signature = crypto.sign(null, Buffer.from(signed, "utf8"), privateKey);
   return "v2." + parts[1] + "." + parts[2] + "." + signature.toString("base64url");
@@ -317,15 +317,15 @@ app.post("/v2/register", async (req, res) => {
     const encryptedCredential = sealToken({
       o: auth.user.id.toLowerCase(), s: subscription.id.toLowerCase()
     }, keyHex, "voicelink:owner-push-credential:v2");
-    const credential = signOwnerCredential(encryptedCredential, auth.user.id);
-    return res.status(200).json({ ok: true, credential });
+    const encryptedPushTarget = signEncryptedPushTarget(encryptedCredential, auth.user.id);
+    return res.status(200).json({ ok: true, encrypted_push_target: encryptedPushTarget });
   } catch (error) {
     console.error(JSON.stringify({ event: "push_registration_failed", category: "internal" }));
     return res.status(503).json({ ok: false, error: "push_registration_unavailable" });
   }
 });
 
-// Pairwise push endpoint. Render verifies the signed directional permission and decrypts its embedded owner credential.
+// Pairwise push endpoint. Render verifies the signed directional permission and decrypts its embedded encrypted push target.
 app.post("/v2/push", async (req, res) => {
   const auth = await authenticatedSupabaseUser(req);
   if (!auth || auth.user.id.toLowerCase() !== String(req.body?.user_id || "").toLowerCase()) {
