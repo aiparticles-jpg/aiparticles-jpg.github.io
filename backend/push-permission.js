@@ -38,10 +38,8 @@ function verifyCredential(token, expectedOwnerId, credentialPublicKey, aesKeyHex
   ]).toString("utf8");
   const owner = JSON.parse(plaintext);
   if (!owner || typeof owner !== "object" || Array.isArray(owner) ||
-      Object.keys(owner).sort().join("|") !== "aud|owner_user_id|purpose|subscription_id|v" ||
-      owner.v !== 2 || owner.purpose !== "voicelink-owner-push-credential" ||
-      owner.aud !== "voicelink-render-push" ||
-      owner.owner_user_id !== expectedOwnerId.toLowerCase() || !isUuid(owner.subscription_id)) {
+      Object.keys(owner).sort().join("|") !== "o|s" ||
+      owner.o !== expectedOwnerId.toLowerCase() || !isUuid(owner.s)) {
     throw new Error("invalid_push_credential_payload");
   }
   return owner;
@@ -84,7 +82,7 @@ function validatePushPermissionRequest(body, now, permissionPublicKey, credentia
       user_id: body.user_id,
       event: body.event,
       call_id: body.call_id,
-      recipient_subscription_id: owner.subscription_id,
+      recipient_subscription_id: owner.s,
       sender_surrogate: payload.sender_surrogate_for_recipient,
       expires_at: body.expires_at,
       ...(body.event === "contact_request" ? { invitation_id: body.invitation_id } : {}),
