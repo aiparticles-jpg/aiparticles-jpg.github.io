@@ -263,9 +263,13 @@ function requestPairwisePushTarget(preferredPort = null) {
   });
 }
 async function drainPairwiseOutboxForContact(contact, preferredPort = null) {
+  const key = String(contact?.contact_surrogate || "");
+  broadcast("WORKER_DEBUG", { message: "[Pairwise Outbox drain] requested; contact=" + key +
+    "; client=" + !!client + "; user=" + !!userId + "; realtime=" + realtimeStatus +
+    "; ports=" + connectedPorts.size + "; awaiting=" + outboxAwaitingSubscribe.has(key) +
+    "; blocked=" + outboxDefinitiveBlocked.has(key) + "; active=" + outboxDrainPromises.has(key) + "." });
   if (!client || !userId || realtimeStatus !== "SUBSCRIBED" || connectedPorts.size === 0 ||
       !contact || typeof contact.contact_surrogate !== "string") return [];
-  const key = contact.contact_surrogate;
   if (outboxAwaitingSubscribe.has(key) || outboxDefinitiveBlocked.has(key)) return [];
   if (outboxDrainPromises.has(key)) {
     outboxDrainRequested.add(key);
@@ -279,6 +283,8 @@ async function drainPairwiseOutboxForContact(contact, preferredPort = null) {
       client, currentContact, () => requestPairwisePushTarget(preferredPort),
       accessToken, () => realtimeStatus === "SUBSCRIBED"
     );
+    broadcast("WORKER_DEBUG", { message: "[Pairwise Outbox drain] completed; contact=" + key +
+      "; results=" + JSON.stringify(sent.map(item => ({ status: item.status, reason: item.reason || null }))) + "." });
     if (sent.some(item => item.status === "ambiguous")) outboxAwaitingSubscribe.add(key);
     if (sent.some(item => item.status === "blocked")) outboxDefinitiveBlocked.add(key);
     const results = sent.map(item => ({ contact_surrogate: key, ...item }));
