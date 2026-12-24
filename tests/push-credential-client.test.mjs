@@ -40,27 +40,19 @@ test("OneSignal browser Web Push subscription types are accepted and other chann
  assert.equal(isActiveWebPushSubscription({type:"FirefoxPush",enabled:true,notification_types:0,id:"11111111-1111-4111-8111-111111111111"}),false);
 });
 
-test("legacy localStorage credential migrates to IndexedDB and is removed only after successful write",async()=>{
- const legacy=new Map([["voicelink.push-credential.v1:"+userId,credential]]);
- const stored=new Map();
+test("cached own push credential is read only from IndexedDB adapter",async()=>{
+ let requestedUserId=null;
  const result=await getCachedOwnPushCredential(userId,{
-  readCredential:async id=>stored.get(id)||null,
-  writeCredential:async(id,value)=>stored.set(id,value),
-  legacyStorage:{getItem:key=>legacy.get(key)||null,removeItem:key=>legacy.delete(key)}
+  readCredential:async id=>{requestedUserId=id;return credential;}
  });
  assert.equal(result,credential);
- assert.equal(stored.get(userId),credential);
- assert.equal(legacy.has("voicelink.push-credential.v1:"+userId),false);
+ assert.equal(requestedUserId,userId);
 });
 
-test("legacy credential remains in localStorage if IndexedDB migration fails",async()=>{
- const legacy=new Map([["voicelink.push-credential.v1:"+userId,credential]]);
- await assert.rejects(getCachedOwnPushCredential(userId,{
-  readCredential:async()=>null,
-  writeCredential:async()=>{throw new Error("indexeddb unavailable");},
-  legacyStorage:{getItem:key=>legacy.get(key)||null,removeItem:key=>legacy.delete(key)}
- }),/indexeddb unavailable/);
- assert.equal(legacy.get("voicelink.push-credential.v1:"+userId),credential);
+test("invalid Auth user ID does not read the credential store",async()=>{
+ let called=false;
+ assert.equal(await getCachedOwnPushCredential("invalid",{readCredential:async()=>{called=true;return credential;}}),null);
+ assert.equal(called,false);
 });
 
 test("409 subscription-not-ready does not repeat OneSignal lookup",async()=>{
