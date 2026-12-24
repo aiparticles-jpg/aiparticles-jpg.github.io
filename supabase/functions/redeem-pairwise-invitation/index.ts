@@ -40,19 +40,13 @@ Deno.serve(async req=>{
   return json({ok:false,error:"invalid_invitation_payload"},500);
  const {data:rows,error}=await admin.rpc("redeem_pairwise_invitation_for_service_v2",{p_invitation_hash:invitationHash,p_redeemer_id:user.id});
  const row=Array.isArray(rows)?rows[0]:rows;
- if(error||!row||!surrogate.test(row.contact_surrogate)||row.owner_id!==prepared.owner_id||
+ if(error||!row||!surrogate.test(row.contact_surrogate)||!surrogate.test(row.redeemer_surrogate_for_owner)||row.owner_id!==prepared.owner_id||
     typeof row.local_is_canonical_a!=="boolean"||typeof row.pair_created!=="boolean")
   return json({ok:false,error:"invitation_invalid_or_already_used"},409);
  let permissionCiphertext:string|null=null;
  if(encryptedPushTarget!==null){
   try{
-   const {data:surrogateRows,error:surrogateError}=await admin.rpc("resolve_pairwise_push_sender_surrogate_v1",{
-    p_sender_id:user.id,p_recipient_id:row.owner_id
-   });
-   const surrogateRow=Array.isArray(surrogateRows)?surrogateRows[0]:surrogateRows;
-   if(surrogateError||!surrogateRow||!surrogate.test(surrogateRow.sender_surrogate_for_recipient))
-    throw new Error("pairwise_push_sender_surrogate_unavailable");
-   permissionCiphertext=await signPairwisePushPermission(encryptedPushTarget,surrogateRow.sender_surrogate_for_recipient,user.id);
+   permissionCiphertext=await signPairwisePushPermission(encryptedPushTarget,row.redeemer_surrogate_for_owner,user.id);
   }catch{
    // Contact redemption is independent of optional push permission issuance.
   }
