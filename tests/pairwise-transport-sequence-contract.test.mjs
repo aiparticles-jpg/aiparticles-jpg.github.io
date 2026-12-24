@@ -3,13 +3,14 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = path => readFile(new URL("../" + path, import.meta.url), "utf8");
-const [schema, verify, store, client, processor, runtime] = await Promise.all([
+const [schema, verify, store, client, processor, runtime, app] = await Promise.all([
   read("supabase/schema.sql"),
   read("supabase/verify-schema.sql"),
   read("js/local-store.js"),
   read("js/pairwise-inbox-client-v2.mjs"),
   read("js/pairwise-sharedworker-inbox-v2.mjs"),
-  read("js/sharedworker-inbox-runtime.js")
+  read("js/sharedworker-inbox-runtime.js"),
+  read("js/app.js")
 ]);
 
 test("the clean-install SQL defines the current pairwise transport and Inbox sequences", () => {
@@ -72,6 +73,6 @@ test("push target is frozen atomically at pending -> sending", () => {
   assert.match(store, /record\.status !== "pending"/);
   assert.match(store, /record\.signed_encrypted_push_target = signedEncryptedPushTarget/);
   assert.match(client, /markPairwiseOutboxSending\(queued\.id, target\)/);
-  assert.doesNotMatch(files["js/app.js"], /pushBootstrapSignedEncryptedPushTarget/);
+  assert.doesNotMatch(app, /pushBootstrapSignedEncryptedPushTarget/);
   assert.match(runtime, /PAIRWISE_PUSH_TARGET_REQUEST/);
 });

@@ -723,9 +723,9 @@ export async function markPairwiseOutboxBlocked(messageId, reason) {
   const done = transactionDone(tx);
   const store = tx.objectStore("pairwise_outbox");
   const record = await requestValue(store.get(messageId));
-  if (!record || record.status !== "sending") {
+  if (!record || !["pending", "sending"].includes(record.status)) {
     tx.abort(); try { await done; } catch {}
-    throw new Error("Only a sending pairwise Outbox item can be blocked.");
+    throw new Error("Only a pending or sending pairwise Outbox item can be blocked.");
   }
   record.blocked_at = Date.now();
   record.blocked_reason = reason.slice(0, 300);

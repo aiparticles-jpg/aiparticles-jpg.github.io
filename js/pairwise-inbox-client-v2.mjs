@@ -114,9 +114,13 @@ export async function queueAndSubmitPairwiseMessageV2(supabase, contactInput, ty
 
 function classifyPairwiseSubmitError(error) {
   const status = Number(error?.status ?? error?.statusCode ?? error?.context?.status);
-  if (status === 408 || status === 429 || status >= 500) return "ambiguous";
+  if (status === 408 || status >= 500) return "ambiguous";
   if (status >= 400 && status < 500) return "definitive";
-  if (error?.code && !["FETCH_ERROR","NETWORK_ERROR"].includes(String(error.code).toUpperCase())) return "definitive";
+  if (error?.code) {
+    const code = String(error.code).toUpperCase();
+    if (/^(FETCH_ERROR|NETWORK_ERROR|ECONNRESET|ETIMEDOUT|ECONNREFUSED|UND_ERR_CONNECT_TIMEOUT|UND_ERR_SOCKET)$/.test(code)) return "ambiguous";
+    return "definitive";
+  }
   if (error?.name === "AbortError" || (error?.name === "TypeError" && /fetch|network|load failed/i.test(String(error.message)))) {
     return "ambiguous";
   }
