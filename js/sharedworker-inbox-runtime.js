@@ -620,8 +620,9 @@ function handlePortMessage(port, message) {
     else deletingPairwiseSurrogates.delete(contactSurrogate);
     Promise.resolve().then(async () => {
       if (phase === "begin") {
-        // The contact is blocked synchronously above. Realtime payloads are
-        // still persisted locally, but no durable Inbox read is needed here.
+        // The block is synchronous. Wait for any Inbox work already queued
+        // before allowing the local contact and its pending rows to be erased.
+        await enqueue(async () => {});
       } else {
         await enqueue(async () => {
           const result = await pairwiseInboxProcessor.processPendingContacts();
