@@ -90,7 +90,7 @@ function validatePushPermissionRequest(body, now, permissionPublicKey, credentia
         typeof payload.sender_surrogate_for_recipient !== "string" ||
         !/^[0-9a-f]{16}$/.test(payload.sender_surrogate_for_recipient)) return null;
     const ownerId = readCredentialOwnerId(payload.owner_credential, aesKeyHex);
-    if (ownerId === payload.allowed_sender_user_id.toLowerCase()) return null;
+    if (ownerId === body.user_id.toLowerCase()) return null;
     const owner = verifyCredential(payload.owner_credential, ownerId, credentialPublicKey, aesKeyHex);
     return {
       user_id: body.user_id,
