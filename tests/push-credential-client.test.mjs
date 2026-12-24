@@ -76,11 +76,12 @@ test("409 subscription-not-ready does not repeat OneSignal lookup",async()=>{
 });
 
 test("concurrent Render registrations for one identity share a single request",async()=>{
+ const concurrentUserId="22222222-2222-4222-8222-222222222222";
  let calls=0,release;
  const pending=new Promise(resolve=>{release=resolve});
  const fetchImpl=async()=>{calls++;await pending;return {ok:false,status:409,json:async()=>({ok:false,error:"web_push_subscription_not_ready"})}};
- const first=registerOwnPushCredential(userId,accessToken,{fetchImpl});
- const second=registerOwnPushCredential(userId,accessToken,{fetchImpl});
+ const first=registerOwnPushCredential(concurrentUserId,accessToken,{fetchImpl});
+ const second=registerOwnPushCredential(concurrentUserId,accessToken,{fetchImpl});
  await Promise.resolve();
  assert.equal(calls,1);
  release();
@@ -89,12 +90,13 @@ test("concurrent Render registrations for one identity share a single request",a
 });
 
 test("409 suppresses repeated lookups until explicit retry",async()=>{
+ const retryUserId="33333333-3333-4333-8333-333333333333";
  let calls=0;
  const fetchImpl=async()=>{calls++;return {ok:false,status:409,json:async()=>({ok:false,error:"web_push_subscription_not_ready"})}};
- assert.equal(await registerOwnPushCredential(userId,accessToken,{fetchImpl}),null);
- assert.equal(await registerOwnPushCredential(userId,accessToken,{fetchImpl}),null);
+ assert.equal(await registerOwnPushCredential(retryUserId,accessToken,{fetchImpl}),null);
+ assert.equal(await registerOwnPushCredential(retryUserId,accessToken,{fetchImpl}),null);
  assert.equal(calls,1);
- await registerOwnPushCredential(userId,accessToken,{fetchImpl,retryIfNotReady:true});
+ await registerOwnPushCredential(retryUserId,accessToken,{fetchImpl,retryIfNotReady:true});
  assert.equal(calls,2);
 });
 
