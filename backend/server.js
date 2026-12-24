@@ -3,6 +3,7 @@ const crypto = require("crypto");
 const { validatePushPermissionRequest } = require("./push-permission");
 const { createOneSignalUserLookup } = require("./onesignal-user-lookup");
 const { isActiveWebPushSubscription } = require("./onesignal-subscription");
+const { isActiveWebPushSubscription } = require("./onesignal-subscription");
 
 const app = express();
 const port = Number(process.env.PORT) || 3000;
