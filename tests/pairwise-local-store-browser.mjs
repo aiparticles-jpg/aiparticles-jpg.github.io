@@ -34,6 +34,10 @@ try{
   await store.saveMyInvitation(ownInvitationUrl);
   const deleted=await store.deletePairwiseContact(saved.contact_surrogate,secret,ownInvitationUrl);
   const firstDeletionOperations=await store.listPairwiseContactDeletionOperations();
+  let readdRejected=false;
+  try{
+   await store.savePairwiseContact({contact_surrogate:saved.contact_surrogate,shared_secret:secret,display_name:"Re-added"});
+  }catch(error){readdRejected=error?.message==="pairwise_contact_deletion_pending"}
   const ownInvitationAfter=await store.getMyInvitation();
   const secondSecret="M".repeat(43);
   const second=await store.savePairwiseContact({contact_surrogate:"fedcba9876543210",display_name:"Другой контакт",shared_secret:secondSecret});
@@ -48,7 +52,7 @@ try{
   return {version,names,expected,counts,signedEncryptedPushTargetRead,contactsBefore:contactsBefore.length,invitationsBefore:invitationsBefore.length,
     saved:saved.contact_surrogate,invitationsWithContact:invitationsWithContact.length,savedInvitationName,deleted,
     ownInvitationAfter,deletedSecond,ownInvitationAfterMismatch,
-    firstDeletionOperations,allDeletionOperations,
+    firstDeletionOperations,allDeletionOperations,readdRejected,
     contactsAfter:contactsAfter.length,invitationsAfter:invitationsAfter.length};
  });
  assert.equal(result.version,1);
@@ -62,6 +66,7 @@ try{
  assert.equal(result.savedInvitationName,"Имя контакта","saving the issued secret again must preserve its local contact name");
  assert.equal(result.deleted,true);
  assert.equal(result.firstDeletionOperations.length,1);
+ assert.equal(result.readdRejected,true,"a pending server deletion must prevent recreating the same surrogate locally");
  assert.deepEqual(
   {operation:result.firstDeletionOperations[0].operation,status:result.firstDeletionOperations[0].status,
    contact_surrogate:result.firstDeletionOperations[0].contact_surrogate},
