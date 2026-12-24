@@ -24,7 +24,7 @@ function makeCredential(){
  return "v2."+ivText+"."+encryptedText+"."+signature.toString("base64url");
 }
 function makePermission(credential,allowedSender=senderId){
- const payload={v:2,owner_credential:credential,sender_surrogate_for_recipient:"0123456789abcdef"};
+ const payload={v:2,encrypted_push_target:credential,sender_surrogate_for_recipient:"0123456789abcdef"};
  const encoded=JSON.stringify(payload);
  const signature=crypto.sign(null,Buffer.from("voicelink:push-permission:v2:"+allowedSender.toLowerCase()+":"+encoded,"utf8"),supabase.privateKey);
  return "v2."+b64url(encoded)+"."+signature.toString("base64url");
@@ -34,11 +34,11 @@ function request(permission,now=Date.now()){
 }
 test("Render verifies Supabase permission and nested Render credential signatures before decrypting",()=>{
  const credential=makeCredential();
- assert.ok(credential.length<350,"signed owner credential stays within the 384-byte invitation payload budget");
- assert.ok(Buffer.byteLength(JSON.stringify({push_credential:credential}).replace(/:/g,": "))<=384);
+ assert.ok(credential.length<350,"signed encrypted push target stays within the 384-byte invitation payload budget");
+ assert.ok(Buffer.byteLength(JSON.stringify({encrypted_push_target:credential}).replace(/:/g,": "))<=384);
  const permission=makePermission(credential);
  const permissionPayload=JSON.parse(Buffer.from(permission.split(".")[1],"base64url").toString("utf8"));
- assert.deepEqual(Object.keys(permissionPayload).sort(),["owner_credential","sender_surrogate_for_recipient","v"]);
+ assert.deepEqual(Object.keys(permissionPayload).sort(),["encrypted_push_target","sender_surrogate_for_recipient","v"]);
  const now=Date.now();
  const result=validatePushPermissionRequest(request(permission,now),now,
   supabase.publicKey.export({type:"spki",format:"pem"}),
@@ -57,7 +57,7 @@ test("Render rejects a permission when the sender UUID changes",()=>{
   supabase.publicKey.export({type:"spki",format:"pem"}),
   render.publicKey.export({type:"spki",format:"pem"}),aesKey),null);
 });
-test("Render rejects tampered nested owner credentials",()=>{
+test("Render rejects tampered nested encrypted push targets",()=>{
  const credential=makeCredential();
  const parts=credential.split(".");
  parts[2]=(parts[2][0]==="A"?"B":"A")+parts[2].slice(1);
