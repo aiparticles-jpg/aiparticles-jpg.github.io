@@ -1,5 +1,5 @@
 create or replace function public.get_pairwise_invitation_payload_for_service_v1(
-  p_invitation_id text,
+  p_invitation_hash text,
   p_redeemer_id uuid
 )
 returns jsonb
@@ -11,15 +11,15 @@ declare
   v_owner uuid;
   v_payload jsonb;
 begin
-  if p_redeemer_id is null or p_invitation_id is null or length(p_invitation_id) <> 43
-     or p_invitation_id !~ '^[A-Za-z0-9_-]{43}$' then
-    raise exception 'invalid_invitation' using errcode = '22023';
+  if p_redeemer_id is null or p_invitation_hash is null or length(p_invitation_hash) <> 64
+     or p_invitation_hash !~ ('^[0-9a-f]{64}' || chr(36)) then
+    raise exception 'invalid_invitation_hash' using errcode = '22023';
   end if;
 
   select b.owner_id, b.invitation_payload
     into v_owner, v_payload
   from private.pairwise_invitation_bindings b
-  where b.token_hash = extensions.digest(convert_to(p_invitation_id, 'UTF8'), 'sha256');
+  where b.token_hash = decode(p_invitation_hash, 'hex');
 
   if v_owner is null then
     raise exception 'invitation_invalid_or_already_used' using errcode = 'P0001';
@@ -33,7 +33,7 @@ end;
 $function$;
 
 create function public.invalidate_pairwise_invitation_for_service_v1(
-  p_invitation_id text,
+  p_invitation_hash text,
   p_redeemer_id uuid,
   p_expected_owner_id uuid
 )
@@ -46,22 +46,22 @@ declare
   v_owner uuid;
 begin
   if p_redeemer_id is null or p_expected_owner_id is null
-     or p_invitation_id is null or length(p_invitation_id) <> 43
-     or p_invitation_id !~ '^[A-Za-z0-9_-]{43}$' then
-    raise exception 'invalid_invitation' using errcode = '22023';
+     or p_invitation_hash is null or length(p_invitation_hash) <> 64
+     or p_invitation_hash !~ ('^[0-9a-f]{64}' || chr(36)) then
+    raise exception 'invalid_invitation_hash' using errcode = '22023';
   end if;
 
   select b.owner_id
     into v_owner
   from private.pairwise_invitation_bindings b
-  where b.token_hash = extensions.digest(convert_to(p_invitation_id, 'UTF8'), 'sha256')
+  where b.token_hash = decode(p_invitation_hash, 'hex')
   for update;
 
   if v_owner is null then return false; end if;
   if v_owner <> p_expected_owner_id or v_owner = p_redeemer_id then return false; end if;
 
   delete from private.pairwise_invitation_bindings b
-  where b.token_hash = extensions.digest(convert_to(p_invitation_id, 'UTF8'), 'sha256');
+  where b.token_hash = decode(p_invitation_hash, 'hex');
 
   return found;
 end;
