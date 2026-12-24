@@ -202,9 +202,16 @@ export async function savePairwiseContact(contact) {
   if (contact.local_is_canonical_a !== undefined && typeof contact.local_is_canonical_a !== "boolean") {
     throw new TypeError("Pairwise canonical role must be boolean.");
   }
-  const tx = await openTransaction("pairwise_contacts", "readwrite");
+  const tx = await openTransaction(["pairwise_contacts", "pairwise_outbox"], "readwrite");
   const done = transactionDone(tx);
   const store = tx.objectStore("pairwise_contacts");
+  const pendingDeletion = await requestValue(
+    tx.objectStore("pairwise_outbox").get("contact-delete:" + contact.contact_surrogate)
+  );
+  if (pendingDeletion?.operation === "delete_contact") {
+    tx.abort(); try { await done; } catch {}
+    throw new Error("pairwise_contact_deletion_pending");
+  }
   const existing = await requestValue(store.get(contact.contact_surrogate));
   const record = { contact_surrogate: contact.contact_surrogate,
     created_at: existing?.created_at || new Date().toISOString(), updated_at: new Date().toISOString(),
