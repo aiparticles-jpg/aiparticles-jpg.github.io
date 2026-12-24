@@ -93,7 +93,6 @@ Deno.serve(async req=>{
   try{
    permissionCiphertext=await signPushPermission({
     v:2,purpose:"voicelink-push-permission",aud:"voicelink-render-push",
-    owner_surrogate_for_redeemer:row.contact_surrogate,
     owner_credential:ownerCredential,
     allowed_sender_user_id:user.id.toLowerCase(),
     sender_surrogate_for_recipient:row.redeemer_surrogate_for_owner
