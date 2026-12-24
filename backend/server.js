@@ -1,6 +1,6 @@
 const express = require("express");
 const crypto = require("crypto");
-const { validatePushPermissionRequest } = require("./push-permission");
+const { validatePushPermissionRequest } = require("./push-permission");\nconst { createOneSignalUserLookup } = require("./onesignal-user-lookup");
 
 const app = express();
 const port = Number(process.env.PORT) || 3000;
@@ -11,6 +11,22 @@ const RECIPIENT_MESSAGE_LIMIT = 5;
 const RECIPIENT_OTHER_LIMIT = 2;
 const idempotencyCache = new Map();
 const rateCache = new Map();
+
+const oneSignalUserLookup = createOneSignalUserLookup({
+  minIntervalMs: 1100,
+  maxRateLimitRetries: 2,
+  onAttempt: details => {
+    if (details.status === 429) {
+      console.warn(JSON.stringify({
+        event: "onesignal_user_lookup_rate_limited",
+        status: details.status,
+        attempt: details.attempt,
+        retryAfterMs: details.retryAfterMs,
+        elapsedMs: details.elapsedMs
+      }));
+    }
+  }
+});
 
 app.disable("x-powered-by");
 
@@ -289,15 +305,15 @@ app.post("/v2/register", async (req, res) => {
     const apiKey = process.env.ONESIGNAL_REST_API_KEY;
     const keyHex = process.env.PUSH_PERMISSION_AES256GCM_KEY;
     if (!apiKey || !keyHex) return res.status(503).json({ ok: false, error: "push_registration_not_configured" });
-    const lookup = await fetch("https://api.onesignal.com/apps/" + APP_ID + "/users/by/external_id/" + encodeURIComponent(auth.user.id), {
-      headers: { Authorization: "Key " + apiKey, Accept: "application/json" }
-    });
+    const lookupStartedAt = Date.now();
+    const lookup = await oneSignalUserLookup.lookup({ appId: APP_ID, externalId: auth.user.id, apiKey });
     if (!lookup.ok) {
       console.warn(JSON.stringify({
         event: "onesignal_user_lookup_rejected",
         status: lookup.status,
         appConfigured: Boolean(APP_ID),
-        externalIdPresent: Boolean(auth.user.id)
+        externalIdPresent: Boolean(auth.user.id),
+        elapsedMs: Date.now() - lookupStartedAt
       }));
       return res.status(lookup.status === 404 ? 409 : 503).json({
         ok: false,
@@ -310,6 +326,13 @@ app.post("/v2/register", async (req, res) => {
       item && item.type === "Web Push" && item.enabled !== false && Number(item.notification_types) > 0 &&
       /^[0-9a-f-]{36}$/i.test(item.id || "")
     );
+    console.info(JSON.stringify({
+      event: "onesignal_user_lookup_completed",
+      status: lookup.status,
+      elapsedMs: Date.now() - lookupStartedAt,
+      webPushSubscriptionFound: Boolean(subscription),
+      subscriptionCount: Array.isArray(subscriptions) ? subscriptions.length : 0
+    }));
     if (!subscription) return res.status(409).json({ ok: false, error: "web_push_subscription_not_ready" });
     const credential = sealToken({
       v: 1, purpose: "voicelink-owner-push-credential", aud: "voicelink-render-push",
