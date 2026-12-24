@@ -253,10 +253,11 @@ export async function fetchPairwiseInboxV2(supabase, contacts, afterInboxSeq = "
     }
     const pushCredential = row.payload.push_credential;
     const pushSurrogate = row.payload.push_surrogate;
-    if (permissionCiphertext !== undefined &&
-        (typeof permissionCiphertext !== "string" ||
-         !/^v2\.[A-Za-z0-9_-]{1,8192}\.[A-Za-z0-9_-]{86}$/.test(permissionCiphertext))) {
-      throw new Error("Malformed encrypted pairwise push permission.");
+    if ((pushCredential !== undefined && (typeof pushCredential !== "string" ||
+         !/^v2\\.[A-Za-z0-9_-]{16}\\.[A-Za-z0-9_-]{22,4096}\\.[A-Za-z0-9_-]{86}$/.test(pushCredential))) ||
+        (pushSurrogate !== undefined && (typeof pushSurrogate !== "string" || !SURROGATE_RE.test(pushSurrogate))) ||
+        (pushCredential !== undefined) !== (pushSurrogate !== undefined)) {
+      throw new Error("Malformed pairwise push bootstrap.");
     }
     const senderSeq = decimal(row.sender_seq, "sender sequence", true);
     result.push(Object.freeze({
