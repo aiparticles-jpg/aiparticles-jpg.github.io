@@ -23,7 +23,6 @@ function pemBytes(value: string): ArrayBuffer {
   return asArrayBuffer(decodeB64Url(body.replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"")));
 }
 const CREDENTIAL_DOMAIN="voicelink:owner-push-credential:v2:";
-const PERMISSION_DOMAIN="voicelink:push-permission:v2:";
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 async function verifyOwnerCredential(token: unknown, ownerId: string): Promise<boolean> {
   if(typeof token!=="string"||token.length>4096||!uuid.test(ownerId))return false;
@@ -38,14 +37,7 @@ async function verifyOwnerCredential(token: unknown, ownerId: string): Promise<b
     return await crypto.subtle.verify({name:"Ed25519"},key,asArrayBuffer(signature),asArrayBuffer(signed));
   } catch { return false; }
 }
-async function signPushPermission(payload: Record<string,unknown>): Promise<string> {
-  const privatePem=Deno.env.get("PUSH_PERMISSION_SIGNING_PRIVATE_KEY");
-  if(!privatePem)throw new Error("push_permission_signing_not_configured");
-  const encoded=JSON.stringify(payload);
-  const key=await crypto.subtle.importKey("pkcs8",pemBytes(privatePem),{name:"Ed25519"},false,["sign"]);
-  const signature=new Uint8Array(await crypto.subtle.sign({name:"Ed25519"},key,asArrayBuffer(new TextEncoder().encode(PERMISSION_DOMAIN+encoded))));
-  return "v2."+encodeB64Url(new TextEncoder().encode(encoded))+"."+encodeB64Url(signature);
-}
+
 
 Deno.serve(async req=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:corsHeaders});
