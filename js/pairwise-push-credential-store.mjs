@@ -1,0 +1,60 @@
+const DB_NAME = "voicelink-local-pairwise-v2";
+const DB_VERSION = 1;
+const USER_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const CREDENTIAL_RE = /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}$/;
+
+function openDatabase() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error("Could not open VoiceLink IndexedDB."));
+    request.onblocked = () => reject(new Error("VoiceLink IndexedDB open is blocked."));
+  });
+}
+
+function transactionDone(tx) {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error || new Error("VoiceLink IndexedDB transaction aborted."));
+    tx.onerror = () => reject(tx.error || new Error("VoiceLink IndexedDB transaction failed."));
+  });
+}
+
+function requestValue(request) {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error("VoiceLink IndexedDB request failed."));
+  });
+}
+
+function credentialKey(userId) {
+  if (typeof userId !== "string" || !USER_RE.test(userId)) throw new TypeError("A valid Supabase Auth user ID is required.");
+  return "push_credential:" + userId.toLowerCase();
+}
+
+export async function getPairwisePushCredential(userId) {
+  const key = credentialKey(userId);
+  const db = await openDatabase();
+  try {
+    const tx = db.transaction("pairwise_meta", "readonly");
+    const done = transactionDone(tx);
+    const record = await requestValue(tx.objectStore("pairwise_meta").get(key));
+    await done;
+    return typeof record?.value === "string" && CREDENTIAL_RE.test(record.value) ? record.value : null;
+  } finally { db.close(); }
+}
+
+export async function setPairwisePushCredential(userId, credential) {
+  const key = credentialKey(userId);
+  if (typeof credential !== "string" || !CREDENTIAL_RE.test(credential)) {
+    throw new TypeError("A valid opaque owner push credential is required.");
+  }
+  const db = await openDatabase();
+  try {
+    const tx = db.transaction("pairwise_meta", "readwrite");
+    const done = transactionDone(tx);
+    tx.objectStore("pairwise_meta").put({ key, value: credential, updated_at: Date.now() });
+    await done;
+    return credential;
+  } finally { db.close(); }
+}

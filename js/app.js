@@ -5,7 +5,7 @@ import { createPairwiseInvitation, inspectPairwiseInvitation, deletePairwiseCont
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=3";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=14";
 import { loginOneSignalUser, getOneSignalPushDiagnostics, enableOneSignalPush } from "./onesignal.js?v=12";
-import { registerOwnPushCredential, getCachedOwnPushCredential } from "./push-credential-client.mjs?v=1";
+import { registerOwnPushCredential, getCachedOwnPushCredential } from "./push-credential-client.mjs?v=2";
 import { getSupabaseIdentity, getSupabaseClient, submitSupabaseDiagnosticSnapshot } from "./supabase-client.js?v=21";
 import { collectKeyInventory, fingerprintKeyMaterial } from "./key-diagnostics.mjs?v=3";
 import { createPairwiseCallSignalingTransport } from "./pairwise-call-signaling-v2.mjs?v=2";
@@ -298,7 +298,9 @@ let ownPushCredentialRegistrationInFlight=null;
 async function ensureOwnPushCredential(){
  if(!state.supabaseUserId)throw new Error("Supabase Auth identity is not ready; push registration was not started.");
  const userId=state.supabaseUserId;
- const cached=getCachedOwnPushCredential(userId);
+ // Initialize the existing pairwise database before opening pairwise_meta.
+ await listPairwiseContacts();
+ const cached=await getCachedOwnPushCredential(userId);
  if(cached)return cached;
  if(ownPushCredentialRegistrationInFlight)return ownPushCredentialRegistrationInFlight;
  const operation=(async()=>{
@@ -1205,7 +1207,7 @@ async function createContactInvitationNow({expectedRevision=null}={}){
  try{
   
   const ownPushCredential=("Notification" in window&&Notification.permission==="granted")
-   ? getCachedOwnPushCredential(state.supabaseUserId)
+   ? await getCachedOwnPushCredential(state.supabaseUserId)
    : null;
   if(!ownPushCredential&&("Notification" in window)&&Notification.permission==="granted"){
    debug("Render push credential is not cached yet; creating invitation without push bootstrap.");
@@ -2164,7 +2166,7 @@ async function publishPairwiseTypedMessageInWorker(contact,messageType,body,dedu
   void (async()=>{try{
    const bootstrapAlreadySent=!!contact.push_bootstrap_sent_at;
    const pushBootstrapCredential=!bootstrapAlreadySent&&("Notification" in window)&&Notification.permission==="granted"
-    ? getCachedOwnPushCredential(state.supabaseUserId)
+    ? await getCachedOwnPushCredential(state.supabaseUserId)
     : null;
    debug("[Pairwise push bootstrap] outbound type="+messageType+
     "; contact="+contact.contact_surrogate+
