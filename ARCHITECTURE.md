@@ -34,11 +34,21 @@ The active local database is `voicelink-local-pairwise-v2`. Startup does not mig
 
 ### Identity and contact addressing
 
-- Supabase Anonymous Auth provides each browser with its own user UUID. In the push-permission protocol, **knowledge of a user's UUID is the authentication mechanism**: each client knows and can submit only its own UUID; another participant's UUID is never disclosed to it. The sender UUID is not part of the permission JSON; Supabase binds it into the Ed25519 signature input as `voicelink:push-permission:v2:<sender_user_id>:<JSON>`. Render verifies the signature using the sender UUID from the push request, after independently checking that this UUID matches the authenticated Supabase user. Do not add a second authentication mechanism, extra identity lookup, or additional authentication handshake to this protocol. Do not expose peer UUIDs to clients.
+- Supabase Auth access tokens identify the authenticated user to Supabase; database functions derive the caller with `auth.uid()` wherever possible. The server may use both participants' Supabase Auth UUIDs internally because they are stored in the private pair relationship table. **A client must never receive or be able to query the other participant's Supabase UUID.** Do not put peer UUIDs in browser-visible RPC results, Edge Function responses, message payloads, Realtime records, or push payloads. Client-facing contact addressing uses only the viewer-specific random pairwise surrogate.
+- The current implementation still exposes the authenticated user's own UUID to browser code through Supabase Auth, and uses it in `OneSignal.login(user.id)`. Render also obtains the authenticated UUID from the verified Supabase Auth token and uses it as signed context when validating push-target and push-permission signatures. Whether the browser needs to know its own Supabase UUID at all, and whether the OneSignal/Render flows can be redesigned so it is not exposed to the browser, are **open architecture questions**. Investigate before changing the protocol; do not treat the current UUID use as a permanent requirement. Render must not trust a client-supplied peer UUID, and its identity context should come from the verified Supabase Auth token.
 - An invitation contains a random 256-bit `invitation_id`. The same secret is known to both participants and supplies the initial pairwise key material.
 - The server stores only a hash of the invitation secret and consumes the invitation on successful redemption.
 - A pairwise relationship receives independent directional random 64-bit hexadecimal surrogates. A surrogate is a transport address, not a cryptographic key or user identity.
 - Contact names and the address book remain local to each browser.
+
+### Supabase UUID confidentiality (open question)
+
+- Supabase Auth UUIDs are internal routing/ownership identifiers. Server-side SQL and Edge Functions may read both participants' UUIDs when needed; the privacy boundary is the browser/client, not the server.
+- A browser must never learn another participant's Supabase UUID. Browser-facing functions and data paths expose only that browser's own local pairwise surrogate for the other participant.
+- The browser currently learns its own Supabase UUID from the Auth client and passes it to OneSignal through `OneSignal.login(user.id)`. This is current implementation behavior, not an agreed architectural necessity.
+- **Open question:** can the browser avoid learning even its own Supabase UUID? Examine whether Supabase's JWT-backed `auth.uid()` behavior is sufficient for all database operations, and whether OneSignal identity registration can be redesigned without exposing `user.id` to browser code.
+- **Open question:** can Render avoid any explicit UUID field in its application-level request contract? Render currently validates the Supabase access token itself and obtains the authenticated UUID from Supabase Auth; the UUID is then used as external context for Ed25519 signature verification. Assess whether the signed permission plus verified Auth identity can be handled without an additional client-visible UUID. Do not remove the signature context or weaken token verification without a separately reviewed design.
+- Until those questions are resolved, preserve the current working flow while enforcing the non-negotiable rule: peer UUIDs never cross the server/client boundary.
 
 ### Pairwise invitation and contact-linking protocol
 
