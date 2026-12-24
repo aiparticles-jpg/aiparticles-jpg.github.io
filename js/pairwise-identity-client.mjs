@@ -72,13 +72,13 @@ export async function redeemPairwiseInvitation(supabase, invitationPackage) {
   if(error)throw error;
   if(data?.ok!==true||!SURROGATE_RE.test(data.contact_surrogate)||
     typeof data.local_is_canonical_a!=="boolean"||typeof data.pair_created!=="boolean"||
-    (data.permission_ciphertext!=null&&(typeof data.permission_ciphertext!=="string"||!PERMISSION_RE.test(data.permission_ciphertext)))) {
+    (data.push_credential!=null&&(typeof data.push_credential!=="string"||!PUSH_CREDENTIAL_RE.test(data.push_credential)))) {
     fail(data?.error||"invalid_pairwise_redemption_response");
   }
   return Object.freeze({contact_surrogate:data.contact_surrogate,
     local_is_canonical_a:data.local_is_canonical_a,
     pair_created:data.pair_created,
-    permission_ciphertext:data.permission_ciphertext||null});
+    push_credential:data.push_credential||null,push_surrogate:data.push_surrogate||null});
 }
 
 
