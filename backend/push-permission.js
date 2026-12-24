@@ -44,6 +44,22 @@ function verifyCredential(token, expectedOwnerId, credentialPublicKey, aesKeyHex
   }
   return owner;
 }
+function readCredentialOwnerId(token, aesKeyHex) {
+  if (typeof token !== "string" || token.length > 4096 || typeof aesKeyHex !== "string" || !/^[0-9a-f]{64}$/i.test(aesKeyHex)) throw new Error("invalid_push_credential");
+  const parts = token.split(".");
+  if (parts.length !== 4 || parts[0] !== "v2") throw new Error("invalid_push_credential");
+  const iv = decodeBase64Url(parts[1]);
+  const encrypted = decodeBase64Url(parts[2]);
+  const signature = decodeBase64Url(parts[3]);
+  if (iv.length !== 12 || encrypted.length < 17 || signature.length !== 64) throw new Error("invalid_push_credential");
+  const decipher = crypto.createDecipheriv("aes-256-gcm", Buffer.from(aesKeyHex, "hex"), iv);
+  decipher.setAAD(AAD);
+  decipher.setAuthTag(encrypted.subarray(encrypted.length - 16));
+  const plaintext = Buffer.concat([decipher.update(encrypted.subarray(0, encrypted.length - 16)), decipher.final()]).toString("utf8");
+  const owner = JSON.parse(plaintext);
+  if (!owner || typeof owner !== "object" || Array.isArray(owner) || Object.keys(owner).sort().join("|") !== "o|s" || !isUuid(owner.o) || !isUuid(owner.s)) throw new Error("invalid_push_credential_payload");
+  return owner.o.toLowerCase();
+}
 function validatePushPermissionRequest(body, now, permissionPublicKey, credentialPublicKey, aesKeyHex) {
   if (!body || typeof body !== "object" || Array.isArray(body)) return null;
   const allowedKeys = new Set(["v", "user_id", "timestamp", "event", "call_id", "permission", "expires_at", "sender_name", "invitation_id"]);
@@ -67,17 +83,20 @@ function validatePushPermissionRequest(body, now, permissionPublicKey, credentia
     const signature = decodeBase64Url(parts[2]);
     if (JSON.stringify(payload) !== payloadText || signature.length !== 64 ||
         !crypto.verify(null, Buffer.from(PERMISSION_DOMAIN + payloadText, "utf8"), permissionPublicKey, signature)) return null;
-    const expected = ["allowed_sender_user_id","aud","owner_credential","owner_user_id","purpose","sender_surrogate_for_recipient","v"];
+    const expected = ["allowed_sender_user_id","aud","owner_credential","owner_surrogate_for_redeemer","purpose","sender_surrogate_for_recipient","v"];
     if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
         Object.keys(payload).sort().join("|") !== expected.join("|") ||
         payload.v !== 2 || payload.purpose !== "voicelink-push-permission" ||
         payload.aud !== "voicelink-render-push" ||
-        !isUuid(payload.owner_user_id) || !isUuid(payload.allowed_sender_user_id) ||
+        !isUuid(payload.allowed_sender_user_id) ||
         payload.allowed_sender_user_id.toLowerCase() !== body.user_id.toLowerCase() ||
-        payload.owner_user_id.toLowerCase() === payload.allowed_sender_user_id.toLowerCase() ||
+        typeof payload.owner_surrogate_for_redeemer !== "string" ||
+        !/^[0-9a-f]{16}$/.test(payload.owner_surrogate_for_redeemer) ||
         typeof payload.sender_surrogate_for_recipient !== "string" ||
         !/^[0-9a-f]{16}$/.test(payload.sender_surrogate_for_recipient)) return null;
-    const owner = verifyCredential(payload.owner_credential, payload.owner_user_id, credentialPublicKey, aesKeyHex);
+    const ownerId = readCredentialOwnerId(payload.owner_credential, aesKeyHex);
+    if (ownerId === payload.allowed_sender_user_id.toLowerCase()) return null;
+    const owner = verifyCredential(payload.owner_credential, ownerId, credentialPublicKey, aesKeyHex);
     return {
       user_id: body.user_id,
       event: body.event,
