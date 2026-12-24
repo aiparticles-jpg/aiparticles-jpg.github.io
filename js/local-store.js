@@ -342,13 +342,17 @@ export async function deletePairwiseContact(contactSurrogate, sharedSecret = nul
   }
   const outboxKeys = await requestValue(outboxStore.index("contact_surrogate").getAllKeys(IDBKeyRange.only(contactSurrogate)));
   for (const key of outboxKeys) outboxStore.delete(key);
-  outboxStore.put(existingDeletion || {
-    id: deletionId,
-    contact_surrogate: contactSurrogate,
-    operation: "delete_contact",
-    status: "pending",
-    created_at: Date.now()
-  });
+  if (existingDeletion) {
+    outboxStore.put(existingDeletion);
+  } else if (existing) {
+    outboxStore.put({
+      id: deletionId,
+      contact_surrogate: contactSurrogate,
+      operation: "delete_contact",
+      status: "pending",
+      created_at: Date.now()
+    });
+  }
   tx.objectStore("pairwise_sequence").delete(contactSurrogate);
   tx.objectStore("pairwise_transport_sequence").delete(contactSurrogate);
   tx.objectStore("pairwise_meta").delete("call_state:" + contactSurrogate);
