@@ -634,9 +634,14 @@ export async function enqueuePairwiseOutboxMessage(contactSurrogate, type, body,
   const transport = tx.objectStore("pairwise_transport_sequence");
   const outbox = tx.objectStore("pairwise_outbox");
   let queued = null;
+  let deletionPending = false;
   const existingRequest = outbox.index("contact_surrogate").getAll(contact);
   existingRequest.onsuccess = () => {
     const existing = existingRequest.result || [];
+    if (existing.some(item => item.operation === "delete_contact")) {
+      deletionPending = true;
+      return;
+    }
     const duplicate = dedupeKey ? existing.find(item => item.dedupe_key === dedupeKey) : null;
     if (duplicate) { queued = duplicate; return; }
     const request = sequences.get(contact);
@@ -670,6 +675,7 @@ export async function enqueuePairwiseOutboxMessage(contactSurrogate, type, body,
     };
   };
   await done;
+  if (deletionPending) throw new Error("pairwise_contact_deletion_pending");
   if (!queued) throw new Error("Could not reserve and persist pairwise outgoing message.");
   return queued;
 }
