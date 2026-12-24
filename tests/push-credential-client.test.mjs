@@ -7,11 +7,11 @@ const userId="11111111-1111-4111-8111-111111111111";
 const accessToken="eyJhbGciOiJIUzI1NiJ9.test.access-token";
 const credential="v1.AAAAAAAAAAAAAAAA.BBBBBBBBBBBBBBBBBBBBBBBB";
 
-test("Render registration sends only the Supabase Auth token and stores the opaque credential",async()=>{
+test("Render registration sends only the Supabase Auth token and persists opaque credential through IndexedDB adapter",async()=>{
  const entries=new Map();
- globalThis.localStorage={getItem:key=>entries.get(key)||null,setItem:(key,value)=>entries.set(key,value)};
  let request;
  const result=await registerOwnPushCredential(userId,accessToken,{
+  saveCredential:async(id,value)=>entries.set(id,value),
   fetchImpl:async(url,options)=>{
    request={url,options};
    return {ok:true,status:200,json:async()=>({ok:true,credential})};
@@ -22,8 +22,31 @@ test("Render registration sends only the Supabase Auth token and stores the opaq
  assert.equal(request.options.method,"POST");
  assert.equal(request.options.headers.Authorization,"Bearer "+accessToken);
  assert.deepEqual(JSON.parse(request.options.body),{});
- assert.equal(getCachedOwnPushCredential(userId),credential);
+ assert.equal(entries.get(userId),credential);
  assert.doesNotMatch(request.options.body,/subscription_id|PushSubscription/);
+});
+
+test("legacy localStorage credential migrates to IndexedDB and is removed only after successful write",async()=>{
+ const legacy=new Map([["voicelink.push-credential.v1:"+userId,credential]]);
+ const stored=new Map();
+ const result=await getCachedOwnPushCredential(userId,{
+  readCredential:async id=>stored.get(id)||null,
+  writeCredential:async(id,value)=>stored.set(id,value),
+  legacyStorage:{getItem:key=>legacy.get(key)||null,removeItem:key=>legacy.delete(key)}
+ });
+ assert.equal(result,credential);
+ assert.equal(stored.get(userId),credential);
+ assert.equal(legacy.has("voicelink.push-credential.v1:"+userId),false);
+});
+
+test("legacy credential remains in localStorage if IndexedDB migration fails",async()=>{
+ const legacy=new Map([["voicelink.push-credential.v1:"+userId,credential]]);
+ await assert.rejects(getCachedOwnPushCredential(userId,{
+  readCredential:async()=>null,
+  writeCredential:async()=>{throw new Error("indexeddb unavailable");},
+  legacyStorage:{getItem:key=>legacy.get(key)||null,removeItem:key=>legacy.delete(key)}
+ }),/indexeddb unavailable/);
+ assert.equal(legacy.get("voicelink.push-credential.v1:"+userId),credential);
 });
 
 test("push registration fails closed without the Supabase identity and access token",async()=>{
@@ -40,6 +63,7 @@ test("browser code never reads the OneSignal Subscription ID and login precedes 
  assert.match(app,/await loginOneSignalUser\(state\.supabaseUserId\)[\s\S]*?await enableOneSignalPush\(\)/);
  assert.match(app,/let pushPermissionRequestInFlight=null/);
  assert.match(app,/if\(pushPermissionRequestInFlight\)return pushPermissionRequestInFlight/);
+ assert.match(app,/await getCachedOwnPushCredential/);
 });
 
 test("Render issues and validates owner-bound credentials without exposing Subscription IDs",async()=>{
