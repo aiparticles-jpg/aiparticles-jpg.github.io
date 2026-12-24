@@ -407,10 +407,10 @@ test("unknown sender rows are retained until the encrypted contact-linked messag
     },
     decryptMessage: async (_contact, row) => row.inbox_seq === "0"
       ? { type: "text", seq: "1", body: { message_id: "older-1", text: "earlier message" } }
-      : { type: "PAIRWISE_CONTACT_LINKED", seq: "2", body: { invitation_id: "B".repeat(43) } },
+      : { type: "PAIRWISE_CONTACT_LINKED", seq: "2", body: { invitation_hash: "b".repeat(64) } },
     handleContactLinked: async ({ contact, message }) => {
       assert.equal(contact.contact_surrogate, sender);
-      assert.deepEqual(message.body, { invitation_id: "B".repeat(43) });
+      assert.deepEqual(message.body, { invitation_hash: "b".repeat(64) });
       linked = contact.contact_surrogate;
       return true;
     },
@@ -434,7 +434,7 @@ test("contact-linked messages with extra body fields are quarantined", async () 
   const f = fixture([{
     message_id: "bad-link", inbox_seq: "0", sender_surrogate: a, sender_seq: "10",
     message: { type: "PAIRWISE_CONTACT_LINKED", seq: "1",
-      body: { invitation_id: "B".repeat(43), extra: "not-allowed" } }, created_at: stamp
+      body: { invitation_hash: "b".repeat(64), extra: "not-allowed" } }, created_at: stamp
   }], { handleContactLinked: async () => true });
   await f.processor.drain();
   assert.equal(f.pending.size, 0);
