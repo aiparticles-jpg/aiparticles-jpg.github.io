@@ -17,7 +17,7 @@ alter table private.pairwise_contacts
 -- Existing pairs must keep their original local shared secret.
 drop function if exists public.redeem_pairwise_invitation_for_service_v2(text, uuid);
 create function public.redeem_pairwise_invitation_for_service_v2(
-  p_invitation_id text,
+  p_invitation_hash text,
   p_redeemer_id uuid
 )
 returns table(
@@ -42,12 +42,12 @@ declare
   v_actual_redeemer_surrogate text;
   v_pair_created boolean := false;
 begin
-  if p_redeemer_id is null or p_invitation_id is null or length(p_invitation_id) <> 43
-     or p_invitation_id !~ '^[A-Za-z0-9_-]{43}$' then
-    raise exception 'invalid_invitation' using errcode = '22023';
+  if p_redeemer_id is null or p_invitation_hash is null or length(p_invitation_hash) <> 64
+     or p_invitation_hash !~ ('^[0-9a-f]{64}' || chr(36)) then
+    raise exception 'invalid_invitation_hash' using errcode = '22023';
   end if;
 
-  v_hash := extensions.digest(convert_to(p_invitation_id, 'UTF8'), 'sha256');
+  v_hash := decode(p_invitation_hash, 'hex');
   select b.owner_id, b.invitation_payload
     into v_owner, v_payload
   from private.pairwise_invitation_bindings b
