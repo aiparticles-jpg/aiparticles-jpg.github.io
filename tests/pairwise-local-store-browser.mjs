@@ -26,6 +26,21 @@ try{
   const signedEncryptedPushTargetRead=await signedPushTargetStore.getPairwiseSignedEncryptedPushTarget(pushUserId);
   const secret="N".repeat(43);
   const saved=await store.savePairwiseContact({contact_surrogate:"0123456789abcdef",display_name:"Новый контакт",shared_secret:secret});
+  const queued=await store.enqueuePairwiseOutboxMessage(saved.contact_surrogate,"text",{text:"lifecycle body",message_id:"lifecycle-message"});
+  const initialQueue=(await store.listPairwiseOutboxMessages(saved.contact_surrogate))[0];
+  let sendingFromPendingRejected=false;
+  try{await store.markPairwiseOutboxSending(queued.id)}catch(error){sendingFromPendingRejected=/preparing/.test(error?.message||"")}
+  const preparing=await store.markPairwiseOutboxPreparing(queued.id);
+  const prepared=await store.savePairwiseOutboxEnvelope(queued.id,{v:2,data:"A".repeat(64)});
+  const preparedQueue=(await store.listPairwiseOutboxMessages(saved.contact_surrogate))[0];
+  const pushTarget="v2."+"A".repeat(16)+"."+"B".repeat(70)+"."+"C".repeat(86);
+  const sending=await store.markPairwiseOutboxSending(queued.id,pushTarget);
+  const sendingQueue=(await store.listPairwiseOutboxMessages(saved.contact_surrogate))[0];
+  const rePreparing=await store.markPairwiseOutboxPreparing(queued.id);
+  const resetQueue=(await store.listPairwiseOutboxMessages(saved.contact_surrogate))[0];
+  const preparedAgain=await store.savePairwiseOutboxEnvelope(queued.id,{v:2,data:"D".repeat(64)});
+  const sendingAgain=await store.markPairwiseOutboxSending(queued.id,null);
+  const finalLifecycleQueue=(await store.listPairwiseOutboxMessages(saved.contact_surrogate))[0];
   await store.saveIssuedPairwiseInvitation(secret,"Имя контакта");
   await store.saveIssuedPairwiseInvitation(secret);
   const invitationsWithContact=await store.listIssuedPairwiseInvitations();
@@ -50,7 +65,7 @@ try{
   const contactsAfter=await store.listPairwiseContacts();
   const invitationsAfter=await store.listIssuedPairwiseInvitations();
   return {version,names,expected,counts,signedEncryptedPushTargetRead,contactsBefore:contactsBefore.length,invitationsBefore:invitationsBefore.length,
-    saved:saved.contact_surrogate,invitationsWithContact:invitationsWithContact.length,savedInvitationName,deleted,
+    saved:saved.contact_surrogate,invitationsWithContact:invitationsWithContact.length,savedInvitationName,deleted,\n    lifecycle:{initialStatus:initialQueue.status,initialBody:initialQueue.body.text,sendingFromPendingRejected,preparingStatus:preparing.status,preparedStatus:prepared.status,preparedBody:prepared.body.text,preparedHasPayload:!!prepared.payload,sendingStatus:sending.status,sendingBody:sendingQueue.body.text,sendingTarget:sendingQueue.signed_encrypted_push_target,rePreparingStatus:rePreparing.status,resetStatus:resetQueue.status,resetBody:resetQueue.body.text,resetHasPayload:!!resetQueue.payload,resetHasTarget:!!resetQueue.signed_encrypted_push_target,preparedAgainStatus:preparedAgain.status,sendingAgainStatus:sendingAgain.status,finalBody:finalLifecycleQueue.body.text,finalHasPayload:!!finalLifecycleQueue.payload,finalHasTarget:!!finalLifecycleQueue.signed_encrypted_push_target},
     ownInvitationAfter,deletedSecond,ownInvitationAfterMismatch,
     firstDeletionOperations,allDeletionOperations,readdRejected,
     contactsAfter:contactsAfter.length,invitationsAfter:invitationsAfter.length};
@@ -64,6 +79,13 @@ try{
  assert.equal(result.saved,"0123456789abcdef");
  assert.equal(result.invitationsWithContact,1);
  assert.equal(result.savedInvitationName,"Имя контакта","saving the issued secret again must preserve its local contact name");
+ assert.deepEqual(result.lifecycle,{
+  initialStatus:"pending",initialBody:"lifecycle body",sendingFromPendingRejected:true,
+  preparingStatus:"preparing",preparedStatus:"preparing",preparedBody:"lifecycle body",preparedHasPayload:true,
+  sendingStatus:"sending",sendingBody:"lifecycle body",sendingTarget:"v2."+"A".repeat(16)+"."+"B".repeat(70)+"."+"C".repeat(86),
+  rePreparingStatus:"preparing",resetStatus:"preparing",resetBody:"lifecycle body",resetHasPayload:false,resetHasTarget:false,
+  preparedAgainStatus:"preparing",sendingAgainStatus:"sending",finalBody:"lifecycle body",finalHasPayload:true,finalHasTarget:false
+ },"Outbox must preserve plaintext while preparing, freeze the envelope only at sending, and rebuild after a definitive rejection");
  assert.equal(result.deleted,true);
  assert.equal(result.firstDeletionOperations.length,1);
  assert.equal(result.readdRejected,true,"a pending server deletion must prevent recreating the same surrogate locally");
