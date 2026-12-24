@@ -326,7 +326,7 @@ app.post("/v2/register", async (req, res) => {
   }
 });
 
-// Pairwise push endpoint. The recipient is resolved only from the encrypted directional permission.
+// Pairwise push endpoint. Render verifies the signed directional permission and decrypts its embedded owner credential.
 app.post("/v2/push", async (req, res) => {
   const auth = await authenticatedSupabaseUser(req);
   if (!auth || auth.user.id.toLowerCase() !== String(req.body?.user_id || "").toLowerCase()) {
