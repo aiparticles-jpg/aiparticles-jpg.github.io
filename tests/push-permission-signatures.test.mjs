@@ -24,9 +24,9 @@ function makeCredential(){
  return "v2."+ivText+"."+encryptedText+"."+signature.toString("base64url");
 }
 function makePermission(credential,allowedSender=senderId){
- const payload={v:2,owner_credential:credential,allowed_sender_user_id:allowedSender,sender_surrogate_for_recipient:"0123456789abcdef"};
+ const payload={v:2,owner_credential:credential,sender_surrogate_for_recipient:"0123456789abcdef"};
  const encoded=JSON.stringify(payload);
- const signature=crypto.sign(null,Buffer.from("voicelink:push-permission:v2:"+encoded,"utf8"),supabase.privateKey);
+ const signature=crypto.sign(null,Buffer.from("voicelink:push-permission:v2:"+allowedSender.toLowerCase()+":"+encoded,"utf8"),supabase.privateKey);
  return "v2."+b64url(encoded)+"."+signature.toString("base64url");
 }
 function request(permission,now=Date.now()){
