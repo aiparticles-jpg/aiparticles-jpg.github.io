@@ -32,7 +32,7 @@ This ordering is enforced in the application: Auth identity is established first
 - The existing one-time-per-contact bootstrap marker is set only after the message submission succeeds. Later messages do not repeat the credential.
 - Push delivery uses `POST /v2/push` with the sender's Supabase access token, event metadata, and the opaque directional permission. Render verifies that the token's user ID matches the permission's allowed sender, decrypts the permission, and submits the notification to OneSignal.
 - Render does not query Supabase during push delivery.
-- Push registration and permission issuance are optional to contact creation/redemption: a temporary Render/OneSignal outage does not block the invitation or pairwise contact. A later outbound message can perform the one-time reverse bootstrap.
+- Push registration is optional. If an invitation has no owner credential, redemption does not depend on Render. If it contains a credential, Render must validate it before redemption; a temporary Render outage returns a retryable error and leaves the invitation intact. Directional permission issuance after successful validation remains optional, and a later outbound message can perform the one-time reverse bootstrap.
 
 ## Render endpoints
 
