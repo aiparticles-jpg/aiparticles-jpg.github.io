@@ -70,12 +70,13 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
         !/^[A-Za-z0-9_-]{43}$/.test(existing.shared_secret)) {
       fail("existing_pairwise_contact_credentials_mismatch");
     }
-    const permissionCiphertext = redemption.permission_ciphertext || existing.permission_ciphertext;
+    const pushCredential = redemption.push_credential || existing.push_credential;
+    const pushSurrogate = redemption.push_surrogate || existing.push_surrogate;
     return Object.freeze({
       contact_surrogate: redemption.contact_surrogate,
       local_is_canonical_a: existing.local_is_canonical_a,
       shared_secret: existing.shared_secret,
-      ...(permissionCiphertext ? { permission_ciphertext: permissionCiphertext } : {}),
+      ...(pushCredential ? { push_credential: pushCredential, push_surrogate: pushSurrogate } : {}),
       ...(typeof displayName === "string" && displayName ? { display_name: displayName } : {})
     });
   }
@@ -86,7 +87,7 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
     return Object.freeze({
       contact_surrogate: redemption.contact_surrogate,
       local_is_canonical_a: redemption.local_is_canonical_a,
-      ...(redemption.permission_ciphertext ? { permission_ciphertext: redemption.permission_ciphertext } : {}),
+      ...(redemption.push_credential ? { push_credential: redemption.push_credential, push_surrogate: redemption.push_surrogate } : {}),
       ...(typeof displayName === "string" && displayName ? { display_name: displayName } : {})
     });
   }
