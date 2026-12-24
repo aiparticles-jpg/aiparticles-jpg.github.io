@@ -2,7 +2,6 @@
 const assert=require("node:assert/strict");
 const crypto=require("node:crypto");
 const {validatePushPermissionRequest}=require("../push-permission");
-const ownerId="11111111-1111-4111-8111-111111111111";
 const senderId="22222222-2222-4222-8222-222222222222";
 const subscriptionId="33333333-3333-4333-8333-333333333333";
 const aesKey=crypto.randomBytes(32),aesKeyHex=aesKey.toString("hex");

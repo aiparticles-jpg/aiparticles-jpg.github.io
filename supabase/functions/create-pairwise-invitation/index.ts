@@ -9,10 +9,6 @@ function decodeB64Url(value: string): Uint8Array {
   const raw=atob(normalized+"=".repeat((4-normalized.length%4)%4));
   return Uint8Array.from(raw,c=>c.charCodeAt(0));
 }
-function encodeB64Url(value: Uint8Array): string {
-  let binary=""; for(const byte of value) binary+=String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
-}
 function asArrayBuffer(value: Uint8Array): ArrayBuffer {
   const copy = new Uint8Array(value.length);
   copy.set(value);
