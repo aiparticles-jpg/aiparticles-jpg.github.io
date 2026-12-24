@@ -10,6 +10,9 @@ test("incoming call UI is restored from the latest SharedWorker call state on ac
   assert.match(worker, /"GET_PAIRWISE_CALL_STATE"/);
   assert.match(worker, /data\.type === "GET_PAIRWISE_CALL_STATE"/);
   assert.match(worker, /getPairwiseCallState\(contactSurrogate\)/);
+  assert.match(worker, /acknowledgement\.type === "call_cancel"/);
+  assert.match(app, /message\.messageType === "call_cancel"/);
+  assert.match(app, /queuePairwiseCallPush\(contact,"call_cancelled",message\.callId/);
   assert.match(app, /async function requestPairwiseCallStateFromWorker\(contactSurrogate\)/);
   assert.match(app, /async function reconcileIncomingPairwiseCall\(reason\)/);
   assert.match(app, /isRestorableIncomingCallState\(callState,Date\.now\(\)\)/);
