@@ -94,16 +94,3 @@ export async function redeemPairwiseInvitation(supabase, invitationPackage) {
 }
 
 
-/** Permanently delete a pair on the server without exposing whether it existed. */
-export async function deletePairwiseContactV2(supabase, contactSurrogate) {
-  if (!supabase || typeof supabase.rpc !== "function") fail("supabase_rpc_client_required");
-  if (typeof contactSurrogate !== "string" || !SURROGATE_RE.test(contactSurrogate)) {
-    fail("invalid_pairwise_contact_surrogate");
-  }
-  const { data, error } = await supabase.rpc("delete_pairwise_contact_v1", {
-    p_contact_surrogate: contactSurrogate
-  });
-  if (error) throw error;
-  if (data !== true) fail("pairwise_contact_delete_not_confirmed");
-  return true;
-}
