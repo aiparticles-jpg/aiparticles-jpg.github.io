@@ -74,9 +74,10 @@ test("reverse push permission is issued by Render from the opaque owner credenti
  const migration=await readFile(new URL("../supabase/migrations/20261220212000_embed_reverse_push_permission_in_payload.sql",import.meta.url),"utf8");
  const redeem=await readFile(new URL("../supabase/functions/redeem-pairwise-invitation/index.ts",import.meta.url),"utf8");
  const oneSignal=await readFile(new URL("../js/onesignal.js",import.meta.url),"utf8");
- assert.match(app,/const bootstrapAlreadySent=!!contact\.push_bootstrap_sent_at/);
+ assert.match(app,/const bootstrapAlreadySent=!!bootstrapContact\\.push_bootstrap_sent_at/);
  const outbound=app.match(/async function publishPairwiseTypedMessageInWorker\([\s\S]*?\n\}/)?.[0]||"";
  const invitation=app.match(/async function createContactInvitationNow\([\s\S]*?\n\}/)?.[0]||"";
+ assert.match(outbound,/await resetPairwisePushBootstrapForMissingPermissionsOnce\\(\\)/);
  assert.match(outbound,/await getCachedOwnPushCredential\(state\.supabaseUserId\)/);
  assert.doesNotMatch(outbound,/await ensureOwnPushCredential/);
  assert.match(invitation,/await getCachedOwnPushCredential\(state\.supabaseUserId\)/);
