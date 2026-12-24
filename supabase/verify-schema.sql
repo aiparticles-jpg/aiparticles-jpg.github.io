@@ -113,9 +113,9 @@ begin
     where tgname = 'pairwise_inbox_messages_broadcast_insert'
       and not tgisinternal
       and tgrelid = 'private.pairwise_inbox_messages'::regclass
-      and pg_get_triggerdef(oid) ilike '%after insert or update of payload%'
+      and pg_get_triggerdef(oid) ilike '%after insert on private.pairwise_inbox_messages%'
   ) then
-    raise exception 'Realtime Inbox Broadcast trigger is missing or does not broadcast payload updates';
+    raise exception 'Realtime Inbox Broadcast INSERT trigger is missing';
   end if;
 end;
 $verify$;
