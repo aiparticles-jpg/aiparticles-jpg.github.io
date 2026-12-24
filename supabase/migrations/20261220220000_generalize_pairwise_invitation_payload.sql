@@ -21,17 +21,21 @@ alter table private.pairwise_invitation_bindings
 drop function if exists public.create_pairwise_invitation_with_push_v1(uuid,text);
 drop function if exists public.create_pairwise_invitation_with_push_v1(text);
 
+drop function if exists public.create_pairwise_invitation_with_payload_v1(uuid,jsonb);
 create function public.create_pairwise_invitation_with_payload_v1(
   p_owner_id uuid,
+  p_invitation_hash text,
   p_invitation_payload jsonb default '{}'::jsonb
 )
 returns text
 language plpgsql security definer set search_path=''
 as $function$
-declare v_id text; v_hash bytea;
 begin
   if p_owner_id is null then
     raise exception 'owner_required' using errcode='22023';
+  end if;
+  if p_invitation_hash is null or p_invitation_hash !~ '^[0-9a-f]{64}$' then
+    raise exception 'invalid_invitation_hash' using errcode='22023';
   end if;
   if p_invitation_payload is null
      or jsonb_typeof(p_invitation_payload) <> 'object'
@@ -43,15 +47,13 @@ begin
       or (p_invitation_payload->>'push_subscription_ciphertext') !~ '^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]+$') then
     raise exception 'invalid_push_subscription_ciphertext' using errcode='22023';
   end if;
-  v_id:=translate(rtrim(encode(extensions.gen_random_bytes(32),'base64'),'='),'+/','-_');
-  v_hash:=extensions.digest(convert_to(v_id,'UTF8'),'sha256');
   insert into private.pairwise_invitation_bindings(token_hash,owner_id,invitation_payload)
-  values(v_hash,p_owner_id,p_invitation_payload);
-  return v_id;
+  values(decode(p_invitation_hash,'hex'),p_owner_id,p_invitation_payload);
+  return p_invitation_hash;
 end;
 $function$;
-revoke all on function public.create_pairwise_invitation_with_payload_v1(uuid,jsonb) from public,anon,authenticated;
-grant execute on function public.create_pairwise_invitation_with_payload_v1(uuid,jsonb) to service_role;
+revoke all on function public.create_pairwise_invitation_with_payload_v1(uuid,text,jsonb) from public,anon,authenticated;
+grant execute on function public.create_pairwise_invitation_with_payload_v1(uuid,text,jsonb) to service_role;
 
 drop function if exists public.redeem_pairwise_invitation_for_service_v1(text,uuid);
 create function public.redeem_pairwise_invitation_for_service_v2(p_invitation_id text,p_redeemer_id uuid)
