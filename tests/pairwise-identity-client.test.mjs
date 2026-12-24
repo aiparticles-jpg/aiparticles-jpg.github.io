@@ -7,8 +7,8 @@ import {
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 const invitationId="A".repeat(43);
 const surrogate="a1b2c3d4e5f60718";
-const permission="v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAA";
-const pushCredential="v1.BBBBBBBBBBBBBBBB.CCCCCCCCCCCCCCCCCCCCCCCC";
+const permission="v2."+"A".repeat(32)+"."+"B".repeat(86);
+const pushCredential="v2.BBBBBBBBBBBBBBBB.CCCCCCCCCCCCCCCCCCCCCCCC."+"D".repeat(86);
 const calls=[];
 const accessToken="eyJhbGciOiJIUzI1NiJ9.test.signature";
 const supabase={
