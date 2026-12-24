@@ -11,7 +11,7 @@ import { collectKeyInventory, fingerprintKeyMaterial } from "./key-diagnostics.m
 import { createPairwiseCallSignalingTransport } from "./pairwise-call-signaling-v2.mjs?v=2";
 import { normalizePairwiseContactName, resolvePairwiseContactNameState, choosePairwiseContactDisplayName, hasPairwiseContactNameConflict } from "./pairwise-contact-name-domain.mjs?v=3";
 import { acquirePairwiseCallTabLock } from "./pairwise-call-lock-v2.mjs?v=3";
-import { createPairwiseOutgoingCallState } from "./pairwise-call-domain-v2.mjs?v=2";
+import { createPairwiseOutgoingCallState, isRestorableIncomingCallState } from "./pairwise-call-domain-v2.mjs?v=3";
 
 const $=id=>document.getElementById(id);
 const els={
@@ -1282,7 +1282,7 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=125",{
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=126",{
     name:"voicelink-pairwise-inbox-v2",type:"module"
    });
    sharedInboxPort=sharedInboxWorker.port;
@@ -1316,7 +1316,7 @@ async function startSupabaseInbox(){
         .catch(error=>debug("[pairwise push] Не удалось отправить push сообщения: "+(error.message||String(error))));
       }
      }
-    }else if(message.type==="PAIRWISE_OUTBOUND_MESSAGE_RESULT"||message.type==="PAIRWISE_CONTACT_DELETE_RESULT"||
+    }else if(message.type==="PAIRWISE_CALL_STATE_RESULT"||message.type==="PAIRWISE_OUTBOUND_MESSAGE_RESULT"||message.type==="PAIRWISE_CONTACT_DELETE_RESULT"||
        message.type==="PAIRWISE_CONTACT_DELETE_PHASE_RESULT"){
      const pending=sharedInboxPublishRequests.get(message.requestId);
      if(pending){
@@ -1343,6 +1343,7 @@ async function startSupabaseInbox(){
      debug("[SharedWorker Inbox] runtime ready.");
     }else if(message.type==="CONNECTED"){
      debug("[SharedWorker Inbox] pairwise v2 общий транспорт подключён; instance="+message.instanceId+"; cursor="+String(message.cursor||"0")+".");
+     void reconcileIncomingPairwiseCall("worker-connected").catch(error=>debug("[pairwise call] Не удалось восстановить входящий вызов после подключения worker: "+(error.message||String(error))));
     }else if(message.type==="SESSION_UPDATE_RESULT"){
      debug("[SharedWorker Auth] обновление JWT "+(message.ok?"принято":"не принято")+"; realtime="+String(message.realtimeStatus||"unknown")+(message.reason?"; причина="+String(message.reason):"")+".");
     }else if(message.type==="PAIRWISE_CONTACT_LINKED"){
@@ -2166,6 +2167,16 @@ async function publishPairwiseTypedMessageInWorker(contact,messageType,body,dedu
   }catch(error){clearTimeout(timeout);sharedInboxPublishRequests.delete(requestId);reject(error);}
  });
 }
+async function requestPairwiseCallStateFromWorker(contactSurrogate){
+ if(!sharedInboxTransportActive||!sharedInboxPort)return null;
+ const requestId="pairwise-call-state-"+(++sharedInboxDecryptRequestCounter);
+ return new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>{sharedInboxPublishRequests.delete(requestId);reject(new Error("SharedWorker не ответил на запрос состояния звонка."));},8000);
+  sharedInboxPublishRequests.set(requestId,{resolve,reject,timeout});
+  try{sharedInboxPort.postMessage({type:"GET_PAIRWISE_CALL_STATE",requestId,contactSurrogate,localUserId:state.supabaseUserId});}
+  catch(error){clearTimeout(timeout);sharedInboxPublishRequests.delete(requestId);reject(error);}
+ });
+}
 async function findPairwiseUiPeerForSurrogate(contactSurrogate){
  const contact=await getPairwiseContact(contactSurrogate);
  return contact?.shared_secret&&typeof contact.local_is_canonical_a==="boolean"?pairwiseUiPeerId(contactSurrogate):"";
@@ -2179,6 +2190,7 @@ async function releasePairwiseCallOwnership(){
 }
 async function handlePairwiseCallEvent(message){
  if(message?.protocolVersion!==2||!message.contactSurrogate||!message.callId)return;
+ if(message.action==="ring"&&!isRestorableIncomingCallState(message.state,Date.now()))return;
  if(["ring","answer","reject","cancel","hangup"].includes(message.action)){
   await touchPairwiseContactActivity(message.contactSurrogate);
   await refreshContactOptions(els.peer.value);
@@ -2228,6 +2240,30 @@ async function handlePairwiseCallEvent(message){
  }else if(["reject","cancel","hangup"].includes(message.action)){
   await hangup({notifyPeer:false,remote:true,reason:"pairwise-remote-"+message.action});
  }
+}
+let incomingCallReconciliation=null;
+async function reconcileIncomingPairwiseCall(reason){
+ if(document.visibilityState!=="visible"||!sharedInboxTransportActive||!sharedInboxPort||
+    state.connecting||state.callStarted||state.incomingCall||state.outgoingCall||state.peerPresent||state.pairwiseCall)return;
+ if(incomingCallReconciliation)return incomingCallReconciliation;
+ incomingCallReconciliation=(async()=>{
+  const contacts=await getLocalPairwiseContacts();
+  for(const contact of contacts){
+   if(document.visibilityState!=="visible"||state.connecting||state.callStarted||state.incomingCall||state.outgoingCall||state.peerPresent||state.pairwiseCall)return;
+   let callState;
+   try{callState=await requestPairwiseCallStateFromWorker(contact.contact_surrogate);}
+   catch(error){debug("[pairwise call] Не удалось прочитать состояние контакта "+contact.contact_surrogate.slice(0,12)+"…: "+(error.message||String(error)));continue;}
+   if(!isRestorableIncomingCallState(callState,Date.now()))continue;
+   debug("[pairwise call] Восстанавливаем актуальный входящий вызов после "+reason+"; call_id="+callState.call_id+".");
+   await handlePairwiseCallEvent({
+    protocolVersion:2,contactSurrogate:contact.contact_surrogate,
+    action:"ring",callId:callState.call_id,state:callState,restored:true
+   });
+   if(state.pairwiseCall?.callId===callState.call_id)return;
+  }
+ })();
+ try{return await incomingCallReconciliation;}
+ finally{incomingCallReconciliation=null;}
 }
 async function startPairwiseCall(contact,peerId,answering=false){
  if(!contact||!peerId)throw new Error("Не удалось определить pairwise-контакт.");
@@ -2557,6 +2593,7 @@ document.addEventListener("visibilitychange",()=>{
  if(!document.hidden){
   syncContactScreenOpenClass();
   reconcileOutgoingCallExpiry();
+  void reconcileIncomingPairwiseCall("visibilitychange").catch(error=>debug("[pairwise call] Не удалось восстановить входящий вызов: "+(error.message||String(error))));
   retryCallMicrophoneAfterReturn("visibilitychange");
  }
 });
@@ -2565,6 +2602,7 @@ window.addEventListener("pageshow",event=>{
  syncContactScreenOpenClass();
  reconcileOutgoingCallExpiry();
  if(document.visibilityState==="visible"){
+  void reconcileIncomingPairwiseCall("pageshow").catch(error=>debug("[pairwise call] Не удалось восстановить входящий вызов: "+(error.message||String(error))));
   retryCallMicrophoneAfterReturn("pageshow");
  }
 });
@@ -2572,7 +2610,10 @@ window.addEventListener("focus",()=>{
  debug("Окно получило focus: "+JSON.stringify({visibilityState:document.visibilityState,hasFocus:document.hasFocus()}));
  syncContactScreenOpenClass();
  reconcileOutgoingCallExpiry();
- if(document.visibilityState==="visible")retryCallMicrophoneAfterReturn("focus");
+ if(document.visibilityState==="visible"){
+  void reconcileIncomingPairwiseCall("focus").catch(error=>debug("[pairwise call] Не удалось восстановить входящий вызов: "+(error.message||String(error))));
+  retryCallMicrophoneAfterReturn("focus");
+ }
 });
 window.addEventListener("blur",()=>{
  debug("Окно потеряло focus: "+JSON.stringify({visibilityState:document.visibilityState,hasFocus:document.hasFocus()}));
