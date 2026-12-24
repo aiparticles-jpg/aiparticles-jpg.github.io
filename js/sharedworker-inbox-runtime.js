@@ -298,7 +298,8 @@ async function drainPairwiseOutboxForContact(contact, preferredPort = null) {
           error.pairwiseSubmitAmbiguous = isAmbiguousPairwiseDeletionError(error);
           throw error;
         }
-      }
+      },
+      () => deletingPairwiseSurrogates.has(key) || deletedPairwiseSurrogates.has(key)
     );
     broadcast("WORKER_DEBUG", { message: "[Pairwise Outbox drain] completed; contact=" + key +
       "; results=" + JSON.stringify(sent.map(item => ({ status: item.status, reason: item.reason || null }))) + "." });
