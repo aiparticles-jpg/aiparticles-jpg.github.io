@@ -19,7 +19,7 @@ function pemBytes(value: string): ArrayBuffer {
   const body=value.replace(/-----BEGIN [^-]+-----/g,"").replace(/-----END [^-]+-----/g,"").replace(/\s/g,"");
   return asArrayBuffer(decodeB64Url(body.replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"")));
 }
-const CREDENTIAL_DOMAIN="voicelink:encrypted-push-target:v2:";
+const SIGNED_ENCRYPTED_PUSH_TARGET_DOMAIN="voicelink:encrypted-push-target:v2:";
 async function extractVerifiedEncryptedPushTarget(token: unknown, ownerId: string): Promise<string|null> {
   if(typeof token!=="string"||!uuid.test(ownerId))return null;
   const parts=token.split(".");
@@ -29,7 +29,7 @@ async function extractVerifiedEncryptedPushTarget(token: unknown, ownerId: strin
   try {
     const signature=decodeB64Url(parts[3]);
     const key=await crypto.subtle.importKey("spki",pemBytes(publicPem),{name:"Ed25519"},false,["verify"]);
-    const signed=new TextEncoder().encode(CREDENTIAL_DOMAIN+ownerId.toLowerCase()+":"+parts[1]+"."+parts[2]);
+    const signed=new TextEncoder().encode(SIGNED_ENCRYPTED_PUSH_TARGET_DOMAIN+ownerId.toLowerCase()+":"+parts[1]+"."+parts[2]);
     const valid=await crypto.subtle.verify({name:"Ed25519"},key,asArrayBuffer(signature),asArrayBuffer(signed));
     return valid?"v1."+parts[1]+"."+parts[2]:null;
   } catch { return null; }
@@ -60,13 +60,9 @@ Deno.serve(async req=>{
   return json({ok:true,message_id:String(row.message_id),inbox_seq:String(row.inbox_seq),created_at:row.created_at});
  }
  try{
-  const {data:surrogateRows,error:surrogateError}=await admin.rpc("resolve_pairwise_push_sender_surrogate_v1",{
-   p_sender_id:target.recipient_id,p_recipient_id:user.id
-  });
-  const surrogateRow=Array.isArray(surrogateRows)?surrogateRows[0]:surrogateRows;
-  if(surrogateError||!surrogateRow||!surrogate.test(surrogateRow.sender_surrogate_for_recipient))
+  if(!surrogate.test(target.sender_surrogate_for_recipient))
    throw new Error("invalid_pairwise_push_surrogate");
-  const permission=await signPairwisePushPermission(encryptedPushTarget,surrogateRow.sender_surrogate_for_recipient,target.recipient_id);
+  const permission=await signPairwisePushPermission(encryptedPushTarget,target.sender_surrogate_for_recipient,target.recipient_id);
   payload={...body.payload,push_permission_ciphertext:permission};
  }catch{
   return json({ok:false,error:"push_permission_issuance_failed"},503);
