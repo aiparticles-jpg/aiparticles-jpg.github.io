@@ -652,6 +652,7 @@ function handlePortMessage(port, message) {
       await deletePairwiseContact(contactSurrogate, sharedSecret, ownInvitationUrlToClear);
       deletedPairwiseSurrogates.add(contactSurrogate);
       deletingPairwiseSurrogates.delete(contactSurrogate);
+      outboxDefinitiveBlocked.delete(contactSurrogate);
     })).then(() => {
       broadcast("PAIRWISE_CONTACT_DELETED", { contactSurrogate });
       if (realtimeStatus === "SUBSCRIBED") {
