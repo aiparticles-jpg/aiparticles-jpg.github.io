@@ -29,7 +29,7 @@ try{
   const queued=await store.enqueuePairwiseOutboxMessage(saved.contact_surrogate,"text",{text:"lifecycle body",message_id:"lifecycle-message"});
   const initialQueue=(await store.listPairwiseOutboxMessages(saved.contact_surrogate))[0];
   let sendingFromPendingRejected=false;
-  try{await store.markPairwiseOutboxSending(queued.id)}catch(error){sendingFromPendingRejected=/preparing/.test(error?.message||"")}
+  try{await store.markPairwiseOutboxSending(queued.id)}catch(error){sendingFromPendingRejected=/fully prepared/.test(error?.message||"")}
   const preparing=await store.markPairwiseOutboxPreparing(queued.id);
   const prepared=await store.savePairwiseOutboxEnvelope(queued.id,{v:2,data:"A".repeat(64)});
   const preparedQueue=(await store.listPairwiseOutboxMessages(saved.contact_surrogate))[0];
