@@ -3,7 +3,7 @@ import { webcrypto } from "node:crypto";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "../js/pairwise-invitation-flow-v2.mjs";
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 const invitationId = "A".repeat(43), surrogate = "0123456789abcdef";
-const permission = "v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAA";
+const permission = "v2."+"A".repeat(32)+"."+"B".repeat(86);
 const invitation = { version: "2026-12-17", invitation_id: invitationId, display_name: "Damir" };
 const url = encodePairwiseInvitationUrl("https://example.test/voicelink/", invitation);
 assert.equal(new URL(url).protocol, "https:");
