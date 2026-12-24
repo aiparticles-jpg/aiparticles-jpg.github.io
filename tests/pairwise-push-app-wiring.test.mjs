@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const app=await readFile(new URL("../js/app.js",import.meta.url),"utf8");
+const runtime=await readFile(new URL("../js/sharedworker-inbox-runtime.js",import.meta.url),"utf8");
 
 test("pairwise UI peer IDs strip the complete pairwise: prefix",()=>{
  assert.match(app,/function pairwiseUiPeerId\(contactSurrogate\)\{return "pairwise:"\+contactSurrogate;\}/);
@@ -21,7 +22,7 @@ test("pairwise invitation bootstrap carries only the opaque Render encrypted pus
 
 test("pairwise message and outgoing call paths send v2 pushes after durable signaling succeeds",()=>{
  assert.match(app,/sendPairwisePush\(contact,"new_message",message\.messageId/);
- assert.match(await readFile(new URL("../js/sharedworker-inbox-runtime.js",import.meta.url),"utf8"),/messageType: acknowledgement\.type/);
+ assert.match(runtime,/messageType: acknowledgement\.type/);
  assert.doesNotMatch(app,/sendPairwisePush\(pairwiseContact,"new_message",crypto\.randomUUID\(\)/);
  assert.match(app,/message\.type==="PAIRWISE_OUTBOX_SENT"/);
  assert.match(app,/message\.messageType==="call_offer"/);
