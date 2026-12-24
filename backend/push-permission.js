@@ -75,7 +75,8 @@ function validatePushPermissionRequest(body, now, permissionPublicKey, credentia
         payload.v !== 2 || payload.purpose !== "voicelink-push-permission" ||
         payload.aud !== "voicelink-render-push" ||
         !isUuid(payload.owner_user_id) || !isUuid(payload.allowed_sender_user_id) ||
-        payload.allowed_sender_user_id.toLowerCase() !== body.user_id.toLowerCase() ||\n        payload.owner_user_id.toLowerCase() === payload.allowed_sender_user_id.toLowerCase() ||
+        payload.allowed_sender_user_id.toLowerCase() !== body.user_id.toLowerCase() ||
+        payload.owner_user_id.toLowerCase() === payload.allowed_sender_user_id.toLowerCase() ||
         typeof payload.sender_surrogate_for_recipient !== "string" ||
         !/^[0-9a-f]{16}$/.test(payload.sender_surrogate_for_recipient)) return null;
     const owner = verifyCredential(payload.owner_credential, payload.owner_user_id, credentialPublicKey, aesKeyHex);
