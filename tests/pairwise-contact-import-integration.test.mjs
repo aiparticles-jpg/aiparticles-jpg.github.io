@@ -343,6 +343,6 @@ test("issued invitation local contact name is stored and applied when the peer l
   assert.match(app, /saveIssuedPairwiseInvitation\(invitationPackage\.invitation_id,inviteContactName\|\|undefined\)/);
   assert.match(runtime, /issuedInvitation = issued\.find\(item => item\?\.invitation_id === match\.secret\)/);
   assert.match(runtime, /display_name: localContactName/);
-  assert.match(runtime, /local-store\.js\?v=71/);
-  assert.match(app, /sharedworker-inbox-runtime\.js\?v=122/);
+  assert.match(runtime, /local-store\.js\?v=72/);
+  assert.match(app, /sharedworker-inbox-runtime\.js\?v=123/);
 });
