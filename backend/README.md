@@ -19,7 +19,7 @@ Render is the only component allowed to handle a OneSignal Subscription ID in pl
 3. After the user grants permission and the SDK opts in, the browser sends only its Supabase access token to `POST /v2/register`.
 4. Render verifies that token with Supabase Auth, looks up the OneSignal User by `external_id=user.id`, obtains the enabled Web Push Subscription ID, and encrypts `(owner_user_id, subscription_id)` using the Render-only key.
 5. Render returns only the opaque encrypted owner credential. The browser stores/forwards that credential without opening it.
-6. Invitation creation sends the opaque credential to the Supabase Edge Function, which stores it in the protected invitation payload without contacting Render. Credential verification is deferred until redemption.
+6. Invitation creation sends the signed opaque credential to the Supabase Edge Function, which verifies Render's signature locally and stores it in the protected invitation payload without contacting Render. Redemption verifies the signature again against the invitation's actual owner ID.
 7. The invitation URL itself still contains only the one-time `invitation_id`.
 
 This ordering is enforced in the application: Auth identity is established first, OneSignal is logged in with that identity second, and Render registration happens only after that and after Web Push is subscribed.
@@ -32,7 +32,7 @@ This ordering is enforced in the application: Auth identity is established first
 - On the first outbound pairwise message, the Edge Function resolves the existing pair and signs the reverse directional permission locally. No Render request is made.
 - The signed permission contains the opaque owner credential, owner ID, allowed sender ID, and recipient-view sender surrogate. Render verifies the permission signature using Supabase's public key.
 - At push delivery, Render verifies the Supabase permission signature, verifies the embedded Render credential signature, decrypts the credential with its AES key, checks the authenticated sender binding, and submits the notification to OneSignal.
-- The database stores/transports only the opaque signed permission. The browser never receives the Subscription ID.
+- The database stores/transports the signed permission payload containing the opaque owner credential. The Subscription ID remains encrypted and the browser never receives it.
 - The existing one-time-per-contact bootstrap marker is set only after message submission succeeds. Later messages do not repeat the credential.
 - Render does not query Supabase during push delivery.
 
