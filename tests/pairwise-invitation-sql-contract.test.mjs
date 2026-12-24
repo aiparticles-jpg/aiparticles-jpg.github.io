@@ -78,5 +78,5 @@ test("clean-install verification lists current SQL functions and rejects retired
   assert.match(verify, /public\.redeem_pairwise_invitation_for_service_v2/);
   assert.match(verify, /public\.resolve_pairwise_push_permission_target_v1/);
   assert.match(verify, /retired VoiceLink SQL function still exists/);
-  assert.doesNotMatch(verify, /get_pairwise_sender_heads_v1/);
+  assert.match(verify, /get_pairwise_sender_heads_v1/);
 });
