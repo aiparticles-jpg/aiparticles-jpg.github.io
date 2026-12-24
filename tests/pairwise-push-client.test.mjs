@@ -27,10 +27,10 @@ test("supports pairwise incoming call push and rejects malformed or legacy ident
   fetchImpl:async(_url,options)=>{request=JSON.parse(options.body);return {ok:true,json:async()=>({})};}});
  assert.equal(request.event,"incoming_call");
  await assert.rejects(sendPairwisePushEvent({userId:"bad",permissionCiphertext:permission,event:"new_message",callId,expiresAt:200000,now:100000,fetchImpl:async()=>({ok:true,json:async()=>({})})}));
- await assert.rejects(sendPairwisePushEvent({userId,accessToken,permissionCiphertext:permission,event:"legacy",callId,expiresAt:200000,now:100000,fetchImpl:async()=>({ok:true,json:async()=>({})})}));
+ await assert.rejects(sendPairwisePushEvent({userId,permissionCiphertext:permission,event:"legacy",callId,expiresAt:200000,now:100000,fetchImpl:async()=>({ok:true,json:async()=>({})})}));
 });
 
 test("propagates Render rejection without claiming delivery",async()=>{
- await assert.rejects(sendPairwisePushEvent({userId,accessToken,permissionCiphertext:permission,event:"new_message",callId,expiresAt:200000,now:100000,
+ await assert.rejects(sendPairwisePushEvent({userId,permissionCiphertext:permission,event:"new_message",callId,expiresAt:200000,now:100000,
   fetchImpl:async()=>({ok:false,status:403,json:async()=>({error:"permission_rejected"})})}),/HTTP 403: permission_rejected/);
 });
