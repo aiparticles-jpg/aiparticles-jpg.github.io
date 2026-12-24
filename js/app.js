@@ -1,11 +1,11 @@
 import { WebRtcAudio } from "./webrtc.js?v=47";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
 import { saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, listPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=68";
-import { createPairwiseInvitation, inspectPairwiseInvitation, deletePairwiseContactV2 } from "./pairwise-identity-client.mjs?v=21";
+import { createPairwiseInvitation, inspectPairwiseInvitation, deletePairwiseContactV2, hashPairwiseInvitationId } from "./pairwise-identity-client.mjs?v=22";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=3";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=16";
 import { loginOneSignalUser, getOneSignalPushDiagnostics, enableOneSignalPush } from "./onesignal.js?v=12";
-import { registerOwnSignedEncryptedPushTarget, getCachedOwnSignedEncryptedPushTarget } from "./push-credential-client.mjs?v=5";
+import { registerOwnSignedEncryptedPushTarget, getCachedOwnSignedEncryptedPushTarget } from "./signed-encrypted-push-target-client.mjs?v=1";
 import { getSupabaseIdentity, getSupabaseClient, submitSupabaseDiagnosticSnapshot } from "./supabase-client.js?v=21";
 import { collectKeyInventory, fingerprintKeyMaterial } from "./key-diagnostics.mjs?v=3";
 import { createPairwiseCallSignalingTransport } from "./pairwise-call-signaling-v2.mjs?v=2";
@@ -1580,7 +1580,8 @@ async function saveImportedPairwiseContact(contact,displayName,invitationId){
  debug("[pairwise contact link] saving local contact; surrogate="+contact.contact_surrogate+"; displayNamePresent="+!!displayName+"; displayNameLength="+String(displayName||"").length+".");
  const savedContact=await savePairwiseContact(record);
  debug("[pairwise contact link] local save verified; displayNamePresent="+(typeof savedContact.display_name==="string"&&!!savedContact.display_name.trim())+"; displayNameLength="+String(savedContact.display_name||"").length+"; matchesRequested="+(savedContact.display_name===displayName)+".");
- const linkResult=await publishPairwiseTypedMessageInWorker(savedContact,"PAIRWISE_CONTACT_LINKED",{invitation_id:invitationId},"pairwise-contact-linked:"+invitationId);
+ const invitationHash=await hashPairwiseInvitationId(invitationId);
+ const linkResult=await publishPairwiseTypedMessageInWorker(savedContact,"PAIRWISE_CONTACT_LINKED",{invitation_hash:invitationHash},"pairwise-contact-linked:"+invitationHash);
  debug("[pairwise contact link] encrypted link message acknowledged; surrogate="+contact.contact_surrogate+"; resultPresent="+!!linkResult+".");
  const peerId=pairwiseUiPeerId(contact.contact_surrogate);
  await refreshContactOptions(peerId);
