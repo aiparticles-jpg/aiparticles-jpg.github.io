@@ -26,6 +26,7 @@ try{
   const pushCredentialRead=await pushCredentialStore.getPairwisePushCredential(pushUserId);
   const secret="N".repeat(43);
   const saved=await store.savePairwiseContact({contact_surrogate:"0123456789abcdef",display_name:"Новый контакт",shared_secret:secret});
+  await store.markPairwisePushBootstrapSent(saved.contact_surrogate);
   await store.saveIssuedPairwiseInvitation(secret);
   const invitationsWithContact=await store.listIssuedPairwiseInvitations();
   const ownInvitationUrl="https://voicelink.example/#contact=matching-invitation";
@@ -34,6 +35,12 @@ try{
   const ownInvitationAfter=await store.getMyInvitation();
   const secondSecret="M".repeat(43);
   const second=await store.savePairwiseContact({contact_surrogate:"fedcba9876543210",display_name:"Другой контакт",shared_secret:secondSecret});
+  await store.markPairwisePushBootstrapSent(second.contact_surrogate);
+  await store.savePairwisePushPermission(second.contact_surrogate,"v1.AAAAAAAAAAAAAAAA.BBBBBBBBBBBBBBBBBBBBBBBB");
+  const resetCount=await store.resetPairwisePushBootstrapForMissingPermissionsOnce();
+  const resetAgain=await store.resetPairwisePushBootstrapForMissingPermissionsOnce();
+  const repairedFirst=await store.getPairwiseContact(saved.contact_surrogate);
+  const repairedSecond=await store.getPairwiseContact(second.contact_surrogate);
   const currentOwnInvitationUrl="https://voicelink.example/#contact=unrelated-invitation";
   await store.saveMyInvitation(currentOwnInvitationUrl);
   await store.saveIssuedPairwiseInvitation(secondSecret);
@@ -43,6 +50,8 @@ try{
   const invitationsAfter=await store.listIssuedPairwiseInvitations();
   return {version,names,expected,counts,pushCredentialRead,contactsBefore:contactsBefore.length,invitationsBefore:invitationsBefore.length,
     saved:saved.contact_surrogate,invitationsWithContact:invitationsWithContact.length,deleted,
+    resetCount,resetAgain,firstBootstrapSent:!!repairedFirst.push_bootstrap_sent_at,
+    secondBootstrapSent:!!repairedSecond.push_bootstrap_sent_at,
     ownInvitationAfter,deletedSecond,ownInvitationAfterMismatch,
     contactsAfter:contactsAfter.length,invitationsAfter:invitationsAfter.length};
  });
@@ -53,6 +62,10 @@ try{
  assert.equal(result.contactsBefore,0);
  assert.equal(result.invitationsBefore,0);
  assert.equal(result.saved,"0123456789abcdef");
+ assert.equal(result.resetCount,1,"one-time repair must re-arm only contacts missing a directional permission");
+ assert.equal(result.resetAgain,0,"one-time repair must not repeat on reload");
+ assert.equal(result.firstBootstrapSent,false,"missing permission must re-arm the bootstrap");
+ assert.equal(result.secondBootstrapSent,true,"existing directional permission must preserve bootstrap state");
  assert.equal(result.invitationsWithContact,1);
  assert.equal(result.deleted,true);
  assert.equal(result.contactsAfter,0,"contact deletion must erase the local contact record");
