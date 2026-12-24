@@ -11,9 +11,9 @@ test("pairwise UI peer IDs strip the complete pairwise: prefix",()=>{
  assert.doesNotMatch(app,/peer(?:Key|Id)?\.slice\(8\)/);
 });
 
-test("pairwise invitation bootstrap carries only the opaque Render owner credential",()=>{
- assert.match(app,/ensureOwnPushCredential/);
- assert.match(app,/push_credential:ownPushCredential/);
+test("pairwise invitation bootstrap carries only the opaque Render encrypted push target",()=>{
+ assert.match(app,/ensureOwnEncryptedPushTarget/);
+ assert.match(app,/encrypted_push_target:ownEncryptedPushTarget/);
  assert.match(app,/savePairwisePushPermission/);
  assert.doesNotMatch(app,/getOptionalOneSignalSubscriptionId|subscription_id/);
  assert.doesNotMatch(app,/issuePairwisePushPermissions|refreshPairwisePushPermissions|registerOneSignalDevice/);
@@ -79,20 +79,20 @@ test("reverse push permission is signed locally by Supabase and verified by Rend
  assert.equal(app.includes("5*60*1000"),false);
  const outbound=app.match(/async function publishPairwiseTypedMessageInWorker\([\s\S]*?\n\}/)?.[0]||"";
  const invitation=app.match(/async function createContactInvitationNow\([\s\S]*?\n\}/)?.[0]||"";
- assert.match(outbound,/await getCachedOwnPushCredential\(state\.supabaseUserId\)/);
- assert.doesNotMatch(outbound,/await ensureOwnPushCredential/);
- assert.match(invitation,/await getCachedOwnPushCredential\(state\.supabaseUserId\)/);
- assert.doesNotMatch(invitation,/await ensureOwnPushCredential/);
- assert.match(app,/pushBootstrapCredential/);
+ assert.match(outbound,/await getCachedOwnEncryptedPushTarget\(state\.supabaseUserId\)/);
+ assert.doesNotMatch(outbound,/await ensureOwnEncryptedPushTarget/);
+ assert.match(invitation,/await getCachedOwnEncryptedPushTarget\(state\.supabaseUserId\)/);
+ assert.doesNotMatch(invitation,/await ensureOwnEncryptedPushTarget/);
+ assert.match(app,/pushBootstrapEncryptedPushTarget/);
  assert.match(runtime,/savePairwisePushPermission\(contact\.contact_surrogate, permissionCiphertext\)/);
- assert.match(client,/push_credential: pushBootstrap\.credential/);
+ assert.match(client,/encrypted_push_target: pushBootstrap\.credential/);
  assert.match(client,/submit-pairwise-message/);
- assert.match(submit,/verifyOwnerCredential/);
+ assert.match(submit,/verifyEncryptedPushTarget/);
  assert.match(submit,/signPushPermission/);
  assert.match(submit,/resolve_pairwise_push_permission_target_v1/);
  assert.doesNotMatch(submit,/signal-backend-9tai\.onrender\.com|delegate-permission/);
  assert.match(submit,/push_permission_ciphertext:permission/);
- assert.match(redeem,/verifyOwnerCredential/);
+ assert.match(redeem,/verifyEncryptedPushTarget/);
  assert.match(redeem,/signPushPermission/);
  assert.doesNotMatch(redeem,/signal-backend-9tai\.onrender\.com|v2\/permission|validate-invitation-credential/);
  assert.match(redeem,/get_pairwise_invitation_payload_for_service_v1/);
@@ -130,8 +130,8 @@ test("push opt-in stays user initiated while Render credential registration runs
  const request=app.match(/async function requestPushPermissionForAction\(action\)\{[\s\S]*?\n\}/)?.[0]||"";
  assert.match(request,/await loginOneSignalUser\(state\.supabaseUserId\)/);
  assert.match(request,/await enableOneSignalPush\(\)/);
- assert.match(request,/void ensureOwnPushCredential\(\{retryIfNotReady:action==="explicit_enable_push"\}\)\.then/);
- assert.doesNotMatch(request,/await ensureOwnPushCredential/);
+ assert.match(request,/void ensureOwnEncryptedPushTarget\(\{retryIfNotReady:action==="explicit_enable_push"\}\)\.then/);
+ assert.doesNotMatch(request,/await ensureOwnEncryptedPushTarget/);
  assert.match(app,/await requestPushPermissionForAction\(\"create_invitation\"\)/);
  assert.match(app,/await requestPushPermissionForAction\(\"add_contact\"\);await importContactFromInput\(\)/);
  assert.match(app,/await requestPushPermissionForAction\(\"update_contact\"\);await importContactFromInput\(\{keepExistingName:true\}\)/);
