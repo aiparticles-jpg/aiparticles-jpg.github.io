@@ -833,7 +833,7 @@ export async function savePairwiseOutboxEnvelope(messageId, payload, keyMetadata
   return record;
 }
 
-/** Atomically freeze the push target at the only permitted pending -> sending transition. */
+/** Atomically freeze the push target at the only permitted preparing -> sending transition. */
 export async function markPairwiseOutboxSending(messageId, signedEncryptedPushTarget = null) {
   if (typeof messageId !== "string" || !messageId) throw new TypeError("A pairwise Outbox message ID is required.");
   if (signedEncryptedPushTarget !== null &&
