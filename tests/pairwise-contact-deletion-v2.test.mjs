@@ -81,6 +81,8 @@ test("an already prepared sending message can be retried without the deleted con
   assert.match(client, /const contact = validateContactAddress\(contactInput\)/);
   assert.match(client, /if \(queued\.status === "preparing"\) validateContact\(contact\)/);
   assert.match(client, /if \(record\.status === "preparing"\) \{\s*validateContact\(contact\)/);
+  assert.match(client, /if \(!isContactBeingDeleted\(\)\)/,
+    "an in-flight send must not recreate contact-local delivery or push state after deletion starts");
 });
 
 test("Inbox recovery skips a deleted sender before attempting invitation relinking", async () => {
