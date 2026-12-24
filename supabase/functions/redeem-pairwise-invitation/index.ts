@@ -66,9 +66,10 @@ Deno.serve(async req=>{
    return json({ok:false,error:"invalid_invitation_preview"},500);
   return json({ok:true,contact_surrogate:contactSurrogate||null});
  }
- const invitationId=body?.invitation_id;
- if(typeof invitationId!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(invitationId))return json({ok:false,error:"invalid_invitation_id"},400);
- const {data:prepared,error:prepareError}=await admin.rpc("get_pairwise_invitation_payload_for_service_v1",{p_invitation_id:invitationId,p_redeemer_id:user.id});
+ const invitationHash=body?.invitation_hash;
+ if(body?.invitation_id!==undefined||typeof invitationHash!=="string"||!/^[0-9a-f]{64}$/.test(invitationHash))
+  return json({ok:false,error:"invalid_invitation_hash"},400);
+ const {data:prepared,error:prepareError}=await admin.rpc("get_pairwise_invitation_payload_for_service_v1",{p_invitation_hash:invitationHash,p_redeemer_id:user.id});
  if(prepareError||!prepared||typeof prepared!=="object"||Array.isArray(prepared))
   return json({ok:false,error:"invitation_invalid_or_already_used"},409);
  const invitationPayload=prepared.invitation_payload;
@@ -81,7 +82,7 @@ Deno.serve(async req=>{
   if(!await verifyOwnerCredential(ownerCredential,prepared.owner_id))
    return json({ok:false,error:"invalid_invitation_push_credential"},409);
  }
- const {data:rows,error}=await admin.rpc("redeem_pairwise_invitation_for_service_v2",{p_invitation_id:invitationId,p_redeemer_id:user.id});
+ const {data:rows,error}=await admin.rpc("redeem_pairwise_invitation_for_service_v2",{p_invitation_hash:invitationHash,p_redeemer_id:user.id});
  const row=Array.isArray(rows)?rows[0]:rows;
  if(error||!row||typeof row.contact_surrogate!=="string"||!/^[0-9a-f]{16}$/.test(row.contact_surrogate)||
     typeof row.redeemer_surrogate_for_owner!=="string"||!/^[0-9a-f]{16}$/.test(row.redeemer_surrogate_for_owner)||
@@ -92,7 +93,8 @@ Deno.serve(async req=>{
   try{
    permissionCiphertext=await signPushPermission({
     v:2,purpose:"voicelink-push-permission",aud:"voicelink-render-push",
-    owner_user_id:prepared.owner_id.toLowerCase(),owner_credential:ownerCredential,
+    owner_surrogate_for_redeemer:row.contact_surrogate,
+    owner_credential:ownerCredential,
     allowed_sender_user_id:user.id.toLowerCase(),
     sender_surrogate_for_recipient:row.redeemer_surrogate_for_owner
    });
