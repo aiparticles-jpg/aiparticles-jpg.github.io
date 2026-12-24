@@ -5,6 +5,7 @@
 -- This script creates only VoiceLink-owned objects and assumes the standard Supabase Auth and Realtime services.
 
 create extension if not exists pgcrypto with schema extensions;
+create extension if not exists "uuid-ossp" with schema extensions;
 
 create schema private authorization postgres;
 
