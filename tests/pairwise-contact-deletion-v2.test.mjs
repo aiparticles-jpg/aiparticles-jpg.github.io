@@ -4,36 +4,51 @@ import { readFile } from "node:fs/promises";
 
 const surrogate = "0123456789abcdef";
 
-test("contact deletion is persisted as a typed local Outbox operation, not a message", async () => {
+test("contact deletion keeps only an ambiguous sending head and appends a typed local operation", async () => {
   const localStore = await readFile(new URL("../js/local-store.js", import.meta.url), "utf8");
   assert.match(localStore, /operation: "delete_contact"/);
   assert.match(localStore, /id: deletionId/);
   assert.match(localStore, /status: "pending"/);
-  assert.match(localStore, /if \(existingDeletion\)/);
   assert.match(localStore, /listPairwiseContactDeletionOperations/);
   assert.match(localStore, /markPairwiseContactDeletionSending/);
-  assert.match(localStore, /deletePairwiseContactDeletionOperation/);
   const saveStart = localStore.indexOf("export async function savePairwiseContact(");
   const saveEnd = localStore.indexOf("\nexport async function getPairwiseContact", saveStart);
   assert.match(localStore.slice(saveStart, saveEnd), /pairwise_contact_deletion_pending/);
+
   const deleteStart = localStore.indexOf("export async function deletePairwiseContact(");
   const deleteEnd = localStore.indexOf("\nfunction validatePairwiseSurrogate", deleteStart);
   const deletion = localStore.slice(deleteStart, deleteEnd);
-  assert.match(deletion, /const stores = \[.*"pairwise_outbox"/s);
-  assert.match(deletion, /if \(existingDeletion\)/);
+  assert.match(deletion, /record\.status === "sending" && !record\.blocked_at/);
+  assert.match(deletion, /sendingMessages\.length > 1/);
+  assert.match(deletion, /delete sending\.body/);
   assert.match(deletion, /for \(const key of outboxKeys\) outboxStore\.delete\(key\)/);
+  assert.match(deletion, /outboxStore\.put\(sending\)/);
+  assert.match(deletion, /outboxStore\.put\(\{/);
   assert.doesNotMatch(deletion, /sender_seq|signed_encrypted_push_target|payload:/);
+
+  const finalStart = localStore.indexOf("export async function deletePairwiseContactDeletionOperation(");
+  const finalEnd = localStore.indexOf("\nexport async function savePairwiseOutboxEnvelope", finalStart);
+  const finalCleanup = localStore.slice(finalStart, finalEnd);
+  for (const store of ["pairwise_contacts", "pairwise_conversation", "pairwise_call_history",
+    "pairwise_outbox", "pairwise_sequence", "pairwise_transport_sequence",
+    "pairwise_inbox_pending", "pairwise_quarantine", "pairwise_pending_call_cancel", "pairwise_meta"]) {
+    assert.ok(finalCleanup.includes('"'+store+'"'), "final cleanup must include "+store);
+  }
+  assert.match(finalCleanup, /for \(const key of outboxKeys\) outbox\.delete\(key\)/);
 });
 
-test("the SharedWorker sends queued deletions only while SUBSCRIBED and retries the same idempotent RPC", async () => {
+test("contact deletion is dispatched by the ordinary per-contact Outbox processor", async () => {
   const worker = await readFile(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
-  assert.match(worker, /listPairwiseContactDeletionOperations/);
-  assert.match(worker, /markPairwiseContactDeletionSending/);
+  const client = await readFile(new URL("../js/pairwise-inbox-client-v2.mjs", import.meta.url), "utf8");
+  assert.match(client, /if \(record\.operation === "delete_contact"\)/);
+  assert.match(client, /markPairwiseContactDeletionSending\(contact\.contact_surrogate\)/);
+  assert.match(client, /deletePairwiseContactDeletionOperation\(contact\.contact_surrogate\)/);
   assert.match(worker, /client\.rpc\("delete_pairwise_contact_v1"/);
-  assert.match(worker, /deletePairwiseContactDeletionOperation\(key\)/);
-  assert.match(worker, /realtimeStatus !== "SUBSCRIBED"/);
-  assert.match(worker, /contactDeletionAwaitingGeneration/);
-  assert.match(worker, /deletedPairwiseSurrogates\.add\(operation\.contact_surrogate\)/);
+  assert.match(worker, /retryPairwiseOutboxMessagesV2\(/);
+  assert.match(worker, /listPairwiseContactDeletionOperations\(\)/);
+  assert.doesNotMatch(worker, /retryPairwiseContactDeletions|contactDeletionDrainPromise|contactDeletionAwaitingGeneration/);
+  assert.match(worker, /realtimeStatus === "SUBSCRIBED" && !deletingPairwiseSurrogates\.has\(key\)/);
+
   const connect = worker.indexOf("async function connect(port, id, token)");
   const loadPending = worker.indexOf("for (const operation of await listPairwiseContactDeletionOperations())", connect);
   const subscribe = worker.indexOf(".subscribe((status, error) =>", loadPending);
@@ -41,15 +56,15 @@ test("the SharedWorker sends queued deletions only while SUBSCRIBED and retries 
     "pending deletion barriers must load before Realtime can start Inbox recovery");
 });
 
-test("the local deletion handler blocks the contact, erases local data, then leaves server work in Outbox", async () => {
+test("deletion locks new sends, waits for the active attempt, then cleans locally before server sync", async () => {
   const worker = await readFile(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
-  const block = worker.indexOf("deletingPairwiseSurrogates.add(contactSurrogate)");
-  const erase = worker.indexOf("await deletePairwiseContact(contactSurrogate, sharedSecret, ownInvitationUrlToClear)", block);
+  const begin = worker.indexOf('if (phase === "begin") deletingPairwiseSurrogates.add(contactSurrogate)');
+  const waitInbox = worker.indexOf("await enqueue(async () => {});", begin);
+  const waitSend = worker.indexOf("if (activeOutboxDrain) await activeOutboxDrain", waitInbox);
+  const erase = worker.indexOf("await deletePairwiseContact(contactSurrogate, sharedSecret, ownInvitationUrlToClear)", waitSend);
   const finalize = worker.indexOf("deletedPairwiseSurrogates.add(contactSurrogate)", erase);
-  const schedule = worker.indexOf("retryPairwiseContactDeletions()", finalize);
-  assert.ok(block >= 0 && erase > block && finalize > erase && schedule > finalize);
-  assert.match(worker, /await enqueue\(async \(\) => \{\}\)/,
-    "deletion must wait for Inbox work already queued before erasing local state");
+  const schedule = worker.indexOf("drainPairwiseOutboxForContact({ contact_surrogate: contactSurrogate })", finalize);
+  assert.ok(begin >= 0 && waitInbox > begin && waitSend > waitInbox && erase > waitSend && finalize > erase && schedule > finalize);
   const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
   const start = app.indexOf("async function deleteSelectedContact()");
   const end = app.indexOf("\n}\n\nlet importingContact", start);
@@ -60,13 +75,21 @@ test("the local deletion handler blocks the contact, erases local data, then lea
   assert.ok(source.indexOf("deletePairwiseContactInWorker(") < source.indexOf("refreshContactOptions()"));
 });
 
+test("an already prepared sending message can be retried without the deleted contact secret", async () => {
+  const client = await readFile(new URL("../js/pairwise-inbox-client-v2.mjs", import.meta.url), "utf8");
+  assert.match(client, /function validateContactAddress\(/);
+  assert.match(client, /const contact = validateContactAddress\(contactInput\)/);
+  assert.match(client, /if \(queued\.status === "preparing"\) validateContact\(contact\)/);
+  assert.match(client, /if \(record\.status === "preparing"\) \{\s*validateContact\(contact\)/);
+});
+
 test("Inbox recovery skips a deleted sender before attempting invitation relinking", async () => {
   const processor = await readFile(new URL("../js/pairwise-sharedworker-inbox-v2.mjs", import.meta.url), "utf8");
   const start = processor.indexOf("function drain()");
   const end = processor.indexOf("\n  return Object.freeze", start);
   const drain = processor.slice(start, end < 0 ? undefined : end);
   const skip = drain.indexOf("if (deps.isContactDeleted?.(row.sender_surrogate))");
-  const resolve = drain.indexOf("if (!contact && typeof deps.resolveUnknownContact === \"function\")");
+  const resolve = drain.indexOf('if (!contact && typeof deps.resolveUnknownContact === "function")');
   assert.ok(skip >= 0 && resolve > skip);
   assert.match(drain.slice(skip, resolve), /await deps\.writeCursor\(cursor\)/);
 });
