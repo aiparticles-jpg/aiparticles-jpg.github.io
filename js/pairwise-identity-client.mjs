@@ -79,7 +79,8 @@ export async function redeemPairwiseInvitation(supabase, invitationPackage) {
   if (!supabase?.functions || typeof supabase.functions.invoke !== "function") fail("supabase_functions_client_required");
   const parsed=typeof invitationPackage==="string"?{invitation_id:invitationPackage}:parsePairwiseInvitationPackage(invitationPackage);
   if(!INVITATION_ID_RE.test(parsed.invitation_id))fail("invalid_invitation_id");
-  const {data,error}=await supabase.functions.invoke("redeem-pairwise-invitation",{body:{invitation_id:parsed.invitation_id}});
+  const invitationHash=await hashInvitationId(parsed.invitation_id);
+  const {data,error}=await supabase.functions.invoke("redeem-pairwise-invitation",{body:{invitation_hash:invitationHash}});
   if(error)throw error;
   if(data?.ok!==true||!SURROGATE_RE.test(data.contact_surrogate)||
     typeof data.local_is_canonical_a!=="boolean"||typeof data.pair_created!=="boolean"||
