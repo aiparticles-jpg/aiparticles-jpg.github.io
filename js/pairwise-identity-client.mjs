@@ -6,6 +6,13 @@ const PUSH_CREDENTIAL_RE = /^v2\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}\.[A-Z
 
 function fail(message) { throw new Error(message); }
 
+async function hashInvitationId(invitationId) {
+  const digest = new Uint8Array(await crypto.subtle.digest(
+    "SHA-256", new TextEncoder().encode(invitationId)
+  ));
+  return Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
 function validateDisplayName(value) {
   if (value === undefined || value === null || value === "") return undefined;
   if (typeof value !== "string" || value.length > 40 || value.trim() !== value ||
@@ -35,10 +42,7 @@ export async function createPairwiseInvitation(supabase, options = {}) {
   const invitationId = btoa(String.fromCharCode(...invitationBytes))
     .replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/g, "");
   if (!INVITATION_ID_RE.test(invitationId)) fail("invalid_generated_invitation_id");
-  const digest = new Uint8Array(await crypto.subtle.digest(
-    "SHA-256", new TextEncoder().encode(invitationId)
-  ));
-  const invitationHash = Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
+  const invitationHash = await hashInvitationId(invitationId);
 
   const {data:authData,error:authError}=await supabase.auth.getSession();
   if(authError)throw authError;
@@ -59,8 +63,9 @@ export async function inspectPairwiseInvitation(supabase, invitationPackage) {
   if (!supabase?.functions || typeof supabase.functions.invoke !== "function") fail("supabase_functions_client_required");
   const parsed=typeof invitationPackage==="string"?{invitation_id:invitationPackage}:parsePairwiseInvitationPackage(invitationPackage);
   if(!INVITATION_ID_RE.test(parsed.invitation_id))fail("invalid_invitation_id");
+  const invitationHash=await hashInvitationId(parsed.invitation_id);
   const {data,error}=await supabase.functions.invoke("redeem-pairwise-invitation",{
-    body:{invitation_id:parsed.invitation_id,preview:true}
+    body:{invitation_hash:invitationHash,preview:true}
   });
   if(error)throw error;
   if(data?.ok!==true||
