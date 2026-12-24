@@ -10,7 +10,7 @@ try{
  const result=await page.evaluate(async()=>{
   const req=request=>new Promise((resolve,reject)=>{request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
   const store=await import("/js/local-store.js?fresh-install-test=1");
-  const contactsBefore=await store.listPairwiseContacts();
+  const contactsBefore=await store.getLocalPairwiseContacts();
   const invitationsBefore=await store.listIssuedPairwiseInvitations();
   const db=await req(indexedDB.open("voicelink-local-pairwise-v2"));
   const expected=["invitations","meta","pairwise_call_history","pairwise_contacts","pairwise_conversation","pairwise_inbox_pending","pairwise_meta","pairwise_outbox","pairwise_pending_call_cancel","pairwise_quarantine","pairwise_sequence","pairwise_transport_sequence"];
@@ -20,10 +20,11 @@ try{
   const counts=await Promise.all(countRequests);
   const version=db.version;db.close();
   const pushUserId="11111111-1111-4111-8111-111111111111";
+  const pushSubscriptionId="22222222-2222-4222-8222-222222222222";
   const signedEncryptedPushTarget="v2."+"A".repeat(16)+"."+"B".repeat(70)+"."+"C".repeat(86);
   const signedPushTargetStore=await import("/js/pairwise-signed-encrypted-push-target-store.mjs?fresh-install-test=1");
-  await signedPushTargetStore.setPairwiseSignedEncryptedPushTarget(pushUserId,signedEncryptedPushTarget);
-  const signedEncryptedPushTargetRead=await signedPushTargetStore.getPairwiseSignedEncryptedPushTarget(pushUserId);
+  await signedPushTargetStore.setPairwiseSignedEncryptedPushTarget(pushUserId,pushSubscriptionId,signedEncryptedPushTarget);
+  const signedEncryptedPushTargetRead=await signedPushTargetStore.getPairwiseSignedEncryptedPushTarget(pushUserId,pushSubscriptionId);
   const secret="N".repeat(43);
   const saved=await store.savePairwiseContact({contact_surrogate:"0123456789abcdef",display_name:"Новый контакт",shared_secret:secret,local_is_canonical_a:false});
   const queued=await store.enqueuePairwiseOutboxMessage(saved.contact_surrogate,"text",{text:"lifecycle body",message_id:"lifecycle-message"});
@@ -100,7 +101,7 @@ try{
   const deletedSecond=await store.deletePairwiseContact(second.contact_surrogate,secondSecret,ownInvitationUrl);
   const allDeletionOperations=await store.listPairwiseContactDeletionOperations();
   const ownInvitationAfterMismatch=await store.getMyInvitation();
-  const contactsAfter=await store.listPairwiseContacts();
+  const contactsAfter=await store.getLocalPairwiseContacts();
   const invitationsAfter=await store.listIssuedPairwiseInvitations();
   return {version,names,expected,counts,signedEncryptedPushTargetRead,contactsBefore:contactsBefore.length,invitationsBefore:invitationsBefore.length,
     saved:saved.contact_surrogate,invitationsWithContact:invitationsWithContact.length,savedInvitationName,deleted,
