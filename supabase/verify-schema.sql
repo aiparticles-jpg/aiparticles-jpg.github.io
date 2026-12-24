@@ -88,6 +88,19 @@ begin
     raise exception 'private schema is exposed to an API role';
   end if;
 
+  if has_function_privilege('anon','private.resolve_pairwise_contact_v1(uuid,text)','EXECUTE')
+     or has_function_privilege('authenticated','private.resolve_pairwise_contact_v1(uuid,text)','EXECUTE')
+     or has_function_privilege('service_role','private.resolve_pairwise_contact_v1(uuid,text)','EXECUTE')
+     or exists (
+       select 1
+       from pg_proc p, lateral aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+       where p.oid = 'private.resolve_pairwise_contact_v1(uuid,text)'::regprocedure
+         and a.grantee = 0
+         and a.privilege_type = 'EXECUTE'
+     ) then
+    raise exception 'internal pairwise resolver has an unexpected EXECUTE grant';
+  end if;
+
   if not has_function_privilege('authenticated','public.submit_pairwise_message_v1(text,bigint,jsonb)','EXECUTE')
      or not has_function_privilege('authenticated','public.fetch_pairwise_inbox_v1(bigint,integer)','EXECUTE')
      or not has_function_privilege('authenticated','public.delete_pairwise_contact_v1(text)','EXECUTE')
