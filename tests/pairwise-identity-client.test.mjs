@@ -49,7 +49,12 @@ assert.equal(JSON.stringify(calls[1].args.body).includes(pkg.invitation_id),fals
 const redeemed=await redeemPairwiseInvitation(supabase,pkg);
 assert.deepEqual(redeemed,{contact_surrogate:surrogate,local_is_canonical_a:true,pair_created:true,permission_ciphertext:permission});
 assert.equal(Object.hasOwn(redeemed,"peer_id"),false);
-assert.deepEqual(calls[2],{kind:"function",name:"redeem-pairwise-invitation",args:{body:{invitation_id:pkg.invitation_id}}});
+assert.equal(calls[2].name,"redeem-pairwise-invitation");
+assert.deepEqual(Object.keys(calls[2].args.body),["invitation_hash"]);
+assert.equal(calls[2].args.body.invitation_hash,
+  Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(pkg.invitation_id))),
+    byte=>byte.toString(16).padStart(2,"0")).join(""));
+assert.equal(JSON.stringify(calls[2].args.body).includes(pkg.invitation_id),false);
 await assert.rejects(createPairwiseInvitation({rpc:async()=>({data:invitationId,error:null})}));
 await assert.rejects(createPairwiseInvitation({...supabase,auth:{async getSession(){return {data:{session:null},error:null}}}}),/supabase_auth_session_unavailable/);
 assert.equal(Object.hasOwn(calls[0].args.body,"user_id"),false);
