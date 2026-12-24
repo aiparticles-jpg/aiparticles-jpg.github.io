@@ -77,7 +77,7 @@ test("redemption returns pair role and creation status after push permission is 
   assert.ok(payload < redeem && redeem < localPermission);
   assert.equal(source.includes("/v2/permission"), false);
   assert.equal(source.includes("signal-backend-9tai.onrender.com"), false);
-  assert.match(source, /ownerCredential=invitationPayload\.push_credential/);
+  assert.match(source, /encryptedPushTarget=invitationPayload\.encrypted_push_target/);
   assert.doesNotMatch(source, /ownerSubscriptionCiphertext|await open\(|await seal\(/);
   assert.match(source, /local_is_canonical_a:row\.local_is_canonical_a/);
   assert.match(source, /pair_created:row\.pair_created/);
