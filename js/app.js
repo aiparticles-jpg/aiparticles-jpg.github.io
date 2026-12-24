@@ -334,8 +334,8 @@ async function requestPushPermissionForAction(action){
    }
    await enableOneSignalPush();
    if(Notification.permission!=="granted")return null;
-   void ensureOwnEncryptedPushTarget({retryIfNotReady:action==="explicit_enable_push"}).then(credential=>{
-    debug("[OneSignal registration] Render credential "+(credential?"issued":"not ready")+" after Supabase Auth identity and OneSignal External ID were linked.");
+   void ensureOwnEncryptedPushTarget({retryIfNotReady:action==="explicit_enable_push"}).then(encryptedPushTarget=>{
+    debug("[OneSignal registration] Render encrypted push target "+(encryptedPushTarget?"issued":"not ready")+" after Supabase Auth identity and OneSignal External ID were linked.");
    }).catch(error=>{
     debug("[OneSignal registration] background Render registration failed; "+String(error?.name||"Error")+": "+String(error?.message||error).slice(0,180)+".");
    });
@@ -1210,7 +1210,7 @@ async function createContactInvitationNow({expectedRevision=null}={}){
    ? await getCachedOwnEncryptedPushTarget(state.supabaseUserId)
    : null;
   if(!ownEncryptedPushTarget&&("Notification" in window)&&Notification.permission==="granted"){
-   debug("Render push credential is not cached yet; creating invitation without push bootstrap.");
+   debug("Render encrypted push target is not cached yet; creating invitation without push bootstrap.");
   }
   const invitationPackage=await createPairwiseInvitation(getSupabaseClient(),{display_name:displayName||undefined,encrypted_push_target:ownEncryptedPushTarget});
   // A pairwise contact does not exist until the recipient redeems this invitation.
@@ -2175,7 +2175,7 @@ async function publishPairwiseTypedMessageInWorker(contact,messageType,body,dedu
    debug("[Pairwise push bootstrap] outbound type="+messageType+
     "; contact="+contact.contact_surrogate+
     "; alreadySent="+bootstrapAlreadySent+
-    "; opaqueCredentialAvailable="+!!pushBootstrapEncryptedPushTarget+".");
+    "; encryptedPushTargetAvailable="+!!pushBootstrapEncryptedPushTarget+".");
    sharedInboxPort.postMessage({type:"PUBLISH_PAIRWISE_OUTBOUND_MESSAGE",requestId,contactSurrogate:contact.contact_surrogate,localUserId:state.supabaseUserId,messageType,body,dedupeKey,pushBootstrapEncryptedPushTarget});
   }catch(error){clearTimeout(timeout);sharedInboxPublishRequests.delete(requestId);reject(error);}})();
  }).then(result=>{
@@ -2684,8 +2684,8 @@ async function initializeApp(){
       (pushDiagnostics.error?"; error="+pushDiagnostics.error:"")+".");
     }
     if(pushDiagnostics.permission==="granted"&&pushDiagnostics.optedIn===true){
-     void ensureOwnEncryptedPushTarget().then(credential=>{
-      debug("[OneSignal registration] Render encrypted push target "+(credential?"available":"not ready")+" for authenticated Supabase identity.");
+     void ensureOwnEncryptedPushTarget().then(encryptedPushTarget=>{
+      debug("[OneSignal registration] Render encrypted push target "+(encryptedPushTarget?"available":"not ready")+" for authenticated Supabase identity.");
      }).catch(error=>{
       debug("[OneSignal registration] background Render registration failed; "+String(error?.name||"Error")+": "+String(error?.message||error).slice(0,180)+".");
      });
