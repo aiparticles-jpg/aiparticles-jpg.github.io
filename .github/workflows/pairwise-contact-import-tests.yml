@@ -12,7 +12,7 @@ on:
       - "js/pairwise-invitation-flow-v2.mjs"
       - "js/local-store.js"
       - "supabase/functions/redeem-pairwise-invitation/**"
-      - "supabase/migrations/**"
+      - "supabase/schema.sql"
       - "js/pairwise-contact-name-domain.mjs"
       - "js/bootstrap.js"
       - "tests/**"
