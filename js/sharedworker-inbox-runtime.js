@@ -332,9 +332,10 @@ async function drainPairwiseOutboxForContact(contact, preferredPort = null) {
 function isAmbiguousPairwiseDeletionError(error) {
   if (error?.pairwiseDeletionDefinitive === true) return false;
   const status = Number(error?.status ?? error?.statusCode ?? error?.context?.status);
-  if (status === 408 || status >= 500) return true;
+  if (status === 401 || status === 408 || status === 429 || status >= 500) return true;
   if (status >= 400 && status < 500) return false;
   const code = String(error?.code || "").toUpperCase();
+  if (code === "40P01" || code === "40001") return true;
   if (/^[0-9A-Z]{5}$/.test(code)) return false;
   const name = String(error?.name || "");
   const message = String(error?.message || "");
@@ -402,7 +403,9 @@ async function retryPairwiseOutboxes() {
   if (!client || !userId || realtimeStatus !== "SUBSCRIBED" || connectedPorts.size === 0) return [];
   // A new SUBSCRIBED transition is the sole automatic retry trigger for an
   // ambiguous head. Definitive SQL rejections remain blocked.
-  await retryPairwiseContactDeletions();
+  void retryPairwiseContactDeletions().catch(error => broadcast("WORKER_ERROR", {
+    message: "Pairwise contact deletion Outbox: " + String(error?.message || error).slice(0, 300)
+  }));
   outboxAwaitingSubscribe.clear();
   const contacts = await listPairwiseContacts();
   const eligible = contacts.filter(contact => contact &&
