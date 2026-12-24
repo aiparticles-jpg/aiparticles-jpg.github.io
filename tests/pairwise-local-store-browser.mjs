@@ -21,7 +21,7 @@ try{
   const version=db.version;db.close();
   const pushUserId="11111111-1111-4111-8111-111111111111";
   const pushCredential="v1.AAAAAAAAAAAAAAAA.BBBBBBBBBBBBBBBBBBBBBBBB";
-  const pushCredentialStore=await import("/js/pairwise-push-credential-store.mjs?fresh-install-test=1");
+  const pushCredentialStore=await import("/js/pairwise-signed-encrypted-push-target-store.mjs?fresh-install-test=1");
   await pushCredentialStore.setPairwisePushCredential(pushUserId,pushCredential);
   const pushCredentialRead=await pushCredentialStore.getPairwisePushCredential(pushUserId);
   const secret="N".repeat(43);
