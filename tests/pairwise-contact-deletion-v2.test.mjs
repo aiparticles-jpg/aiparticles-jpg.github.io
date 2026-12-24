@@ -9,7 +9,7 @@ test("contact deletion is persisted as a typed local Outbox operation, not a mes
   assert.match(localStore, /operation: "delete_contact"/);
   assert.match(localStore, /id: deletionId/);
   assert.match(localStore, /status: "pending"/);
-  assert.match(localStore, /outboxStore.put(existingDeletion ||/);
+  assert.match(localStore, /if \(existingDeletion\)/);
   assert.match(localStore, /listPairwiseContactDeletionOperations/);
   assert.match(localStore, /markPairwiseContactDeletionSending/);
   assert.match(localStore, /deletePairwiseContactDeletionOperation/);
