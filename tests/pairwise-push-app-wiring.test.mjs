@@ -24,6 +24,7 @@ test("pairwise message and outgoing call paths send v2 pushes after durable sign
  assert.match(app,/sendPairwisePush\(contact,"new_message",message\.pushCallId/);
  assert.match(runtime,/messageType: acknowledgement\.type/);
  assert.match(runtime,/pushCallId: acknowledgement\.push_call_id/);
+ assert.match(await readFile(new URL("../js/pairwise-inbox-client-v2.mjs",import.meta.url),"utf8"),/push_call_id: queued\.type === "text" \? queued\.message_id : queued\.call_id/);
  assert.doesNotMatch(app,/sendPairwisePush\(pairwiseContact,"new_message",crypto\.randomUUID\(\)/);
  assert.match(app,/message\.type==="PAIRWISE_OUTBOX_SENT"/);
  assert.match(app,/message\.messageType==="call_offer"/);
