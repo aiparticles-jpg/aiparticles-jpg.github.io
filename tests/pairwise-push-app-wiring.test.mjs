@@ -99,8 +99,7 @@ test("reverse push permission is signed locally by Supabase and verified by Rend
  assert.match(redeem,/sender_surrogate_for_recipient:row\.redeemer_surrogate_for_owner/);
  assert.match(redeem,/permission_ciphertext/);
  assert.match(redeem,/redeem_pairwise_invitation_for_service_v2/);
- assert.ok(schema.includes("'^v2[.][A-Za-z0-9_-]{1,8102}[.][A-Za-z0-9_-]{86}
- assert.match(schema,/\^v2\[\.\]\[A-Za-z0-9_-\]\{1,8102\}\[\.\]\[A-Za-z0-9_-\]\{86\}\$/);
+ assert.ok(schema.includes("'^v2[.][A-Za-z0-9_-]{1,8102}[.][A-Za-z0-9_-]{86}$'"));
 });
 test("64-bit random contact aliases are validated consistently across Inbox and push delivery", async () => {
  const inbox=await readFile(new URL("../js/pairwise-inbox-client-v2.mjs",import.meta.url),"utf8");
