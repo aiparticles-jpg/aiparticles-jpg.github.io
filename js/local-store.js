@@ -93,16 +93,23 @@ async function listIssuedInvitations() {
   return Array.isArray(records) ? records : [];
 }
 
-export async function saveIssuedPairwiseInvitation(invitationId) {
+export async function saveIssuedPairwiseInvitation(invitationId, localContactName) {
   if (typeof invitationId !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(invitationId)) {
     throw new TypeError("A 256-bit pairwise invitation ID is required.");
+  }
+  if (localContactName !== undefined && localContactName !== null &&
+      (typeof localContactName !== "string" || localContactName.length > 40 ||
+       localContactName.trim() !== localContactName || /[\u0000-\u001f\u007f]/.test(localContactName))) {
+    throw new TypeError("Pairwise local contact name is invalid.");
   }
   const tx = await openTransaction("invitations", "readwrite");
   const done = transactionDone(tx);
   const store = tx.objectStore("invitations");
   const key = "pairwise:" + invitationId;
   const existing = await requestValue(store.get(key));
-  store.put({ ...(existing || {}), id: key, invitation_id: invitationId, kind: "pairwise", created_at: existing?.created_at || Date.now() });
+  const record = { ...(existing || {}), id: key, invitation_id: invitationId, kind: "pairwise", created_at: existing?.created_at || Date.now() };
+  if (localContactName) record.local_contact_name = localContactName;
+  store.put(record);
   await done;
   return invitationId;
 }

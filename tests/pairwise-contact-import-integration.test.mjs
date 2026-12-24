@@ -329,3 +329,17 @@ test("local-store update merges existing credentials and push bootstrap state in
   assert.ok(!implementation.includes("invitation_key_hash"));
   assert.ok(implementation.includes("push_bootstrap_sent_at"));
 });
+
+
+test("issued invitation local contact name is stored and applied when the peer links back", async () => {
+  const store = await readFile(new URL("../js/local-store.js", import.meta.url), "utf8");
+  const runtime = await readFile(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
+  const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+  assert.match(store, /saveIssuedPairwiseInvitation\(invitationId, localContactName\)/);
+  assert.match(store, /record\.local_contact_name = localContactName/);
+  assert.match(app, /saveIssuedPairwiseInvitation\(invitationPackage\.invitation_id,inviteContactName\|\|undefined\)/);
+  assert.match(runtime, /issuedInvitation = issued\.find\(item => item\?\.invitation_id === match\.secret\)/);
+  assert.match(runtime, /display_name: localContactName/);
+  assert.match(runtime, /local-store\.js\?v=68/);
+  assert.match(app, /sharedworker-inbox-runtime\.js\?v=116/);
+});

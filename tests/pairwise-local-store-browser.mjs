@@ -26,8 +26,10 @@ try{
   const pushCredentialRead=await pushCredentialStore.getPairwisePushCredential(pushUserId);
   const secret="N".repeat(43);
   const saved=await store.savePairwiseContact({contact_surrogate:"0123456789abcdef",display_name:"Новый контакт",shared_secret:secret});
+  await store.saveIssuedPairwiseInvitation(secret,"Имя контакта");
   await store.saveIssuedPairwiseInvitation(secret);
   const invitationsWithContact=await store.listIssuedPairwiseInvitations();
+  const savedInvitationName=invitationsWithContact[0]?.local_contact_name||"";
   const ownInvitationUrl="https://voicelink.example/#contact=matching-invitation";
   await store.saveMyInvitation(ownInvitationUrl);
   const deleted=await store.deletePairwiseContact(saved.contact_surrogate,secret,ownInvitationUrl);
@@ -42,7 +44,7 @@ try{
   const contactsAfter=await store.listPairwiseContacts();
   const invitationsAfter=await store.listIssuedPairwiseInvitations();
   return {version,names,expected,counts,pushCredentialRead,contactsBefore:contactsBefore.length,invitationsBefore:invitationsBefore.length,
-    saved:saved.contact_surrogate,invitationsWithContact:invitationsWithContact.length,deleted,
+    saved:saved.contact_surrogate,invitationsWithContact:invitationsWithContact.length,savedInvitationName,deleted,
     ownInvitationAfter,deletedSecond,ownInvitationAfterMismatch,
     contactsAfter:contactsAfter.length,invitationsAfter:invitationsAfter.length};
  });
@@ -54,6 +56,7 @@ try{
  assert.equal(result.invitationsBefore,0);
  assert.equal(result.saved,"0123456789abcdef");
  assert.equal(result.invitationsWithContact,1);
+ assert.equal(result.savedInvitationName,"Имя контакта","saving the issued secret again must preserve its local contact name");
  assert.equal(result.deleted,true);
  assert.equal(result.contactsAfter,0,"contact deletion must erase the local contact record");
  assert.equal(result.invitationsAfter,0,"contact deletion must erase its retained invitation secret");
