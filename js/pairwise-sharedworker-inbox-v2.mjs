@@ -72,15 +72,15 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
     // Realtime INSERT carries the optional permission inside payload; Inbox
     // recovery normalizes it onto the row. Accept both representations so
     // the Realtime-first path does not silently discard directional permission.
-    const pushPermission = row.push_permission_ciphertext ?? row.payload?.push_permission_ciphertext;
-    if (typeof pushPermission === "string" && typeof deps.handlePushPermission === "function") {
-      await deps.handlePushPermission({
+    const pushCredential = row.push_credential ?? row.payload?.push_credential;
+    const pushSurrogate = row.push_surrogate ?? row.payload?.push_surrogate;
+    if (typeof pushCredential === "string" && typeof pushSurrogate === "string" && typeof deps.handlePushCredential === "function") {
+      await deps.handlePushCredential({
         contact,
-        row: pushPermission === row.push_permission_ciphertext
-          ? row : { ...row, push_permission_ciphertext: pushPermission },
+        row: { ...row, push_credential: pushCredential, push_surrogate: pushSurrogate },
         message
       });
-      diagnostic("push_permission_received", {
+      diagnostic("push_credential_received", {
         inbox_seq: inboxSeq,
         contact_surrogate: contact.contact_surrogate
       });
