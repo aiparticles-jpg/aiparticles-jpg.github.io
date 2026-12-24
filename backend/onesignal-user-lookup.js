@@ -6,7 +6,7 @@ function parseRetryAfterMs(value, now = Date.now()) {
   return Number.isFinite(date) ? Math.max(0, date - now) : 0;
 }
 
-export function createOneSignalUserLookup({
+function createOneSignalUserLookup({
   fetchImpl = globalThis.fetch,
   minIntervalMs = 1100,
   maxRateLimitRetries = 2,
@@ -48,3 +48,4 @@ export function createOneSignalUserLookup({
 
   return { lookup };
 }
+\nmodule.exports = { createOneSignalUserLookup };\n
