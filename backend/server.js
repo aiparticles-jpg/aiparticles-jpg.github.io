@@ -13,22 +13,6 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 const idempotencyCache = new Map();
 const rateCache = new Map();
 
-const oneSignalUserLookup = createOneSignalUserLookup({
-  minIntervalMs: 1100,
-  maxRateLimitRetries: 2,
-  onAttempt: details => {
-    if (details.status === 429) {
-      console.warn(JSON.stringify({
-        event: "onesignal_user_lookup_rate_limited",
-        status: details.status,
-        attempt: details.attempt,
-        retryAfterMs: details.retryAfterMs,
-        elapsedMs: details.elapsedMs
-      }));
-    }
-  }
-});
-
 app.disable("x-powered-by");
 
 app.use(express.json({ limit: "16kb", strict: true }));

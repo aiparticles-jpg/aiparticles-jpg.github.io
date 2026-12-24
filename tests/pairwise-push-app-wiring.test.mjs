@@ -70,6 +70,8 @@ test("App has no legacy UUID Inbox fallback or page-triggered recovery request",
  assert.doesNotMatch(app,/scheduleSupabaseInboxRecovery|requestSupabaseInboxRecovery|recoverSupabaseInbox/);
  assert.doesNotMatch(app,/type:\s*"RECOVER"/);
  assert.match(app,/new SharedWorker\(/);
+ assert.match(app,/getLocalPairwiseContacts/);
+ assert.doesNotMatch(app,/listPairwiseContacts/);
 });
 
 
@@ -88,11 +90,11 @@ test("reverse push permission is signed locally by Supabase and verified by Rend
  const invitation=app.match(/async function createContactInvitationNow\([\s\S]*?\n\}/)?.[0]||"";
  assert.doesNotMatch(outbound,/await getCachedOwnSignedEncryptedPushTarget\(state\.supabaseUserId\)/);
  assert.match(app,/PAIRWISE_PUSH_TARGET_REQUEST/);
- assert.match(app,/await getCachedOwnSignedEncryptedPushTarget\(state\.supabaseUserId\)/);
+ assert.match(app,/await getCachedOwnSignedEncryptedPushTarget\(state\.supabaseUserId,subscriptionId\)/);
  assert.match(runtime,/PAIRWISE_PUSH_TARGET_REQUEST/);
  assert.match(runtime,/PAIRWISE_PUSH_TARGET_RESULT/);
  assert.doesNotMatch(outbound,/await ensureOwnSignedEncryptedPushTarget/);
- assert.match(invitation,/await getCachedOwnSignedEncryptedPushTarget\(state\.supabaseUserId\)/);
+ assert.match(invitation,/await getCachedOwnSignedEncryptedPushTarget\(state\.supabaseUserId,subscriptionId\)/);
  assert.doesNotMatch(invitation,/await ensureOwnSignedEncryptedPushTarget/);
  assert.doesNotMatch(app,/pushBootstrapSignedEncryptedPushTarget/);
  assert.match(runtime,/savePairwisePushPermission\(contact\.contact_surrogate, permissionCiphertext\)/);
@@ -146,7 +148,8 @@ test("push opt-in stays user initiated while Render credential registration runs
  const request=app.match(/async function requestPushPermissionForAction\(action\)\{[\s\S]*?\n\}/)?.[0]||"";
  assert.match(request,/await loginOneSignalUser\(state\.supabaseUserId\)/);
  assert.match(request,/await enableOneSignalPush\(\)/);
- assert.match(request,/void ensureOwnSignedEncryptedPushTarget\(\{retryIfNotReady:action==="explicit_enable_push"\}\)\.then/);
+ assert.match(request,/await getOneSignalSubscriptionId\(\)/);
+ assert.match(request,/handleOneSignalSubscriptionReady\(subscriptionId\)/);
  assert.doesNotMatch(request,/await ensureOwnSignedEncryptedPushTarget/);
  assert.match(app,/await requestPushPermissionForAction\(\"create_invitation\"\)/);
  assert.match(app,/await requestPushPermissionForAction\(\"add_contact\"\);await importContactFromInput\(\)/);

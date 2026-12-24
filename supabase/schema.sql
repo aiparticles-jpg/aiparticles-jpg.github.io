@@ -137,6 +137,8 @@ begin
  return query select v_peer_id,v_sender_surrogate,(p_viewer_id=v_user_a);
 end;
 $function$;
+comment on function private.resolve_pairwise_contact_v1(uuid,text) is
+  'Resolves one already-known viewer-specific surrogate for a single pair; never enumerates or returns a contact list.';
 
 create or replace function public.create_pairwise_invitation_with_payload_v1(
   p_owner_id uuid, p_invitation_hash text, p_invitation_payload jsonb default '{}'::jsonb

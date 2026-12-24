@@ -53,6 +53,15 @@ begin
     select 1 from pg_proc p
     join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public','private')
+      and p.proname in ('list_pairwise_contacts','get_pairwise_contacts_v2')
+  ) then
+    raise exception 'server-side contact-list function must not exist';
+  end if;
+
+  if exists (
+    select 1 from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname in ('public','private')
       and p.proname in (
         'resolve_pairwise_push_sender_surrogate_v1',
         'get_pairwise_sender_heads_v1',
