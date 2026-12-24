@@ -352,7 +352,7 @@ export async function deletePairwiseContact(contactSurrogate, sharedSecret = nul
   }
   if (existingDeletion) {
     outboxStore.put(existingDeletion);
-  } else if (existing) {
+  } else if (existing || sendingMessages.length) {
     outboxStore.put({
       id: deletionId,
       contact_surrogate: contactSurrogate,
