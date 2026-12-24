@@ -159,7 +159,7 @@ async function preparePairwiseOutboxEnvelope(contact, queued) {
 
 /** Send the head item only. Its exact ciphertext, sender_seq and optional push
  * target are persisted before the request and reused unchanged after ambiguity. */
-export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queuedInput, pushBootstrap = null) {
+export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queuedInput, pushBootstrap = null, isContactBeingDeleted = () => false) {
   validateRpcClient(supabase);
   const contact = validateContactAddress(contactInput);
   if (!queuedInput || typeof queuedInput !== "object" ||
@@ -199,14 +199,13 @@ export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queu
     throw error;
   }
   try {
-    if (storedTarget && typeof contact.local_is_canonical_a === "boolean") {
-      await markPairwisePushBootstrapSent(contact.contact_surrogate);
-    }
-    if (typeof contact.local_is_canonical_a === "boolean" &&
-        queued.type === "text" && typeof queued.message_id === "string") {
-      await updatePairwiseConversationDeliveryStatus(
-        contact.contact_surrogate, queued.message_id, "sent", acknowledgement.created_at
-      );
+    if (!isContactBeingDeleted()) {
+      if (storedTarget) await markPairwisePushBootstrapSent(contact.contact_surrogate);
+      if (queued.type === "text" && typeof queued.message_id === "string") {
+        await updatePairwiseConversationDeliveryStatus(
+          contact.contact_surrogate, queued.message_id, "sent", acknowledgement.created_at
+        );
+      }
     }
     await deletePairwiseOutboxMessage(queued.id);
   } catch (error) {
@@ -225,7 +224,7 @@ export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queu
 
 /** Drain one contact in strict sequence. A failed/ambiguous head blocks every
  * later item; only a successful acknowledgement permits advancing the queue. */
-export async function retryPairwiseOutboxMessagesV2(supabase, contactInput, requestPushTarget = null, accessTokenValue = null, isSubscribed = () => true, processContactDeletion = null) {
+export async function retryPairwiseOutboxMessagesV2(supabase, contactInput, requestPushTarget = null, accessTokenValue = null, isSubscribed = () => true, processContactDeletion = null, isContactBeingDeleted = () => false) {
   validateRpcClient(supabase);
   const contact = validateContactAddress(contactInput);
   const results = [];
@@ -285,7 +284,8 @@ export async function retryPairwiseOutboxMessagesV2(supabase, contactInput, requ
     if (!isSubscribed()) break;
     try {
       const acknowledgement = await submitPairwiseOutboxMessageV2(
-        supabase, contact, record, { ...pushBootstrap, accessToken: accessTokenValue }
+        supabase, contact, record, { ...pushBootstrap, accessToken: accessTokenValue },
+        isContactBeingDeleted
       );
       if (record.signed_encrypted_push_target || pushBootstrap?.signedEncryptedPushTarget) bootstrapSent = true;
       results.push({ id: record.id, status: "sent", acknowledgement });
