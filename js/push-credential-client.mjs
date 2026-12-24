@@ -1,7 +1,7 @@
 import { getPairwisePushCredential, setPairwisePushCredential } from "./pairwise-push-credential-store.mjs?v=1";
 
 const UUID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const CREDENTIAL_RE=/^v1\\.[A-Za-z0-9_-]{16}\\.[A-Za-z0-9_-]{22,4096}$/;
+const CREDENTIAL_RE=/^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}$/;
 const RENDER_URL="https://signal-backend-9tai.onrender.com/v2/register";
 const STORAGE_PREFIX="voicelink.push-credential.v1:";
 
