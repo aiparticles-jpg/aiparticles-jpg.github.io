@@ -141,7 +141,7 @@ test("push opt-in stays user initiated while Render credential registration runs
  const request=app.match(/async function requestPushPermissionForAction\(action\)\{[\s\S]*?\n\}/)?.[0]||"";
  assert.match(request,/await loginOneSignalUser\(state\.supabaseUserId\)/);
  assert.match(request,/await enableOneSignalPush\(\)/);
- assert.match(request,/void ensureOwnPushCredential\(\)\.then/);
+ assert.match(request,/void ensureOwnPushCredential\(\{retryIfNotReady:action===\\"explicit_enable_push\\"\}\)\.then/);
  assert.doesNotMatch(request,/await ensureOwnPushCredential/);
  assert.match(app,/await requestPushPermissionForAction\(\"create_invitation\"\)/);
  assert.match(app,/await requestPushPermissionForAction\(\"add_contact\"\);await importContactFromInput\(\)/);
