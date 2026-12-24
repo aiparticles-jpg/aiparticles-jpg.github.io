@@ -1,4 +1,4 @@
-import { getPairwiseSignedEncryptedPushTarget, setPairwiseSignedEncryptedPushTarget } from "./pairwise-signed-encrypted-push-target-store.mjs?v=2";
+import { getPairwiseSignedEncryptedPushTarget, setPairwiseSignedEncryptedPushTarget } from "./pairwise-signed-encrypted-push-target-store.mjs?v=3";
 
 const UUID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SIGNED_ENCRYPTED_PUSH_TARGET_RE=/^v2\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{70}\.[A-Za-z0-9_-]{86}$/;
