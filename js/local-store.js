@@ -780,7 +780,7 @@ export async function markPairwiseOutboxPreparing(messageId) {
     await done;
     return record;
   }
-  if (!["pending", "sending"].includes(record.status) || !record.body ||
+  if (!["pending", "sending"].includes(record.status) || record.blocked_at || !record.body ||
       typeof record.body !== "object" || Array.isArray(record.body)) {
     tx.abort(); try { await done; } catch {}
     throw new Error("Only a pending or definitively rejected sending item with its original body can enter preparing.");
