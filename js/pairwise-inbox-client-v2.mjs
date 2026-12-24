@@ -232,9 +232,8 @@ export async function retryPairwiseOutboxMessagesV2(supabase, contactInput, requ
       await preparePairwiseOutboxEnvelope(contact, record);
       continue;
     }
-    if (record.status === "legacy_requires_reencrypt" ||
-        record.sender_seq == null) {
-      results.push({ id: record.id, status: "blocked", reason: "legacy_requires_reencrypt" });
+    if (record.sender_seq == null) {
+      results.push({ id: record.id, status: "blocked", reason: "missing_sender_seq" });
       break;
     }
     let pushBootstrap = null;

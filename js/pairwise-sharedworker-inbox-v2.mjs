@@ -317,6 +317,11 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
             await deps.writeCursor(cursor);
             continue;
           }
+          if (deps.isContactDeleted?.(row.sender_surrogate)) {
+            cursor = inboxSeq;
+            await deps.writeCursor(cursor);
+            continue;
+          }
           let contact = bySurrogate.get(row.sender_surrogate);
           if (!contact && typeof deps.resolveUnknownContact === "function") {
             diagnostic("unknown_sender_resolution_started", { inbox_seq: inboxSeq, sender_surrogate: row.sender_surrogate });

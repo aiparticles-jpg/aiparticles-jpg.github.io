@@ -202,9 +202,16 @@ export async function savePairwiseContact(contact) {
   if (contact.local_is_canonical_a !== undefined && typeof contact.local_is_canonical_a !== "boolean") {
     throw new TypeError("Pairwise canonical role must be boolean.");
   }
-  const tx = await openTransaction("pairwise_contacts", "readwrite");
+  const tx = await openTransaction(["pairwise_contacts", "pairwise_outbox"], "readwrite");
   const done = transactionDone(tx);
   const store = tx.objectStore("pairwise_contacts");
+  const pendingDeletion = await requestValue(
+    tx.objectStore("pairwise_outbox").get("contact-delete:" + contact.contact_surrogate)
+  );
+  if (pendingDeletion?.operation === "delete_contact") {
+    tx.abort(); try { await done; } catch {}
+    throw new Error("pairwise_contact_deletion_pending");
+  }
   const existing = await requestValue(store.get(contact.contact_surrogate));
   const record = { contact_surrogate: contact.contact_surrogate,
     created_at: existing?.created_at || new Date().toISOString(), updated_at: new Date().toISOString(),
@@ -331,11 +338,27 @@ export async function deletePairwiseContact(contactSurrogate, sharedSecret = nul
     const ownInvitation = await requestValue(metaStore.get("my_invitation"));
     if (ownInvitation?.value?.url === ownInvitationUrlToClear) metaStore.delete("my_invitation");
   }
-  for (const storeName of ["pairwise_conversation", "pairwise_call_history", "pairwise_outbox",
+  const outboxStore = tx.objectStore("pairwise_outbox");
+  const deletionId = "contact-delete:" + contactSurrogate;
+  const existingDeletion = await requestValue(outboxStore.get(deletionId));
+  for (const storeName of ["pairwise_conversation", "pairwise_call_history",
     "pairwise_inbox_pending", "pairwise_quarantine", "pairwise_pending_call_cancel"]) {
     const store = tx.objectStore(storeName);
     const keys = await requestValue(store.index("contact_surrogate").getAllKeys(IDBKeyRange.only(contactSurrogate)));
     for (const key of keys) store.delete(key);
+  }
+  const outboxKeys = await requestValue(outboxStore.index("contact_surrogate").getAllKeys(IDBKeyRange.only(contactSurrogate)));
+  for (const key of outboxKeys) outboxStore.delete(key);
+  if (existingDeletion) {
+    outboxStore.put(existingDeletion);
+  } else if (existing) {
+    outboxStore.put({
+      id: deletionId,
+      contact_surrogate: contactSurrogate,
+      operation: "delete_contact",
+      status: "pending",
+      created_at: Date.now()
+    });
   }
   tx.objectStore("pairwise_sequence").delete(contactSurrogate);
   tx.objectStore("pairwise_transport_sequence").delete(contactSurrogate);
@@ -646,7 +669,56 @@ export async function listPairwiseOutboxMessages(contactSurrogate) {
   const done = transactionDone(tx);
   const records = await requestValue(tx.objectStore("pairwise_outbox").index("contact_surrogate").getAll(contact));
   await done;
-  return records.sort((a, b) => BigInt(a.sequence) < BigInt(b.sequence) ? -1 : BigInt(a.sequence) > BigInt(b.sequence) ? 1 : 0);
+  return records.filter(record => record.operation !== "delete_contact")
+    .sort((a, b) => BigInt(a.sequence) < BigInt(b.sequence) ? -1 : BigInt(a.sequence) > BigInt(b.sequence) ? 1 : 0);
+}
+
+export async function listPairwiseContactDeletionOperations() {
+  const tx = await openTransaction("pairwise_outbox", "readonly");
+  const done = transactionDone(tx);
+  const records = await requestValue(tx.objectStore("pairwise_outbox").getAll());
+  await done;
+  return records.filter(record => record?.operation === "delete_contact" &&
+    PAIRWISE_SURROGATE_RE.test(record.contact_surrogate))
+    .sort((a, b) => Number(a.created_at || 0) - Number(b.created_at || 0));
+}
+
+export async function markPairwiseContactDeletionSending(contactSurrogate) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  const id = "contact-delete:" + contact;
+  const tx = await openTransaction("pairwise_outbox", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_outbox");
+  const record = await requestValue(store.get(id));
+  if (!record || record.operation !== "delete_contact" || record.contact_surrogate !== contact) {
+    tx.abort(); try { await done; } catch {}
+    throw new Error("Pairwise contact deletion operation no longer exists.");
+  }
+  if (record.status === "sending") {
+    await done;
+    return record;
+  }
+  if (record.status !== "pending") {
+    tx.abort(); try { await done; } catch {}
+    throw new Error("Only a pending pairwise contact deletion can transition to sending.");
+  }
+  record.status = "sending";
+  record.sending_at = Date.now();
+  store.put(record);
+  await done;
+  return record;
+}
+
+export async function deletePairwiseContactDeletionOperation(contactSurrogate) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  const id = "contact-delete:" + contact;
+  const tx = await openTransaction("pairwise_outbox", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_outbox");
+  const record = await requestValue(store.get(id));
+  if (record?.operation === "delete_contact" && record.contact_surrogate === contact) store.delete(id);
+  await done;
+  return !!(record?.operation === "delete_contact" && record.contact_surrogate === contact);
 }
 
 export async function savePairwiseOutboxEnvelope(messageId, payload, keyMetadata = {}) {
