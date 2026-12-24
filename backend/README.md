@@ -7,8 +7,8 @@ Render is the only component allowed to handle a OneSignal Subscription ID in pl
 - A OneSignal Subscription ID must never leave Render in plaintext.
 - The Subscription ID is bound inseparably to its owner's real Supabase Auth user ID.
 - The browser never reads `OneSignal.User.PushSubscription.id`.
-- Supabase receives only an opaque encrypted push target. It cannot decrypt that credential or learn the Subscription ID.
-- Render verifies the caller's Supabase Auth access token before issuing credentials, permissions, or accepting a push request.
+- Supabase receives only an opaque encrypted push target. It cannot decrypt the encrypted push target or learn the Subscription ID.
+- Render verifies the caller's Supabase Auth access token before issuing encrypted push targets and permissions, or accepting a push request.
 - Only Render decrypts the encrypted push target, verifies the owner binding, and calls OneSignal.
 - The shareable invitation contains only the one-time invitation ID. The encrypted push target is stored in the invitation's protected server-side payload.
 
@@ -19,7 +19,7 @@ Render is the only component allowed to handle a OneSignal Subscription ID in pl
 3. After the user grants permission and the SDK opts in, the browser sends only its Supabase access token to `POST /v2/register`.
 4. Render verifies that token with Supabase Auth, looks up the OneSignal User by `external_id=user.id`, obtains the enabled Web Push Subscription ID, and encrypts `(owner_user_id, subscription_id)` using the Render-only key.
 5. Render returns only the opaque encrypted push target. The browser stores and forwards the encrypted push target without opening it.
-6. Invitation creation sends the signed opaque credential to the Supabase Edge Function, which verifies Render's signature locally and stores it in the protected invitation payload without contacting Render. Redemption verifies the signature again against the invitation's actual owner ID.
+6. Invitation creation sends the signed opaque credential to the Supabase Edge Function, which verifies Render's signature locally and stores the encrypted push target in the protected invitation payload without contacting Render. Redemption verifies the encrypted push target signature again against the invitation's actual owner ID.
 7. The invitation URL itself still contains only the one-time `invitation_id`.
 
 This ordering is enforced in the application: Auth identity is established first, OneSignal is logged in with that identity second, and Render registration happens only after that and after Web Push is subscribed.
@@ -33,7 +33,7 @@ This ordering is enforced in the application: Auth identity is established first
 - The signed permission JSON contains `v`, `encrypted_push_target`, and `sender_surrogate_for_recipient`. The sender UUID is signed as external context rather than duplicated in the JSON. Render verifies the permission signature using Supabase's public key.
 - At push delivery, Render verifies the Supabase permission signature, verifies the embedded Render encrypted-push-target signature, decrypts the encrypted push target with its AES key, checks the authenticated sender binding, and submits the notification to OneSignal.
 - The database stores/transports the signed permission payload containing the opaque encrypted push target. The Subscription ID remains encrypted and the browser never receives it.
-- The existing one-time-per-contact bootstrap marker is set only after message submission succeeds. Later messages do not repeat the credential.
+- The existing one-time-per-contact bootstrap marker is set only after message submission succeeds. Later messages do not repeat the encrypted push target.
 - Render does not query Supabase during push delivery.
 
 ## Render endpoints
@@ -63,7 +63,7 @@ Required environment variables:
 - `SUPABASE_URL` — VoiceLink Supabase project URL.
 - `SUPABASE_PUBLISHABLE_KEY` or `SUPABASE_ANON_KEY` — Supabase publishable/anon key used by Render to verify access tokens through Auth.
 
-Secrets must remain on Render. Never put them in frontend code or commit them to the repository. Do not log Subscription IDs, decrypted credentials, ciphertexts, user IDs, request bodies, or OneSignal response bodies.
+Secrets must remain on Render. Never put them in frontend code or commit them to the repository. Do not log Subscription IDs, decrypted push-target payloads, ciphertexts, user IDs, request bodies, or OneSignal response bodies.
 
 ## Supabase Edge Function secrets
 
