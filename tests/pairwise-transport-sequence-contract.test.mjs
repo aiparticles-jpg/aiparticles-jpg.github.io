@@ -72,12 +72,25 @@ test("Outbox is queued locally and submitted only by the SUBSCRIBED queue proces
   assert.match(runtime, /outboxDrainRequested\.delete\(key\)/);
 });
 
-test("push target is frozen atomically at pending -> sending", () => {
-  assert.match(store, /export async function markPairwiseOutboxSending/);
-  assert.match(store, /export async function markPairwiseOutboxBlocked/);
-  assert.match(store, /record\.status !== "pending"/);
-  assert.match(store, /record\.signed_encrypted_push_target = signedEncryptedPushTarget/);
-  assert.match(client, /markPairwiseOutboxSending\(queued\.id, target\)/);
+test("Outbox follows pending -> preparing -> sending and preserves plaintext until acknowledgement", () => {
+  assert.match(store, /status: "pending", created_at: Date\.now\(\)/);
+  assert.match(store, /export async function markPairwiseOutboxPreparing/);
+  assert.match(store, /record\.status = "preparing"/);
+  assert.match(store, /export async function savePairwiseOutboxEnvelope/);
+  const saveStart = store.indexOf("export async function savePairwiseOutboxEnvelope(");
+  const sendStart = store.indexOf("export async function markPairwiseOutboxSending(", saveStart);
+  const save = store.slice(saveStart, sendStart);
+  assert.match(save, /record\.payload = payload/);
+  assert.match(save, /record\.status = "preparing"/);
+  assert.doesNotMatch(save, /delete record\.body/);
+  assert.match(store, /record\.status !== "preparing"/);
+  assert.match(store, /record\.status = "sending"/);
+  assert.match(client, /markPairwiseOutboxPreparing\(sendRecord\.id\)/);
+  assert.match(client, /preparePairwiseOutboxEnvelope\(contact, sendRecord\)/);
+  assert.match(client, /markPairwiseOutboxSending\(\s*sendRecord\.id/);
+  assert.match(client, /if \(queued\.status !== "sending"\)/);
+  assert.match(client, /await markPairwiseOutboxPreparing\(record\.id\)/);
+  assert.match(runtime, /item\.status === "ambiguous" \|\| item\.status === "preparing"/);
   assert.doesNotMatch(app, /pushBootstrapSignedEncryptedPushTarget/);
   assert.match(runtime, /PAIRWISE_PUSH_TARGET_REQUEST/);
 });
