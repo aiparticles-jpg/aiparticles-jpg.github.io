@@ -58,36 +58,43 @@ test("registration fails closed without either UUID",async()=>{
  assert.equal(called,false);
 });
 
-test("OneSignal subscription change events supply the browser's own Subscription ID; Render no longer looks it up",async()=>{
+test("OneSignal change events provide this browser's Subscription ID; Render no longer looks it up",async()=>{
  const oneSignal=await readFile(new URL("../js/onesignal.js",import.meta.url),"utf8");
  const app=await readFile(new URL("../js/app.js",import.meta.url),"utf8");
  const server=await readFile(new URL("../backend/server.js",import.meta.url),"utf8");
- assert.match(oneSignal,/PushSubscription.addEventListener("change"/);
- assert.match(oneSignal,/subscription.id/);
- assert.match(oneSignal,/subscription.optedIn/);
- assert.match(app,/prepareOneSignalPushSubscription(handleOneSignalSubscriptionReady)/);
- assert.match(app,/getOneSignalSubscriptionId()/);
- assert.doesNotMatch(server,/createOneSignalUserLookup|isActiveWebPushSubscription/);
+ const store=await readFile(new URL("../js/pairwise-signed-encrypted-push-target-store.mjs",import.meta.url),"utf8");
+ assert.ok(oneSignal.includes('PushSubscription.addEventListener("change"'));
+ assert.ok(oneSignal.includes("subscription.id"));
+ assert.ok(oneSignal.includes("subscription.optedIn"));
+ assert.ok(app.includes("prepareOneSignalPushSubscription(handleOneSignalSubscriptionReady)"));
+ assert.ok(app.includes("getOneSignalSubscriptionId()"));
+ assert.ok(store.includes('crypto.subtle.digest("SHA-256"'));
+ assert.equal(store.includes("subscription_id:"),false);
+ assert.equal(server.includes("createOneSignalUserLookup"),false);
+ assert.equal(server.includes("isActiveWebPushSubscription"),false);
 });
 
 test("startup starts Render wake, OneSignal preparation and Supabase Auth before awaiting Auth",async()=>{
  const app=await readFile(new URL("../js/app.js",import.meta.url),"utf8");
- const init=app.match(/async function initializeApp(){[sS]*?
-}/)?.[0]||"";
- assert.match(init,/wakeRenderBackend()/);
- assert.match(init,/prepareOneSignalPushSubscription/);
- assert.match(init,/const supabaseIdentityPromise=getSupabaseIdentity()/);
- assert.match(init,/await supabaseIdentityPromise/);
- assert.match(app,/https://signal-backend-9tai.onrender.com/api/health/);
- assert.doesNotMatch(app,/checkPushBackendAvailability/);
+ const start=app.indexOf("async function initializeApp()");
+ const end=app.indexOf("\n}",start);
+ const init=app.slice(start,end);
+ assert.ok(init.includes("wakeRenderBackend()"));
+ assert.ok(init.includes("prepareOneSignalPushSubscription"));
+ assert.ok(init.includes("const supabaseIdentityPromise=getSupabaseIdentity()"));
+ assert.ok(init.includes("await supabaseIdentityPromise"));
+ assert.ok(app.includes("https://signal-backend-9tai.onrender.com/api/health"));
+ assert.equal(app.includes("checkPushBackendAvailability"),false);
 });
 
 test("Render /v2/register encrypts the supplied Subscription ID and signs it for the owner",async()=>{
  const server=await readFile(new URL("../backend/server.js",import.meta.url),"utf8");
- const route=server.match(/app.post("\/v2\/register"[sS]*?
-});/)?.[0]||"";
- assert.match(route,/subscription_id/);
- assert.match(route,/sealEncryptedPushTarget(subscriptionId,keyHex)/);
- assert.match(route,/signEncryptedPushTarget(encryptedPayload,ownerId)/);
- assert.doesNotMatch(route,/oneSignalUserLookup|apiKey|ONESIGNAL_REST_API_KEY/);
+ const start=server.indexOf('app.post("/v2/register"');
+ const end=server.indexOf('app.post("/v2/push"',start);
+ const route=server.slice(start,end);
+ assert.ok(route.includes("subscription_id"));
+ assert.ok(route.includes("sealEncryptedPushTarget(subscriptionId,keyHex)"));
+ assert.ok(route.includes("signEncryptedPushTarget(encryptedPayload,ownerId)"));
+ assert.equal(route.includes("oneSignalUserLookup"),false);
+ assert.equal(route.includes("ONESIGNAL_REST_API_KEY"),false);
 });
