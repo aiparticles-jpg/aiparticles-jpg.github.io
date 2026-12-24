@@ -5,10 +5,12 @@ import {
   markPairwiseOutboxBlocked,
   deletePairwiseOutboxMessage,
   listPairwiseOutboxMessages,
+  markPairwiseContactDeletionSending,
+  deletePairwiseContactDeletionOperation,
   addPairwiseConversationEvent,
   updatePairwiseConversationDeliveryStatus,
   markPairwisePushBootstrapSent
-} from "./local-store.js?v=64";
+} from "./local-store.js?v=71";
 import {
   encryptPairwiseEnvelopeV2,
   decryptPairwiseEnvelopeV2
@@ -17,10 +19,15 @@ import { fingerprintKeyMaterial, fingerprintPairwiseDerivedKey } from "./key-dia
 
 const SURROGATE_RE = /^[0-9a-f]{16}$/;
 
+function validateContactAddress(contact) {
+  if (!contact || typeof contact !== "object" || !SURROGATE_RE.test(contact.contact_surrogate)) {
+    throw new TypeError("A valid pairwise contact address is required.");
+  }
+  return contact;
+}
 function validateContact(contact) {
-  if (!contact || typeof contact !== "object" ||
-      !SURROGATE_RE.test(contact.contact_surrogate) ||
-      typeof contact.local_is_canonical_a !== "boolean" ||
+  validateContactAddress(contact);
+  if (typeof contact.local_is_canonical_a !== "boolean" ||
       typeof contact.shared_secret !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(contact.shared_secret)) {
     throw new TypeError("A complete pairwise contact with shared key and canonical role is required.");
   }
@@ -152,15 +159,16 @@ async function preparePairwiseOutboxEnvelope(contact, queued) {
 
 /** Send the head item only. Its exact ciphertext, sender_seq and optional push
  * target are persisted before the request and reused unchanged after ambiguity. */
-export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queuedInput, pushBootstrap = null) {
+export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queuedInput, pushBootstrap = null, isContactBeingDeleted = () => false) {
   validateRpcClient(supabase);
-  const contact = validateContact(contactInput);
+  const contact = validateContactAddress(contactInput);
   if (!queuedInput || typeof queuedInput !== "object" ||
       queuedInput.contact_surrogate !== contact.contact_surrogate ||
       typeof queuedInput.id !== "string") {
     throw new TypeError("A matching pairwise outbox item is required.");
   }
   let queued = queuedInput;
+  if (queued.status === "preparing") validateContact(contact);
   if (queued.sender_seq == null) {
     throw new Error("pairwise_outbox_missing_sender_seq");
   }
@@ -191,11 +199,13 @@ export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queu
     throw error;
   }
   try {
-    if (storedTarget) await markPairwisePushBootstrapSent(contact.contact_surrogate);
-    if (queued.type === "text" && typeof queued.message_id === "string") {
-      await updatePairwiseConversationDeliveryStatus(
-        contact.contact_surrogate, queued.message_id, "sent", acknowledgement.created_at
-      );
+    if (!isContactBeingDeleted()) {
+      if (storedTarget) await markPairwisePushBootstrapSent(contact.contact_surrogate);
+      if (queued.type === "text" && typeof queued.message_id === "string") {
+        await updatePairwiseConversationDeliveryStatus(
+          contact.contact_surrogate, queued.message_id, "sent", acknowledgement.created_at
+        );
+      }
     }
     await deletePairwiseOutboxMessage(queued.id);
   } catch (error) {
@@ -214,9 +224,9 @@ export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queu
 
 /** Drain one contact in strict sequence. A failed/ambiguous head blocks every
  * later item; only a successful acknowledgement permits advancing the queue. */
-export async function retryPairwiseOutboxMessagesV2(supabase, contactInput, requestPushTarget = null, accessTokenValue = null, isSubscribed = () => true) {
+export async function retryPairwiseOutboxMessagesV2(supabase, contactInput, requestPushTarget = null, accessTokenValue = null, isSubscribed = () => true, processContactDeletion = null, isContactBeingDeleted = () => false) {
   validateRpcClient(supabase);
-  const contact = validateContact(contactInput);
+  const contact = validateContactAddress(contactInput);
   const results = [];
   let bootstrapSent = !!contact.push_bootstrap_sent_at;
   while (true) {
@@ -224,11 +234,52 @@ export async function retryPairwiseOutboxMessagesV2(supabase, contactInput, requ
     const records = await listPairwiseOutboxMessages(contact.contact_surrogate);
     const record = records[0];
     if (!record) break;
+    const deletionQueued = records.some(item => item.operation === "delete_contact");
     if (record.blocked_at) {
+      if (deletionQueued && record.operation !== "delete_contact") {
+        try {
+          await deletePairwiseOutboxMessage(record.id);
+          results.push({ id: record.id, status: "discarded", reason: "definitive_rejection_before_contact_deletion" });
+          continue;
+        } catch (error) {
+          results.push({ id: record.id, status: "blocked", error: String(error?.message || error) });
+          break;
+        }
+      }
       results.push({ id: record.id, status: "blocked", reason: record.blocked_reason || "definitive_submit_rejection" });
       break;
     }
+    if (record.operation === "delete_contact") {
+      if (typeof processContactDeletion !== "function") {
+        results.push({ id: record.id, status: "blocked", reason: "delete_contact_dispatcher_missing" });
+        break;
+      }
+      try {
+        await markPairwiseContactDeletionSending(contact.contact_surrogate);
+        if (!isSubscribed()) break;
+        await processContactDeletion(contact.contact_surrogate);
+        await deletePairwiseContactDeletionOperation(contact.contact_surrogate);
+        results.push({ id: record.id, status: "deleted" });
+      } catch (error) {
+        const ambiguous = error?.pairwiseSubmitAmbiguous === true;
+        if (!ambiguous) {
+          try { await markPairwiseOutboxBlocked(record.id, String(error?.message || error)); }
+          catch (persistError) {
+            results.push({ id: record.id, status: "blocked", error: String(persistError?.message || persistError) });
+            break;
+          }
+        }
+        results.push({
+          id: record.id,
+          status: ambiguous ? "ambiguous" : "blocked",
+          error: String(error?.message || error)
+        });
+        break;
+      }
+      continue;
+    }
     if (record.status === "preparing") {
+      validateContact(contact);
       await preparePairwiseOutboxEnvelope(contact, record);
       continue;
     }
@@ -245,12 +296,23 @@ export async function retryPairwiseOutboxMessagesV2(supabase, contactInput, requ
     if (!isSubscribed()) break;
     try {
       const acknowledgement = await submitPairwiseOutboxMessageV2(
-        supabase, contact, record, { ...pushBootstrap, accessToken: accessTokenValue }
+        supabase, contact, record, { ...pushBootstrap, accessToken: accessTokenValue },
+        isContactBeingDeleted
       );
       if (record.signed_encrypted_push_target || pushBootstrap?.signedEncryptedPushTarget) bootstrapSent = true;
       results.push({ id: record.id, status: "sent", acknowledgement });
     } catch (error) {
       const ambiguous = error?.pairwiseSubmitAmbiguous === true;
+      if (!ambiguous && deletionQueued) {
+        try {
+          await deletePairwiseOutboxMessage(record.id);
+          results.push({ id: record.id, status: "discarded", reason: "definitive_rejection_before_contact_deletion" });
+          continue;
+        } catch (cleanupError) {
+          results.push({ id: record.id, status: "blocked", error: String(cleanupError?.message || cleanupError) });
+          break;
+        }
+      }
       if (!ambiguous) {
         try { await markPairwiseOutboxBlocked(record.id, String(error?.message || error)); }
         catch (persistError) {
