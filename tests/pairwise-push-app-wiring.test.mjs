@@ -77,9 +77,9 @@ test("reverse push permission is issued by Render from the opaque owner credenti
  assert.match(app,/const bootstrapAlreadySent=!!contact\.push_bootstrap_sent_at/);
  const outbound=app.match(/async function publishPairwiseTypedMessageInWorker\([\s\S]*?\n\}/)?.[0]||"";
  const invitation=app.match(/async function createContactInvitationNow\([\s\S]*?\n\}/)?.[0]||"";
- assert.match(outbound,/getCachedOwnPushCredential\(state\.supabaseUserId\)/);
+ assert.match(outbound,/await getCachedOwnPushCredential\(state\.supabaseUserId\)/);
  assert.doesNotMatch(outbound,/await ensureOwnPushCredential/);
- assert.match(invitation,/getCachedOwnPushCredential\(state\.supabaseUserId\)/);
+ assert.match(invitation,/await getCachedOwnPushCredential\(state\.supabaseUserId\)/);
  assert.doesNotMatch(invitation,/await ensureOwnPushCredential/);
  assert.match(app,/let ownPushCredentialRegistrationInFlight=null/);
  assert.match(app,/void ensureOwnPushCredential\(\)\.then/);
