@@ -6,7 +6,7 @@ const SIGNED_ENCRYPTED_PUSH_TARGET_RE = /^v2\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{7
 
 function fail(message) { throw new Error(message); }
 
-async function hashInvitationId(invitationId) {
+export async function hashPairwiseInvitationId(invitationId) {
   const digest = new Uint8Array(await crypto.subtle.digest(
     "SHA-256", new TextEncoder().encode(invitationId)
   ));
@@ -42,7 +42,7 @@ export async function createPairwiseInvitation(supabase, options = {}) {
   const invitationId = btoa(String.fromCharCode(...invitationBytes))
     .replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/g, "");
   if (!INVITATION_ID_RE.test(invitationId)) fail("invalid_generated_invitation_id");
-  const invitationHash = await hashInvitationId(invitationId);
+  const invitationHash = await hashPairwiseInvitationId(invitationId);
 
   const {data:authData,error:authError}=await supabase.auth.getSession();
   if(authError)throw authError;
@@ -63,7 +63,7 @@ export async function inspectPairwiseInvitation(supabase, invitationPackage) {
   if (!supabase?.functions || typeof supabase.functions.invoke !== "function") fail("supabase_functions_client_required");
   const parsed=typeof invitationPackage==="string"?{invitation_id:invitationPackage}:parsePairwiseInvitationPackage(invitationPackage);
   if(!INVITATION_ID_RE.test(parsed.invitation_id))fail("invalid_invitation_id");
-  const invitationHash=await hashInvitationId(parsed.invitation_id);
+  const invitationHash=await hashPairwiseInvitationId(parsed.invitation_id);
   const {data,error}=await supabase.functions.invoke("redeem-pairwise-invitation",{
     body:{invitation_hash:invitationHash,preview:true}
   });
@@ -79,7 +79,7 @@ export async function redeemPairwiseInvitation(supabase, invitationPackage) {
   if (!supabase?.functions || typeof supabase.functions.invoke !== "function") fail("supabase_functions_client_required");
   const parsed=typeof invitationPackage==="string"?{invitation_id:invitationPackage}:parsePairwiseInvitationPackage(invitationPackage);
   if(!INVITATION_ID_RE.test(parsed.invitation_id))fail("invalid_invitation_id");
-  const invitationHash=await hashInvitationId(parsed.invitation_id);
+  const invitationHash=await hashPairwiseInvitationId(parsed.invitation_id);
   const {data,error}=await supabase.functions.invoke("redeem-pairwise-invitation",{body:{invitation_hash:invitationHash}});
   if(error)throw error;
   if(data?.ok!==true||!SURROGATE_RE.test(data.contact_surrogate)||
