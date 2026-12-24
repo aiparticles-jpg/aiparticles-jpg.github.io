@@ -127,6 +127,22 @@ function classifyPairwiseSubmitError(error) {
   return error?.pairwiseSubmitAmbiguous === true ? "ambiguous" : "definitive";
 }
 
+/** Encrypt a preparing item and persist its stable envelope before any send
+ * metadata (including the optional push target) is chosen. */
+async function preparePairwiseOutboxEnvelope(contact, queued) {
+  if (queued.status !== "preparing") return queued;
+  if (!queued.body || typeof queued.body !== "object") {
+    throw new Error("pairwise_outbox_preparing_body_missing");
+  }
+  const message = { type: queued.type, seq: queued.sequence, body: queued.body };
+  const envelope = await encryptPairwiseEnvelopeV2({
+    sharedSecret: contact.shared_secret,
+    localIsCanonicalA: contact.local_is_canonical_a,
+    message
+  });
+  return savePairwiseOutboxEnvelope(queued.id, envelope);
+}
+
 /** Send the head item only. Its exact ciphertext, sender_seq and optional push
  * target are persisted before the request and reused unchanged after ambiguity. */
 export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queuedInput, pushBootstrap = null) {
@@ -142,14 +158,8 @@ export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queu
     throw new Error("pairwise_outbox_missing_sender_seq");
   }
   const senderSeq = decimal(queued.sender_seq, "sender sequence", true);
-  if (queued.status === "preparing" && queued.body && typeof queued.body === "object") {
-    const message = { type: queued.type, seq: queued.sequence, body: queued.body };
-    const envelope = await encryptPairwiseEnvelopeV2({
-      sharedSecret: contact.shared_secret,
-      localIsCanonicalA: contact.local_is_canonical_a,
-      message
-    });
-    queued = await savePairwiseOutboxEnvelope(queued.id, envelope);
+  if (queued.status === "preparing") {
+    queued = await preparePairwiseOutboxEnvelope(contact, queued);
   }
   if (queued.status === "pending") {
     const target = typeof pushBootstrap?.signedEncryptedPushTarget === "string"
@@ -211,8 +221,12 @@ export async function retryPairwiseOutboxMessagesV2(supabase, contactInput, requ
       results.push({ id: record.id, status: "blocked", reason: record.blocked_reason || "definitive_submit_rejection" });
       break;
     }
+    if (record.status === "preparing") {
+      await preparePairwiseOutboxEnvelope(contact, record);
+      continue;
+    }
     if (record.status === "legacy_requires_reencrypt" ||
-        (record.sender_seq == null && !(record.status === "preparing" && record.body && typeof record.body === "object"))) {
+        record.sender_seq == null) {
       results.push({ id: record.id, status: "blocked", reason: "legacy_requires_reencrypt" });
       break;
     }

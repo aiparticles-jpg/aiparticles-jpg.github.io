@@ -33,6 +33,7 @@ let channel = null;
 let userId = null;
 let accessToken = null;
 let realtimeStatus = "WAITING";
+let subscribedGeneration = 0;
 let connectTail = Promise.resolve();
 const stats = { realtime: 0, recovery: 0, processed: 0, duplicates: 0, blocked: 0 };
 
@@ -257,11 +258,12 @@ function requestPairwisePushTarget(preferredPort = null) {
   });
 }
 async function drainPairwiseOutboxForContact(contact, preferredPort = null) {
-  if (!client || !userId || realtimeStatus !== "SUBSCRIBED" ||
+  if (!client || !userId || realtimeStatus !== "SUBSCRIBED" || connectedPorts.size === 0 ||
       !contact || typeof contact.contact_surrogate !== "string") return [];
   const key = contact.contact_surrogate;
   if (outboxAwaitingSubscribe.has(key) || outboxDefinitiveBlocked.has(key)) return [];
   if (outboxDrainPromises.has(key)) return outboxDrainPromises.get(key);
+  const generationAtStart = subscribedGeneration;
   const task = (async () => {
     const currentContact = (await listPairwiseContacts()).find(item => item.contact_surrogate === key);
     if (!currentContact) return [];
@@ -294,10 +296,21 @@ async function drainPairwiseOutboxForContact(contact, preferredPort = null) {
   })();
   outboxDrainPromises.set(key, task);
   try { return await task; }
-  finally { if (outboxDrainPromises.get(key) === task) outboxDrainPromises.delete(key); }
+  finally {
+    if (outboxDrainPromises.get(key) === task) outboxDrainPromises.delete(key);
+    // If SUBSCRIBED returned while an older request was still unresolved, the
+    // ambiguous result can be retried now; otherwise wait for the next event.
+    if (outboxAwaitingSubscribe.has(key) && subscribedGeneration > generationAtStart &&
+        realtimeStatus === "SUBSCRIBED") {
+      outboxAwaitingSubscribe.delete(key);
+      void drainPairwiseOutboxForContact(contact, preferredPort).catch(error => broadcast("WORKER_ERROR", {
+        message: "Pairwise Outbox retry after concurrent SUBSCRIBED: " + String(error?.message || error).slice(0, 300)
+      }));
+    }
+  }
 }
 async function retryPairwiseOutboxes() {
-  if (!client || !userId || realtimeStatus !== "SUBSCRIBED") return [];
+  if (!client || !userId || realtimeStatus !== "SUBSCRIBED" || connectedPorts.size === 0) return [];
   // A new SUBSCRIBED transition is the sole automatic retry trigger for an
   // ambiguous head. Definitive SQL rejections remain blocked.
   outboxAwaitingSubscribe.clear();
@@ -388,6 +401,7 @@ async function connect(port, id, token) {
           broadcast("WORKER_ERROR", { message: "Pairwise Realtime " + status + ": " + JSON.stringify(errorDetails).slice(0, 900) });
         }
         if (status === "SUBSCRIBED") {
+          subscribedGeneration++;
           void enqueue(() => recoverPairwiseInbox("SUBSCRIBED")).catch(error => broadcast("WORKER_ERROR", {
             message: "Pairwise Inbox recovery after SUBSCRIBED: " + String(error?.message || error).slice(0, 300)
           }));
@@ -420,6 +434,11 @@ async function connect(port, id, token) {
   // access, has completed successfully.
   connectedPorts.add(port);
   send(port, "CONNECTED", { cursor, snapshot: snapshot() });
+  if (realtimeStatus === "SUBSCRIBED") {
+    void retryPairwiseOutboxes().catch(error => broadcast("WORKER_ERROR", {
+      message: "Pairwise Outbox retry after page CONNECT: " + String(error?.message || error).slice(0, 300)
+    }));
+  }
 }
 function detachPort(port, reason = "MessagePort отключён.") {
   ports.delete(port);
