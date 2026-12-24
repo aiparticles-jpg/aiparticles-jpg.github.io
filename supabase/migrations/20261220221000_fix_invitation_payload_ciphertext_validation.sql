@@ -11,7 +11,7 @@ begin
   if p_owner_id is null then
     raise exception 'owner_required' using errcode='22023';
   end if;
-  if p_invitation_hash is null or p_invitation_hash !~ '^[0-9a-f]{64}
+  if p_invitation_hash is null or length(p_invitation_hash) <> 64 or p_invitation_hash !~ ('^[0-9a-f]{64}' || chr(36)) then
     raise exception 'invalid_invitation_hash' using errcode='22023';
   end if;
   if p_invitation_payload is null
@@ -21,7 +21,7 @@ begin
   end if;
   if p_invitation_payload ? 'push_subscription_ciphertext' and
      (jsonb_typeof(p_invitation_payload->'push_subscription_ciphertext') <> 'string'
-      or (p_invitation_payload->>'push_subscription_ciphertext') !~ '^v1[.][A-Za-z0-9_-]{16}[.][A-Za-z0-9_-]+
+      or (p_invitation_payload->>'push_subscription_ciphertext') !~ ('^v1[.][A-Za-z0-9_-]{16}[.][A-Za-z0-9_-]+' || chr(36))) then
     raise exception 'invalid_push_subscription_ciphertext' using errcode='22023';
   end if;
   insert into private.pairwise_invitation_bindings(token_hash,owner_id,invitation_payload)
@@ -39,7 +39,7 @@ $function$;
   end if;
   if p_invitation_payload ? 'push_subscription_ciphertext' and
      (jsonb_typeof(p_invitation_payload->'push_subscription_ciphertext') <> 'string'
-      or (p_invitation_payload->>'push_subscription_ciphertext') !~ '^v1[.][A-Za-z0-9_-]{16}[.][A-Za-z0-9_-]+
+      or (p_invitation_payload->>'push_subscription_ciphertext') !~ ('^v1[.][A-Za-z0-9_-]{16}[.][A-Za-z0-9_-]+' || chr(36))) then
 ) then
     raise exception 'invalid_push_subscription_ciphertext' using errcode='22023';
   end if;
@@ -66,7 +66,7 @@ $function$;
   end if;
   if p_invitation_payload ? 'push_subscription_ciphertext' and
      (jsonb_typeof(p_invitation_payload->'push_subscription_ciphertext') <> 'string'
-      or (p_invitation_payload->>'push_subscription_ciphertext') !~ '^v1[.][A-Za-z0-9_-]{16}[.][A-Za-z0-9_-]+
+      or (p_invitation_payload->>'push_subscription_ciphertext') !~ ('^v1[.][A-Za-z0-9_-]{16}[.][A-Za-z0-9_-]+' || chr(36))) then
 ) then
     raise exception 'invalid_push_subscription_ciphertext' using errcode='22023';
   end if;
