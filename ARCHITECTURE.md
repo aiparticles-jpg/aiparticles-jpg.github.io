@@ -31,26 +31,30 @@ The invitation flow has two distinct server operations: a non-consuming preview 
 
 #### Invitation creation (A)
 
-1. A is the invitation creator. The browser requests a new invitation from the `create-pairwise-invitation` Edge Function.
-2. The invitation package contains the version, the random 256-bit `invitation_id`, and an optional display name. The invitation ID is the shared bootstrap secret.
-3. A stores the issued invitation ID in the local issued-invitations store and keeps the invitation URL locally. The server stores a hash of the invitation ID and the invitation binding/payload; it does not store the raw invitation secret.
-4. No pairwise contact or directional contact surrogate is created for A at this point.
+1. A is the invitation creator. The browser requests a new invitation from the `create-pairwise-invitation` Edge Function. The request does **not** contain `user_id` or `owner_id`.
+2. The Edge Function validates the Supabase access token by calling Supabase Auth `getUser()`. Supabase derives the authenticated creator's user ID from that verified token. The client does not choose or submit the creator's ID. The Edge Function passes that server-derived ID to the invitation-creation RPC as `p_owner_id`.
+3. The invitation package contains the version, the random 256-bit `invitation_id`, and an optional display name. The invitation ID is the shared bootstrap secret.
+4. A stores the issued invitation ID in the local issued-invitations store and keeps the invitation URL locally. **The raw `invitation_id` must never be sent to Supabase.** The browser computes its SHA-256 hash and sends only that hash to the Edge Function; the Edge Function passes only the hash to the RPC. Supabase stores the hash and invitation binding/payload, never the raw invitation secret.
+5. No pairwise contact or directional contact surrogate is created for A at this point.
+
+**Implementation conformance note:** the current `create-pairwise-invitation` Edge Function does derive the creator ID from the verified Auth token and does not accept a client-supplied owner ID. The current redemption Edge Function, however, still accepts raw `invitation_id` and passes it to service RPCs. That redemption path does not satisfy the hash-only rule above and must be corrected before the implementation can be called compliant.
 
 #### Preview and name matching (B)
 
-1. B opens, pastes, or scans the invitation. The browser parses and validates the invitation package locally.
-2. While checking whether the proposed contact already exists, the browser may call `inspectPairwiseInvitation()`. This invokes `redeem-pairwise-invitation` with `preview: true`.
-3. The preview RPC checks that the invitation binding exists, that B is not its owner, and whether a pairwise relationship between A and B already exists. It returns the surrogate addressed to B for that existing pair, or null if no pair exists yet.
+1. B opens, pastes, or scans the invitation. The browser parses and validates the invitation package locally and computes SHA-256 of the raw invitation secret.
+2. While checking whether the proposed contact already exists, the browser may call `inspectPairwiseInvitation()`. The request sends only the invitation hash, never the raw `invitation_id`. This invokes `redeem-pairwise-invitation` with `preview: true`.
+3. The Edge Function validates B's Supabase access token with Auth `getUser()`; Supabase derives B's user ID from the verified token. The client does not submit B's user ID. The preview RPC checks the invitation hash, that B is not its owner, and whether a pairwise relationship between A and B already exists. It returns the surrogate addressed to B for that existing pair, or null if no pair exists yet.
 4. Preview does not redeem the invitation, create a pair, consume the invitation, or save a contact. A preview failure is shown as a failed invitation check; the client does not treat it as a successful import.
 
 #### Explicit redemption and local save (B)
 
 1. B chooses a display name and explicitly presses **Add** (or **Update** for an existing local contact).
-2. The browser calls `resolveRedeemedPairwiseContact()`, which calls `redeemPairwiseInvitation()`. This invokes the same Edge Function without `preview: true`.
-3. The Edge Function validates B's anonymous Auth session, obtains the invitation payload needed for redemption, and calls the redemption RPC. The RPC consumes the one-time invitation binding and creates the pair if it does not already exist. The response supplies B's contact surrogate, the canonical-side flag, whether the pair was newly created, and any signed push permission.
-4. The browser reconciles the result with its latest local contacts. If this is a new pair, the invitation ID becomes the initial local shared secret. If the pair already exists, the existing local shared secret and canonical-side role are retained; a newly returned push permission may replace the old one. A missing local record for a server-existing pair is not silently reconstructed with a new secret.
-5. B saves or updates the local contact first. Only after that local save succeeds does the browser enqueue the ordinary encrypted Pairwise Inbox message `PAIRWISE_CONTACT_LINKED`, with the exact body `{ "invitation_id": "<the invitation ID B redeemed>" }`. It is not a plaintext database event and is not a chat text message.
-6. If local contact persistence fails, this encrypted linking message is not sent. If the send is temporarily unavailable, it follows the normal Pairwise Outbox/Inbox delivery path.
+2. The browser calls `resolveRedeemedPairwiseContact()`, which calls `redeemPairwiseInvitation()`. It sends only SHA-256 of the invitation secret; the raw `invitation_id` must not be sent to Supabase. This invokes the same Edge Function without `preview: true`.
+3. The Edge Function validates B's Supabase access token by calling Auth `getUser()` and requires an anonymous Auth user. It obtains B's user ID from the verified Auth result; the client does not pass that ID. The Edge Function looks up the invitation using the hash and obtains its server-stored owner ID and payload. It verifies the owner's push credential against that owner ID, then calls the redemption RPC with the invitation hash and the server-derived redeemer ID. The RPC atomically consumes the one-time invitation binding and creates the pair if it does not already exist.
+4. **How the push permission is created:** after the RPC succeeds, the Edge Function itself constructs the directional permission using server-known values: the invitation owner's ID and credential from the stored invitation record, B's ID from the verified Auth token, and the directional surrogate returned by the RPC. It signs that permission with Supabase's `PUSH_PERMISSION_SIGNING_PRIVATE_KEY`. The permission is therefore issued by Supabase; the client does not supply or choose its owner ID, sender ID, or permission contents. The Edge Function returns the resulting signed permission to B as an opaque value, alongside B's contact surrogate and pair metadata. The permission is not issued by Render and no Render call is made during redemption.
+5. The browser reconciles the result with its latest local contacts. If this is a new pair, the invitation ID (which remains local to B) becomes the initial local shared secret. If the pair already exists, the existing local shared secret and canonical-side role are retained; a newly returned push permission may replace the old one. A missing local record for a server-existing pair is not silently reconstructed with a new secret.
+6. B saves or updates the local contact first. Only after that local save succeeds does the browser enqueue the ordinary encrypted Pairwise Inbox message `PAIRWISE_CONTACT_LINKED`, with the exact body `{ "invitation_id": "<the invitation ID B redeemed>" }`. This body is E2EE-encrypted before transport; the raw secret is not sent as a Supabase request parameter or stored in the Inbox as plaintext.
+7. If local contact persistence fails, this encrypted linking message is not sent. If the send is temporarily unavailable, it follows the normal Pairwise Outbox/Inbox delivery path.
 
 #### Automatic local contact creation (A)
 
@@ -67,6 +71,7 @@ The invitation flow has two distinct server operations: a non-consuming preview 
 - **Local persistence precedes notification.** B's contact is saved before B queues `PAIRWISE_CONTACT_LINKED`; a failed local save must not produce the notification.
 - **The linking notification is an encrypted Inbox message.** It uses the existing Pairwise message transport and Outbox, not a separate contact-link table or plaintext contact event.
 - **The invitation owner is identified locally.** A recognizes B by decrypting with an issued invitation secret; the server does not send A a peer contact list.
+- **Invitation-secret transport rule:** the raw `invitation_id` is shared only between A and B. Supabase may receive and store only its SHA-256 hash. It must never receive the raw secret in a request body, RPC argument, database column, log, or other server-visible parameter.
 - `PAIRWISE_CONTACT_LINKED` is only an encrypted Pairwise Inbox message. There is no separate plaintext contact-link Broadcast or server-side contact-list event.
 
 ### Encrypted Inbox
