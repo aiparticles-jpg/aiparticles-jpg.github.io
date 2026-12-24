@@ -1,4 +1,5 @@
-create or replace function public.inspect_pairwise_invitation_for_service_v1(
+drop function if exists public.inspect_pairwise_invitation_for_service_v1(text,uuid);
+create function public.inspect_pairwise_invitation_for_service_v1(
   p_invitation_hash text,
   p_redeemer_id uuid
 )
