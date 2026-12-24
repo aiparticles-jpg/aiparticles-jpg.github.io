@@ -211,7 +211,8 @@ export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queu
     ...acknowledgement,
     outbox_id: queued.id,
     type: queued.type,
-    call_id: queued.call_id || null
+    call_id: queued.call_id || null,
+    push_call_id: queued.type === "text" ? queued.message_id : queued.call_id || null
   });
 }
 
