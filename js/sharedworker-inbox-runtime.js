@@ -322,6 +322,7 @@ async function drainPairwiseOutboxForContact(contact, preferredPort = null) {
   }
 }
 function isAmbiguousPairwiseDeletionError(error) {
+  if (error?.pairwiseDeletionDefinitive === true) return false;
   const status = Number(error?.status ?? error?.statusCode ?? error?.context?.status);
   if (status === 408 || status >= 500) return true;
   if (status >= 400 && status < 500) return false;
@@ -356,16 +357,19 @@ async function retryPairwiseContactDeletions() {
           p_contact_surrogate: key
         });
         if (error) throw error;
-        if (data !== true) throw new Error("pairwise_contact_delete_not_confirmed");
+        if (data !== true) {
+          const failure = new Error("pairwise_contact_delete_not_confirmed");
+          failure.pairwiseDeletionDefinitive = true;
+          throw failure;
+        }
         await deletePairwiseContactDeletionOperation(key);
         contactDeletionAwaitingGeneration.delete(key);
         results.push({ contact_surrogate: key, status: "deleted" });
         broadcast("PAIRWISE_CONTACT_DELETE_SYNCED", { contactSurrogate: key });
       } catch (error) {
         const ambiguous = isAmbiguousPairwiseDeletionError(error);
-        if (ambiguous) {
-          contactDeletionAwaitingGeneration.set(key, subscribedGeneration);
-        } else {
+        contactDeletionAwaitingGeneration.set(key, subscribedGeneration);
+        if (!ambiguous) {
           try { await markPairwiseOutboxBlocked("contact-delete:" + key, String(error?.message || error)); }
           catch {}
         }
