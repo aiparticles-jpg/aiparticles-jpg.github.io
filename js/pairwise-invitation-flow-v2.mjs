@@ -96,7 +96,7 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
     contact_surrogate: redemption.contact_surrogate,
     local_is_canonical_a: redemption.local_is_canonical_a,
     shared_secret: invitation.invitation_id,
-    ...(redemption.permission_ciphertext ? { permission_ciphertext: redemption.permission_ciphertext } : {}),
+
     ...(typeof displayName === "string" && displayName ? { display_name: displayName } : {})
   });
 }
