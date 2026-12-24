@@ -255,9 +255,9 @@ function normalizeRequestUserId(body) {
   return body.user_id.toLowerCase();
 }
 
-// The browser supplies its own Supabase UUID. Render uses it only as the
-// OneSignal External ID and as the external signed context for its target.
-// Render never authenticates against or sends requests to Supabase.
+// The browser supplies its own Supabase UUID as the agreed proof-of-knowledge secret.
+// Render uses it as the OneSignal External ID and as the external signed context
+// for the returned target. No Supabase access token is accepted or used.
 app.post("/v2/register", async (req, res) => {
   try {
     const ownerId = normalizeRequestUserId(req.body);
