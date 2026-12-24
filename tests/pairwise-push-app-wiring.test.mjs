@@ -40,6 +40,7 @@ test("Service Worker push receipt never triggers a durable Inbox read",()=>{
 test("Service Worker records but suppresses retired UUID contact-request pushes",async()=>{
  const worker=await readFile(new URL("../OneSignalSDKWorker.js",import.meta.url),"utf8");
  assert.match(worker,/if\(data\.event===\"contact_request\"\)\{[\s\S]*?legacy_contact_request_ignored[\s\S]*?return;/);
+ assert.doesNotMatch(worker,/data\.invitation_id/);
  assert.match(worker,/await vlWriteLog\(\"push_received\"/);
 });
 
@@ -96,12 +97,12 @@ test("reverse push permission is signed locally by Supabase and verified by Rend
  assert.match(redeem,/signPairwisePushPermission/);
  assert.doesNotMatch(redeem,/signal-backend-9tai\.onrender\.com|v2\/permission|validate-invitation-credential/);
  assert.match(redeem,/get_pairwise_invitation_payload_for_service_v1/);
- assert.match(redeem,/resolve_pairwise_push_sender_surrogate_v1/);
- assert.match(redeem,/p_sender_id:user\.id,p_recipient_id:row\.owner_id/);
- assert.match(redeem,/signPairwisePushPermission\(encryptedPushTarget,surrogateRow\.sender_surrogate_for_recipient,user\.id\)/);
- assert.doesNotMatch(redeem,/row\.redeemer_surrogate_for_owner/);
- assert.match(submit,/resolve_pairwise_push_sender_surrogate_v1/);
- assert.match(submit,/p_sender_id:target\.recipient_id,p_recipient_id:user\.id/);
+ assert.doesNotMatch(redeem,/resolve_pairwise_push_sender_surrogate_v1/);
+
+ assert.match(redeem,/signPairwisePushPermission\(encryptedPushTarget,row\.redeemer_surrogate_for_owner,user\.id\)/);
+ assert.match(redeem,/row\.redeemer_surrogate_for_owner/);
+ assert.doesNotMatch(submit,/resolve_pairwise_push_sender_surrogate_v1/);
+ assert.match(submit,/target\.sender_surrogate_for_recipient/);
  assert.match(redeem,/permission_ciphertext/);
  assert.match(redeem,/redeem_pairwise_invitation_for_service_v2/);
  assert.ok(schema.includes("'^v2[.][A-Za-z0-9_-]{1,8102}[.][A-Za-z0-9_-]{86}$'"));
