@@ -27,7 +27,7 @@ const pendingSessionUpdates = new Map();
 const pendingPushTargetRequests = new Map();
 const outboxDrainPromises = new Map();
 const outboxDrainRequested = new Set();
-const outboxAwaitingSubscribe = new Set();
+const outboxAwaitingSubscribe = new Map();
 const outboxDefinitiveBlocked = new Set();
 const connectedPorts = new Set();
 let client = null;
@@ -270,7 +270,12 @@ async function drainPairwiseOutboxForContact(contact, preferredPort = null) {
   if (!client || !userId || realtimeStatus !== "SUBSCRIBED" || connectedPorts.size === 0 ||
       !contact || typeof contact.contact_surrogate !== "string" ||
       deletingPairwiseSurrogates.has(key)) return [];
-  if (outboxAwaitingSubscribe.has(key) || outboxDefinitiveBlocked.has(key)) return [];
+  const awaitingGeneration = outboxAwaitingSubscribe.get(key);
+  if (awaitingGeneration !== undefined) {
+    if (subscribedGeneration <= awaitingGeneration) return [];
+    outboxAwaitingSubscribe.delete(key);
+  }
+  if (outboxDefinitiveBlocked.has(key)) return [];
   if (outboxDrainPromises.has(key)) {
     outboxDrainRequested.add(key);
     return outboxDrainPromises.get(key);
@@ -303,7 +308,7 @@ async function drainPairwiseOutboxForContact(contact, preferredPort = null) {
     );
     broadcast("WORKER_DEBUG", { message: "[Pairwise Outbox drain] completed; contact=" + key +
       "; results=" + JSON.stringify(sent.map(item => ({ status: item.status, reason: item.reason || null }))) + "." });
-    if (sent.some(item => item.status === "ambiguous")) outboxAwaitingSubscribe.add(key);
+    if (sent.some(item => item.status === "ambiguous")) outboxAwaitingSubscribe.set(key, subscribedGeneration);
     if (sent.some(item => item.status === "blocked")) outboxDefinitiveBlocked.add(key);
     for (const item of sent) {
       if (item.status === "deleted") {
@@ -367,7 +372,6 @@ function isAmbiguousPairwiseDeletionError(error) {
 
 async function retryPairwiseOutboxes() {
   if (!client || !userId || realtimeStatus !== "SUBSCRIBED" || connectedPorts.size === 0) return [];
-  outboxAwaitingSubscribe.clear();
   const contacts = await listPairwiseContacts();
   const eligible = contacts.filter(contact => contact &&
     typeof contact.contact_surrogate === "string" &&
