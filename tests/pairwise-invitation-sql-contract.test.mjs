@@ -114,7 +114,7 @@ const hashOnlyRedemption = await readFile(new URL("../supabase/migrations/202612
 const hashOnlyRedemptionNormalized = hashOnlyRedemption.toLowerCase().replace(/\s+/g, " ");
 assert.match(hashOnlyRedemptionNormalized, /p_invitation_hash text/);
 assert.match(hashOnlyRedemptionNormalized, /decode\(p_invitation_hash, 'hex'\)/);
-assert.match(hashOnlyRedemptionNormalized, /gen_random_bytes\\(8\\)/);
+assert.match(hashOnlyRedemptionNormalized, /gen_random_bytes\(8\)/);
 assert.doesNotMatch(hashOnlyRedemptionNormalized, /p_invitation_id|convert_to\\(p_invitation_id/);
 const hashOnlyPayloadLookup = await readFile(new URL("../supabase/migrations/20261224130000_validate_invitation_push_credential_before_redemption.sql", import.meta.url), "utf8");
 const hashOnlyPayloadNormalized = hashOnlyPayloadLookup.toLowerCase().replace(/\s+/g, " ");
