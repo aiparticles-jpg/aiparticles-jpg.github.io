@@ -330,6 +330,7 @@ async function drainPairwiseOutboxForContact(contact, preferredPort = null) {
             contactSurrogate: key,
             messageType: acknowledgement.type,
             callId: acknowledgement.call_id,
+            pushCallId: acknowledgement.push_call_id,
             messageId: acknowledgement.message_id,
             createdAt: acknowledgement.created_at
           });
