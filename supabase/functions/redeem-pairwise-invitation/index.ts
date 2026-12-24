@@ -12,9 +12,14 @@ function encodeB64Url(value: Uint8Array): string {
   let binary=""; for(const byte of value) binary+=String.fromCharCode(byte);
   return btoa(binary).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
 }
-function pemBytes(value: string): Uint8Array {
+function asArrayBuffer(value: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(value.length);
+  copy.set(value);
+  return copy.buffer;
+}
+function pemBytes(value: string): ArrayBuffer {
   const body=value.replace(/-----BEGIN [^-]+-----/g,"").replace(/-----END [^-]+-----/g,"").replace(/\s/g,"");
-  return decodeB64Url(body.replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,""));
+  return asArrayBuffer(decodeB64Url(body.replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"")));
 }
 const CREDENTIAL_DOMAIN="voicelink:owner-push-credential:v2:";
 const PERMISSION_DOMAIN="voicelink:push-permission:v2:";
@@ -29,7 +34,7 @@ async function verifyOwnerCredential(token: unknown, ownerId: string): Promise<b
     const signature=decodeB64Url(parts[3]);
     const key=await crypto.subtle.importKey("spki",pemBytes(publicPem),{name:"Ed25519"},false,["verify"]);
     const signed=new TextEncoder().encode(CREDENTIAL_DOMAIN+ownerId.toLowerCase()+":"+parts[1]+"."+parts[2]);
-    return await crypto.subtle.verify({name:"Ed25519"},key,signature,signed);
+    return await crypto.subtle.verify({name:"Ed25519"},key,asArrayBuffer(signature),asArrayBuffer(signed));
   } catch { return false; }
 }
 async function signPushPermission(payload: Record<string,unknown>): Promise<string> {
@@ -37,7 +42,7 @@ async function signPushPermission(payload: Record<string,unknown>): Promise<stri
   if(!privatePem)throw new Error("push_permission_signing_not_configured");
   const encoded=JSON.stringify(payload);
   const key=await crypto.subtle.importKey("pkcs8",pemBytes(privatePem),{name:"Ed25519"},false,["sign"]);
-  const signature=new Uint8Array(await crypto.subtle.sign({name:"Ed25519"},key,new TextEncoder().encode(PERMISSION_DOMAIN+encoded)));
+  const signature=new Uint8Array(await crypto.subtle.sign({name:"Ed25519"},key,asArrayBuffer(new TextEncoder().encode(PERMISSION_DOMAIN+encoded))));
   return "v2."+encodeB64Url(new TextEncoder().encode(encoded))+"."+encodeB64Url(signature);
 }
 
