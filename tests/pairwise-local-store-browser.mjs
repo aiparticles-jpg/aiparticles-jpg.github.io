@@ -49,7 +49,7 @@ try{
     contactsAfter:contactsAfter.length,invitationsAfter:invitationsAfter.length};
  });
  assert.equal(result.version,1);
- assert.match(result.signedEncryptedPushTargetRead,/^v2\\.[A-Za-z0-9_-]{16}\\.[A-Za-z0-9_-]{70}\\.[A-Za-z0-9_-]{86}$/);
+ assert.match(result.signedEncryptedPushTargetRead,/^v2\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{70}\.[A-Za-z0-9_-]{86}$/);
  assert.deepEqual(result.names,result.expected);
  assert.ok(result.counts.every(count=>count===0),"fresh database must not contain migrated records");
  assert.equal(result.contactsBefore,0);
