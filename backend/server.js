@@ -332,7 +332,15 @@ app.post("/v2/register", async (req, res) => {
       status: lookup.status,
       elapsedMs: Date.now() - lookupStartedAt,
       webPushSubscriptionFound: Boolean(subscription),
-      subscriptionCount: Array.isArray(subscriptions) ? subscriptions.length : 0
+      subscriptionCount: Array.isArray(subscriptions) ? subscriptions.length : 0,
+      subscriptionSummary: Array.isArray(subscriptions) ? subscriptions.slice(0, 5).map(item => ({
+        type: typeof item?.type === "string" ? item.type : null,
+        enabled: typeof item?.enabled === "boolean" ? item.enabled : null,
+        notificationTypes: item?.notification_types ?? null,
+        invalidIdentifier: item?.invalid_identifier === true,
+        hasId: typeof item?.id === "string" && /^[0-9a-f-]{36}$/i.test(item.id),
+        hasToken: typeof item?.token === "string" && item.token.length > 0
+      })) : []
     }));
     if (!subscription) return res.status(409).json({ ok: false, error: "web_push_subscription_not_ready" });
     const credential = sealToken({
