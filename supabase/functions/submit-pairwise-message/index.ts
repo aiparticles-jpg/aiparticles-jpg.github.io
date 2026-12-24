@@ -22,7 +22,7 @@ function pemBytes(value: string): ArrayBuffer {
   const body=value.replace(/-----BEGIN [^-]+-----/g,"").replace(/-----END [^-]+-----/g,"").replace(/\s/g,"");
   return asArrayBuffer(decodeB64Url(body.replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"")));
 }
-const CREDENTIAL_DOMAIN="voicelink:owner-push-credential:v2:";
+const CREDENTIAL_DOMAIN="voicelink:encrypted-push-target:v2:";
 const PERMISSION_DOMAIN="voicelink:push-permission:v2:";
 async function verifyEncryptedPushTarget(token: unknown, ownerId: string): Promise<boolean> {
   if(typeof token!=="string"||token.length>4096||!uuid.test(ownerId))return false;
