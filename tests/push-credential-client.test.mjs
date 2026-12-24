@@ -114,7 +114,7 @@ test("Supabase verifies Render-signed credentials locally and no longer calls Re
  assert.ok(server.includes('app.post("/v2/register"'));
  assert.ok(server.includes("PUSH_CREDENTIAL_SIGNING_PRIVATE_KEY"));
  assert.ok(server.includes("signOwnerCredential"));
- assert.ok(permission.includes("PUSH_PERMISSION_SIGNING_PUBLIC_KEY"));
+ assert.ok(server.includes("PUSH_PERMISSION_SIGNING_PUBLIC_KEY"));
  assert.ok(permission.includes("PUSH_CREDENTIAL_SIGNING_PUBLIC_KEY"));
  assert.ok(invitation.includes("verifyOwnerCredential(pushCredential,user.id)"));
  assert.equal(invitation.includes("fetch("),false);
