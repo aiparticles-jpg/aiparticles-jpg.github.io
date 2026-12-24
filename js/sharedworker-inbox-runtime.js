@@ -325,7 +325,7 @@ async function drainPairwiseOutboxForContact(contact, preferredPort = null) {
       for (const item of sent) {
         if (item.status !== "sent") continue;
         const acknowledgement = item.acknowledgement || {};
-        if (acknowledgement.type === "call_offer" || acknowledgement.type === "text") {
+        if (acknowledgement.type === "call_offer" || acknowledgement.type === "call_cancel" || acknowledgement.type === "text") {
           send(notificationPort, "PAIRWISE_OUTBOX_SENT", {
             contactSurrogate: key,
             messageType: acknowledgement.type,
