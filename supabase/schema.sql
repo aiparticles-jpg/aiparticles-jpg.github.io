@@ -434,7 +434,7 @@ begin
   if p_payload ? 'push_permission_ciphertext' and
     (jsonb_typeof(p_payload->'push_permission_ciphertext') <> 'string'
      or length(p_payload->>'push_permission_ciphertext') not between 92 and 8192
-     or (p_payload->>'push_permission_ciphertext') !~ '^v2[.][A-Za-z0-9_-]{1,8102}[.][A-Za-z0-9_-]{86}$') then
+     or (p_payload->>'push_permission_ciphertext') !~ '^v2[.][A-Za-z0-9_-]+[.][A-Za-z0-9_-]{86}$') then
     raise exception 'invalid_pairwise_push_permission' using errcode = '22023';
   end if;
   select
