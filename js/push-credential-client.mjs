@@ -18,8 +18,8 @@ export async function getCachedOwnPushCredential(userId,{readCredential=getPairw
   if(typeof legacy!=="string"||!CREDENTIAL_RE.test(legacy))return null;
   await writeCredential(normalizedUserId,legacy);
   try {
-    if(localStorage.getItem(STORAGE_PREFIX+normalizedUserId)===legacy)
-      localStorage.removeItem(STORAGE_PREFIX+normalizedUserId);
+    if(legacyStorage?.getItem(STORAGE_PREFIX+normalizedUserId)===legacy)
+      legacyStorage.removeItem(STORAGE_PREFIX+normalizedUserId);
   } catch {}
   return legacy;
 }
