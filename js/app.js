@@ -1282,7 +1282,7 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=124",{
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=125",{
     name:"voicelink-pairwise-inbox-v2",type:"module"
    });
    sharedInboxPort=sharedInboxWorker.port;
@@ -1312,7 +1312,7 @@ async function startSupabaseInbox(){
        void sendPairwisePush(contact,"incoming_call",message.callId,Date.now()+45_000)
         .catch(error=>debug("[pairwise push] Не удалось отправить push входящего вызова: "+(error.message||String(error))));
       }else if(message.messageId&&message.messageType==="text"){
-       void sendPairwisePush(contact,"new_message",message.messageId,Date.now()+24*60*60*1000)
+       void sendPairwisePush(contact,"new_message",message.pushCallId,Date.now()+24*60*60*1000)
         .catch(error=>debug("[pairwise push] Не удалось отправить push сообщения: "+(error.message||String(error))));
       }
      }
