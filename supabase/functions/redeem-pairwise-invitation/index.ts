@@ -58,7 +58,7 @@ Deno.serve(async req=>{
  const admin=createClient(url,service,{auth:{persistSession:false}});
  if(body?.preview===true){
   const invitationHash=body?.invitation_hash;
-  if(typeof invitationHash!=="string"||!/^[0-9a-f]{64}$/.test(invitationHash))
+  if(body?.invitation_id!==undefined||typeof invitationHash!=="string"||!/^[0-9a-f]{64}$/.test(invitationHash))
    return json({ok:false,error:"invalid_invitation_hash"},400);
   const {data:contactSurrogate,error:previewError}=await admin.rpc("inspect_pairwise_invitation_for_service_v1",{p_invitation_hash:invitationHash,p_redeemer_id:user.id});
   if(previewError)return json({ok:false,error:"invitation_preview_failed"},409);
