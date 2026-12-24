@@ -3,6 +3,14 @@ import {readFile} from "node:fs/promises";
 const migration=await readFile(new URL("../supabase/migrations/20261220190000_pairwise_one_time_push_bootstrap_v1.sql",import.meta.url),"utf8");
 const integration=await readFile(new URL("../supabase/tests/pairwise_invitation_v2.sql",import.meta.url),"utf8");
 const ownerBindingFix=await readFile(new URL("../supabase/migrations/20261220191000_bind_invitation_owner_to_edge_auth.sql",import.meta.url),"utf8");
+const browserGeneratedCreation=await readFile(new URL("../supabase/migrations/20261220220000_generalize_pairwise_invitation_payload.sql",import.meta.url),"utf8");
+const browserCreationBlock=browserGeneratedCreation.slice(
+  browserGeneratedCreation.indexOf("create function public.create_pairwise_invitation_with_payload_v1"),
+  browserGeneratedCreation.indexOf("revoke all on function public.create_pairwise_invitation_with_payload_v1")
+).toLowerCase().replace(/\\s+/g," ");
+assert.match(browserCreationBlock,/p_invitation_hash text/);
+assert.match(browserCreationBlock,/decode\(p_invitation_hash,'hex'\)/);
+assert.doesNotMatch(browserCreationBlock,/gen_random_bytes|invitation_id/);
 const normalized=migration.toLowerCase().replace(/\s+/g," ");
 assert.match(normalized,/get_push_permission_key_for_service_v1/);
 assert.match(normalized,/create_pairwise_invitation_with_push_v1\(uuid,text\)/);
