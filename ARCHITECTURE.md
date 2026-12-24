@@ -19,7 +19,7 @@ The active local database is `voicelink-local-pairwise-v2`. Startup does not mig
 
 ### Identity and contact addressing
 
-- Supabase Anonymous Auth provides the authenticated session identity used for database authorization.
+- Supabase Anonymous Auth provides each browser with its own user UUID. In the push-permission protocol, **knowledge of a user's UUID is the authentication mechanism**: each client knows and can submit only its own UUID; another participant's UUID is never disclosed to it. The signed permission binds `allowed_sender_user_id` to the sender's UUID, and Render checks that the UUID in the push request matches that signed value. Do not add a second authentication mechanism, extra identity lookup, or additional authentication handshake to this protocol. Do not expose peer UUIDs to clients.
 - An invitation contains a random 256-bit `invitation_id`. The same secret is known to both participants and supplies the initial pairwise key material.
 - The server stores only a hash of the invitation secret and consumes the invitation on successful redemption.
 - A pairwise relationship receives independent directional random 64-bit hexadecimal surrogates. A surrogate is a transport address, not a cryptographic key or user identity.
@@ -64,16 +64,13 @@ The invitation flow has two distinct server operations: a non-consuming preview 
      "v": 2,
      "purpose": "voicelink-push-permission",
      "aud": "voicelink-render-push",
-     "owner_surrogate_for_redeemer": "<16 lowercase hex characters>",
      "owner_credential": "<opaque Render-signed owner credential>",
      "allowed_sender_user_id": "<B's own Supabase user UUID>",
      "sender_surrogate_for_recipient": "<16 lowercase hex characters>"
    }
    ```
 
-   Direction of the two surrogates:
-   - `owner_surrogate_for_redeemer` is the invitation owner's local contact surrogate as B knows A. It is `row.contact_surrogate`, returned to B and used by B to address A.
-   - `sender_surrogate_for_recipient` is B's local contact surrogate as A knows B. It is `row.redeemer_surrogate_for_owner`; Render includes it in push target data so A can resolve B locally.
+   `sender_surrogate_for_recipient` is B's local contact surrogate as A knows B. It is `row.redeemer_surrogate_for_owner`; Render includes it in push target data so A can resolve B locally. No other surrogate is needed in the push permission.
    - `allowed_sender_user_id` is B's own UUID, already known to B. The invitation owner's UUID is not included in the permission.
    - `owner_credential` is opaque to the client. Its owner UUID is inside its encrypted credential payload, not in the permission JSON.
 
@@ -151,7 +148,7 @@ The recipient Inbox counter is global across a user's contacts and is retained; 
 - Render registration returns an owner credential with an AES-256-GCM encrypted compact payload `{o: owner_user_id, s: subscription_id}` and an Ed25519 signature over the encrypted bytes bound to the owner ID. The Subscription ID is never exposed to the browser or Supabase.
 - Supabase Edge Functions verify the Render credential signature locally with `PUSH_CREDENTIAL_VERIFY_PUBLIC_KEY`. Invitation creation verifies it before storing the credential; redemption verifies it again against the invitation's actual owner ID before consuming the invitation.
 - After redemption, Supabase signs the directional permission locally with `PUSH_PERMISSION_SIGNING_PRIVATE_KEY`. The first outbound message does the same after resolving the existing pair. Neither path calls Render.
-- The signed permission contains exactly `v`, `purpose`, `aud`, `owner_surrogate_for_redeemer`, `owner_credential`, `allowed_sender_user_id`, and `sender_surrogate_for_recipient`. It contains no plaintext invitation-owner UUID. The two surrogates have distinct directions: B's local address for A, and A's local address for B, respectively. Render verifies the Supabase signature with `PUSH_PERMISSION_SIGNING_PUBLIC_KEY`, decrypts the opaque owner credential to recover the owner UUID server-side, verifies the nested Render credential signature with `PUSH_CREDENTIAL_SIGNING_PUBLIC_KEY`, and sends the push through OneSignal.
+- The signed permission contains exactly `v`, `purpose`, `aud`, `owner_credential`, `allowed_sender_user_id`, and `sender_surrogate_for_recipient`. It contains no plaintext invitation-owner UUID and no unnecessary owner-side surrogate. Render verifies the Supabase signature with `PUSH_PERMISSION_SIGNING_PUBLIC_KEY`, compares `allowed_sender_user_id` with the sender UUID supplied in the push request, decrypts the opaque owner credential to recover the recipient owner UUID server-side, verifies the nested Render credential signature with `PUSH_CREDENTIAL_SIGNING_PUBLIC_KEY`, and sends the push through OneSignal. `sender_surrogate_for_recipient` is included in push target data so the recipient can identify the sender in its local address book.
 - The only Render requests in the normal push flow are the asynchronous owner-credential registration request and the actual push send. There are no Render validation, permission-issuance, or delegation requests during invitation creation, redemption, or message submission.
 - The initial database definition keeps the existing `submit_pairwise_message_v1` RPC and validates `push_permission_ciphertext` as `v2.<base64url-payload>.<86-character-Ed25519-signature>` (maximum 8192 characters). No push-specific table or new database function is required. The compact owner credential fits inside the existing 384-byte invitation payload limit.
 - The browser does not read or choose a recipient Subscription ID in a push request.
