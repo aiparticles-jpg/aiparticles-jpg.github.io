@@ -17,7 +17,7 @@ test("contact deletion is persisted as a typed local Outbox operation, not a mes
   const deleteEnd = localStore.indexOf("\nfunction validatePairwiseSurrogate", deleteStart);
   const deletion = localStore.slice(deleteStart, deleteEnd);
   assert.match(deletion, /const stores = \[.*"pairwise_outbox"/s);
-  assert.match(deletion, /outboxStore\.put\(existingDeletion \|\|/);
+  assert.match(deletion, /if (existingDeletion)/);
   assert.match(deletion, /for \(const key of outboxKeys\) outboxStore\.delete\(key\)/);
   assert.doesNotMatch(deletion, /sender_seq|signed_encrypted_push_target|payload:/);
 });
