@@ -1,4 +1,4 @@
-import { getPairwisePushCredential, setPairwisePushCredential } from "./pairwise-push-credential-store.mjs?v=1";
+import { getPairwiseEncryptedPushTarget, setPairwiseEncryptedPushTarget } from "./pairwise-push-credential-store.mjs?v=1";
 
 const UUID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const CREDENTIAL_RE=/^v2\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}\.[A-Za-z0-9_-]{86}$/;
@@ -6,13 +6,13 @@ const RENDER_URL="https://signal-backend-9tai.onrender.com/v2/register";
 const registrationInFlightByUser=new Map();
 const subscriptionNotReadyUsers=new Set();
 
-export async function getCachedOwnPushCredential(userId,{readCredential=getPairwisePushCredential}={}) {
+export async function getCachedOwnEncryptedPushTarget(userId,{readCredential=getPairwiseEncryptedPushTarget}={}) {
   if(typeof userId!=="string"||!UUID_RE.test(userId))return null;
   const stored=await readCredential(userId.toLowerCase());
   return typeof stored==="string"&&CREDENTIAL_RE.test(stored)?stored:null;
 }
 
-export async function registerOwnPushCredential(userId,accessToken,{fetchImpl=globalThis.fetch,saveCredential=setPairwisePushCredential,retryIfNotReady=false}={}) {
+export async function registerOwnEncryptedPushTarget(userId,accessToken,{fetchImpl=globalThis.fetch,saveCredential=setPairwiseEncryptedPushTarget,retryIfNotReady=false}={}) {
   if(typeof userId!=="string"||!UUID_RE.test(userId)||typeof accessToken!=="string"||accessToken.length<20)
     throw new TypeError("Supabase Auth identity and access token are required before push registration.");
   if(typeof fetchImpl!=="function")throw new TypeError("fetch_unavailable");
@@ -28,7 +28,7 @@ export async function registerOwnPushCredential(userId,accessToken,{fetchImpl=gl
       cache:"no-store"
     });
     const result=await response.json().catch(()=>({}));
-    if(response.ok&&result?.ok===true&&typeof result.credential==="string"&&CREDENTIAL_RE.test(result.credential)){
+    if(response.ok&&result?.ok===true&&typeof result.encrypted_push_target==="string"&&CREDENTIAL_RE.test(result.credential)){
       subscriptionNotReadyUsers.delete(normalizedUserId);
       await saveCredential(normalizedUserId,result.credential);
       return result.credential;
