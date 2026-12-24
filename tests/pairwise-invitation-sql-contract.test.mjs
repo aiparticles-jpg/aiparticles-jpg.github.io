@@ -20,6 +20,12 @@ assert.match(finalCreationBlock,/p_invitation_hash text/);
 assert.match(finalCreationBlock,/decode\(p_invitation_hash,'hex'\)/);
 assert.doesNotMatch(finalCreationBlock,/gen_random_bytes|invitation_id/);
 
+const inspectSql=await readFile(new URL("../supabase/migrations/20261220223138_inspect_existing_pair_for_invitation_import_v1.sql",import.meta.url),"utf8");
+const inspectBlock=inspectSql.slice(inspectSql.indexOf("create or replace function public.inspect_pairwise_invitation_for_service_v1"),inspectSql.indexOf("$function$;",inspectSql.indexOf("create or replace function public.inspect_pairwise_invitation_for_service_v1"))+"$function$;".length).toLowerCase().replace(/\\s+/g," ");
+assert.match(inspectBlock,/p_invitation_hash text/);
+assert.match(inspectBlock,/length\\(p_invitation_hash\\)<>64/);
+assert.match(inspectBlock,/decode\\(p_invitation_hash,'hex'\\)/);
+assert.doesNotMatch(inspectBlock,/p_invitation_id|convert_to/);
 const normalized=migration.toLowerCase().replace(/\s+/g," ");
 assert.match(normalized,/get_push_permission_key_for_service_v1/);
 assert.match(normalized,/create_pairwise_invitation_with_push_v1\(uuid,text\)/);
