@@ -8,7 +8,7 @@ const { isActiveWebPushSubscription }=require("../backend/onesignal-subscription
 
 const userId="11111111-1111-4111-8111-111111111111";
 const accessToken="eyJhbGciOiJIUzI1NiJ9.test.access-token";
-const credential="v2.AAAAAAAAAAAAAAAA.BBBBBBBBBBBBBBBBBBBBBBBB."+ "C".repeat(86);
+const encryptedPushTarget="v2.AAAAAAAAAAAAAAAA.BBBBBBBBBBBBBBBBBBBBBBBB."+ "C".repeat(86);
 
 test("Render registration sends only the Supabase Auth token and persists opaque credential through IndexedDB adapter",async()=>{
  const entries=new Map();
@@ -20,12 +20,12 @@ test("Render registration sends only the Supabase Auth token and persists opaque
    return {ok:true,status:200,json:async()=>({ok:true,encrypted_push_target:credential})};
   }
  });
- assert.equal(result,credential);
+ assert.equal(result,encryptedPushTarget);
  assert.equal(request.url,"https://signal-backend-9tai.onrender.com/v2/register");
  assert.equal(request.options.method,"POST");
  assert.equal(request.options.headers.Authorization,"Bearer "+accessToken);
  assert.deepEqual(JSON.parse(request.options.body),{});
- assert.equal(entries.get(userId),credential);
+ assert.equal(entries.get(userId),encryptedPushTarget);
  assert.doesNotMatch(request.options.body,/subscription_id|PushSubscription/);
 });
 
@@ -41,13 +41,13 @@ test("OneSignal browser Web Push subscription types are accepted and other chann
 });
 
 test("cached credential reads only the current IndexedDB value",async()=>{
- const stored=new Map([[userId,credential]]);
+ const stored=new Map([[userId,encryptedPushTarget]]);
  let localStorageTouched=false;
  const result=await getCachedOwnEncryptedPushTarget(userId,{
   readEncryptedPushTarget:async id=>stored.get(id)||null,
   legacyStorage:{getItem(){localStorageTouched=true;return credential},removeItem(){localStorageTouched=true}}
  });
- assert.equal(result,credential);
+ assert.equal(result,encryptedPushTarget);
  assert.equal(localStorageTouched,false);
 });
 
