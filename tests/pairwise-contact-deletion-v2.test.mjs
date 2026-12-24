@@ -17,7 +17,7 @@ test("contact deletion is persisted as a typed local Outbox operation, not a mes
   const deleteEnd = localStore.indexOf("\nfunction validatePairwiseSurrogate", deleteStart);
   const deletion = localStore.slice(deleteStart, deleteEnd);
   assert.match(deletion, /const stores = \[.*"pairwise_outbox"/s);
-  assert.match(deletion, /if (existingDeletion)/);
+  assert.match(deletion, /if \(existingDeletion\)/);
   assert.match(deletion, /for \(const key of outboxKeys\) outboxStore\.delete\(key\)/);
   assert.doesNotMatch(deletion, /sender_seq|signed_encrypted_push_target|payload:/);
 });
@@ -59,7 +59,7 @@ test("the local deletion handler blocks the contact, erases local data, then lea
 
 test("Inbox recovery skips a deleted sender before attempting invitation relinking", async () => {
   const processor = await readFile(new URL("../js/pairwise-sharedworker-inbox-v2.mjs", import.meta.url), "utf8");
-  const start = processor.indexOf("async function drain()");
+  const start = processor.indexOf("function drain()");
   const end = processor.indexOf("\n  return Object.freeze", start);
   const drain = processor.slice(start, end < 0 ? undefined : end);
   const skip = drain.indexOf("if (deps.isContactDeleted?.(row.sender_surrogate))");
