@@ -18,11 +18,10 @@ function decryptEncryptedPushTarget(token, aesKeyHex) {
   if (typeof aesKeyHex !== "string" || !/^[0-9a-f]{64}$/i.test(aesKeyHex) ||
       typeof token !== "string" || token.length > 4096) throw new Error("invalid_encrypted_push_target");
   const parts = token.split(".");
-  if (parts.length !== 4 || parts[0] !== "v2") throw new Error("invalid_encrypted_push_target");
+  if (parts.length !== 3 || parts[0] !== "v1") throw new Error("invalid_encrypted_push_target");
   const iv = decodeBase64Url(parts[1]);
   const encrypted = decodeBase64Url(parts[2]);
-  const signature = decodeBase64Url(parts[3]);
-  if (iv.length !== 12 || encrypted.length < 17 || signature.length !== 64) throw new Error("invalid_encrypted_push_target");
+  if (iv.length !== 12 || encrypted.length !== 52) throw new Error("invalid_encrypted_push_target");
   const decipher = crypto.createDecipheriv("aes-256-gcm", Buffer.from(aesKeyHex, "hex"), iv);
   decipher.setAAD(AAD);
   decipher.setAuthTag(encrypted.subarray(encrypted.length - 16));

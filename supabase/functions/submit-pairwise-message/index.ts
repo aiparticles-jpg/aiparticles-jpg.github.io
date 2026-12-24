@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { signPairwisePushPermission } from "../_shared/push-permission.ts";
 const corsHeaders={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Vary":"Origin"};
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...corsHeaders,"Content-Type":"application/json"}});
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,surrogate=/^[0-9a-f]{16}$/;
@@ -23,29 +24,20 @@ function pemBytes(value: string): ArrayBuffer {
   return asArrayBuffer(decodeB64Url(body.replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"")));
 }
 const CREDENTIAL_DOMAIN="voicelink:encrypted-push-target:v2:";
-const PERMISSION_DOMAIN="voicelink:push-permission:v2:";
-async function verifyEncryptedPushTarget(token: unknown, ownerId: string): Promise<boolean> {
-  if(typeof token!=="string"||token.length>4096||!uuid.test(ownerId))return false;
+async function extractVerifiedEncryptedPushTarget(token: unknown, ownerId: string): Promise<string|null> {
+  if(typeof token!=="string"||!uuid.test(ownerId))return null;
   const parts=token.split(".");
-  if(parts.length!==4||parts[0]!=="v2")return false;
+  if(parts.length!==4||parts[0]!=="v2"||! /^[A-Za-z0-9_-]{16}$/.test(parts[1])||! /^[A-Za-z0-9_-]{70}$/.test(parts[2])||! /^[A-Za-z0-9_-]{86}$/.test(parts[3]))return null;
   const publicPem=Deno.env.get("PUSH_CREDENTIAL_VERIFY_PUBLIC_KEY");
-  if(!publicPem)return false;
+  if(!publicPem)return null;
   try {
     const signature=decodeB64Url(parts[3]);
     const key=await crypto.subtle.importKey("spki",pemBytes(publicPem),{name:"Ed25519"},false,["verify"]);
     const signed=new TextEncoder().encode(CREDENTIAL_DOMAIN+ownerId.toLowerCase()+":"+parts[1]+"."+parts[2]);
-    return await crypto.subtle.verify({name:"Ed25519"},key,asArrayBuffer(signature),asArrayBuffer(signed));
+    const valid=await crypto.subtle.verify({name:"Ed25519"},key,asArrayBuffer(signature),asArrayBuffer(signed));
+    return valid?"v1."+parts[1]+"."+parts[2]:null;
   } catch { return false; }
 }
-async function signPushPermission(payload: Record<string,unknown>, allowedSenderUserId: string): Promise<string> {
-  const privatePem=Deno.env.get("PUSH_PERMISSION_SIGNING_PRIVATE_KEY");
-  if(!privatePem)throw new Error("push_permission_signing_not_configured");
-  const encoded=JSON.stringify(payload);
-  const key=await crypto.subtle.importKey("pkcs8",pemBytes(privatePem),{name:"Ed25519"},false,["sign"]);
-  const signature=new Uint8Array(await crypto.subtle.sign({name:"Ed25519"},key,asArrayBuffer(new TextEncoder().encode(PERMISSION_DOMAIN+allowedSenderUserId.toLowerCase()+":"+encoded))));
-  return "v2."+encodeB64Url(new TextEncoder().encode(encoded))+"."+encodeB64Url(signature);
-}
-
 Deno.serve(async req=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:corsHeaders});
  if(req.method!=="POST")return json({ok:false,error:"method_not_allowed"},405);
@@ -56,10 +48,10 @@ Deno.serve(async req=>{
  let body:any;try{body=await req.json()}catch{return json({ok:false,error:"invalid_json"},400)}
  if(!surrogate.test(body?.contact_surrogate)||typeof body?.sender_seq!=="string"||!/^(0|[1-9][0-9]{0,18})$/.test(body.sender_seq)||BigInt(body.sender_seq)>9223372036854775807n||
   !body?.payload||typeof body.payload!=="object"||Array.isArray(body.payload)||body.payload.v!==2||typeof body.payload.data!=="string"||
-  Object.keys(body.payload).sort().join(",")!=="data,v"||typeof body.encrypted_push_target!=="string")
+  Object.keys(body.payload).sort().join(",")!=="data,v"||typeof body.signed_encrypted_push_target!=="string")
   return json({ok:false,error:"invalid_pairwise_message"},400);
- if(!await verifyEncryptedPushTarget(body.encrypted_push_target,user.id))
-  return json({ok:false,error:"invalid_encrypted_push_target"},400);
+ const encryptedPushTarget=await extractVerifiedEncryptedPushTarget(body.signed_encrypted_push_target,user.id);
+ if(!encryptedPushTarget)return json({ok:false,error:"invalid_signed_encrypted_push_target"},400);
  const admin=createClient(url,service,{auth:{persistSession:false}});
  const {data:targetRows,error:targetError}=await admin.rpc("resolve_pairwise_push_permission_target_v1",{p_sender_id:user.id,p_contact_surrogate:body.contact_surrogate});
  const target=Array.isArray(targetRows)?targetRows[0]:targetRows;
@@ -72,11 +64,8 @@ Deno.serve(async req=>{
   return json({ok:true,message_id:String(row.message_id),inbox_seq:String(row.inbox_seq),created_at:row.created_at});
  }
  try{
-  const permission=await signPushPermission({
-   v:2,
-   encrypted_push_target:body.encrypted_push_target,
-   sender_surrogate_for_recipient:body.contact_surrogate
-  },target.recipient_id);
+  if(!surrogate.test(target.sender_surrogate_for_recipient))throw new Error("invalid_pairwise_push_surrogate");
+  const permission=await signPairwisePushPermission(encryptedPushTarget,target.sender_surrogate_for_recipient,target.recipient_id);
   payload={...body.payload,push_permission_ciphertext:permission};
  }catch{
   return json({ok:false,error:"push_permission_issuance_failed"},503);

@@ -23,30 +23,21 @@ function pemBytes(value: string): ArrayBuffer {
   return asArrayBuffer(decodeB64Url(body.replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"")));
 }
 const CREDENTIAL_DOMAIN="voicelink:encrypted-push-target:v2:";
-const PERMISSION_DOMAIN="voicelink:push-permission:v2:";
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-async function verifyEncryptedPushTarget(token: unknown, ownerId: string): Promise<boolean> {
-  if(typeof token!=="string"||token.length>4096||!uuid.test(ownerId))return false;
+async function extractVerifiedEncryptedPushTarget(token: unknown, ownerId: string): Promise<string|null> {
+  if(typeof token!=="string"||!uuid.test(ownerId))return null;
   const parts=token.split(".");
-  if(parts.length!==4||parts[0]!=="v2")return false;
+  if(parts.length!==4||parts[0]!=="v2"||! /^[A-Za-z0-9_-]{16}$/.test(parts[1])||! /^[A-Za-z0-9_-]{70}$/.test(parts[2])||! /^[A-Za-z0-9_-]{86}$/.test(parts[3]))return null;
   const publicPem=Deno.env.get("PUSH_CREDENTIAL_VERIFY_PUBLIC_KEY");
-  if(!publicPem)return false;
+  if(!publicPem)return null;
   try {
     const signature=decodeB64Url(parts[3]);
     const key=await crypto.subtle.importKey("spki",pemBytes(publicPem),{name:"Ed25519"},false,["verify"]);
     const signed=new TextEncoder().encode(CREDENTIAL_DOMAIN+ownerId.toLowerCase()+":"+parts[1]+"."+parts[2]);
-    return await crypto.subtle.verify({name:"Ed25519"},key,asArrayBuffer(signature),asArrayBuffer(signed));
+    const valid=await crypto.subtle.verify({name:"Ed25519"},key,asArrayBuffer(signature),asArrayBuffer(signed));
+    return valid?"v1."+parts[1]+"."+parts[2]:null;
   } catch { return false; }
 }
-async function signPushPermission(payload: Record<string,unknown>): Promise<string> {
-  const privatePem=Deno.env.get("PUSH_PERMISSION_SIGNING_PRIVATE_KEY");
-  if(!privatePem)throw new Error("push_permission_signing_not_configured");
-  const encoded=JSON.stringify(payload);
-  const key=await crypto.subtle.importKey("pkcs8",pemBytes(privatePem),{name:"Ed25519"},false,["sign"]);
-  const signature=new Uint8Array(await crypto.subtle.sign({name:"Ed25519"},key,asArrayBuffer(new TextEncoder().encode(PERMISSION_DOMAIN+encoded))));
-  return "v2."+encodeB64Url(new TextEncoder().encode(encoded))+"."+encodeB64Url(signature);
-}
-
 Deno.serve(async req=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:corsHeaders});
  if(req.method!=="POST")return json({ok:false,error:"method_not_allowed"},405);
@@ -59,9 +50,9 @@ Deno.serve(async req=>{
  const invitationHash=body?.invitation_hash;
  if(typeof invitationHash!=="string"||!/^[0-9a-f]{64}$/.test(invitationHash))
   return json({ok:false,error:"invalid_invitation_hash"},400);
- const encryptedPushTarget=body?.encrypted_push_target??null;
- if(encryptedPushTarget!==null&&!await verifyEncryptedPushTarget(encryptedPushTarget,user.id))
-  return json({ok:false,error:"invalid_encrypted_push_target"},400);
+ const signedEncryptedPushTarget=body?.signed_encrypted_push_target??null;
+ const encryptedPushTarget=signedEncryptedPushTarget===null?null:await extractVerifiedEncryptedPushTarget(signedEncryptedPushTarget,user.id);
+ if(signedEncryptedPushTarget!==null&&!encryptedPushTarget)return json({ok:false,error:"invalid_signed_encrypted_push_target"},400);
  const invitationPayload=encryptedPushTarget===null?{}:{encrypted_push_target:encryptedPushTarget};
  if(new TextEncoder().encode(JSON.stringify(invitationPayload)).length>384)
   return json({ok:false,error:"invitation_payload_too_large"},413);

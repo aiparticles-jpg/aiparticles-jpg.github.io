@@ -7,15 +7,12 @@ const senderId="22222222-2222-4222-8222-222222222222";
 const subscriptionId="33333333-3333-4333-8333-333333333333";
 const aesKey=crypto.randomBytes(32),aesKeyHex=aesKey.toString("hex");
 const supabase=crypto.generateKeyPairSync("ed25519");
-const render=crypto.generateKeyPairSync("ed25519");
 function makeEncryptedPushTarget(){
  const iv=crypto.randomBytes(12),cipher=crypto.createCipheriv("aes-256-gcm",aesKey,iv);
  cipher.setAAD(Buffer.from("voicelink:encrypted-push-target:v2","utf8"));
  const encrypted=Buffer.concat([cipher.update(subscriptionId,"utf8"),cipher.final(),cipher.getAuthTag()]);
  const ivText=iv.toString("base64url"),encryptedText=encrypted.toString("base64url");
- const signed="voicelink:encrypted-push-target:v2:"+ownerId+":"+ivText+"."+encryptedText;
- const signature=crypto.sign(null,Buffer.from(signed,"utf8"),render.privateKey);
- return "v2."+ivText+"."+encryptedText+"."+signature.toString("base64url");
+ return "v1."+ivText+"."+encryptedText;
 }
 function makePermission(encryptedPushTarget){
  const payload={v:2,encrypted_push_target:encryptedPushTarget,sender_surrogate_for_recipient:"0123456789abcdef"};
@@ -35,4 +32,4 @@ assert.equal(validatePushPermissionRequest({...request,user_id:"55555555-5555-45
 const badPermission=permission.slice(0,-1)+(permission.endsWith("A")?"B":"A");
 assert.equal(validatePushPermissionRequest({...request,permission:badPermission},now,
  supabase.publicKey.export({type:"spki",format:"pem"}),aesKeyHex),null);
-console.log("signed push permission and subscription-only encrypted target tests passed");
+console.log("Supabase-signed permission with unsigned encrypted target tests passed");

@@ -315,8 +315,8 @@ app.post("/v2/register", async (req, res) => {
     }));
     if (!subscription) return res.status(409).json({ ok: false, error: "web_push_subscription_not_ready" });
     const encryptedPayload = sealEncryptedPushTarget(subscription.id.toLowerCase(), keyHex);
-    const encryptedPushTarget = signEncryptedPushTarget(encryptedPayload, auth.user.id);
-    return res.status(200).json({ ok: true, encrypted_push_target: encryptedPushTarget });
+    const signedEncryptedPushTarget = signEncryptedPushTarget(encryptedPayload, auth.user.id);
+    return res.status(200).json({ ok: true, signed_encrypted_push_target: signedEncryptedPushTarget });
   } catch (error) {
     console.error(JSON.stringify({ event: "push_registration_failed", category: "internal" }));
     return res.status(503).json({ ok: false, error: "push_registration_unavailable" });

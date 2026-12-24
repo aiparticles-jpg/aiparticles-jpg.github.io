@@ -1,36 +1,8 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { signPairwisePushPermission } from "../_shared/push-permission.ts";
 const corsHeaders={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Vary":"Origin"};
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...corsHeaders,"Content-Type":"application/json"}});
-function decodeB64Url(value: string): Uint8Array {
-  if (!/^[A-Za-z0-9_-]+$/.test(value)) throw new Error("invalid_encoding");
-  const normalized=value.replace(/-/g,"+").replace(/_/g,"/");
-  const raw=atob(normalized+"=".repeat((4-normalized.length%4)%4));
-  return Uint8Array.from(raw,c=>c.charCodeAt(0));
-}
-function encodeB64Url(value: Uint8Array): string {
-  let binary=""; for(const byte of value) binary+=String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
-}
-function asArrayBuffer(value: Uint8Array): ArrayBuffer {
-  const copy = new Uint8Array(value.length);
-  copy.set(value);
-  return copy.buffer;
-}
-function pemBytes(value: string): ArrayBuffer {
-  const body=value.replace(/-----BEGIN [^-]+-----/g,"").replace(/-----END [^-]+-----/g,"").replace(/\s/g,"");
-  return asArrayBuffer(decodeB64Url(body.replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"")));
-}
-const PERMISSION_DOMAIN="voicelink:push-permission:v2:";
-async function signPushPermission(payload: Record<string,unknown>, allowedSenderUserId: string): Promise<string> {
-  const privatePem=Deno.env.get("PUSH_PERMISSION_SIGNING_PRIVATE_KEY");
-  if(!privatePem)throw new Error("push_permission_signing_not_configured");
-  const encoded=JSON.stringify(payload);
-  const key=await crypto.subtle.importKey("pkcs8",pemBytes(privatePem),{name:"Ed25519"},false,["sign"]);
-  const signature=new Uint8Array(await crypto.subtle.sign({name:"Ed25519"},key,asArrayBuffer(new TextEncoder().encode(PERMISSION_DOMAIN+allowedSenderUserId.toLowerCase()+":"+encoded))));
-  return "v2."+encodeB64Url(new TextEncoder().encode(encoded))+"."+encodeB64Url(signature);
-}
-
 Deno.serve(async req=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:corsHeaders});
  if(req.method!=="POST")return json({ok:false,error:"method_not_allowed"},405);
@@ -61,7 +33,7 @@ Deno.serve(async req=>{
  if(!invitationPayload||typeof invitationPayload!=="object"||Array.isArray(invitationPayload))
   return json({ok:false,error:"invalid_invitation_payload"},500);
  const encryptedPushTarget=invitationPayload.encrypted_push_target??null;
- if(encryptedPushTarget!==null&&typeof encryptedPushTarget!=="string")
+ if(encryptedPushTarget!==null&&(typeof encryptedPushTarget!=="string"||!/^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{70}$/.test(encryptedPushTarget)))
   return json({ok:false,error:"invalid_invitation_payload"},500);
  const {data:rows,error}=await admin.rpc("redeem_pairwise_invitation_for_service_v2",{p_invitation_hash:invitationHash,p_redeemer_id:user.id});
  const row=Array.isArray(rows)?rows[0]:rows;
@@ -72,11 +44,7 @@ Deno.serve(async req=>{
  let permissionCiphertext:string|null=null;
  if(encryptedPushTarget!==null){
   try{
-   permissionCiphertext=await signPushPermission({
-    v:2,
-    encrypted_push_target:encryptedPushTarget,
-    sender_surrogate_for_recipient:row.redeemer_surrogate_for_owner
-   },user.id);
+   permissionCiphertext=await signPairwisePushPermission(encryptedPushTarget,row.redeemer_surrogate_for_owner,user.id);
   }catch{
    // Contact redemption is independent of optional push permission issuance.
   }
