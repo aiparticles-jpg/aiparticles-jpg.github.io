@@ -5,7 +5,7 @@ import { createPairwiseInvitation, inspectPairwiseInvitation, deletePairwiseCont
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=3";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=15";
 import { loginOneSignalUser, getOneSignalPushDiagnostics, enableOneSignalPush } from "./onesignal.js?v=12";
-import { registerOwnEncryptedPushTarget, getCachedOwnEncryptedPushTarget } from "./push-credential-client.mjs?v=3";
+import { registerOwnEncryptedPushTarget, getCachedOwnEncryptedPushTarget } from "./push-credential-client.mjs?v=4";
 import { getSupabaseIdentity, getSupabaseClient, submitSupabaseDiagnosticSnapshot } from "./supabase-client.js?v=21";
 import { collectKeyInventory, fingerprintKeyMaterial } from "./key-diagnostics.mjs?v=3";
 import { createPairwiseCallSignalingTransport } from "./pairwise-call-signaling-v2.mjs?v=2";
