@@ -5,7 +5,7 @@ import { createPairwiseInvitation, inspectPairwiseInvitation, deletePairwiseCont
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=3";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=15";
 import { loginOneSignalUser, getOneSignalPushDiagnostics, enableOneSignalPush } from "./onesignal.js?v=12";
-import { registerOwnPushCredential, getCachedOwnPushCredential } from "./push-credential-client.mjs?v=3";
+import { registerOwnEncryptedPushTarget, getCachedOwnEncryptedPushTarget } from "./push-credential-client.mjs?v=3";
 import { getSupabaseIdentity, getSupabaseClient, submitSupabaseDiagnosticSnapshot } from "./supabase-client.js?v=21";
 import { collectKeyInventory, fingerprintKeyMaterial } from "./key-diagnostics.mjs?v=3";
 import { createPairwiseCallSignalingTransport } from "./pairwise-call-signaling-v2.mjs?v=2";
@@ -294,15 +294,15 @@ function updateInvitePushHint(){
   els.enablePush?.classList.remove("hidden");
  }
 }
-let ownPushCredentialRegistrationInFlight=null;
-async function ensureOwnPushCredential({retryIfNotReady=false}={}){
+let ownEncryptedPushTargetRegistrationInFlight=null;
+async function ensureOwnEncryptedPushTarget({retryIfNotReady=false}={}){
  if(!state.supabaseUserId)throw new Error("Supabase Auth identity is not ready; push registration was not started.");
  const userId=state.supabaseUserId;
  // Initialize the existing pairwise database before opening pairwise_meta.
  await listPairwiseContacts();
- const cached=await getCachedOwnPushCredential(userId);
+ const cached=await getCachedOwnEncryptedPushTarget(userId);
  if(cached)return cached;
- if(ownPushCredentialRegistrationInFlight)return ownPushCredentialRegistrationInFlight;
+ if(ownEncryptedPushTargetRegistrationInFlight)return ownEncryptedPushTargetRegistrationInFlight;
  const operation=(async()=>{
   const supabase=getSupabaseClient();
   const {data,error}=await supabase.auth.getSession();
@@ -310,11 +310,11 @@ async function ensureOwnPushCredential({retryIfNotReady=false}={}){
   if(state.supabaseUserId!==userId)throw new Error("Supabase Auth identity changed during push registration.");
   const accessToken=data?.session?.access_token;
   if(typeof accessToken!=="string"||accessToken.length<20)throw new Error("Supabase access token is not available.");
-  return registerOwnPushCredential(userId,accessToken,{retryIfNotReady});
+  return registerOwnEncryptedPushTarget(userId,accessToken,{retryIfNotReady});
  })();
- ownPushCredentialRegistrationInFlight=operation;
+ ownEncryptedPushTargetRegistrationInFlight=operation;
  try{return await operation}
- finally{if(ownPushCredentialRegistrationInFlight===operation)ownPushCredentialRegistrationInFlight=null}
+ finally{if(ownEncryptedPushTargetRegistrationInFlight===operation)ownEncryptedPushTargetRegistrationInFlight=null}
 }
 let pushPermissionRequestInFlight=null;
 let oneSignalIdentityReady=false;
@@ -334,7 +334,7 @@ async function requestPushPermissionForAction(action){
    }
    await enableOneSignalPush();
    if(Notification.permission!=="granted")return null;
-   void ensureOwnPushCredential({retryIfNotReady:action==="explicit_enable_push"}).then(credential=>{
+   void ensureOwnEncryptedPushTarget({retryIfNotReady:action==="explicit_enable_push"}).then(credential=>{
     debug("[OneSignal registration] Render credential "+(credential?"issued":"not ready")+" after Supabase Auth identity and OneSignal External ID were linked.");
    }).catch(error=>{
     debug("[OneSignal registration] background Render registration failed; "+String(error?.name||"Error")+": "+String(error?.message||error).slice(0,180)+".");
@@ -1206,13 +1206,13 @@ async function createContactInvitationNow({expectedRevision=null}={}){
  setInlineStatus(els.inviteStatus,"Создаём одноразовое pairwise-приглашение…");clearError();
  try{
   
-  const ownPushCredential=("Notification" in window&&Notification.permission==="granted")
-   ? await getCachedOwnPushCredential(state.supabaseUserId)
+  const ownEncryptedPushTarget=("Notification" in window&&Notification.permission==="granted")
+   ? await getCachedOwnEncryptedPushTarget(state.supabaseUserId)
    : null;
-  if(!ownPushCredential&&("Notification" in window)&&Notification.permission==="granted"){
+  if(!ownEncryptedPushTarget&&("Notification" in window)&&Notification.permission==="granted"){
    debug("Render push credential is not cached yet; creating invitation without push bootstrap.");
   }
-  const invitationPackage=await createPairwiseInvitation(getSupabaseClient(),{display_name:displayName||undefined,push_credential:ownPushCredential});
+  const invitationPackage=await createPairwiseInvitation(getSupabaseClient(),{display_name:displayName||undefined,encrypted_push_target:ownEncryptedPushTarget});
   // A pairwise contact does not exist until the recipient redeems this invitation.
   // Keep the one-time secret locally and resolve the directional surrogate only
   // after the server confirms that redemption created the link.
@@ -2169,14 +2169,14 @@ async function publishPairwiseTypedMessageInWorker(contact,messageType,body,dedu
   sharedInboxPublishRequests.set(requestId,{resolve,reject,timeout});
   void (async()=>{try{
    const bootstrapAlreadySent=!!contact.push_bootstrap_sent_at;
-   const pushBootstrapCredential=!bootstrapAlreadySent&&("Notification" in window)&&Notification.permission==="granted"
-    ? await getCachedOwnPushCredential(state.supabaseUserId)
+   const pushBootstrapEncryptedPushTarget=!bootstrapAlreadySent&&("Notification" in window)&&Notification.permission==="granted"
+    ? await getCachedOwnEncryptedPushTarget(state.supabaseUserId)
     : null;
    debug("[Pairwise push bootstrap] outbound type="+messageType+
     "; contact="+contact.contact_surrogate+
     "; alreadySent="+bootstrapAlreadySent+
-    "; opaqueCredentialAvailable="+!!pushBootstrapCredential+".");
-   sharedInboxPort.postMessage({type:"PUBLISH_PAIRWISE_OUTBOUND_MESSAGE",requestId,contactSurrogate:contact.contact_surrogate,localUserId:state.supabaseUserId,messageType,body,dedupeKey,pushBootstrapCredential});
+    "; opaqueCredentialAvailable="+!!pushBootstrapEncryptedPushTarget+".");
+   sharedInboxPort.postMessage({type:"PUBLISH_PAIRWISE_OUTBOUND_MESSAGE",requestId,contactSurrogate:contact.contact_surrogate,localUserId:state.supabaseUserId,messageType,body,dedupeKey,pushBootstrapEncryptedPushTarget});
   }catch(error){clearTimeout(timeout);sharedInboxPublishRequests.delete(requestId);reject(error);}})();
  }).then(result=>{
   if(messageType==="call_offer"){
@@ -2684,15 +2684,15 @@ async function initializeApp(){
       (pushDiagnostics.error?"; error="+pushDiagnostics.error:"")+".");
     }
     if(pushDiagnostics.permission==="granted"&&pushDiagnostics.optedIn===true){
-     void ensureOwnPushCredential().then(credential=>{
-      debug("[OneSignal registration] Render owner credential "+(credential?"available":"not ready")+" for authenticated Supabase identity.");
+     void ensureOwnEncryptedPushTarget().then(credential=>{
+      debug("[OneSignal registration] Render encrypted push target "+(credential?"available":"not ready")+" for authenticated Supabase identity.");
      }).catch(error=>{
       debug("[OneSignal registration] background Render registration failed; "+String(error?.name||"Error")+": "+String(error?.message||error).slice(0,180)+".");
      });
     }else if(pushDiagnostics.permission==="default"){
      debug("[OneSignal registration] Browser permission has not been granted; waiting for an explicit user action.");
     }else if(pushDiagnostics.permission==="granted"){
-     debug("[OneSignal registration] Push subscription is not confirmed yet; owner credential registration skipped.");
+     debug("[OneSignal registration] Push subscription is not confirmed yet; encrypted push target registration skipped.");
     }
     return true;
    }).catch(error=>{
