@@ -14,6 +14,10 @@ test("contact deletion keeps only an ambiguous sending head and appends a typed 
   const saveStart = localStore.indexOf("export async function savePairwiseContact(");
   const saveEnd = localStore.indexOf("\nexport async function getPairwiseContact", saveStart);
   assert.match(localStore.slice(saveStart, saveEnd), /pairwise_contact_deletion_pending/);
+  const enqueueStart = localStore.indexOf("export async function enqueuePairwiseOutboxMessage(");
+  const enqueueEnd = localStore.indexOf("\nexport async function listPairwiseOutboxMessages", enqueueStart);
+  assert.match(localStore.slice(enqueueStart, enqueueEnd), /existing\.some\(item => item\.operation === "delete_contact"\)/);
+  assert.match(localStore.slice(enqueueStart, enqueueEnd), /pairwise_contact_deletion_pending/);
 
   const deleteStart = localStore.indexOf("export async function deletePairwiseContact(");
   const deleteEnd = localStore.indexOf("\nfunction validatePairwiseSurrogate", deleteStart);
