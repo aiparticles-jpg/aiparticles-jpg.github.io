@@ -2164,13 +2164,18 @@ async function publishPairwiseTypedMessageInWorker(contact,messageType,body,dedu
   const timeout=setTimeout(()=>{sharedInboxPublishRequests.delete(requestId);reject(new Error("SharedWorker не ответил на отправку pairwise-сообщения."));},30000);
   sharedInboxPublishRequests.set(requestId,{resolve,reject,timeout});
   void (async()=>{try{
-   const bootstrapAlreadySent=!!contact.push_bootstrap_sent_at;
-   const pushBootstrapCredential=!bootstrapAlreadySent&&("Notification" in window)&&Notification.permission==="granted"
+   const latestContact=await getPairwiseContact(contact.contact_surrogate)||contact;
+   const peerPermissionAvailable=typeof latestContact.permission_ciphertext==="string"&&latestContact.permission_ciphertext.length>0;
+   const lastBootstrapAt=Date.parse(latestContact.push_bootstrap_sent_at||"");
+   const bootstrapRetryDue=!peerPermissionAvailable&&
+    (!Number.isFinite(lastBootstrapAt)||Date.now()-lastBootstrapAt>=5*60*1000);
+   const pushBootstrapCredential=bootstrapRetryDue&&("Notification" in window)&&Notification.permission==="granted"
     ? await getCachedOwnPushCredential(state.supabaseUserId)
     : null;
    debug("[Pairwise push bootstrap] outbound type="+messageType+
     "; contact="+contact.contact_surrogate+
-    "; alreadySent="+bootstrapAlreadySent+
+    "; peerPermissionAvailable="+peerPermissionAvailable+
+    "; retryDue="+bootstrapRetryDue+
     "; opaqueCredentialAvailable="+!!pushBootstrapCredential+".");
    sharedInboxPort.postMessage({type:"PUBLISH_PAIRWISE_OUTBOUND_MESSAGE",requestId,contactSurrogate:contact.contact_surrogate,localUserId:state.supabaseUserId,messageType,body,dedupeKey,pushBootstrapCredential});
   }catch(error){clearTimeout(timeout);sharedInboxPublishRequests.delete(requestId);reject(error);}})();
