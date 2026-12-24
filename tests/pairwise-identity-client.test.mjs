@@ -15,14 +15,22 @@ const supabase={
   auth:{async getSession(){return {data:{session:{user:{id:"9f80782c-2636-40ef-b62c-78cfb2cd04c9"},access_token:accessToken}},error:null}}},
   functions:{async invoke(name,args){
   calls.push({kind:"function",name,args});
-  if(name==="create-pairwise-invitation")return {data:{ok:true,invitation_id:invitationId},error:null};
+  if(name==="create-pairwise-invitation")return {data:{ok:true},error:null};
   if(name==="redeem-pairwise-invitation")return {data:{ok:true,contact_surrogate:surrogate,local_is_canonical_a:true,pair_created:true,permission_ciphertext:permission},error:null};
   throw new Error("unexpected_function:"+name);
  }}
 };
-const pkg=await createPairwiseInvitation(supabase,{display_name:"Damir",push_credential:pushCredential,user_id:"9f80782c-2636-40ef-b62c-78cfb2cd04c9"});
+const pkg=await createPairwiseInvitation(supabase,{display_name:"Damir",push_credential:pushCredential});
 assert.deepEqual(pkg,{version:"2026-12-17",invitation_id:invitationId,display_name:"Damir"});
-assert.deepEqual(calls[0],{kind:"function",name:"create-pairwise-invitation",args:{body:{push_credential:pushCredential},headers:{Authorization:"Bearer "+accessToken}}});
+assert.equal(calls[0].kind,"function");
+assert.equal(calls[0].name,"create-pairwise-invitation");
+assert.deepEqual(Object.keys(calls[0].args.body).sort(),["invitation_hash","push_credential"]);
+assert.equal(calls[0].args.body.push_credential,pushCredential);
+assert.equal(calls[0].args.body.invitation_hash,
+  Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(pkg.invitation_id))),
+    byte=>byte.toString(16).padStart(2,"0")).join(""));
+assert.equal(calls[0].args.headers.Authorization,"Bearer "+accessToken);
+assert.equal(JSON.stringify(calls[0].args.body).includes(pkg.invitation_id),false);
 assert.deepEqual(parsePairwiseInvitationPackage(pkg),pkg);
 assert.throws(()=>parsePairwiseInvitationPackage({...pkg,user_id:"11111111-1111-4111-8111-111111111111"}));
 assert.throws(()=>parsePairwiseInvitationPackage({version:pkg.version,invitation_id:invitationId,push_subscription_id:"secret"}));
@@ -32,6 +40,6 @@ assert.equal(Object.hasOwn(redeemed,"peer_id"),false);
 assert.deepEqual(calls[1],{kind:"function",name:"redeem-pairwise-invitation",args:{body:{invitation_id:invitationId}}});
 await assert.rejects(createPairwiseInvitation({rpc:async()=>({data:invitationId,error:null})}));
 await assert.rejects(createPairwiseInvitation({...supabase,auth:{async getSession(){return {data:{session:null},error:null}}}}),/supabase_auth_session_unavailable/);
-await assert.rejects(createPairwiseInvitation({...supabase,auth:{async getSession(){return {data:{session:{user:{id:"11111111-1111-4111-8111-111111111111"},access_token:accessToken}},error:null}}}},{user_id:"9f80782c-2636-40ef-b62c-78cfb2cd04c9"}),/supabase_auth_session_unavailable/);
+assert.equal(Object.hasOwn(calls[0].args.body,"user_id"),false);
 await assert.rejects(redeemPairwiseInvitation(supabase,{version:pkg.version,invitation_id:"bad"}));
 console.log("pairwise invitation Edge Function client adapter tests passed");
