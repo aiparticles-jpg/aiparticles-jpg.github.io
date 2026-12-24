@@ -1,7 +1,29 @@
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "../js/pairwise-invitation-flow-v2.mjs";
+import { createPairwiseInvitation } from "../js/pairwise-identity-client.mjs";
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
+const creationCalls = [];
+const createdPackage = await createPairwiseInvitation({
+  auth: { async getSession() { return { data: { session: {
+    access_token: "a".repeat(32), user: { id: "11111111-1111-4111-8111-111111111111" }
+  } }, error: null }; } },
+  functions: { async invoke(name, args) {
+    creationCalls.push({ name, args });
+    return { data: { ok: true }, error: null };
+  } }
+});
+assert.match(createdPackage.invitation_id, /^[A-Za-z0-9_-]{43}$/);
+assert.equal(creationCalls.length, 1);
+assert.equal(creationCalls[0].name, "create-pairwise-invitation");
+assert.deepEqual(Object.keys(creationCalls[0].args.body).sort(), ["invitation_hash", "push_credential"]);
+assert.equal(creationCalls[0].args.body.invitation_hash,
+  Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
+    new TextEncoder().encode(createdPackage.invitation_id))),
+    byte => byte.toString(16).padStart(2, "0")).join(""));
+assert.equal(JSON.stringify(creationCalls[0].args.body).includes(createdPackage.invitation_id), false);
+assert.equal(creationCalls[0].args.headers.Authorization, "Bearer " + "a".repeat(32));
+
 const invitationId = "A".repeat(43), surrogate = "0123456789abcdef";
 const permission = "v2."+"A".repeat(32)+"."+"B".repeat(86);
 const invitation = { version: "2026-12-17", invitation_id: invitationId, display_name: "Damir" };
