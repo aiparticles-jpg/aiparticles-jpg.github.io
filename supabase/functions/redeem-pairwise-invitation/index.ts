@@ -37,12 +37,12 @@ async function verifyOwnerCredential(token: unknown, ownerId: string): Promise<b
     return await crypto.subtle.verify({name:"Ed25519"},key,asArrayBuffer(signature),asArrayBuffer(signed));
   } catch { return false; }
 }
-async function signPushPermission(payload: Record<string,unknown>): Promise<string> {
+async function signPushPermission(payload: Record<string,unknown>, allowedSenderUserId: string): Promise<string> {
   const privatePem=Deno.env.get("PUSH_PERMISSION_SIGNING_PRIVATE_KEY");
   if(!privatePem)throw new Error("push_permission_signing_not_configured");
   const encoded=JSON.stringify(payload);
   const key=await crypto.subtle.importKey("pkcs8",pemBytes(privatePem),{name:"Ed25519"},false,["sign"]);
-  const signature=new Uint8Array(await crypto.subtle.sign({name:"Ed25519"},key,asArrayBuffer(new TextEncoder().encode(PERMISSION_DOMAIN+encoded))));
+  const signature=new Uint8Array(await crypto.subtle.sign({name:"Ed25519"},key,asArrayBuffer(new TextEncoder().encode(PERMISSION_DOMAIN+allowedSenderUserId.toLowerCase()+":"+encoded))));
   return "v2."+encodeB64Url(new TextEncoder().encode(encoded))+"."+encodeB64Url(signature);
 }
 
@@ -96,7 +96,7 @@ Deno.serve(async req=>{
     owner_credential:ownerCredential,
     allowed_sender_user_id:user.id.toLowerCase(),
     sender_surrogate_for_recipient:row.redeemer_surrogate_for_owner
-   });
+   },user.id);
   }catch{
    // Contact redemption is independent of optional push permission issuance.
   }
