@@ -11,6 +11,7 @@ const ALLOWED_ORIGIN = "https://aiparticles-jpg.github.io";
 const IDEMPOTENCY_TTL_MS = 120_000;
 const RECIPIENT_MESSAGE_LIMIT = 5;
 const RECIPIENT_OTHER_LIMIT = 2;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const idempotencyCache = new Map();
 const rateCache = new Map();
 
@@ -40,7 +41,7 @@ app.use((req, res, next) => {
     res.setHeader("Access-Control-Allow-Origin", ALLOWED_ORIGIN);
     res.setHeader("Vary", "Origin");
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-VoiceLink-Diagnostic");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-VoiceLink-Diagnostic");
     res.setHeader("Access-Control-Expose-Headers", "X-VL-Request-Id, X-VL-Instance-Id, X-VL-Uptime-Ms, X-VL-Boot-Time");
   }
   if (req.method === "OPTIONS") return res.sendStatus(origin === ALLOWED_ORIGIN ? 204 : 403);
@@ -247,43 +248,31 @@ function signEncryptedPushTarget(encryptedToken, ownerId) {
   return "v2." + parts[1] + "." + parts[2] + "." + signature.toString("base64url");
 }
 
-async function authenticatedSupabaseUser(req) {
-  const authorization = req.get("Authorization") || "";
-  const match = authorization.match(/^Bearer (.{20,})$/i);
-  const supabaseUrl = process.env.SUPABASE_URL;
-  const anonKey = process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY;
-  if (!match || !supabaseUrl || !anonKey) return null;
-  let response;
-  try {
-    response = await fetch(supabaseUrl.replace(/\/$/, "") + "/auth/v1/user", {
-      headers: { apikey: anonKey, Authorization: "Bearer " + match[1] }
-    });
-  } catch {
-    return null;
-  }
-  if (!response.ok) return null;
-  const user = await response.json().catch(() => null);
-  if (!user || user.is_anonymous !== true || !/^[0-9a-f-]{36}$/i.test(user.id || "")) return null;
-  return { user, accessToken: match[1] };
+function normalizeRequestUserId(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body) ||
+      Object.keys(body).some(key => key !== "user_id") ||
+      typeof body.user_id !== "string" || !UUID_RE.test(body.user_id)) return null;
+  return body.user_id.toLowerCase();
 }
 
-// Browser sends only its Supabase Auth token. Render looks up the OneSignal
-// Subscription by the External ID that was linked after Auth became available.
+// The browser supplies its own Supabase UUID as the agreed proof-of-knowledge secret.
+// Render uses it as the OneSignal External ID and as the external signed context
+// for the returned target. No Supabase access token is accepted or used.
 app.post("/v2/register", async (req, res) => {
   try {
-    const auth = await authenticatedSupabaseUser(req);
-    if (!auth) return res.status(401).json({ ok: false, error: "anonymous_authentication_required" });
+    const ownerId = normalizeRequestUserId(req.body);
+    if (!ownerId) return res.status(400).json({ ok: false, error: "invalid_user_id" });
     const apiKey = process.env.ONESIGNAL_REST_API_KEY;
     const keyHex = process.env.PUSH_PERMISSION_AES256GCM_KEY;
     if (!apiKey || !keyHex || !process.env.PUSH_CREDENTIAL_SIGNING_PRIVATE_KEY) return res.status(503).json({ ok: false, error: "push_registration_not_configured" });
     const lookupStartedAt = Date.now();
-    const lookup = await oneSignalUserLookup.lookup({ appId: APP_ID, externalId: auth.user.id, apiKey });
+    const lookup = await oneSignalUserLookup.lookup({ appId: APP_ID, externalId: ownerId, apiKey });
     if (!lookup.ok) {
       console.warn(JSON.stringify({
         event: "onesignal_user_lookup_rejected",
         status: lookup.status,
         appConfigured: Boolean(APP_ID),
-        externalIdPresent: Boolean(auth.user.id),
+        externalIdPresent: true,
         elapsedMs: Date.now() - lookupStartedAt
       }));
       return res.status(lookup.status === 404 ? 409 : 503).json({
@@ -307,13 +296,13 @@ app.post("/v2/register", async (req, res) => {
         enabled: typeof item?.enabled === "boolean" ? item.enabled : null,
         notificationTypes: item?.notification_types ?? null,
         invalidIdentifier: item?.invalid_identifier === true,
-        hasId: typeof item?.id === "string" && /^[0-9a-f-]{36}$/i.test(item.id),
+        hasId: typeof item?.id === "string" && UUID_RE.test(item.id),
         hasToken: typeof item?.token === "string" && item.token.length > 0
       })) : []
     }));
     if (!subscription) return res.status(409).json({ ok: false, error: "web_push_subscription_not_ready" });
     const encryptedPayload = sealEncryptedPushTarget(subscription.id.toLowerCase(), keyHex);
-    const signedEncryptedPushTarget = signEncryptedPushTarget(encryptedPayload, auth.user.id);
+    const signedEncryptedPushTarget = signEncryptedPushTarget(encryptedPayload, ownerId);
     return res.status(200).json({ ok: true, signed_encrypted_push_target: signedEncryptedPushTarget });
   } catch (error) {
     console.error(JSON.stringify({ event: "push_registration_failed", category: "internal" }));
@@ -323,10 +312,6 @@ app.post("/v2/register", async (req, res) => {
 
 // Pairwise push endpoint. Render verifies the signed directional permission and decrypts its embedded encrypted push target.
 app.post("/v2/push", async (req, res) => {
-  const auth = await authenticatedSupabaseUser(req);
-  if (!auth || auth.user.id.toLowerCase() !== String(req.body?.user_id || "").toLowerCase()) {
-    return res.status(401).json({ ok: false, error: "anonymous_authentication_required" });
-  }
   const now = Date.now();
   cleanupCache(idempotencyCache, now);
   cleanupCache(rateCache, now);

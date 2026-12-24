@@ -12,9 +12,9 @@ export async function getCachedOwnSignedEncryptedPushTarget(userId,{readSignedEn
   return typeof stored==="string"&&SIGNED_ENCRYPTED_PUSH_TARGET_RE.test(stored)?stored:null;
 }
 
-export async function registerOwnSignedEncryptedPushTarget(userId,accessToken,{fetchImpl=globalThis.fetch,saveSignedEncryptedPushTarget=setPairwiseSignedEncryptedPushTarget,retryIfNotReady=false}={}) {
-  if(typeof userId!=="string"||!UUID_RE.test(userId)||typeof accessToken!=="string"||accessToken.length<20)
-    throw new TypeError("Supabase Auth identity and access token are required before push registration.");
+export async function registerOwnSignedEncryptedPushTarget(userId,{fetchImpl=globalThis.fetch,saveSignedEncryptedPushTarget=setPairwiseSignedEncryptedPushTarget,retryIfNotReady=false}={}) {
+  if(typeof userId!=="string"||!UUID_RE.test(userId))
+    throw new TypeError("A valid Supabase Auth user ID is required before push registration.");
   if(typeof fetchImpl!=="function")throw new TypeError("fetch_unavailable");
   const normalizedUserId=userId.toLowerCase();
   if(registrationInFlightByUser.has(normalizedUserId))return registrationInFlightByUser.get(normalizedUserId);
@@ -23,8 +23,8 @@ export async function registerOwnSignedEncryptedPushTarget(userId,accessToken,{f
   const operation=(async()=>{
     const response=await fetchImpl(RENDER_URL,{
       method:"POST",
-      headers:{"Content-Type":"application/json",Authorization:"Bearer "+accessToken},
-      body:"{}",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({user_id:normalizedUserId}),
       cache:"no-store"
     });
     const result=await response.json().catch(()=>({}));
