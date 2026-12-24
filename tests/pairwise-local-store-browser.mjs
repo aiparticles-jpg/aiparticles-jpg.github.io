@@ -33,6 +33,7 @@ try{
   const ownInvitationUrl="https://voicelink.example/#contact=matching-invitation";
   await store.saveMyInvitation(ownInvitationUrl);
   const deleted=await store.deletePairwiseContact(saved.contact_surrogate,secret,ownInvitationUrl);
+  const firstDeletionOperations=await store.listPairwiseContactDeletionOperations();
   const ownInvitationAfter=await store.getMyInvitation();
   const secondSecret="M".repeat(43);
   const second=await store.savePairwiseContact({contact_surrogate:"fedcba9876543210",display_name:"Другой контакт",shared_secret:secondSecret});
@@ -40,12 +41,14 @@ try{
   await store.saveMyInvitation(currentOwnInvitationUrl);
   await store.saveIssuedPairwiseInvitation(secondSecret);
   const deletedSecond=await store.deletePairwiseContact(second.contact_surrogate,secondSecret,ownInvitationUrl);
+  const allDeletionOperations=await store.listPairwiseContactDeletionOperations();
   const ownInvitationAfterMismatch=await store.getMyInvitation();
   const contactsAfter=await store.listPairwiseContacts();
   const invitationsAfter=await store.listIssuedPairwiseInvitations();
   return {version,names,expected,counts,signedEncryptedPushTargetRead,contactsBefore:contactsBefore.length,invitationsBefore:invitationsBefore.length,
     saved:saved.contact_surrogate,invitationsWithContact:invitationsWithContact.length,savedInvitationName,deleted,
     ownInvitationAfter,deletedSecond,ownInvitationAfterMismatch,
+    firstDeletionOperations,allDeletionOperations,
     contactsAfter:contactsAfter.length,invitationsAfter:invitationsAfter.length};
  });
  assert.equal(result.version,1);
@@ -58,6 +61,14 @@ try{
  assert.equal(result.invitationsWithContact,1);
  assert.equal(result.savedInvitationName,"Имя контакта","saving the issued secret again must preserve its local contact name");
  assert.equal(result.deleted,true);
+ assert.equal(result.firstDeletionOperations.length,1);
+ assert.deepEqual(
+  {operation:result.firstDeletionOperations[0].operation,status:result.firstDeletionOperations[0].status,
+   contact_surrogate:result.firstDeletionOperations[0].contact_surrogate},
+  {operation:"delete_contact",status:"pending",contact_surrogate:"0123456789abcdef"},
+  "local cleanup must atomically preserve a typed server-deletion operation"
+ );
+ assert.equal(result.allDeletionOperations.length,2,"each deleted pair must have its own queued server operation");
  assert.equal(result.contactsAfter,0,"contact deletion must erase the local contact record");
  assert.equal(result.invitationsAfter,0,"contact deletion must erase its retained invitation secret");
  assert.equal(result.ownInvitationAfter,"","deletion must clear a matching own invitation URL");
