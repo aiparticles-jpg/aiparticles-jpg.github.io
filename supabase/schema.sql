@@ -542,7 +542,7 @@ end;
 $function$;
 
 create trigger pairwise_inbox_messages_broadcast_insert
-after insert on private.pairwise_inbox_messages
+after insert or update of payload on private.pairwise_inbox_messages
 for each row execute function private.broadcast_pairwise_inbox_message_v1();
 
 -- Match the live function grants. private schema itself remains inaccessible to API roles.
