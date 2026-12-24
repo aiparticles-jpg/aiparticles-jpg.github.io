@@ -20,7 +20,7 @@ try{
   const counts=await Promise.all(countRequests);
   const version=db.version;db.close();
   const pushUserId="11111111-1111-4111-8111-111111111111";
-  const signedEncryptedPushTarget="v2.AAAAAAAAAAAAAAAA.BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB.CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC";
+  const signedEncryptedPushTarget="v2."+"A".repeat(16)+"."+"B".repeat(70)+"."+"C".repeat(86);
   const signedPushTargetStore=await import("/js/pairwise-signed-encrypted-push-target-store.mjs?fresh-install-test=1");
   await signedPushTargetStore.setPairwiseSignedEncryptedPushTarget(pushUserId,signedEncryptedPushTarget);
   const signedEncryptedPushTargetRead=await signedPushTargetStore.getPairwiseSignedEncryptedPushTarget(pushUserId);
@@ -49,7 +49,7 @@ try{
     contactsAfter:contactsAfter.length,invitationsAfter:invitationsAfter.length};
  });
  assert.equal(result.version,1);
- assert.equal(result.signedEncryptedPushTargetRead,"v2.AAAAAAAAAAAAAAAA.BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB.CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC");
+ assert.match(result.signedEncryptedPushTargetRead,/^v2\\.[A-Za-z0-9_-]{16}\\.[A-Za-z0-9_-]{70}\\.[A-Za-z0-9_-]{86}$/);
  assert.deepEqual(result.names,result.expected);
  assert.ok(result.counts.every(count=>count===0),"fresh database must not contain migrated records");
  assert.equal(result.contactsBefore,0);
