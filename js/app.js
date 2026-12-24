@@ -1628,7 +1628,7 @@ async function importContactFromInput({keepExistingName=false}={}){
     shared_secret:latestExisting.shared_secret,
     local_is_canonical_a:latestExisting.local_is_canonical_a,
     ...((contact.push_credential||latestExisting.push_credential)
-      ?{push_credential:contact.push_credential||latestExisting.push_credential}:{})
+      ?{push_credential:contact.push_credential||latestExisting.push_credential,push_surrogate:contact.push_surrogate||latestExisting.push_surrogate}:{})
    };
   }else if(typeof contact.shared_secret!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(contact.shared_secret)){
    throw Error("existing_pairwise_contact_not_found_locally");
