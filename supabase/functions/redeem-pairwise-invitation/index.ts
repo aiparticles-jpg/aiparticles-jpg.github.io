@@ -55,16 +55,19 @@ Deno.serve(async req=>{
  const {data:{user},error:userError}=await userClient.auth.getUser();
  if(userError||!user||user.is_anonymous!==true)return json({ok:false,error:"anonymous_authentication_required"},401);
  let body:any;try{body=await req.json()}catch{return json({ok:false,error:"invalid_json"},400)}
- const invitationId=body?.invitation_id;
- if(typeof invitationId!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(invitationId))return json({ok:false,error:"invalid_invitation_id"},400);
  const admin=createClient(url,service,{auth:{persistSession:false}});
  if(body?.preview===true){
-  const {data:contactSurrogate,error:previewError}=await admin.rpc("inspect_pairwise_invitation_for_service_v1",{p_invitation_id:invitationId,p_redeemer_id:user.id});
+  const invitationHash=body?.invitation_hash;
+  if(typeof invitationHash!=="string"||!/^[0-9a-f]{64}$/.test(invitationHash))
+   return json({ok:false,error:"invalid_invitation_hash"},400);
+  const {data:contactSurrogate,error:previewError}=await admin.rpc("inspect_pairwise_invitation_for_service_v1",{p_invitation_hash:invitationHash,p_redeemer_id:user.id});
   if(previewError)return json({ok:false,error:"invitation_preview_failed"},409);
   if(contactSurrogate!==null&&contactSurrogate!==undefined&&(typeof contactSurrogate!=="string"||!/^[0-9a-f]{16}$/.test(contactSurrogate)))
    return json({ok:false,error:"invalid_invitation_preview"},500);
   return json({ok:true,contact_surrogate:contactSurrogate||null});
  }
+ const invitationId=body?.invitation_id;
+ if(typeof invitationId!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(invitationId))return json({ok:false,error:"invalid_invitation_id"},400);
  const {data:prepared,error:prepareError}=await admin.rpc("get_pairwise_invitation_payload_for_service_v1",{p_invitation_id:invitationId,p_redeemer_id:user.id});
  if(prepareError||!prepared||typeof prepared!=="object"||Array.isArray(prepared))
   return json({ok:false,error:"invitation_invalid_or_already_used"},409);
