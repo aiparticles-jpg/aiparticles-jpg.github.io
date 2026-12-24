@@ -52,7 +52,7 @@ test("contact-linked control is sent as an encrypted Inbox message after local s
   assert.doesNotMatch(runtime, /event: "PAIRWISE_CONTACT_LINKED"/);
   assert.match(runtime, /resolveUnlinkedPairwiseContact/);
   assert.match(runtime, /decryptPairwiseEnvelopeV2/);
-  assert.match(app, /publishPairwiseTypedMessageInWorker\(savedContact,"PAIRWISE_CONTACT_LINKED",\{invitation_id:invitationId\},"pairwise-contact-linked:"\+invitationId\)/);
+  assert.match(app, /publishPairwiseTypedMessageInWorker\(savedContact,"PAIRWISE_CONTACT_LINKED",\{invitation_hash:invitationHash\},"pairwise-contact-linked:"\+invitationHash\)/);
   assert.match(app, /message\.type==="PAIRWISE_CONTACT_LINKED"/); // SharedWorker-to-tab notification only
   assert.doesNotMatch(app, /restoreIssuedPairwiseContactSecrets/);
 });
