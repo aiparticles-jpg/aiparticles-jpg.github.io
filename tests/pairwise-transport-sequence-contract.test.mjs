@@ -61,7 +61,9 @@ test("Outbox is queued locally and submitted only by the SUBSCRIBED queue proces
   assert.match(client, /queued: true,[\s\S]*?submitted: false/);
   assert.match(client, /const record = records\[0\]/);
   assert.match(client, /record\.status === "preparing"[\s\S]*?preparePairwiseOutboxEnvelope\(contact, record\)[\s\S]*?continue;/);
-  assert.match(client, /break;[\s\S]*?status: error\?\.pairwiseSubmitAmbiguous === true \? "ambiguous" : "blocked"/);
+  assert.match(client, /const ambiguous = error\?\.pairwiseSubmitAmbiguous === true/);
+  assert.match(client, /status: ambiguous \? "ambiguous" : "blocked"/);
+  assert.match(client, /record\.blocked_at/);
   assert.match(runtime, /realtimeStatus !== "SUBSCRIBED"/);
   assert.match(runtime, /drainPairwiseOutboxForContact\(contact, port\)/);
   assert.match(runtime, /outboxAwaitingSubscribe\.add\(key\)/);
