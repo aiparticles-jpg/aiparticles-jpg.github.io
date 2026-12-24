@@ -1,6 +1,6 @@
 import { WebRtcAudio } from "./webrtc.js?v=47";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
-import { saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, listPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=67";
+import { saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, listPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState, resetPairwisePushBootstrapForMissingPermissionsOnce } from "./local-store.js?v=68";
 import { createPairwiseInvitation, inspectPairwiseInvitation, deletePairwiseContactV2 } from "./pairwise-identity-client.mjs?v=17";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=3";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=14";
@@ -2164,7 +2164,9 @@ async function publishPairwiseTypedMessageInWorker(contact,messageType,body,dedu
   const timeout=setTimeout(()=>{sharedInboxPublishRequests.delete(requestId);reject(new Error("SharedWorker не ответил на отправку pairwise-сообщения."));},30000);
   sharedInboxPublishRequests.set(requestId,{resolve,reject,timeout});
   void (async()=>{try{
-   const bootstrapAlreadySent=!!contact.push_bootstrap_sent_at;
+   await resetPairwisePushBootstrapForMissingPermissionsOnce();
+   const bootstrapContact=await getPairwiseContact(contact.contact_surrogate)||contact;
+   const bootstrapAlreadySent=!!bootstrapContact.push_bootstrap_sent_at;
    const pushBootstrapCredential=!bootstrapAlreadySent&&("Notification" in window)&&Notification.permission==="granted"
     ? await getCachedOwnPushCredential(state.supabaseUserId)
     : null;
