@@ -1337,10 +1337,15 @@ async function startSupabaseInbox(){
       });
      })();
     }else if(message.type==="PAIRWISE_OUTBOX_SENT"){
-     if(message.type==="PAIRWISE_OUTBOX_SENT"&&message.callId){
-      const contact=await getPairwiseContact(message.contactSurrogate);
-      if(contact)void sendPairwisePush(contact,"incoming_call",message.callId,Date.now()+45_000)
-       .catch(error=>debug("[pairwise push] Не удалось отправить push входящего вызова: "+(error.message||String(error))));
+     const contact=await getPairwiseContact(message.contactSurrogate);
+     if(contact&&message.type==="PAIRWISE_OUTBOX_SENT"){
+      if(message.callId&&message.type==="call_offer"){
+       void sendPairwisePush(contact,"incoming_call",message.callId,Date.now()+45_000)
+        .catch(error=>debug("[pairwise push] Не удалось отправить push входящего вызова: "+(error.message||String(error))));
+      }else if(message.messageId&&message.type==="text"){
+       void sendPairwisePush(contact,"new_message",message.messageId,Date.now()+24*60*60*1000)
+        .catch(error=>debug("[pairwise push] Не удалось отправить push сообщения: "+(error.message||String(error))));
+      }
      }
     }else if(message.type==="PAIRWISE_OUTBOUND_MESSAGE_RESULT"||message.type==="PAIRWISE_CONTACT_DELETE_RESULT"||
        message.type==="PAIRWISE_CONTACT_DELETE_PHASE_RESULT"){
@@ -2391,8 +2396,6 @@ async function sendChatMessage(){
   const pairwiseContact=await resolvePairwiseUiContact(peer);
   if(pairwiseContact){
    await publishPairwiseMessageInWorker(pairwiseContact,text);
-   void sendPairwisePush(pairwiseContact,"new_message",crypto.randomUUID(),Date.now()+24*60*60*1000)
-    .catch(error=>debug("[pairwise push] Не удалось отправить push сообщения: "+(error.message||String(error))));
    await touchPairwiseContactActivity(pairwiseContact.contact_surrogate);
    await refreshContactOptions(peer);
    debug("[pairwise] Исходящее сообщение передано SharedWorker; contact_surrogate="+pairwiseContact.contact_surrogate.slice(0,12)+"…");

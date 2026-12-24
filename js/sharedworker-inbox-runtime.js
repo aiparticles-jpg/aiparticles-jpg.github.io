@@ -274,13 +274,18 @@ async function drainPairwiseOutboxForContact(contact, preferredPort = null) {
     const results = sent.map(item => ({ contact_surrogate: key, ...item }));
     if (results.length) {
       broadcast("PAIRWISE_OUTBOX_STATUS", { results });
+      const notificationPort = preferredPort && connectedPorts.has(preferredPort)
+        ? preferredPort : connectedPorts.values().next().value;
       for (const item of sent) {
-        if (item.status === "sent" && item.acknowledgement?.type === "call_offer") {
-          broadcast("PAIRWISE_OUTBOX_SENT", {
+        if (item.status !== "sent") continue;
+        const acknowledgement = item.acknowledgement || {};
+        if (acknowledgement.type === "call_offer" || acknowledgement.type === "text") {
+          send(notificationPort, "PAIRWISE_OUTBOX_SENT", {
             contactSurrogate: key,
-            type: "call_offer",
-            callId: item.acknowledgement.call_id,
-            createdAt: item.acknowledgement.created_at
+            type: acknowledgement.type,
+            callId: acknowledgement.call_id,
+            messageId: acknowledgement.message_id,
+            createdAt: acknowledgement.created_at
           });
         }
       }
