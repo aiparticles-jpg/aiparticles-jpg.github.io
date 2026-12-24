@@ -174,12 +174,12 @@ function transactionDone(transaction) {
 
 /** Fresh pairwise v2 local contact persistence. */
 const PAIRWISE_SURROGATE_RE = /^[0-9a-f]{16}$/;
-const PAIRWISE_PERMISSION_RE = /^v2\.[A-Za-z0-9_-]{1,8192}\.[A-Za-z0-9_-]{86}$/;
+const PAIRWISE_CREDENTIAL_RE = /^v2\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}\.[A-Za-z0-9_-]{86}$/;
 const PAIRWISE_SECRET_RE = /^[A-Za-z0-9_-]{43}$/;
 
 export async function savePairwiseContact(contact) {
   if (!contact || typeof contact !== "object" || Array.isArray(contact)) throw new TypeError("A pairwise contact object is required.");
-  const allowedKeys = new Set(["contact_surrogate", "display_name", "permission_ciphertext", "shared_secret", "local_is_canonical_a"]);
+  const allowedKeys = new Set(["contact_surrogate", "display_name", "push_credential", "push_surrogate", "shared_secret", "local_is_canonical_a"]);
   if (Object.keys(contact).some(key => !allowedKeys.has(key)) ||
       typeof contact.contact_surrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(contact.contact_surrogate)) {
     throw new TypeError("A pairwise contact requires a 64-bit contact surrogate.");
@@ -189,9 +189,9 @@ export async function savePairwiseContact(contact) {
        contact.display_name.trim() !== contact.display_name || /[\u0000-\u001f\u007f]/.test(contact.display_name))) {
     throw new TypeError("Pairwise display name is invalid.");
   }
-  if (contact.permission_ciphertext !== undefined && contact.permission_ciphertext !== null &&
-      (typeof contact.permission_ciphertext !== "string" || !PAIRWISE_PERMISSION_RE.test(contact.permission_ciphertext))) {
-    throw new TypeError("Encrypted directional push permission is invalid.");
+  if (contact.push_credential !== undefined && contact.permission_ciphertext !== null &&
+      (typeof contact.permission_ciphertext !== "string" || !PAIRWISE_CREDENTIAL_RE.test(contact.permission_ciphertext))) {
+    throw new TypeError("Pairwise owner push credential is invalid.");
   }
 
   if (contact.shared_secret !== undefined && contact.shared_secret !== null &&
@@ -214,7 +214,8 @@ export async function savePairwiseContact(contact) {
   const sharedSecret = contact.shared_secret === undefined ? existing?.shared_secret : (contact.shared_secret || undefined);
   const canonicalRole = contact.local_is_canonical_a === undefined ? existing?.local_is_canonical_a : contact.local_is_canonical_a;
   if (displayName) record.display_name = displayName;
-  if (permission) record.permission_ciphertext = permission;
+  if (pushCredential) record.push_credential = pushCredential;
+  if (pushSurrogate) record.push_surrogate = pushSurrogate;
   if (sharedSecret) record.shared_secret = sharedSecret;
   if (canonicalRole !== undefined) record.local_is_canonical_a = canonicalRole;
   if (existing && Object.prototype.hasOwnProperty.call(existing, "push_bootstrap_sent_at")) record.push_bootstrap_sent_at = existing.push_bootstrap_sent_at;
@@ -286,17 +287,18 @@ export async function markPairwisePushBootstrapSent(contactSurrogate) {
   return updated;
 }
 
-export async function savePairwisePushPermission(contactSurrogate, permissionCiphertext) {
+export async function savePairwisePushCredential(contactSurrogate, pushCredential, pushSurrogate) {
   if (typeof contactSurrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(contactSurrogate) ||
-      typeof permissionCiphertext !== "string" || !PAIRWISE_PERMISSION_RE.test(permissionCiphertext)) {
-    throw new TypeError("A valid pairwise contact surrogate and encrypted push permission are required.");
+      typeof pushCredential !== "string" || !PAIRWISE_CREDENTIAL_RE.test(pushCredential) ||
+       typeof pushSurrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(pushSurrogate)) {
+    throw new TypeError("A valid pairwise contact surrogate, owner credential, and push surrogate are required.");
   }
   const tx = await openTransaction("pairwise_contacts", "readwrite");
   const done = transactionDone(tx);
   const store = tx.objectStore("pairwise_contacts");
   const existing = await requestValue(store.get(contactSurrogate));
   if (!existing) { tx.abort(); try { await done; } catch {} return null; }
-  const updated = { ...existing, permission_ciphertext: permissionCiphertext, updated_at: new Date().toISOString() };
+  const updated = { ...existing, push_credential: pushCredential, push_surrogate: pushSurrogate, updated_at: new Date().toISOString() };
   store.put(updated);
   await done;
   return updated;
