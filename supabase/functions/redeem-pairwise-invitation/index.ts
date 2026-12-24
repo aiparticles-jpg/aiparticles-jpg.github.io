@@ -40,8 +40,34 @@ Deno.serve(async req=>{
   return json({ok:false,error:"invalid_invitation_payload"},500);
 
  const ownerCredential=invitationPayload.push_credential??null;
- if(ownerCredential!==null&&(typeof ownerCredential!=="string"||!credentialPattern.test(ownerCredential)))
-  return json({ok:false,error:"invalid_invitation_push_credential"},500);
+ if(ownerCredential!==null){
+  if(typeof prepared.owner_id!=="string"||!/^[0-9a-f-]{36}$/i.test(prepared.owner_id))
+   return json({ok:false,error:"invalid_invitation_payload"},500);
+
+  let validationResponse:Response;
+  try{
+   validationResponse=await fetch("https://signal-backend-9tai.onrender.com/v2/validate-invitation-credential",{
+    method:"POST",
+    headers:{"Content-Type":"application/json",Authorization:auth},
+    body:JSON.stringify({credential:ownerCredential,expected_owner_user_id:prepared.owner_id})
+   });
+  }catch{
+   return json({ok:false,error:"invitation_credential_validation_unavailable"},503);
+  }
+
+  const validation=await validationResponse.json().catch(()=>({}));
+  if(validationResponse.status===400){
+   const {data:invalidated,error:invalidateError}=await admin.rpc("invalidate_pairwise_invitation_for_service_v1",{
+    p_invitation_id:invitationId,
+    p_redeemer_id:user.id,
+    p_expected_owner_id:prepared.owner_id
+   });
+   if(invalidateError)return json({ok:false,error:"invitation_invalidation_failed"},500);
+   return json({ok:false,error:"invalid_invitation_push_credential",invalidated:invalidated===true},409);
+  }
+  if(!validationResponse.ok||validation?.ok!==true)
+   return json({ok:false,error:"invitation_credential_validation_unavailable"},503);
+ }
 
  const {data:rows,error}=await admin.rpc("redeem_pairwise_invitation_for_service_v2",{
   p_invitation_id:invitationId,p_redeemer_id:user.id
