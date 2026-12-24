@@ -175,7 +175,8 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
   persistConversationEvent: event => deletedPairwiseSurrogates.has(event.contact_surrogate)
     ? Promise.resolve() : addPairwiseConversationEvent(event),
   sendDeliveryReceipt: async (contact, messageId) => {
-    if (deletedPairwiseSurrogates.has(contact.contact_surrogate)) return;
+    if (deletedPairwiseSurrogates.has(contact.contact_surrogate) ||
+        deletingPairwiseSurrogates.has(contact.contact_surrogate)) return;
     const result = await queueAndSubmitPairwiseMessageV2(
       client, contact, "delivered", { message_id: messageId }, "delivery-receipt:" + messageId
     );
@@ -695,6 +696,9 @@ function handlePortMessage(port, message) {
       }
       if (typeof data.messageType !== "string" || !data.body || typeof data.body !== "object" || Array.isArray(data.body)) {
         throw new TypeError("A pairwise message type and body are required.");
+      }
+      if (deletingPairwiseSurrogates.has(contactSurrogate) || deletedPairwiseSurrogates.has(contactSurrogate)) {
+        throw new Error("pairwise_contact_deletion_pending");
       }
       const contact = (await listPairwiseContacts()).find(item => item.contact_surrogate === contactSurrogate);
       broadcast("WORKER_DEBUG", { message: "[Pairwise outbound] start; type=" + data.messageType + "; contact=" + contactSurrogate + "; identity=" + userId.slice(0, 8) + "." });
