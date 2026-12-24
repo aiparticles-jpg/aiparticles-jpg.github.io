@@ -371,6 +371,33 @@ app.post("/v2/validate-owner-credential", async (req, res) => {
   }
 });
 
+// Validate an invitation credential against the actual invitation owner before
+// the invitation is consumed. The redeemer is authenticated independently.
+app.post("/v2/validate-invitation-credential", async (req, res) => {
+  try {
+    const auth = await authenticatedSupabaseUser(req);
+    if (!auth) return res.status(401).json({ ok: false, error: "anonymous_authentication_required" });
+    const keyHex = process.env.PUSH_PERMISSION_AES256GCM_KEY;
+    if (!keyHex) return res.status(503).json({ ok: false, error: "push_permission_not_configured" });
+
+    const expectedOwnerId = req.body?.expected_owner_user_id;
+    if (!/^[0-9a-f-]{36}$/i.test(expectedOwnerId || "") ||
+        expectedOwnerId.toLowerCase() === auth.user.id.toLowerCase()) {
+      return res.status(400).json({ ok: false, error: "invalid_invitation_push_credential" });
+    }
+
+    const owner = decodeCredential(req.body?.credential, keyHex);
+    if (!validOwnerCredential(owner) ||
+        owner.owner_user_id.toLowerCase() !== expectedOwnerId.toLowerCase()) {
+      return res.status(400).json({ ok: false, error: "invalid_invitation_push_credential" });
+    }
+
+    return res.status(200).json({ ok: true });
+  } catch {
+    return res.status(400).json({ ok: false, error: "invalid_invitation_push_credential" });
+  }
+});
+
 // Convert an inviter's opaque owner credential into a permission for the
 // authenticated redeemer. No Subscription ID leaves Render.
 app.post("/v2/permission", async (req, res) => {
