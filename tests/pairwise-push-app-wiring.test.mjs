@@ -73,7 +73,7 @@ test("reverse push permission is signed locally by Supabase and verified by Rend
  const client=await readFile(new URL("../js/pairwise-inbox-client-v2.mjs",import.meta.url),"utf8");
  const submit=await readFile(new URL("../supabase/functions/submit-pairwise-message/index.ts",import.meta.url),"utf8");
  const redeem=await readFile(new URL("../supabase/functions/redeem-pairwise-invitation/index.ts",import.meta.url),"utf8");
- const schema=await readFile(new URL("../supabase/migrations/20261222130000_pairwise_contact_deletion_and_silent_send.sql",import.meta.url),"utf8");
+ const schema=await readFile(new URL("../supabase/schema.sql",import.meta.url),"utf8");
  assert.ok(app.includes("const bootstrapAlreadySent=!!contact.push_bootstrap_sent_at"));
  assert.equal(app.includes("bootstrapRetryDue"),false);
  assert.equal(app.includes("peerPermissionAvailable"),false);
