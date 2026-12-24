@@ -12,7 +12,7 @@ const render=crypto.generateKeyPairSync("ed25519");
 const supabase=crypto.generateKeyPairSync("ed25519");
 const b64url=value=>Buffer.from(value).toString("base64url");
 
-function makeCredential(){
+function makeEncryptedPushTarget(){
  const iv=crypto.randomBytes(12);
  const cipher=crypto.createCipheriv("aes-256-gcm",Buffer.from(aesKey,"hex"),iv);
  cipher.setAAD(Buffer.from("voicelink:owner-push-credential:v2","utf8"));
@@ -23,8 +23,8 @@ function makeCredential(){
  const signature=crypto.sign(null,Buffer.from(signed,"utf8"),render.privateKey);
  return "v2."+ivText+"."+encryptedText+"."+signature.toString("base64url");
 }
-function makePermission(credential,allowedSender=senderId){
- const payload={v:2,encrypted_push_target:credential,sender_surrogate_for_recipient:"0123456789abcdef"};
+function makePermission(encryptedPushTarget,allowedSender=senderId){
+ const payload={v:2,encrypted_push_target:encryptedPushTarget,sender_surrogate_for_recipient:"0123456789abcdef"};
  const encoded=JSON.stringify(payload);
  const signature=crypto.sign(null,Buffer.from("voicelink:push-permission:v2:"+allowedSender.toLowerCase()+":"+encoded,"utf8"),supabase.privateKey);
  return "v2."+b64url(encoded)+"."+signature.toString("base64url");
@@ -33,10 +33,10 @@ function request(permission,now=Date.now()){
  return {v:2,user_id:senderId,timestamp:now,event:"new_message",call_id:callId,permission,expires_at:now+30000};
 }
 test("Render verifies Supabase permission and nested Render credential signatures before decrypting",()=>{
- const credential=makeCredential();
- assert.ok(credential.length<350,"signed encrypted push target stays within the 384-byte invitation payload budget");
- assert.ok(Buffer.byteLength(JSON.stringify({encrypted_push_target:credential}).replace(/:/g,": "))<=384);
- const permission=makePermission(credential);
+ const encryptedPushTarget=makeEncryptedPushTarget();
+ assert.ok(encryptedPushTarget.length<350,"signed encrypted push target stays within the 384-byte invitation payload budget");
+ assert.ok(Buffer.byteLength(JSON.stringify({encrypted_push_target:encryptedPushTarget}).replace(/:/g,": "))<=384);
+ const permission=makePermission(encryptedPushTarget);
  const permissionPayload=JSON.parse(Buffer.from(permission.split(".")[1],"base64url").toString("utf8"));
  assert.deepEqual(Object.keys(permissionPayload).sort(),["encrypted_push_target","sender_surrogate_for_recipient","v"]);
  const now=Date.now();
@@ -49,8 +49,8 @@ test("Render verifies Supabase permission and nested Render credential signature
  });
 });
 test("Render rejects a permission when the sender UUID changes",()=>{
- const credential=makeCredential();
- const permission=makePermission(credential,senderId);
+ const encryptedPushTarget=makeEncryptedPushTarget();
+ const permission=makePermission(encryptedPushTarget,senderId);
  const body=request(permission);
  body.user_id="55555555-5555-4555-8555-555555555555";
  assert.equal(validatePushPermissionRequest(body,body.timestamp,
@@ -58,8 +58,8 @@ test("Render rejects a permission when the sender UUID changes",()=>{
   render.publicKey.export({type:"spki",format:"pem"}),aesKey),null);
 });
 test("Render rejects tampered nested encrypted push targets",()=>{
- const credential=makeCredential();
- const parts=credential.split(".");
+ const encryptedPushTarget=makeEncryptedPushTarget();
+ const parts=encryptedPushTarget.split(".");
  parts[2]=(parts[2][0]==="A"?"B":"A")+parts[2].slice(1);
  const permission=makePermission(parts.join("."));
  const body=request(permission);
