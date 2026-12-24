@@ -76,6 +76,7 @@ The invitation flow has two distinct server operations: a non-consuming preview 
 - **The linking notification is an encrypted Inbox message.** It uses the existing Pairwise message transport and Outbox, not a separate contact-link table or plaintext contact event.
 - **The invitation owner is identified locally.** A recognizes B by decrypting with an issued invitation secret; the server does not send A a peer contact list.
 - **Invitation-secret transport rule:** the raw `invitation_id` is shared only between A and B. Supabase may receive and store only its SHA-256 hash. It must never receive the raw secret in a request body, RPC argument, database column, log, or other server-visible parameter.
+- **Remaining implementation discrepancy:** preview now obeys this rule. Actual redemption still sends the raw `invitation_id` to the Edge Function and SQL path; that path must be converted to hash-only before the rule is true for the complete invitation flow.
 - `PAIRWISE_CONTACT_LINKED` is only an encrypted Pairwise Inbox message. There is no separate plaintext contact-link Broadcast or server-side contact-list event.
 
 ### Encrypted Inbox
