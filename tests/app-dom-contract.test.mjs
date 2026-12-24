@@ -62,7 +62,7 @@ test("pairwise-native contacts and v2 invitations are wired into the visible app
   assert.doesNotMatch(app, /restoreIssuedPairwiseContactSecrets/);
   assert.match(app, /publishPairwiseTypedMessageInWorker\(savedContact,"PAIRWISE_CONTACT_LINKED"/);
   assert.match(app, /resolveRedeemedPairwiseContact/);
-  assert.match(app, /listPairwiseContacts\(\)/);
+  assert.match(app, /getLocalPairwiseContacts\(\)/);
   assert.match(app, /function pairwiseUiPeerId\(contactSurrogate\)/);
   assert.match(app, /function isPairwiseUiPeer\(peerId\)/);
   assert.match(app, /if\(pairwiseContact\)\{[\s\S]*?publishPairwiseMessageInWorker/);
@@ -100,9 +100,9 @@ test("pairwise calls use the v2 Inbox transport and same-contact tab ownership",
 test("active app boots and routes contacts exclusively through pairwise v2", async () => {
   const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
   assert.doesNotMatch(app, /migrateAllLegacyContactsToPairwise|migrateContactsToSupabaseIdentity|migrateLegacyDataToPairwise/);
-  assert.match(app, /async function refreshContactOptions\(selectUserId=""\)[\s\S]*?const pairwiseContacts=await listPairwiseContacts\(\)/);
+  assert.match(app, /async function refreshContactOptions\(selectUserId=""\)[\s\S]*?const pairwiseContacts=await getLocalPairwiseContacts\(\)/);
   assert.doesNotMatch(app, /const subscribed=await subscribeForUser\(state\.me\)/);
-  assert.match(app, /const contacts=await listPairwiseContacts\(\)[\s\S]*?startSupabaseInbox\(\)/);
+  assert.match(app, /const contacts=await getLocalPairwiseContacts\(\)[\s\S]*?startSupabaseInbox\(\)/);
   assert.match(app, /Старый протокол отправки отключён/);
   assert.doesNotMatch(app, /sendPushEventToContact\(peer,"new_message"/);
   assert.doesNotMatch(app, /supabaseInboxChannel=subscribeSupabaseInbox/);

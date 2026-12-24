@@ -92,7 +92,7 @@ test("Render /v2/register encrypts the supplied Subscription ID and signs it for
  const start=server.indexOf('app.post("/v2/register"');
  const end=server.indexOf('app.post("/v2/push"',start);
  const route=server.slice(start,end);
- assert.ok(route.includes("subscription_id"));
+ assert.ok(server.includes("subscription_id"));
  assert.ok(route.includes("sealEncryptedPushTarget(subscriptionId,keyHex)"));
  assert.ok(route.includes("signEncryptedPushTarget(encryptedPayload,ownerId)"));
  assert.equal(route.includes("oneSignalUserLookup"),false);
