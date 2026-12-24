@@ -669,7 +669,7 @@ export async function enqueuePairwiseOutboxMessage(contactSurrogate, type, body,
         queued = { id, contact_surrogate: contact, sequence, sender_seq: senderSeq, type, body: bodyCopy,
           ...(type === "text" && typeof bodyCopy.message_id === "string" ? { message_id: bodyCopy.message_id } : {}),
           ...(type === "call_offer" && typeof bodyCopy.call_id === "string" ? { call_id: bodyCopy.call_id } : {}),
-          status: "preparing", created_at: Date.now(), ...(dedupeKey ? { dedupe_key: dedupeKey } : {}) };
+          status: "pending", created_at: Date.now(), ...(dedupeKey ? { dedupe_key: dedupeKey } : {}) };
         outbox.add(queued);
       };
     };
@@ -761,6 +761,45 @@ export async function deletePairwiseContactDeletionOperation(contactSurrogate) {
   return true;
 }
 
+/** Move the head into preparation, or reset a definitively rejected send for
+ * a fresh preparation. The original body and both reserved sequences survive. */
+export async function markPairwiseOutboxPreparing(messageId) {
+  if (typeof messageId !== "string" || !messageId) throw new TypeError("A pairwise Outbox message ID is required.");
+  const tx = await openTransaction("pairwise_outbox", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_outbox");
+  const record = await requestValue(store.get(messageId));
+  if (!record || record.operation === "delete_contact") {
+    tx.abort(); try { await done; } catch {}
+    throw new Error("Pairwise Outbox message reservation no longer exists.");
+  }
+  if (record.status === "preparing") {
+    if (!record.body || typeof record.body !== "object" || Array.isArray(record.body)) {
+      tx.abort(); try { await done; } catch {}
+      throw new Error("pairwise_outbox_preparing_body_missing");
+    }
+    await done;
+    return record;
+  }
+  if (!["pending", "sending"].includes(record.status) || !record.body ||
+      typeof record.body !== "object" || Array.isArray(record.body)) {
+    tx.abort(); try { await done; } catch {}
+    throw new Error("Only a pending or definitively rejected sending item with its original body can enter preparing.");
+  }
+  record.status = "preparing";
+  delete record.payload;
+  delete record.key_fingerprint;
+  delete record.key_slot;
+  delete record.signed_encrypted_push_target;
+  delete record.encrypted_at;
+  delete record.sending_at;
+  delete record.blocked_at;
+  delete record.blocked_reason;
+  store.put(record);
+  await done;
+  return record;
+}
+
 export async function savePairwiseOutboxEnvelope(messageId, payload, keyMetadata = {}) {
   if (typeof messageId !== "string" || !payload || typeof payload !== "object" ||
       Array.isArray(payload) || payload.v !== 2 || typeof payload.data !== "string" ||
@@ -776,13 +815,18 @@ export async function savePairwiseOutboxEnvelope(messageId, payload, keyMetadata
     tx.abort(); try { await done; } catch {}
     throw new Error("Only a preparing pairwise Outbox item can receive its encrypted envelope.");
   }
+  if (!record.body || typeof record.body !== "object" || Array.isArray(record.body)) {
+    tx.abort(); try { await done; } catch {}
+    throw new Error("pairwise_outbox_preparing_body_missing");
+  }
   record.payload = payload;
+  delete record.key_fingerprint;
+  delete record.key_slot;
   if (typeof keyMetadata.keyFingerprint === "string" && /^[0-9a-f]{16}$/.test(keyMetadata.keyFingerprint)) {
     record.key_fingerprint = keyMetadata.keyFingerprint;
     record.key_slot = typeof keyMetadata.keySlot === "string" ? keyMetadata.keySlot : "unknown";
   }
-  delete record.body;
-  record.status = "pending";
+  record.status = "preparing";
   record.encrypted_at = Date.now();
   store.put(record);
   await done;
@@ -813,11 +857,14 @@ export async function markPairwiseOutboxSending(messageId, signedEncryptedPushTa
     await done;
     return record;
   }
-  if (record.status !== "pending") {
+  if (record.status !== "preparing" || !record.payload || record.payload.v !== 2 ||
+      typeof record.payload.data !== "string" || !record.body ||
+      typeof record.body !== "object" || Array.isArray(record.body)) {
     tx.abort(); try { await done; } catch {}
-    throw new Error("Only a pending pairwise Outbox item can transition to sending.");
+    throw new Error("Only a fully prepared pairwise Outbox item can transition to sending.");
   }
   if (signedEncryptedPushTarget !== null) record.signed_encrypted_push_target = signedEncryptedPushTarget;
+  else delete record.signed_encrypted_push_target;
   record.status = "sending";
   record.sending_at = Date.now();
   store.put(record);
