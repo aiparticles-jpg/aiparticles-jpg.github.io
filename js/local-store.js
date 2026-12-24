@@ -627,6 +627,7 @@ export async function enqueuePairwiseOutboxMessage(contactSurrogate, type, body,
         const id = contact + ":" + sequence;
         queued = { id, contact_surrogate: contact, sequence, sender_seq: senderSeq, type, body: bodyCopy,
           ...(type === "text" && typeof bodyCopy.message_id === "string" ? { message_id: bodyCopy.message_id } : {}),
+          ...(type === "call_offer" && typeof bodyCopy.call_id === "string" ? { call_id: bodyCopy.call_id } : {}),
           status: "preparing", created_at: Date.now(), ...(dedupeKey ? { dedupe_key: dedupeKey } : {}) };
         outbox.add(queued);
       };
@@ -659,6 +660,10 @@ export async function savePairwiseOutboxEnvelope(messageId, payload, keyMetadata
   const store = tx.objectStore("pairwise_outbox");
   const record = await requestValue(store.get(messageId));
   if (!record) { tx.abort(); try { await done; } catch {} throw new Error("Pairwise outbox reservation no longer exists."); }
+  if (record.status !== "preparing") {
+    tx.abort(); try { await done; } catch {}
+    throw new Error("Only a preparing pairwise Outbox item can receive its encrypted envelope.");
+  }
   record.payload = payload;
   if (typeof keyMetadata.keyFingerprint === "string" && /^[0-9a-f]{16}$/.test(keyMetadata.keyFingerprint)) {
     record.key_fingerprint = keyMetadata.keyFingerprint;
@@ -667,6 +672,42 @@ export async function savePairwiseOutboxEnvelope(messageId, payload, keyMetadata
   delete record.body;
   record.status = "pending";
   record.encrypted_at = Date.now();
+  store.put(record);
+  await done;
+  return record;
+}
+
+/** Atomically freeze the push target at the only permitted pending -> sending transition. */
+export async function markPairwiseOutboxSending(messageId, signedEncryptedPushTarget = null) {
+  if (typeof messageId !== "string" || !messageId) throw new TypeError("A pairwise Outbox message ID is required.");
+  if (signedEncryptedPushTarget !== null &&
+      (typeof signedEncryptedPushTarget !== "string" || !/^v2\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(signedEncryptedPushTarget))) {
+    throw new TypeError("Invalid signed encrypted push target.");
+  }
+  const tx = await openTransaction("pairwise_outbox", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_outbox");
+  const record = await requestValue(store.get(messageId));
+  if (!record) {
+    tx.abort(); try { await done; } catch {}
+    throw new Error("Pairwise outbox reservation no longer exists.");
+  }
+  if (record.status === "sending") {
+    if (signedEncryptedPushTarget !== null &&
+        record.signed_encrypted_push_target !== signedEncryptedPushTarget) {
+      tx.abort(); try { await done; } catch {}
+      throw new Error("A sending Outbox item's push target is immutable.");
+    }
+    await done;
+    return record;
+  }
+  if (record.status !== "pending") {
+    tx.abort(); try { await done; } catch {}
+    throw new Error("Only a pending pairwise Outbox item can transition to sending.");
+  }
+  if (signedEncryptedPushTarget !== null) record.signed_encrypted_push_target = signedEncryptedPushTarget;
+  record.status = "sending";
+  record.sending_at = Date.now();
   store.put(record);
   await done;
   return record;

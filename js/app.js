@@ -1317,14 +1317,32 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=118",{
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=119",{
     name:"voicelink-pairwise-inbox-v2",type:"module"
    });
    sharedInboxPort=sharedInboxWorker.port;
    sharedInboxTransportActive=true;
    sharedInboxPort.addEventListener("message",async event=>{
     const message=event.data||{};
-    if(message.type==="PAIRWISE_OUTBOUND_MESSAGE_RESULT"||message.type==="PAIRWISE_CONTACT_DELETE_RESULT"||
+    if(message.type==="PAIRWISE_PUSH_TARGET_REQUEST"){
+     void (async()=>{
+      let signedEncryptedPushTarget=null;
+      try{
+       if(("Notification" in window)&&Notification.permission==="granted")
+        signedEncryptedPushTarget=await getCachedOwnSignedEncryptedPushTarget(state.supabaseUserId);
+      }catch(error){debug("[Pairwise push bootstrap] Не удалось прочитать локальный target: "+(error.message||String(error)));}
+      sharedInboxPort?.postMessage({
+       type:"PAIRWISE_PUSH_TARGET_RESULT",requestId:message.requestId,
+       signedEncryptedPushTarget
+      });
+     })();
+    }else if(message.type==="PAIRWISE_OUTBOX_SENT"){
+     if(message.type==="PAIRWISE_OUTBOX_SENT"&&message.callId){
+      const contact=await getPairwiseContact(message.contactSurrogate);
+      if(contact)void sendPairwisePush(contact,"incoming_call",message.callId,Date.now()+45_000)
+       .catch(error=>debug("[pairwise push] Не удалось отправить push входящего вызова: "+(error.message||String(error))));
+     }
+    }else if(message.type==="PAIRWISE_OUTBOUND_MESSAGE_RESULT"||message.type==="PAIRWISE_CONTACT_DELETE_RESULT"||
        message.type==="PAIRWISE_CONTACT_DELETE_PHASE_RESULT"){
      const pending=sharedInboxPublishRequests.get(message.requestId);
      if(pending){
@@ -2168,23 +2186,9 @@ async function publishPairwiseTypedMessageInWorker(contact,messageType,body,dedu
  return new Promise((resolve,reject)=>{
   const timeout=setTimeout(()=>{sharedInboxPublishRequests.delete(requestId);reject(new Error("SharedWorker не ответил на отправку pairwise-сообщения."));},30000);
   sharedInboxPublishRequests.set(requestId,{resolve,reject,timeout});
-  void (async()=>{try{
-   const bootstrapAlreadySent=!!contact.push_bootstrap_sent_at;
-   const pushBootstrapSignedEncryptedPushTarget=!bootstrapAlreadySent&&("Notification" in window)&&Notification.permission==="granted"
-    ? await getCachedOwnSignedEncryptedPushTarget(state.supabaseUserId)
-    : null;
-   debug("[Pairwise push bootstrap] outbound type="+messageType+
-    "; contact="+contact.contact_surrogate+
-    "; alreadySent="+bootstrapAlreadySent+
-    "; encryptedPushTargetAvailable="+!!pushBootstrapSignedEncryptedPushTarget+".");
-   sharedInboxPort.postMessage({type:"PUBLISH_PAIRWISE_OUTBOUND_MESSAGE",requestId,contactSurrogate:contact.contact_surrogate,localUserId:state.supabaseUserId,messageType,body,dedupeKey,pushBootstrapSignedEncryptedPushTarget});
-  }catch(error){clearTimeout(timeout);sharedInboxPublishRequests.delete(requestId);reject(error);}})();
- }).then(result=>{
-  if(messageType==="call_offer"){
-   void sendPairwisePush(contact,"incoming_call",body?.call_id||state.pairwiseCall?.callId,Date.now()+45_000)
-    .catch(error=>debug("[pairwise push] Не удалось отправить push входящего вызова: "+(error.message||String(error))));
-  }
-  return result;
+  try{
+   sharedInboxPort.postMessage({type:"PUBLISH_PAIRWISE_OUTBOUND_MESSAGE",requestId,contactSurrogate:contact.contact_surrogate,localUserId:state.supabaseUserId,messageType,body,dedupeKey});
+  }catch(error){clearTimeout(timeout);sharedInboxPublishRequests.delete(requestId);reject(error);}
  });
 }
 async function findPairwiseUiPeerForSurrogate(contactSurrogate){

@@ -7,8 +7,8 @@ import {
   addPairwiseConversationEvent, updatePairwiseConversationDeliveryStatus,
   savePairwiseInboxQuarantine, getPairwiseCallState, setPairwiseCallState, savePairwisePushPermission,
   listIssuedPairwiseInvitations, savePairwiseContact, deletePairwiseContact
-} from "./local-store.js?v=68";
-import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=27";
+} from "./local-store.js?v=69";
+import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=28";
 import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=24";
 import { decryptPairwiseEnvelopeV2 } from "./pairwise-envelope-v2.mjs?v=3";
 import { reducePairwiseCallSignal } from "./pairwise-call-domain-v2.mjs?v=2";
@@ -23,6 +23,10 @@ const ports = new Set();
 const deletedPairwiseSurrogates = new Set();
 const deletingPairwiseSurrogates = new Set();
 const pendingSessionUpdates = new Map();
+const pendingPushTargetRequests = new Map();
+const outboxDrainPromises = new Map();
+const outboxAwaitingSubscribe = new Set();
+const outboxDefinitiveBlocked = new Set();
 const connectedPorts = new Set();
 let client = null;
 let channel = null;
@@ -233,18 +237,64 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
   },
   onContactLinked: contactSurrogate => broadcast("PAIRWISE_CONTACT_LINKED", { contactSurrogate })
 });
+let pushTargetRequestCounter = 0;
+function requestPairwisePushTarget(preferredPort = null) {
+  const port = preferredPort && connectedPorts.has(preferredPort)
+    ? preferredPort : connectedPorts.values().next().value;
+  if (!port) return Promise.resolve(null);
+  const requestId = "push-target-" + (++pushTargetRequestCounter) + "-" + INSTANCE_ID.slice(0, 8);
+  return new Promise(resolve => {
+    pendingPushTargetRequests.set(requestId, { resolve, port });
+    send(port, "PAIRWISE_PUSH_TARGET_REQUEST", { requestId, userId });
+  });
+}
+async function drainPairwiseOutboxForContact(contact, preferredPort = null) {
+  if (!client || !userId || realtimeStatus !== "SUBSCRIBED" ||
+      !contact || typeof contact.contact_surrogate !== "string") return [];
+  const key = contact.contact_surrogate;
+  if (outboxAwaitingSubscribe.has(key) || outboxDefinitiveBlocked.has(key)) return [];
+  if (outboxDrainPromises.has(key)) return outboxDrainPromises.get(key);
+  const task = (async () => {
+    const currentContact = (await listPairwiseContacts()).find(item => item.contact_surrogate === key);
+    if (!currentContact) return [];
+    const sent = await retryPairwiseOutboxMessagesV2(
+      client, currentContact, () => requestPairwisePushTarget(preferredPort)
+    );
+    if (sent.some(item => item.status === "ambiguous")) outboxAwaitingSubscribe.add(key);
+    if (sent.some(item => item.status === "blocked")) outboxDefinitiveBlocked.add(key);
+    const results = sent.map(item => ({ contact_surrogate: key, ...item }));
+    if (results.length) {
+      broadcast("PAIRWISE_OUTBOX_STATUS", { results });
+      for (const item of sent) {
+        if (item.status === "sent" && item.acknowledgement?.type === "call_offer") {
+          broadcast("PAIRWISE_OUTBOX_SENT", {
+            contactSurrogate: key,
+            type: "call_offer",
+            callId: item.acknowledgement.call_id,
+            createdAt: item.acknowledgement.created_at
+          });
+        }
+      }
+    }
+    return results;
+  })();
+  outboxDrainPromises.set(key, task);
+  try { return await task; }
+  finally { if (outboxDrainPromises.get(key) === task) outboxDrainPromises.delete(key); }
+}
 async function retryPairwiseOutboxes() {
-  if (!client || !userId) return [];
+  if (!client || !userId || realtimeStatus !== "SUBSCRIBED") return [];
+  // A new SUBSCRIBED transition is the sole automatic retry trigger for an
+  // ambiguous head. Definitive SQL rejections remain blocked.
+  outboxAwaitingSubscribe.clear();
   const contacts = await listPairwiseContacts();
   const results = [];
   for (const contact of contacts) {
     if (!contact || typeof contact.contact_surrogate !== "string" ||
         typeof contact.shared_secret !== "string" ||
         typeof contact.local_is_canonical_a !== "boolean") continue;
-    const sent = await retryPairwiseOutboxMessagesV2(client, contact);
-    results.push(...sent.map(item => ({ contact_surrogate: contact.contact_surrogate, ...item })));
+    results.push(...await drainPairwiseOutboxForContact(contact));
   }
-  if (results.length) broadcast("PAIRWISE_OUTBOX_STATUS", { results });
   return results;
 }
 async function recoverPairwiseInbox(source = "recovery") {
@@ -363,6 +413,12 @@ function detachPort(port, reason = "MessagePort отключён.") {
   ports.delete(port);
   connectedPorts.delete(port);
   pendingSessionUpdates.delete(port);
+  for (const [requestId, pending] of pendingPushTargetRequests) {
+    if (pending.port === port) {
+      pendingPushTargetRequests.delete(requestId);
+      pending.resolve(null);
+    }
+  }
   broadcast("WORKER_DEBUG", {
     message: "[SharedWorker] вкладка отключена (" + reason + "); активных вкладок=" + ports.size + "."
   });
@@ -375,6 +431,7 @@ const PAIRWISE_CLIENT_REQUESTS = new Set([
   "AUTH_UNAVAILABLE",
   "STATUS",
   "PUBLISH_PAIRWISE_OUTBOUND_MESSAGE",
+  "PAIRWISE_PUSH_TARGET_RESULT",
   "BEGIN_DELETE_PAIRWISE_CONTACT",
   "ABORT_DELETE_PAIRWISE_CONTACT",
   "DELETE_PAIRWISE_CONTACT"
@@ -498,6 +555,12 @@ function handlePortMessage(port, message) {
         error: { name: String(error?.name || "Error"), message: String(error?.message || error).slice(0, 240) }
       });
     });
+  } else if (data.type === "PAIRWISE_PUSH_TARGET_RESULT") {
+    const pending = pendingPushTargetRequests.get(String(data.requestId || ""));
+    if (pending && pending.port === port) {
+      pendingPushTargetRequests.delete(String(data.requestId));
+      pending.resolve(typeof data.signedEncryptedPushTarget === "string" ? data.signedEncryptedPushTarget : null);
+    }
   } else if (data.type === "PUBLISH_PAIRWISE_OUTBOUND_MESSAGE") {
     const contactSurrogate = String(data.contactSurrogate || "");
     Promise.resolve().then(async () => {
@@ -510,16 +573,23 @@ function handlePortMessage(port, message) {
       const contact = (await listPairwiseContacts()).find(item => item.contact_surrogate === contactSurrogate);
       broadcast("WORKER_DEBUG", { message: "[Pairwise outbound] start; type=" + data.messageType + "; contact=" + contactSurrogate + "; identity=" + userId.slice(0, 8) + "." });
       if (!contact) throw new Error("Pairwise contact is not saved on this device.");
+      let body = data.body;
       if (data.messageType === "text") {
         const text = typeof data.body.text === "string" ? data.body.text.trim() : "";
         if (!text || text.length > 2000) throw new TypeError("Pairwise text must contain between 1 and 2000 characters.");
-        const body = { ...data.body, text, message_id: data.body.message_id || crypto.randomUUID() };
-        const result = await queueAndSubmitPairwiseMessageV2(client, contact, "text", body, data.dedupeKey || null, data.pushBootstrapSignedEncryptedPushTarget ? { signedEncryptedPushTarget: data.pushBootstrapSignedEncryptedPushTarget, accessToken } : null);
-        return { ...result, contact_surrogate: contactSurrogate };
+        body = { ...data.body, text, message_id: data.body.message_id || crypto.randomUUID() };
       }
-      return queueAndSubmitPairwiseMessageV2(client, contact, data.messageType, data.body, data.dedupeKey || null, data.pushBootstrapSignedEncryptedPushTarget ? { signedEncryptedPushTarget: data.pushBootstrapSignedEncryptedPushTarget, accessToken } : null);
+      const result = await queueAndSubmitPairwiseMessageV2(
+        client, contact, data.messageType, body, data.dedupeKey || null
+      );
+      if (realtimeStatus === "SUBSCRIBED") {
+        void drainPairwiseOutboxForContact(contact, port).catch(error => broadcast("WORKER_ERROR", {
+          message: "Pairwise Outbox drain after enqueue: " + String(error?.message || error).slice(0, 300)
+        }));
+      }
+      return { ...result, contact_surrogate: contactSurrogate };
     }).then(result => {
-      broadcast("WORKER_DEBUG", { message: "[Pairwise outbound] server acknowledgement; type=" + data.messageType + "; inbox_seq=" + String(result?.inbox_seq) + "; message_id=" + String(result?.message_id || "none") + "." });
+      broadcast("WORKER_DEBUG", { message: "[Pairwise outbound] durably queued; type=" + data.messageType + "; outbox_id=" + String(result?.outbox_id) + "; realtime=" + realtimeStatus + "." });
       send(port, "PAIRWISE_OUTBOUND_MESSAGE_RESULT", { requestId: data.requestId, ok: true, result });
       broadcast("PAIRWISE_CONVERSATION_UPDATED", { contactSurrogate, kind: "message" });
     }).catch(error => {

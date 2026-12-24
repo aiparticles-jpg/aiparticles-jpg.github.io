@@ -55,3 +55,22 @@ test("Inbox recovery is initiated by Realtime SUBSCRIBED", () => {
   assert.match(runtime, /if \(status === "SUBSCRIBED"\)[\s\S]*?recoverPairwiseInbox\("SUBSCRIBED"\)/);
   assert.match(processor, /fetchInbox/);
 });
+
+test("Outbox is queued locally and submitted only by the SUBSCRIBED queue processor", () => {
+  assert.match(client, /queued: true,[\s\S]*?submitted: false/);
+  assert.match(client, /const record = records\[0\]/);
+  assert.match(client, /break;[\s\S]*?status: error\?\.pairwiseSubmitAmbiguous === true \? "ambiguous" : "blocked"/);
+  assert.match(runtime, /realtimeStatus !== "SUBSCRIBED"/);
+  assert.match(runtime, /drainPairwiseOutboxForContact\(contact, port\)/);
+  assert.match(runtime, /outboxAwaitingSubscribe\.add\(key\)/);
+  assert.match(runtime, /outboxDefinitiveBlocked\.add\(key\)/);
+});
+
+test("push target is frozen atomically at pending -> sending", () => {
+  assert.match(store, /export async function markPairwiseOutboxSending/);
+  assert.match(store, /record\.status !== "pending"/);
+  assert.match(store, /record\.signed_encrypted_push_target = signedEncryptedPushTarget/);
+  assert.match(client, /markPairwiseOutboxSending\(queued\.id, target\)/);
+  assert.doesNotMatch(files["js/app.js"], /pushBootstrapSignedEncryptedPushTarget/);
+  assert.match(runtime, /PAIRWISE_PUSH_TARGET_REQUEST/);
+});

@@ -1,12 +1,13 @@
 import {
   enqueuePairwiseOutboxMessage,
   savePairwiseOutboxEnvelope,
+  markPairwiseOutboxSending,
   deletePairwiseOutboxMessage,
   listPairwiseOutboxMessages,
   addPairwiseConversationEvent,
   updatePairwiseConversationDeliveryStatus,
   markPairwisePushBootstrapSent
-} from "./local-store.js?v=63";
+} from "./local-store.js?v=64";
 import {
   encryptPairwiseEnvelopeV2,
   decryptPairwiseEnvelopeV2
@@ -87,8 +88,9 @@ export async function submitPairwiseMessageV2(supabase, contactInput, message) {
   );
 }
 
-/** Persist plaintext, encrypt once, persist the stable envelope, then submit. */
-export async function queueAndSubmitPairwiseMessageV2(supabase, contactInput, type, body, dedupeKey = null, pushBootstrap = null) {
+/** Persist an outgoing message locally. Network submission is owned by the
+ * SharedWorker's per-contact queue processor and only runs while SUBSCRIBED. */
+export async function queueAndSubmitPairwiseMessageV2(supabase, contactInput, type, body, dedupeKey = null) {
   validateRpcClient(supabase);
   const contact = validateContact(contactInput);
   const queued = await enqueuePairwiseOutboxMessage(contact.contact_surrogate, type, body, dedupeKey);
@@ -99,11 +101,27 @@ export async function queueAndSubmitPairwiseMessageV2(supabase, contactInput, ty
       delivery_status: "sending", created_at: new Date(queued.created_at).toISOString()
     });
   }
-  const result = await submitPairwiseOutboxMessageV2(supabase, contact, queued, pushBootstrap);
-  return Object.freeze({ ...result, message_id: queued.message_id || queued.body?.message_id || null });
+  return Object.freeze({
+    queued: true,
+    submitted: false,
+    outbox_id: queued.id,
+    message_id: queued.message_id || queued.body?.message_id || null
+  });
 }
 
-/** Retry one durable pairwise outbox item without changing its ciphertext or sender_seq. */
+function classifyPairwiseSubmitError(error) {
+  const status = Number(error?.status ?? error?.statusCode ?? error?.context?.status);
+  if (status === 408 || status === 429 || status >= 500) return "ambiguous";
+  if (status >= 400 && status < 500) return "definitive";
+  if (error?.code && !["FETCH_ERROR","NETWORK_ERROR"].includes(String(error.code).toUpperCase())) return "definitive";
+  if (error?.name === "AbortError" || (error?.name === "TypeError" && /fetch|network|load failed/i.test(String(error.message)))) {
+    return "ambiguous";
+  }
+  return error?.pairwiseSubmitAmbiguous === true ? "ambiguous" : "definitive";
+}
+
+/** Send the head item only. Its exact ciphertext, sender_seq and optional push
+ * target are persisted before the request and reused unchanged after ambiguity. */
 export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queuedInput, pushBootstrap = null) {
   validateRpcClient(supabase);
   const contact = validateContact(contactInput);
@@ -114,52 +132,86 @@ export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queu
   }
   let queued = queuedInput;
   if (queued.sender_seq == null) {
-    if (queued.status !== "preparing" || !queued.body || typeof queued.body !== "object") {
-      throw new Error("pairwise_outbox_requires_reencrypt");
-    }
-    queued = await ensurePairwiseOutboxTransportSequence(queued.id);
+    throw new Error("pairwise_outbox_missing_sender_seq");
   }
   const senderSeq = decimal(queued.sender_seq, "sender sequence", true);
-  let envelope = queued.payload;
   if (queued.status === "preparing" && queued.body && typeof queued.body === "object") {
     const message = { type: queued.type, seq: queued.sequence, body: queued.body };
-    envelope = await encryptPairwiseEnvelopeV2({
+    const envelope = await encryptPairwiseEnvelopeV2({
       sharedSecret: contact.shared_secret,
       localIsCanonicalA: contact.local_is_canonical_a,
       message
     });
     queued = await savePairwiseOutboxEnvelope(queued.id, envelope);
-  } else if (queued.status !== "pending" || !envelope || envelope.v !== 2) {
-    throw new Error("pairwise_outbox_requires_reencrypt");
   }
-  const acknowledgement = await submitEnvelope(supabase, contact, senderSeq, envelope, pushBootstrap);
-  if (pushBootstrap?.signedEncryptedPushTarget) await markPairwisePushBootstrapSent(contact.contact_surrogate);
+  if (queued.status === "pending") {
+    const target = typeof pushBootstrap?.signedEncryptedPushTarget === "string"
+      ? pushBootstrap.signedEncryptedPushTarget : null;
+    queued = await markPairwiseOutboxSending(queued.id, target);
+  } else if (queued.status !== "sending") {
+    throw new Error("pairwise_outbox_head_is_not_sendable");
+  }
+  if (!queued.payload || queued.payload.v !== 2 || typeof queued.payload.data !== "string") {
+    throw new Error("pairwise_outbox_sending_envelope_missing");
+  }
+  const storedTarget = typeof queued.signed_encrypted_push_target === "string"
+    ? queued.signed_encrypted_push_target : null;
+  let acknowledgement;
+  try {
+    acknowledgement = await submitEnvelope(
+      supabase, contact, senderSeq, queued.payload,
+      storedTarget ? { signedEncryptedPushTarget: storedTarget, accessToken: pushBootstrap?.accessToken } : null
+    );
+  } catch (error) {
+    error.pairwiseSubmitAmbiguous = classifyPairwiseSubmitError(error) === "ambiguous";
+    throw error;
+  }
+  if (storedTarget) await markPairwisePushBootstrapSent(contact.contact_surrogate);
   if (queued.type === "text" && typeof queued.message_id === "string") {
     await updatePairwiseConversationDeliveryStatus(
       contact.contact_surrogate, queued.message_id, "sent", acknowledgement.created_at
     );
   }
   await deletePairwiseOutboxMessage(queued.id);
-  return Object.freeze({ ...acknowledgement, outbox_id: queued.id });
+  return Object.freeze({
+    ...acknowledgement,
+    outbox_id: queued.id,
+    type: queued.type,
+    call_id: queued.call_id || null
+  });
 }
 
-/** Retry every sendable item; legacy envelopes stay quarantined for explicit re-encryption. */
-export async function retryPairwiseOutboxMessagesV2(supabase, contactInput) {
+/** Drain one contact in strict sequence. A failed/ambiguous head blocks every
+ * later item; only a successful acknowledgement permits advancing the queue. */
+export async function retryPairwiseOutboxMessagesV2(supabase, contactInput, requestPushTarget = null) {
   validateRpcClient(supabase);
   const contact = validateContact(contactInput);
-  const records = await listPairwiseOutboxMessages(contact.contact_surrogate);
   const results = [];
-  for (const record of records) {
+  while (true) {
+    const records = await listPairwiseOutboxMessages(contact.contact_surrogate);
+    const record = records[0];
+    if (!record) break;
     if (record.status === "legacy_requires_reencrypt" ||
         (record.sender_seq == null && !(record.status === "preparing" && record.body && typeof record.body === "object"))) {
       results.push({ id: record.id, status: "blocked", reason: "legacy_requires_reencrypt" });
-      continue;
+      break;
+    }
+    let pushBootstrap = null;
+    if (record.status === "pending" && !contact.push_bootstrap_sent_at &&
+        typeof requestPushTarget === "function") {
+      const signedEncryptedPushTarget = await requestPushTarget();
+      if (signedEncryptedPushTarget) pushBootstrap = { signedEncryptedPushTarget };
     }
     try {
-      const acknowledgement = await submitPairwiseOutboxMessageV2(supabase, contact, record);
+      const acknowledgement = await submitPairwiseOutboxMessageV2(supabase, contact, record, pushBootstrap);
       results.push({ id: record.id, status: "sent", acknowledgement });
     } catch (error) {
-      results.push({ id: record.id, status: "pending", error: String(error?.message || error) });
+      results.push({
+        id: record.id,
+        status: error?.pairwiseSubmitAmbiguous === true ? "ambiguous" : "blocked",
+        error: String(error?.message || error)
+      });
+      break;
     }
   }
   return Object.freeze(results);
