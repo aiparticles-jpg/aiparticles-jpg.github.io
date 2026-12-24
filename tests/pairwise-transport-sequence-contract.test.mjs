@@ -66,7 +66,7 @@ test("Outbox is queued locally and submitted only by the SUBSCRIBED queue proces
   assert.match(client, /record\.blocked_at/);
   assert.match(runtime, /realtimeStatus !== "SUBSCRIBED"/);
   assert.match(runtime, /drainPairwiseOutboxForContact\(contact, port\)/);
-  assert.match(runtime, /outboxAwaitingSubscribe\.add\(key\)/);
+  assert.match(runtime, /outboxAwaitingSubscribe\.set\(key, subscribedGeneration\)/);
   assert.match(runtime, /outboxDefinitiveBlocked\.add\(key\)/);
   assert.match(runtime, /outboxDrainRequested\.add\(key\)/);
   assert.match(runtime, /outboxDrainRequested\.delete\(key\)/);
