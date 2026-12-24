@@ -298,6 +298,8 @@ let ownPushCredentialRegistrationInFlight=null;
 async function ensureOwnPushCredential(){
  if(!state.supabaseUserId)throw new Error("Supabase Auth identity is not ready; push registration was not started.");
  const userId=state.supabaseUserId;
+ // Initialize the existing pairwise database before opening pairwise_meta.
+ await listPairwiseContacts();
  const cached=await getCachedOwnPushCredential(userId);
  if(cached)return cached;
  if(ownPushCredentialRegistrationInFlight)return ownPushCredentialRegistrationInFlight;
