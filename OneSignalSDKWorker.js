@@ -294,11 +294,25 @@ async function vlHandlePush(event){
    return;
   }
   try{
+   if(data.event==="call_cancelled"){
+    const tag="voicelink-incoming_call-"+String(data.sender_id||"");
+    const notifications=await self.registration.getNotifications({tag});
+    let dismissed=0;
+    for(const notification of notifications){
+     if(notification.data?.call_id===data.call_id){
+      notification.close();
+      dismissed++;
+     }
+    }
+    await vlWriteLog("incoming_call_notification_dismissed",{callIdPresent:!!data.call_id,dismissed});
+    return;
+   }
    const suppressed=await vlShouldSuppressNotification(data,windows);
    if(suppressed){await vlWriteLog("notification_suppressed",{event:data.event});return;}
    await vlShowCustomNotification(data,activeContact);
   }catch(error){
    await vlWriteLog("notification_error",{event:data.event,error:String(error?.message||error)});
+   if(data.event==="call_cancelled")return;
    // The active-contact gate above has already succeeded for contact events.
    // Keep app events out of OneSignal's generic notification path.
    try{await self.registration.showNotification(vlNotificationTitle(data,activeContact?.name||""),{
