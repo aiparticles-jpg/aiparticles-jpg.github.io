@@ -19,7 +19,6 @@ function pemBytes(value: string): Uint8Array {
 }
 const CREDENTIAL_DOMAIN="voicelink:owner-push-credential:v2:";
 const PERMISSION_DOMAIN="voicelink:push-permission:v2:";
-const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 async function verifyOwnerCredential(token: unknown, ownerId: string): Promise<boolean> {
   if(typeof token!=="string"||token.length>4096||!uuid.test(ownerId))return false;
   const parts=token.split(".");
