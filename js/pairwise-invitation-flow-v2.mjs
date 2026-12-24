@@ -76,7 +76,7 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
       contact_surrogate: redemption.contact_surrogate,
       local_is_canonical_a: existing.local_is_canonical_a,
       shared_secret: existing.shared_secret,
-      ...(pushCredential ? { push_credential: pushCredential, push_surrogate: pushSurrogate } : {}),
+      ...(pushCredential ? { push_credential: pushCredential, ...(pushSurrogate ? { push_surrogate: pushSurrogate } : {}) } : {}),
       ...(typeof displayName === "string" && displayName ? { display_name: displayName } : {})
     });
   }
@@ -96,7 +96,7 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
     contact_surrogate: redemption.contact_surrogate,
     local_is_canonical_a: redemption.local_is_canonical_a,
     shared_secret: invitation.invitation_id,
-
+    ...(redemption.push_credential ? { push_credential: redemption.push_credential, push_surrogate: redemption.push_surrogate } : {}),
     ...(typeof displayName === "string" && displayName ? { display_name: displayName } : {})
   });
 }
