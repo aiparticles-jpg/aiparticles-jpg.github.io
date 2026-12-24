@@ -121,7 +121,14 @@ function classifyPairwiseSubmitError(error) {
     if (/^(FETCH_ERROR|NETWORK_ERROR|ECONNRESET|ETIMEDOUT|ECONNREFUSED|UND_ERR_CONNECT_TIMEOUT|UND_ERR_SOCKET)$/.test(code)) return "ambiguous";
     return "definitive";
   }
-  if (error?.name === "AbortError" || (error?.name === "TypeError" && /fetch|network|load failed/i.test(String(error.message)))) {
+  const failureName = String(error?.name || "");
+  const failureText = String(error?.message || "");
+  const causeName = String(error?.cause?.name || "");
+  const causeText = String(error?.cause?.message || "");
+  if (/FetchError|NetworkError|TimeoutError/i.test(failureName) ||
+      failureName === "AbortError" ||
+      ((failureName === "TypeError" || causeName === "TypeError" || causeName === "AbortError") &&
+       /fetch|network|load failed|timeout|connection/i.test(failureText + " " + causeText))) {
     return "ambiguous";
   }
   return error?.pairwiseSubmitAmbiguous === true ? "ambiguous" : "definitive";
