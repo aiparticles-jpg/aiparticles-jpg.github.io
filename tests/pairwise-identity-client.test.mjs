@@ -21,7 +21,9 @@ const supabase={
  }}
 };
 const pkg=await createPairwiseInvitation(supabase,{display_name:"Damir",push_credential:pushCredential});
-assert.deepEqual(pkg,{version:"2026-12-17",invitation_id:invitationId,display_name:"Damir"});
+assert.equal(pkg.version,"2026-12-17");
+assert.match(pkg.invitation_id,/^[A-Za-z0-9_-]{43}$/);
+assert.equal(pkg.display_name,"Damir");
 assert.equal(calls[0].kind,"function");
 assert.equal(calls[0].name,"create-pairwise-invitation");
 assert.deepEqual(Object.keys(calls[0].args.body).sort(),["invitation_hash","push_credential"]);
@@ -37,7 +39,7 @@ assert.throws(()=>parsePairwiseInvitationPackage({version:pkg.version,invitation
 const redeemed=await redeemPairwiseInvitation(supabase,pkg);
 assert.deepEqual(redeemed,{contact_surrogate:surrogate,local_is_canonical_a:true,pair_created:true,permission_ciphertext:permission});
 assert.equal(Object.hasOwn(redeemed,"peer_id"),false);
-assert.deepEqual(calls[1],{kind:"function",name:"redeem-pairwise-invitation",args:{body:{invitation_id:invitationId}}});
+assert.deepEqual(calls[1],{kind:"function",name:"redeem-pairwise-invitation",args:{body:{invitation_id:pkg.invitation_id}}});
 await assert.rejects(createPairwiseInvitation({rpc:async()=>({data:invitationId,error:null})}));
 await assert.rejects(createPairwiseInvitation({...supabase,auth:{async getSession(){return {data:{session:null},error:null}}}}),/supabase_auth_session_unavailable/);
 assert.equal(Object.hasOwn(calls[0].args.body,"user_id"),false);
