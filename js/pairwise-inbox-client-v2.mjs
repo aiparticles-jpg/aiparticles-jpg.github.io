@@ -248,10 +248,11 @@ export async function fetchPairwiseInboxV2(supabase, contacts, afterInboxSeq = "
     previous = seqBig;
     if (!row.payload || typeof row.payload !== "object" || Array.isArray(row.payload) ||
         row.payload.v !== 2 || typeof row.payload.data !== "string" ||
-        Object.keys(row.payload).some(key => !["v", "data", "push_permission_ciphertext"].includes(key))) {
+        Object.keys(row.payload).some(key => !["v", "data", "push_credential", "push_surrogate"].includes(key))) {
       throw new Error("Malformed pairwise Inbox payload.");
     }
-    const permissionCiphertext = row.payload.push_permission_ciphertext;
+    const pushCredential = row.payload.push_credential;
+    const pushSurrogate = row.payload.push_surrogate;
     if (permissionCiphertext !== undefined &&
         (typeof permissionCiphertext !== "string" ||
          !/^v2\.[A-Za-z0-9_-]{1,8192}\.[A-Za-z0-9_-]{86}$/.test(permissionCiphertext))) {
@@ -267,9 +268,9 @@ export async function fetchPairwiseInboxV2(supabase, contacts, afterInboxSeq = "
       payload: Object.freeze({
         v: row.payload.v,
         data: row.payload.data,
-        ...(permissionCiphertext ? { push_permission_ciphertext: permissionCiphertext } : {})
+        ...(pushCredential ? { push_credential: pushCredential, push_surrogate: pushSurrogate } : {})
       }),
-      ...(permissionCiphertext ? { push_permission_ciphertext: permissionCiphertext } : {})
+      ...(pushCredential ? { push_credential: pushCredential, push_surrogate: pushSurrogate } : {})
     }));
   }
   return Object.freeze(result);
