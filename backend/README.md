@@ -58,8 +58,8 @@ Required environment variables:
 - `ONESIGNAL_REST_API_KEY`
 - `PUSH_PERMISSION_AES256GCM_KEY` — 32-byte AES key encoded as 64 hexadecimal characters; Render only.
 
-This key encrypts and decrypts the OneSignal Subscription ID inside `encrypted_push_target` using AES-256-GCM. It is not an Ed25519 signing key. The active backend reads it from Render's environment and does not call a Supabase RPC to retrieve it from Vault. The Vault entry `voicelink-push-permission-aes256gcm-v1` is retained separately; its value has not been compared with the Render environment value.
-- `PUSH_CREDENTIAL_SIGNING_PRIVATE_KEY` — Render Ed25519 PKCS#8 PEM private key.
+This key encrypts and decrypts the OneSignal Subscription ID inside `encrypted_push_target` using AES-256-GCM. It is not an Ed25519 signing key. The active backend reads it only from Render's environment and does not call a Supabase RPC or read Supabase Vault. The unused Supabase Vault copy `voicelink-push-permission-aes256gcm-v1` has been deleted.
+- `PUSH_CREDENTIAL_SIGNING_PRIVATE_KEY` — Render Ed25519 PKCS#8 PEM private key used only to sign `signed_encrypted_push_target`. The variable name is historical; there is no `push_credential` protocol field or object.
 - `PUSH_PERMISSION_SIGNING_PUBLIC_KEY` — Supabase Ed25519 SPKI PEM public key.
 - `SUPABASE_URL` — VoiceLink Supabase project URL.
 - `SUPABASE_PUBLISHABLE_KEY` or `SUPABASE_ANON_KEY` — Supabase publishable/anon key used by Render to verify access tokens through Auth.
@@ -68,7 +68,7 @@ Secrets must remain on Render. Never put them in frontend code or commit them to
 
 ## Supabase Edge Function secrets
 
-- `PUSH_CREDENTIAL_VERIFY_PUBLIC_KEY` — Render's Ed25519 SPKI PEM public key.
+- `PUSH_CREDENTIAL_VERIFY_PUBLIC_KEY` — Render's Ed25519 SPKI PEM public key used only to verify `signed_encrypted_push_target`. The variable name is historical; it is not a push-credential field.
 - `PUSH_PERMISSION_SIGNING_PRIVATE_KEY` — Supabase's Ed25519 PKCS#8 PEM private key.
 
 The Supabase private signing key must never be placed on Render or in the browser. The Render credential private key must never be placed in Supabase. The two key pairs have separate purposes.
