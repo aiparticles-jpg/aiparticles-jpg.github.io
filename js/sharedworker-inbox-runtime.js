@@ -7,7 +7,7 @@ import {
   addPairwiseConversationEvent, updatePairwiseConversationDeliveryStatus,
   savePairwiseInboxQuarantine, getPairwiseCallState, setPairwiseCallState, savePairwisePushPermission,
   listIssuedPairwiseInvitations, savePairwiseContact, deletePairwiseContact
-} from "./local-store.js?v=67";
+} from "./local-store.js?v=68";
 import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=26";
 import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=23";
 import { decryptPairwiseEnvelopeV2 } from "./pairwise-envelope-v2.mjs?v=3";
@@ -120,10 +120,14 @@ async function resolveUnlinkedPairwiseContact(row) {
   if (matches.length !== 1) throw new Error("ambiguous_pairwise_contact_linked_secret");
   if (deletedPairwiseSurrogates.has(row.sender_surrogate)) return null;
   const match = matches[0];
+  const issuedInvitation = issued.find(item => item?.invitation_id === match.secret);
+  const localContactName = typeof issuedInvitation?.local_contact_name === "string"
+    ? issuedInvitation.local_contact_name : "";
   const saved = await savePairwiseContact({
     contact_surrogate: row.sender_surrogate,
     shared_secret: match.secret,
-    local_is_canonical_a: match.localIsCanonicalA
+    local_is_canonical_a: match.localIsCanonicalA,
+    ...(localContactName ? { display_name: localContactName } : {})
   });
   if (deletedPairwiseSurrogates.has(row.sender_surrogate) || deletingPairwiseSurrogates.has(row.sender_surrogate)) {
     await deletePairwiseContact(row.sender_surrogate);
