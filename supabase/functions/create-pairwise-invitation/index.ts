@@ -56,6 +56,9 @@ Deno.serve(async req=>{
  const {data:{user},error:userError}=await userClient.auth.getUser();
  if(userError||!user||user.is_anonymous!==true)return json({ok:false,error:"anonymous_authentication_required"},401);
  let body:any;try{body=await req.json()}catch{return json({ok:false,error:"invalid_json"},400)}
+ const invitationHash=body?.invitation_hash;
+ if(typeof invitationHash!=="string"||!/^[0-9a-f]{64}$/.test(invitationHash))
+  return json({ok:false,error:"invalid_invitation_hash"},400);
  const pushCredential=body?.push_credential??null;
  if(pushCredential!==null&&!await verifyOwnerCredential(pushCredential,user.id))
   return json({ok:false,error:"invalid_push_credential"},400);
@@ -63,7 +66,9 @@ Deno.serve(async req=>{
  if(new TextEncoder().encode(JSON.stringify(invitationPayload)).length>384)
   return json({ok:false,error:"invitation_payload_too_large"},413);
  const admin=createClient(url,service,{auth:{persistSession:false}});
- const {data:invitationId,error}=await admin.rpc("create_pairwise_invitation_with_payload_v1",{p_owner_id:user.id,p_invitation_payload:invitationPayload});
- if(error||typeof invitationId!=="string")return json({ok:false,error:"invitation_creation_failed"},500);
- return json({ok:true,invitation_id:invitationId});
+ const {error}=await admin.rpc("create_pairwise_invitation_with_payload_v1",{
+  p_owner_id:user.id,p_invitation_hash:invitationHash,p_invitation_payload:invitationPayload
+ });
+ if(error)return json({ok:false,error:"invitation_creation_failed"},500);
+ return json({ok:true});
 });
