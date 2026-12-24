@@ -216,6 +216,7 @@ export async function savePairwiseContact(contact) {
     ...(existing?.last_interaction_at ? { last_interaction_at: existing.last_interaction_at } : {}) };
   const displayName = contact.display_name === undefined ? existing?.display_name : (contact.display_name || undefined);
   const pushCredential = contact.push_credential === undefined ? existing?.push_credential : (contact.push_credential || undefined);
+  const pushSurrogate = contact.push_surrogate === undefined ? existing?.push_surrogate : (contact.push_surrogate || undefined);
   const sharedSecret = contact.shared_secret === undefined ? existing?.shared_secret : (contact.shared_secret || undefined);
   const canonicalRole = contact.local_is_canonical_a === undefined ? existing?.local_is_canonical_a : contact.local_is_canonical_a;
   if (displayName) record.display_name = displayName;
