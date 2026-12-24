@@ -121,11 +121,9 @@ assert.match(hashOnlyRedemptionNormalized, /p_invitation_hash text/);
 assert.match(hashOnlyRedemptionNormalized, /decode\(p_invitation_hash, 'hex'\)/);
 assert.match(hashOnlyRedemptionNormalized, /gen_random_bytes\(8\)/);
 assert.doesNotMatch(hashOnlyRedemptionNormalized, /p_invitation_id|convert_to\(p_invitation_id/);
-const hashOnlyPayloadLookup = await readFile(new URL("../supabase/migrations/20261224130000_validate_invitation_push_credential_before_redemption.sql", import.meta.url), "utf8");
-const hashOnlyPayloadNormalized = hashOnlyPayloadLookup.toLowerCase().replace(/\s+/g, " ");
-assert.match(hashOnlyPayloadNormalized, /p_invitation_hash text/);
-assert.match(hashOnlyPayloadNormalized, /decode\(p_invitation_hash, 'hex'\)/);
-assert.doesNotMatch(hashOnlyPayloadNormalized, /p_invitation_id|convert_to\(p_invitation_id/);
+const hashOnlyPayloadLookup = await readFile(new URL("../supabase/functions/redeem-pairwise-invitation/index.ts", import.meta.url), "utf8");
+assert.match(hashOnlyPayloadLookup, /p_invitation_hash:invitationHash/);
+assert.doesNotMatch(hashOnlyPayloadLookup, /p_invitation_id/);
 
 const contactLinkedInbox = await readFile(new URL("../supabase/migrations/20261222002915_pairwise_contact_linked_inbox_message_v1.sql", import.meta.url), "utf8");
 const contactLinkedNormalized = contactLinkedInbox.toLowerCase().replace(/\s+/g, " ");
