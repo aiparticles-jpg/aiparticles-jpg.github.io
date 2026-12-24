@@ -315,8 +315,7 @@ app.post("/v2/register", async (req, res) => {
     }));
     if (!subscription) return res.status(409).json({ ok: false, error: "web_push_subscription_not_ready" });
     const encryptedCredential = sealToken({
-      v: 2, purpose: "voicelink-owner-push-credential", aud: "voicelink-render-push",
-      owner_user_id: auth.user.id.toLowerCase(), subscription_id: subscription.id.toLowerCase()
+      o: auth.user.id.toLowerCase(), s: subscription.id.toLowerCase()
     }, keyHex, "voicelink:owner-push-credential:v2");
     const credential = signOwnerCredential(encryptedCredential, auth.user.id);
     return res.status(200).json({ ok: true, credential });
