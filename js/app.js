@@ -1,6 +1,6 @@
 import { WebRtcAudio } from "./webrtc.js?v=47";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
-import { saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, listPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=68";
+import { saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, listPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=69";
 import { createPairwiseInvitation, inspectPairwiseInvitation, deletePairwiseContactV2, hashPairwiseInvitationId } from "./pairwise-identity-client.mjs?v=22";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=3";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=17";
@@ -1317,14 +1317,37 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=118",{
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=120",{
     name:"voicelink-pairwise-inbox-v2",type:"module"
    });
    sharedInboxPort=sharedInboxWorker.port;
    sharedInboxTransportActive=true;
    sharedInboxPort.addEventListener("message",async event=>{
     const message=event.data||{};
-    if(message.type==="PAIRWISE_OUTBOUND_MESSAGE_RESULT"||message.type==="PAIRWISE_CONTACT_DELETE_RESULT"||
+    if(message.type==="PAIRWISE_PUSH_TARGET_REQUEST"){
+     void (async()=>{
+      let signedEncryptedPushTarget=null;
+      try{
+       if(("Notification" in window)&&Notification.permission==="granted")
+        signedEncryptedPushTarget=await getCachedOwnSignedEncryptedPushTarget(state.supabaseUserId);
+      }catch(error){debug("[Pairwise push bootstrap] Не удалось прочитать локальный target: "+(error.message||String(error)));}
+      sharedInboxPort?.postMessage({
+       type:"PAIRWISE_PUSH_TARGET_RESULT",requestId:message.requestId,
+       signedEncryptedPushTarget
+      });
+     })();
+    }else if(message.type==="PAIRWISE_OUTBOX_SENT"){
+     const contact=await getPairwiseContact(message.contactSurrogate);
+     if(contact&&message.type==="PAIRWISE_OUTBOX_SENT"){
+      if(message.callId&&message.messageType==="call_offer"){
+       void sendPairwisePush(contact,"incoming_call",message.callId,Date.now()+45_000)
+        .catch(error=>debug("[pairwise push] Не удалось отправить push входящего вызова: "+(error.message||String(error))));
+      }else if(message.messageId&&message.messageType==="text"){
+       void sendPairwisePush(contact,"new_message",message.messageId,Date.now()+24*60*60*1000)
+        .catch(error=>debug("[pairwise push] Не удалось отправить push сообщения: "+(error.message||String(error))));
+      }
+     }
+    }else if(message.type==="PAIRWISE_OUTBOUND_MESSAGE_RESULT"||message.type==="PAIRWISE_CONTACT_DELETE_RESULT"||
        message.type==="PAIRWISE_CONTACT_DELETE_PHASE_RESULT"){
      const pending=sharedInboxPublishRequests.get(message.requestId);
      if(pending){
@@ -2168,23 +2191,9 @@ async function publishPairwiseTypedMessageInWorker(contact,messageType,body,dedu
  return new Promise((resolve,reject)=>{
   const timeout=setTimeout(()=>{sharedInboxPublishRequests.delete(requestId);reject(new Error("SharedWorker не ответил на отправку pairwise-сообщения."));},30000);
   sharedInboxPublishRequests.set(requestId,{resolve,reject,timeout});
-  void (async()=>{try{
-   const bootstrapAlreadySent=!!contact.push_bootstrap_sent_at;
-   const pushBootstrapSignedEncryptedPushTarget=!bootstrapAlreadySent&&("Notification" in window)&&Notification.permission==="granted"
-    ? await getCachedOwnSignedEncryptedPushTarget(state.supabaseUserId)
-    : null;
-   debug("[Pairwise push bootstrap] outbound type="+messageType+
-    "; contact="+contact.contact_surrogate+
-    "; alreadySent="+bootstrapAlreadySent+
-    "; encryptedPushTargetAvailable="+!!pushBootstrapSignedEncryptedPushTarget+".");
-   sharedInboxPort.postMessage({type:"PUBLISH_PAIRWISE_OUTBOUND_MESSAGE",requestId,contactSurrogate:contact.contact_surrogate,localUserId:state.supabaseUserId,messageType,body,dedupeKey,pushBootstrapSignedEncryptedPushTarget});
-  }catch(error){clearTimeout(timeout);sharedInboxPublishRequests.delete(requestId);reject(error);}})();
- }).then(result=>{
-  if(messageType==="call_offer"){
-   void sendPairwisePush(contact,"incoming_call",body?.call_id||state.pairwiseCall?.callId,Date.now()+45_000)
-    .catch(error=>debug("[pairwise push] Не удалось отправить push входящего вызова: "+(error.message||String(error))));
-  }
-  return result;
+  try{
+   sharedInboxPort.postMessage({type:"PUBLISH_PAIRWISE_OUTBOUND_MESSAGE",requestId,contactSurrogate:contact.contact_surrogate,localUserId:state.supabaseUserId,messageType,body,dedupeKey});
+  }catch(error){clearTimeout(timeout);sharedInboxPublishRequests.delete(requestId);reject(error);}
  });
 }
 async function findPairwiseUiPeerForSurrogate(contactSurrogate){
@@ -2387,8 +2396,6 @@ async function sendChatMessage(){
   const pairwiseContact=await resolvePairwiseUiContact(peer);
   if(pairwiseContact){
    await publishPairwiseMessageInWorker(pairwiseContact,text);
-   void sendPairwisePush(pairwiseContact,"new_message",crypto.randomUUID(),Date.now()+24*60*60*1000)
-    .catch(error=>debug("[pairwise push] Не удалось отправить push сообщения: "+(error.message||String(error))));
    await touchPairwiseContactActivity(pairwiseContact.contact_surrogate);
    await refreshContactOptions(peer);
    debug("[pairwise] Исходящее сообщение передано SharedWorker; contact_surrogate="+pairwiseContact.contact_surrogate.slice(0,12)+"…");

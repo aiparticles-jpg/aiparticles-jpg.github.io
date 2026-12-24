@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const app=await readFile(new URL("../js/app.js",import.meta.url),"utf8");
+const runtime=await readFile(new URL("../js/sharedworker-inbox-runtime.js",import.meta.url),"utf8");
 
 test("pairwise UI peer IDs strip the complete pairwise: prefix",()=>{
  assert.match(app,/function pairwiseUiPeerId\(contactSurrogate\)\{return "pairwise:"\+contactSurrogate;\}/);
@@ -20,9 +21,14 @@ test("pairwise invitation bootstrap carries only the opaque Render encrypted pus
 });
 
 test("pairwise message and outgoing call paths send v2 pushes after durable signaling succeeds",()=>{
- assert.match(app,/sendPairwisePush\(pairwiseContact,"new_message",crypto\.randomUUID\(\)/);
- assert.match(app,/if\(messageType==="call_offer"\)/);
- assert.match(app,/sendPairwisePush\(contact,"incoming_call"/);
+ assert.match(app,/sendPairwisePush\(contact,"new_message",message\.messageId/);
+ assert.match(runtime,/messageType: acknowledgement\.type/);
+ assert.doesNotMatch(app,/sendPairwisePush\(pairwiseContact,"new_message",crypto\.randomUUID\(\)/);
+ assert.match(app,/message\.type==="PAIRWISE_OUTBOX_SENT"/);
+ assert.match(app,/message\.messageType==="call_offer"/);
+ assert.match(app,/message\.messageType==="text"/);
+ assert.match(app,/sendPairwisePush\(contact,"incoming_call",message\.callId/);
+ assert.doesNotMatch(app,/if\(messageType==="call_offer"\)/);
  assert.match(app,/const pushEvent=type==="call_cancel"\?"call_cancelled":type==="call_reject"\?"call_ignored":"call_ended"/);
  assert.match(app,/sendPairwisePush\(pairwiseCall\.contact,pushEvent,pairwiseCall\.callId/);
  assert.match(app,/publishPairwiseTypedMessageInWorker\(contact,messageType,body,dedupeKey=null\)/);
@@ -74,17 +80,21 @@ test("reverse push permission is signed locally by Supabase and verified by Rend
  const submit=await readFile(new URL("../supabase/functions/submit-pairwise-message/index.ts",import.meta.url),"utf8");
  const redeem=await readFile(new URL("../supabase/functions/redeem-pairwise-invitation/index.ts",import.meta.url),"utf8");
  const schema=await readFile(new URL("../supabase/schema.sql",import.meta.url),"utf8");
- assert.ok(app.includes("const bootstrapAlreadySent=!!contact.push_bootstrap_sent_at"));
+ assert.equal(app.includes("const bootstrapAlreadySent=!!contact.push_bootstrap_sent_at"),false);
  assert.equal(app.includes("bootstrapRetryDue"),false);
  assert.equal(app.includes("peerPermissionAvailable"),false);
  assert.equal(app.includes("5*60*1000"),false);
  const outbound=app.match(/async function publishPairwiseTypedMessageInWorker\([\s\S]*?\n\}/)?.[0]||"";
  const invitation=app.match(/async function createContactInvitationNow\([\s\S]*?\n\}/)?.[0]||"";
- assert.match(outbound,/await getCachedOwnSignedEncryptedPushTarget\(state\.supabaseUserId\)/);
+ assert.doesNotMatch(outbound,/await getCachedOwnSignedEncryptedPushTarget\(state\.supabaseUserId\)/);
+ assert.match(app,/PAIRWISE_PUSH_TARGET_REQUEST/);
+ assert.match(app,/await getCachedOwnSignedEncryptedPushTarget\(state\.supabaseUserId\)/);
+ assert.match(runtime,/PAIRWISE_PUSH_TARGET_REQUEST/);
+ assert.match(runtime,/PAIRWISE_PUSH_TARGET_RESULT/);
  assert.doesNotMatch(outbound,/await ensureOwnSignedEncryptedPushTarget/);
  assert.match(invitation,/await getCachedOwnSignedEncryptedPushTarget\(state\.supabaseUserId\)/);
  assert.doesNotMatch(invitation,/await ensureOwnSignedEncryptedPushTarget/);
- assert.match(app,/pushBootstrapSignedEncryptedPushTarget/);
+ assert.doesNotMatch(app,/pushBootstrapSignedEncryptedPushTarget/);
  assert.match(runtime,/savePairwisePushPermission\(contact\.contact_surrogate, permissionCiphertext\)/);
  assert.match(client,/signed_encrypted_push_target: pushBootstrap\.signedEncryptedPushTarget/);
  assert.match(client,/submit-pairwise-message/);

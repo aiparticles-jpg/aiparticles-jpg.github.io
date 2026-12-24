@@ -3,13 +3,14 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = path => readFile(new URL("../" + path, import.meta.url), "utf8");
-const [schema, verify, store, client, processor, runtime] = await Promise.all([
+const [schema, verify, store, client, processor, runtime, app] = await Promise.all([
   read("supabase/schema.sql"),
   read("supabase/verify-schema.sql"),
   read("js/local-store.js"),
   read("js/pairwise-inbox-client-v2.mjs"),
   read("js/pairwise-sharedworker-inbox-v2.mjs"),
-  read("js/sharedworker-inbox-runtime.js")
+  read("js/sharedworker-inbox-runtime.js"),
+  read("js/app.js")
 ]);
 
 test("the clean-install SQL defines the current pairwise transport and Inbox sequences", () => {
@@ -54,4 +55,29 @@ test("client transport and Inbox processor keep transport sequence separate from
 test("Inbox recovery is initiated by Realtime SUBSCRIBED", () => {
   assert.match(runtime, /if \(status === "SUBSCRIBED"\)[\s\S]*?recoverPairwiseInbox\("SUBSCRIBED"\)/);
   assert.match(processor, /fetchInbox/);
+});
+
+test("Outbox is queued locally and submitted only by the SUBSCRIBED queue processor", () => {
+  assert.match(client, /queued: true,[\s\S]*?submitted: false/);
+  assert.match(client, /const record = records\[0\]/);
+  assert.match(client, /record\.status === "preparing"[\s\S]*?preparePairwiseOutboxEnvelope\(contact, record\)[\s\S]*?continue;/);
+  assert.match(client, /const ambiguous = error\?\.pairwiseSubmitAmbiguous === true/);
+  assert.match(client, /status: ambiguous \? "ambiguous" : "blocked"/);
+  assert.match(client, /record\.blocked_at/);
+  assert.match(runtime, /realtimeStatus !== "SUBSCRIBED"/);
+  assert.match(runtime, /drainPairwiseOutboxForContact\(contact, port\)/);
+  assert.match(runtime, /outboxAwaitingSubscribe\.add\(key\)/);
+  assert.match(runtime, /outboxDefinitiveBlocked\.add\(key\)/);
+  assert.match(runtime, /outboxDrainRequested\.add\(key\)/);
+  assert.match(runtime, /outboxDrainRequested\.delete\(key\)/);
+});
+
+test("push target is frozen atomically at pending -> sending", () => {
+  assert.match(store, /export async function markPairwiseOutboxSending/);
+  assert.match(store, /export async function markPairwiseOutboxBlocked/);
+  assert.match(store, /record\.status !== "pending"/);
+  assert.match(store, /record\.signed_encrypted_push_target = signedEncryptedPushTarget/);
+  assert.match(client, /markPairwiseOutboxSending\(queued\.id, target\)/);
+  assert.doesNotMatch(app, /pushBootstrapSignedEncryptedPushTarget/);
+  assert.match(runtime, /PAIRWISE_PUSH_TARGET_REQUEST/);
 });
