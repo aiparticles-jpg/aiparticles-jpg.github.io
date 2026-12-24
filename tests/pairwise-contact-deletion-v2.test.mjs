@@ -48,6 +48,10 @@ test("contact deletion is dispatched by the ordinary per-contact Outbox processo
   assert.match(worker, /listPairwiseContactDeletionOperations\(\)/);
   assert.doesNotMatch(worker, /retryPairwiseContactDeletions|contactDeletionDrainPromise|contactDeletionAwaitingGeneration/);
   assert.match(worker, /realtimeStatus === "SUBSCRIBED" && !deletingPairwiseSurrogates\.has\(key\)/);
+  assert.match(worker, /const outboxAwaitingSubscribe = new Map\(\)/);
+  assert.match(worker, /subscribedGeneration <= awaitingGeneration/);
+  assert.doesNotMatch(worker, /outboxAwaitingSubscribe\.clear\(\)/,
+    "a page reconnect must not retry an ambiguous operation before a newer SUBSCRIBED event");
 
   const connect = worker.indexOf("async function connect(port, id, token)");
   const loadPending = worker.indexOf("for (const operation of await listPairwiseContactDeletionOperations())", connect);
