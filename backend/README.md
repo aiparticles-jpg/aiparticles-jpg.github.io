@@ -57,6 +57,8 @@ Required environment variables:
 
 - `ONESIGNAL_REST_API_KEY`
 - `PUSH_PERMISSION_AES256GCM_KEY` — 32-byte AES key encoded as 64 hexadecimal characters; Render only.
+
+This key encrypts and decrypts the OneSignal Subscription ID inside `encrypted_push_target` using AES-256-GCM. It is not an Ed25519 signing key. The active backend reads it from Render's environment and does not call a Supabase RPC to retrieve it from Vault. The Vault entry `voicelink-push-permission-aes256gcm-v1` is retained separately; its value has not been compared with the Render environment value.
 - `PUSH_CREDENTIAL_SIGNING_PRIVATE_KEY` — Render Ed25519 PKCS#8 PEM private key.
 - `PUSH_PERMISSION_SIGNING_PUBLIC_KEY` — Supabase Ed25519 SPKI PEM public key.
 - `SUPABASE_URL` — VoiceLink Supabase project URL.
