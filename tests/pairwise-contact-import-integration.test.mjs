@@ -30,7 +30,7 @@ function makeRefreshContext({ contacts, state, invitation = { invitation_id: "in
     matchingPairwiseContact: null,
     pairwiseNameConflict: false,
     els: { contactName: { value: name } },
-    listPairwiseContacts: async () => contacts,
+    getLocalPairwiseContacts: async () => contacts,
     inspectPairwiseInvitation: async () => previewSurrogate,
     getSupabaseClient: () => ({}),
     resolvePairwiseContactNameState: ({ targetSurrogate }) => {
@@ -97,7 +97,7 @@ function makeImportContext({ contacts, latestContacts = contacts, redeemedContac
     getCurrentSignalingIdentity: async () => ({}),
     decodePairwiseInvitationInput: () => invitation,
     saveIssuedPairwiseInvitation: async id => { ui.savedInvitations = [...(ui.savedInvitations || []), id]; },
-    listPairwiseContacts: async () => {
+    getLocalPairwiseContacts: async () => {
       ui.listCalls = (ui.listCalls || 0) + 1;
       return ui.listCalls === 1 ? contacts : latestContacts;
     },
@@ -343,6 +343,6 @@ test("issued invitation local contact name is stored and applied when the peer l
   assert.match(app, /saveIssuedPairwiseInvitation\(invitationPackage\.invitation_id,inviteContactName\|\|undefined\)/);
   assert.match(runtime, /issuedInvitation = issued\.find\(item => item\?\.invitation_id === match\.secret\)/);
   assert.match(runtime, /display_name: localContactName/);
-  assert.match(runtime, /local-store\.js\?v=72/);
-  assert.match(app, /sharedworker-inbox-runtime\.js\?v=123/);
+  assert.match(runtime, /local-store\.js\?v=73/);
+  assert.match(app, /sharedworker-inbox-runtime\.js\?v=124/);
 });

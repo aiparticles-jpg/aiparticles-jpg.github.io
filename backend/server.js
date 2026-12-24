@@ -1,8 +1,6 @@
 const express = require("express");
 const crypto = require("crypto");
 const { validatePushPermissionRequest } = require("./push-permission");
-const { createOneSignalUserLookup } = require("./onesignal-user-lookup");
-const { isActiveWebPushSubscription } = require("./onesignal-subscription");
 
 const app = express();
 const port = Number(process.env.PORT) || 3000;
@@ -14,22 +12,6 @@ const RECIPIENT_OTHER_LIMIT = 2;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const idempotencyCache = new Map();
 const rateCache = new Map();
-
-const oneSignalUserLookup = createOneSignalUserLookup({
-  minIntervalMs: 1100,
-  maxRateLimitRetries: 2,
-  onAttempt: details => {
-    if (details.status === 429) {
-      console.warn(JSON.stringify({
-        event: "onesignal_user_lookup_rate_limited",
-        status: details.status,
-        attempt: details.attempt,
-        retryAfterMs: details.retryAfterMs,
-        elapsedMs: details.elapsedMs
-      }));
-    }
-  }
-});
 
 app.disable("x-powered-by");
 
@@ -248,69 +230,30 @@ function signEncryptedPushTarget(encryptedToken, ownerId) {
   return "v2." + parts[1] + "." + parts[2] + "." + signature.toString("base64url");
 }
 
-function normalizeRequestUserId(body) {
-  if (!body || typeof body !== "object" || Array.isArray(body) ||
-      Object.keys(body).some(key => key !== "user_id") ||
-      typeof body.user_id !== "string" || !UUID_RE.test(body.user_id)) return null;
-  return body.user_id.toLowerCase();
+function normalizePushRegistrationRequest(body){
+ if(!body||typeof body!=="object"||Array.isArray(body)||Object.keys(body).length!==2||
+  Object.keys(body).some(key=>key!=="user_id"&&key!=="subscription_id")||
+  typeof body.user_id!=="string"||!UUID_RE.test(body.user_id)||
+  typeof body.subscription_id!=="string"||!UUID_RE.test(body.subscription_id))return null;
+ return {ownerId:body.user_id.toLowerCase(),subscriptionId:body.subscription_id.toLowerCase()};
 }
-
-// The browser supplies its own Supabase UUID as the agreed proof-of-knowledge secret.
-// Render uses it as the OneSignal External ID and as the external signed context
-// for the returned target. No Supabase access token is accepted or used.
-app.post("/v2/register", async (req, res) => {
-  try {
-    const ownerId = normalizeRequestUserId(req.body);
-    if (!ownerId) return res.status(400).json({ ok: false, error: "invalid_user_id" });
-    const apiKey = process.env.ONESIGNAL_REST_API_KEY;
-    const keyHex = process.env.PUSH_PERMISSION_AES256GCM_KEY;
-    if (!apiKey || !keyHex || !process.env.PUSH_CREDENTIAL_SIGNING_PRIVATE_KEY) return res.status(503).json({ ok: false, error: "push_registration_not_configured" });
-    const lookupStartedAt = Date.now();
-    const lookup = await oneSignalUserLookup.lookup({ appId: APP_ID, externalId: ownerId, apiKey });
-    if (!lookup.ok) {
-      console.warn(JSON.stringify({
-        event: "onesignal_user_lookup_rejected",
-        status: lookup.status,
-        appConfigured: Boolean(APP_ID),
-        externalIdPresent: true,
-        elapsedMs: Date.now() - lookupStartedAt
-      }));
-      return res.status(lookup.status === 404 ? 409 : 503).json({
-        ok: false,
-        error: lookup.status === 404 ? "onesignal_user_not_ready" : "onesignal_lookup_http_" + lookup.status
-      });
-    }
-    const result = await lookup.json();
-    const subscriptions = result.subscriptions || result.data?.subscriptions || result.user?.subscriptions || [];
-    const subscription = subscriptions.find(item =>
-      isActiveWebPushSubscription(item)
-    );
-    console.info(JSON.stringify({
-      event: "onesignal_user_lookup_completed",
-      status: lookup.status,
-      elapsedMs: Date.now() - lookupStartedAt,
-      webPushSubscriptionFound: Boolean(subscription),
-      subscriptionCount: Array.isArray(subscriptions) ? subscriptions.length : 0,
-      subscriptionSummary: Array.isArray(subscriptions) ? subscriptions.slice(0, 5).map(item => ({
-        type: typeof item?.type === "string" ? item.type : null,
-        enabled: typeof item?.enabled === "boolean" ? item.enabled : null,
-        notificationTypes: item?.notification_types ?? null,
-        invalidIdentifier: item?.invalid_identifier === true,
-        hasId: typeof item?.id === "string" && UUID_RE.test(item.id),
-        hasToken: typeof item?.token === "string" && item.token.length > 0
-      })) : []
-    }));
-    if (!subscription) return res.status(409).json({ ok: false, error: "web_push_subscription_not_ready" });
-    const encryptedPayload = sealEncryptedPushTarget(subscription.id.toLowerCase(), keyHex);
-    const signedEncryptedPushTarget = signEncryptedPushTarget(encryptedPayload, ownerId);
-    return res.status(200).json({ ok: true, signed_encrypted_push_target: signedEncryptedPushTarget });
-  } catch (error) {
-    console.error(JSON.stringify({ event: "push_registration_failed", category: "internal" }));
-    return res.status(503).json({ ok: false, error: "push_registration_unavailable" });
-  }
+app.post("/v2/register",async(req,res)=>{
+ try{
+  const registration=normalizePushRegistrationRequest(req.body);
+  if(!registration)return res.status(400).json({ok:false,error:"invalid_push_registration"});
+  const {ownerId,subscriptionId}=registration;
+  const keyHex=process.env.PUSH_PERMISSION_AES256GCM_KEY;
+  if(!keyHex||!process.env.PUSH_CREDENTIAL_SIGNING_PRIVATE_KEY)return res.status(503).json({ok:false,error:"push_registration_not_configured"});
+  const encryptedPayload=sealEncryptedPushTarget(subscriptionId,keyHex);
+  const signedEncryptedPushTarget=signEncryptedPushTarget(encryptedPayload,ownerId);
+  console.info(JSON.stringify({event:"push_target_registered"}));
+  return res.status(200).json({ok:true,signed_encrypted_push_target:signedEncryptedPushTarget});
+ }catch(error){
+  console.error(JSON.stringify({event:"push_registration_failed",category:"internal"}));
+  return res.status(503).json({ok:false,error:"push_registration_unavailable"});
+ }
 });
 
-// Pairwise push endpoint. Render verifies the signed directional permission and decrypts its embedded encrypted push target.
 app.post("/v2/push", async (req, res) => {
   const now = Date.now();
   cleanupCache(idempotencyCache, now);

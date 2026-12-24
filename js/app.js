@@ -1,11 +1,11 @@
 import { WebRtcAudio } from "./webrtc.js?v=47";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
-import { saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, listPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=72";
+import { initializeLocalStore, saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, getLocalPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=73";
 import { createPairwiseInvitation, inspectPairwiseInvitation, hashPairwiseInvitationId } from "./pairwise-identity-client.mjs?v=23";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=4";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=17";
-import { loginOneSignalUser, getOneSignalPushDiagnostics, enableOneSignalPush } from "./onesignal.js?v=12";
-import { registerOwnSignedEncryptedPushTarget, getCachedOwnSignedEncryptedPushTarget } from "./signed-encrypted-push-target-client.mjs?v=2";
+import { loginOneSignalUser, getOneSignalPushDiagnostics, getOneSignalSubscriptionId, prepareOneSignalPushSubscription, enableOneSignalPush } from "./onesignal.js?v=13";
+import { registerOwnSignedEncryptedPushTarget, getCachedOwnSignedEncryptedPushTarget } from "./signed-encrypted-push-target-client.mjs?v=3";
 import { getSupabaseIdentity, getSupabaseClient, submitSupabaseDiagnosticSnapshot } from "./supabase-client.js?v=21";
 import { collectKeyInventory, fingerprintKeyMaterial } from "./key-diagnostics.mjs?v=3";
 import { createPairwiseCallSignalingTransport } from "./pairwise-call-signaling-v2.mjs?v=2";
@@ -294,22 +294,25 @@ function updateInvitePushHint(){
   els.enablePush?.classList.remove("hidden");
  }
 }
-let ownSignedEncryptedPushTargetRegistrationInFlight=null;
-async function ensureOwnSignedEncryptedPushTarget({retryIfNotReady=false}={}){
+let oneSignalIdentityReady=false;
+async function ensureOwnSignedEncryptedPushTarget(subscriptionId){
  if(!state.supabaseUserId)throw new Error("Supabase Auth identity is not ready; push registration was not started.");
+ if(typeof subscriptionId!=="string"||!subscriptionId)return null;
  const userId=state.supabaseUserId;
- // Initialize the existing pairwise database before opening pairwise_meta.
- await listPairwiseContacts();
- const cached=await getCachedOwnSignedEncryptedPushTarget(userId);
+ await initializeLocalStore();
+ const cached=await getCachedOwnSignedEncryptedPushTarget(userId,subscriptionId);
  if(cached)return cached;
- if(ownSignedEncryptedPushTargetRegistrationInFlight)return ownSignedEncryptedPushTargetRegistrationInFlight;
- const operation=registerOwnSignedEncryptedPushTarget(userId,{retryIfNotReady});
- ownSignedEncryptedPushTargetRegistrationInFlight=operation;
- try{return await operation}
- finally{if(ownSignedEncryptedPushTargetRegistrationInFlight===operation)ownSignedEncryptedPushTargetRegistrationInFlight=null}
+ return registerOwnSignedEncryptedPushTarget(userId,subscriptionId);
+}
+function handleOneSignalSubscriptionReady(subscriptionId){
+ if(!state.supabaseUserId||!oneSignalIdentityReady)return;
+ void ensureOwnSignedEncryptedPushTarget(subscriptionId).then(target=>{
+  debug("[OneSignal registration] Render encrypted push target "+(target?"issued":"not available")+".");
+ }).catch(error=>{
+  debug("[OneSignal registration] Render registration failed; "+String(error?.name||"Error")+": "+String(error?.message||error).slice(0,180)+".");
+ });
 }
 let pushPermissionRequestInFlight=null;
-let oneSignalIdentityReady=false;
 async function requestPushPermissionForAction(action){
  if(!("Notification" in window))return null;
  if(pushPermissionRequestInFlight)return pushPermissionRequestInFlight;
@@ -326,11 +329,8 @@ async function requestPushPermissionForAction(action){
    }
    await enableOneSignalPush();
    if(Notification.permission!=="granted")return null;
-   void ensureOwnSignedEncryptedPushTarget({retryIfNotReady:action==="explicit_enable_push"}).then(encryptedPushTarget=>{
-    debug("[OneSignal registration] Render encrypted push target "+(encryptedPushTarget?"issued":"not ready")+" after Supabase Auth identity and OneSignal External ID were linked.");
-   }).catch(error=>{
-    debug("[OneSignal registration] background Render registration failed; "+String(error?.name||"Error")+": "+String(error?.message||error).slice(0,180)+".");
-   });
+   const subscriptionId=await getOneSignalSubscriptionId();
+   if(subscriptionId)handleOneSignalSubscriptionReady(subscriptionId);
    return true;
   }catch(error){
    debug("[OneSignal permission/registration] "+action+" did not complete; "+String(error?.name||"Error")+": "+String(error?.message||error).slice(0,180)+".");
@@ -352,36 +352,10 @@ function updateWebPushStatus(){
  const label=permission==="granted"?"Разрешены":permission==="denied"?"Запрещены":permission==="default"?"Ожидают разрешения":"Не поддерживается";
  setServiceStatus(els.webPushStatus,label);
 }
-async function checkPushBackendAvailability(){
- const baseUrl="https://signal-backend-9tai.onrender.com/api/health";
- const started=performance.now();
- const onlineBefore=navigator.onLine,visibilityBefore=document.visibilityState;
- const requestId=crypto.randomUUID();
- // Simple GET without custom headers; no CORS preflight is required.
- const url=baseUrl+"?vl_diag="+encodeURIComponent(requestId);
- setServiceStatus(els.renderStatus,"Проверяем доступность…");
- debug(`[backend-health] START; requestId=${requestId}; method=GET; customHeaders=none; online=${onlineBefore}; visibility=${visibilityBefore}; host=signal-backend-9tai.onrender.com.`);
- const controller=new AbortController(),timeout=window.setTimeout(()=>controller.abort(),25000);
- try{
-  const response=await fetch(url,{method:"GET",mode:"cors",credentials:"omit",cache:"no-store",signal:controller.signal});
-  const bodyText=await response.text(),elapsed=Math.round(performance.now()-started);
-  let body=null;try{body=JSON.parse(bodyText)}catch{}
-  const meta={instanceId:body?.instanceId||response.headers.get("x-vl-instance-id"),uptimeMs:body?.uptimeMs??response.headers.get("x-vl-uptime-ms"),bootTime:body?.bootTime||response.headers.get("x-vl-boot-time"),serverTime:body?.serverTime||null,serverRequestId:response.headers.get("x-vl-request-id")};
-  debug(`[backend-health] FETCH_OK; status=${response.status}; ok=${response.ok}; elapsed=${elapsed}ms; requestId=${requestId}; serverMeta=${JSON.stringify(meta)}; contentType=${response.headers.get("content-type")||"n/a"}; body=${bodyText.slice(0,300)||"(empty)"}.`);
-  if(!response.ok){
-   setServiceStatus(els.renderStatus,"HTTP "+response.status);
-   debug(`[backend-health] classification=HTTP_ERROR; status=${response.status}; requestId=${requestId}.`);
-   return;
-  }
-  const uptime=meta.uptimeMs==null?NaN:Number(meta.uptimeMs);
-  debug(`[backend-health] classification=REACHABLE; coldStartLikely=${Number.isFinite(uptime)?uptime<120000:"unknown"}; uptimeMs=${Number.isFinite(uptime)?uptime:"unknown"}; requestId=${requestId}.`);
-  setServiceStatus(els.renderStatus,Number.isFinite(uptime)&&uptime<120000?"Доступен (недавно запущен)":"Доступен");
- }catch(error){
-  const elapsed=Math.round(performance.now()-started),name=error?.name||"unknown",message=error?.message||String(error);
-  const classification=!navigator.onLine?"DEVICE_OFFLINE":name==="AbortError"?"CLIENT_TIMEOUT":"FETCH_FAILED_UNRESOLVED";
-  debug(`[backend-health] FETCH_FAILED; classification=${classification}; elapsed=${elapsed}ms; errorName=${name}; errorMessage=${message}; online(before/after)=${onlineBefore}/${navigator.onLine}; visibility(before/after)=${visibilityBefore}/${document.visibilityState}; requestId=${requestId}. A fetch failure does not identify its cause.`);
-  setServiceStatus(els.renderStatus,classification==="DEVICE_OFFLINE"?"Нет сети":classification==="CLIENT_TIMEOUT"?"Тайм-аут, возможно, запуск":"Не удалось проверить");
- }finally{clearTimeout(timeout)}
+function wakeRenderBackend(){
+ const url="https://signal-backend-9tai.onrender.com/api/health";
+ void fetch(url,{method:"GET",mode:"cors",credentials:"omit",cache:"no-store",keepalive:true})
+  .catch(error=>debug("[Render wake] health request failed; "+String(error?.name||"Error")+": "+String(error?.message||error).slice(0,140)+"."));
 }
 async function checkServiceWorkerAvailability(){
  if(!("serviceWorker" in navigator)){setServiceStatus(els.serviceWorkerStatus,"Не поддерживается");return}
@@ -1133,7 +1107,7 @@ function renderContactList(contacts){
  }
 }
 async function refreshContactOptions(selectUserId=""){
- const pairwiseContacts=await listPairwiseContacts();
+ const pairwiseContacts=await getLocalPairwiseContacts();
  let contacts=pairwiseContacts.filter(contact=>typeof contact.shared_secret==="string"&&typeof contact.local_is_canonical_a==="boolean").map(contact=>({user_id:pairwiseUiPeerId(contact.contact_surrogate),name:contact.display_name||"Контакт",pairwise:true,contact_surrogate:contact.contact_surrogate,last_interaction_at:contact.last_interaction_at||contact.updated_at||contact.created_at||null}));
  const callOverlayOpen=!els.callScreen.classList.contains("hidden");
  const previousPeer=els.peer.value;
@@ -1198,9 +1172,8 @@ async function createContactInvitationNow({expectedRevision=null}={}){
  setInlineStatus(els.inviteStatus,"Создаём одноразовое pairwise-приглашение…");clearError();
  try{
   
-  const ownSignedEncryptedPushTarget=("Notification" in window&&Notification.permission==="granted")
-   ? await getCachedOwnSignedEncryptedPushTarget(state.supabaseUserId)
-   : null;
+  const subscriptionId=("Notification" in window&&Notification.permission==="granted")?await getOneSignalSubscriptionId():null;
+  const ownSignedEncryptedPushTarget=subscriptionId?await getCachedOwnSignedEncryptedPushTarget(state.supabaseUserId,subscriptionId):null;
   if(!ownSignedEncryptedPushTarget&&("Notification" in window)&&Notification.permission==="granted"){
    debug("Render encrypted push target is not cached yet; creating invitation without push bootstrap.");
   }
@@ -1309,7 +1282,7 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=123",{
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=124",{
     name:"voicelink-pairwise-inbox-v2",type:"module"
    });
    sharedInboxPort=sharedInboxWorker.port;
@@ -1321,8 +1294,10 @@ async function startSupabaseInbox(){
      void (async()=>{
       let signedEncryptedPushTarget=null;
       try{
-       if(("Notification" in window)&&Notification.permission==="granted")
-        signedEncryptedPushTarget=await getCachedOwnSignedEncryptedPushTarget(state.supabaseUserId);
+       if(("Notification" in window)&&Notification.permission==="granted"){
+        const subscriptionId=await getOneSignalSubscriptionId();
+        if(subscriptionId)signedEncryptedPushTarget=await getCachedOwnSignedEncryptedPushTarget(state.supabaseUserId,subscriptionId);
+       }
       }catch(error){debug("[Pairwise push bootstrap] Не удалось прочитать локальный target: "+(error.message||String(error)));}
       sharedInboxPort?.postMessage({
        type:"PAIRWISE_PUSH_TARGET_RESULT",requestId:message.requestId,
@@ -1432,7 +1407,7 @@ let generatedContactNameNumber=null;
 let generatedContactNameInitialization=null;
 async function nextGeneratedContactName(){
  if(generatedContactNameNumber===null){
-  const contacts=await listPairwiseContacts();
+  const contacts=await getLocalPairwiseContacts();
   generatedContactNameNumber=contacts.reduce((max,contact)=>{
    const match=/^Новый контакт\s+(\d+)$/i.exec(String(contact.display_name||"").trim());
    return match?Math.max(max,Number(match[1])||0):max;
@@ -1562,7 +1537,7 @@ async function refreshContactNameState(){
   matchingPairwiseContact=null;pairwiseNameConflict=false;setContactNameStatus("");updateImportContactButton();return;
  }
  try{
-  const contacts=await listPairwiseContacts();
+  const contacts=await getLocalPairwiseContacts();
   const hasExactSecretMatch=contacts.some(contact=>contact?.shared_secret===invitation.invitation_id);
   const targetSurrogate=hasExactSecretMatch?null:await inspectPairwiseInvitation(getSupabaseClient(),invitation);
   const matches=targetSurrogate?contacts.filter(contact=>contact?.contact_surrogate===targetSurrogate):[];
@@ -1618,7 +1593,7 @@ async function importContactFromInput({keepExistingName=false}={}){
   const invitation=currentPairwiseInvitation||decodePairwiseInvitationInput(els.contactPackage.value);
   const name=els.contactName.value.trim();
   if(!name)throw Error("Укажите имя контакта.");
-  const contacts=await listPairwiseContacts();
+  const contacts=await getLocalPairwiseContacts();
   const existing=contacts.find(contact=>contact?.shared_secret===invitation.invitation_id)||null;
   if(existing){
    const displayName=choosePairwiseContactDisplayName({requestedName:name,existingContact:existing,keepExistingName});
@@ -1631,7 +1606,7 @@ async function importContactFromInput({keepExistingName=false}={}){
    pendingRedeemedPairwiseContact=contact;
    await saveIssuedPairwiseInvitation(invitation.invitation_id);
   }
-  const latestContacts=await listPairwiseContacts();
+  const latestContacts=await getLocalPairwiseContacts();
   const localMatches=latestContacts.filter(item=>item?.contact_surrogate===contact.contact_surrogate);
   if(localMatches.length>1)throw Error("duplicate_local_pairwise_contact");
   const latestExisting=localMatches[0]||null;
@@ -2659,49 +2634,35 @@ try{els.cameraPilot.checked=localStorage.getItem("vl.simulateCamera.v1")==="1"}c
 els.dismissIncoming.classList.add("hidden");
 async function initializeApp(){
  let oneSignalReady=Promise.resolve(false);
+ wakeRenderBackend();
+ const oneSignalPreparation=prepareOneSignalPushSubscription(handleOneSignalSubscriptionReady).then(()=>true).catch(error=>{
+  debug("OneSignal preparation failed; "+String(error?.message||error));
+  return false;
+ });
+ const supabaseIdentityPromise=getSupabaseIdentity();
  debug("Браузер: "+getBrowserDiagnosticName()+"; платформа: "+(navigator.userAgentData?.platform||navigator.platform||"не определена")+"; UA: "+(navigator.userAgent||"нет"));
  let deepLinkInvitation=false;
   try{
   try{
-   const supabaseIdentity=await getSupabaseIdentity();
+   const supabaseIdentity=await supabaseIdentityPromise;
    state.supabaseUserId=supabaseIdentity.user_id;
    debug("Supabase Anonymous Auth готов; UUID="+state.supabaseUserId+".");
 
-   // Start push setup immediately after Supabase Auth identity is available.
-   // Never request browser permission during page load: only opt in when it is
-   // already granted. If permission is still "default", the user action handles it.
-   oneSignalReady=loginOneSignalUser(state.supabaseUserId).then(async()=>{
+   oneSignalReady=oneSignalPreparation.then(async prepared=>{
+    if(!prepared)return false;
+    await loginOneSignalUser(state.supabaseUserId);
     oneSignalIdentityReady=true;
-    debug("OneSignal Web Push SDK и серверная идентичность Supabase связаны через OneSignal.login.");
-    let pushDiagnostics=await getOneSignalPushDiagnostics();
+    debug("OneSignal identity linked to the Supabase Auth UUID.");
+    const subscriptionId=await getOneSignalSubscriptionId();
+    if(subscriptionId)handleOneSignalSubscriptionReady(subscriptionId);
+    else debug("[OneSignal registration] Waiting for the Web Push Subscription ID change event.");
+    const pushDiagnostics=await getOneSignalPushDiagnostics();
     debug("[OneSignal subscription] permission="+pushDiagnostics.permission+
      "; supported="+pushDiagnostics.supported+
      "; optedIn="+(pushDiagnostics.optedIn===null?"unknown":pushDiagnostics.optedIn)+
      (pushDiagnostics.error?"; error="+pushDiagnostics.error:"")+".");
-    if(pushDiagnostics.permission==="granted"&&pushDiagnostics.optedIn!==true){
-     debug("[OneSignal registration] Browser permission is already granted; starting push opt-in automatically.");
-     await enableOneSignalPush();
-     pushDiagnostics=await getOneSignalPushDiagnostics();
-     debug("[OneSignal subscription] after automatic opt-in; permission="+pushDiagnostics.permission+
-      "; optedIn="+(pushDiagnostics.optedIn===null?"unknown":pushDiagnostics.optedIn)+
-      (pushDiagnostics.error?"; error="+pushDiagnostics.error:"")+".");
-    }
-    if(pushDiagnostics.permission==="granted"&&pushDiagnostics.optedIn===true){
-     void ensureOwnSignedEncryptedPushTarget().then(encryptedPushTarget=>{
-      debug("[OneSignal registration] Render encrypted push target "+(encryptedPushTarget?"available":"not ready")+" for authenticated Supabase identity.");
-     }).catch(error=>{
-      debug("[OneSignal registration] background Render registration failed; "+String(error?.name||"Error")+": "+String(error?.message||error).slice(0,180)+".");
-     });
-    }else if(pushDiagnostics.permission==="default"){
-     debug("[OneSignal registration] Browser permission has not been granted; waiting for an explicit user action.");
-    }else if(pushDiagnostics.permission==="granted"){
-     debug("[OneSignal registration] Push subscription is not confirmed yet; encrypted push target registration skipped.");
-    }
     return true;
-   }).catch(error=>{
-    debug("OneSignal пока недоступен: "+(error.message||String(error)));
-    return false;
-   });
+   }).catch(error=>{debug("OneSignal пока недоступен: "+(error.message||String(error)));return false;});
    const fragment=new URLSearchParams(window.location.hash.slice(1));
    deepLinkInvitation=fragment.has("contact");
    if(deepLinkInvitation){
@@ -2726,7 +2687,7 @@ async function initializeApp(){
   const savedOwnInvitation=await getMyInvitation();
   if(savedOwnInvitation){try{const savedPackage=decodePairwiseInvitationInput(savedOwnInvitation);await saveIssuedPairwiseInvitation(savedPackage.invitation_id)}catch{}}
   try{
-   const [pairwiseKeyContacts,issuedKeyRecords]=await Promise.all([listPairwiseContacts(),listIssuedPairwiseInvitations()]);
+   const [pairwiseKeyContacts,issuedKeyRecords]=await Promise.all([getLocalPairwiseContacts(),listIssuedPairwiseInvitations()]);
    const keyInventory=await collectKeyInventory({pairwiseContacts:pairwiseKeyContacts,issuedInvitations:issuedKeyRecords});
    debug("[key diagnostics] inventory started; pairwise_contacts="+pairwiseKeyContacts.length+
     "; issued_invitations="+issuedKeyRecords.length+"; key_records="+keyInventory.length+".");
@@ -2754,13 +2715,13 @@ async function initializeApp(){
    window.history.replaceState(null,"",cleanUrl.href);
   }
 
-  const contacts=await listPairwiseContacts();
+  const contacts=await getLocalPairwiseContacts();
   els.debugUrl.textContent="Supabase · pairwise v2";
   setStatus("Локальная идентичность готова",contacts.length?"Выберите pairwise-контакт для звонка.":"Сохранённых контактов пока нет.","idle");
   document.documentElement.dataset.voicelinkBooted="true";
   updateWebPushStatus();
    checkServiceWorkerAvailability();
-   checkPushBackendAvailability();
+
      oneSignalReady.then(async ready=>{
    if(!ready)return;
    try{

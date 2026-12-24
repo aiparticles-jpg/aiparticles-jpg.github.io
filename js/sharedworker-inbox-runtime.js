@@ -1,6 +1,6 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm";
 import {
-  listPairwiseContacts, getPairwiseInboxCursor, setPairwiseInboxCursor,
+  getLocalPairwiseContacts, getPairwiseInboxCursor, setPairwiseInboxCursor,
   advancePairwiseIncomingSequence,
   persistPairwiseInboxPending,
   acceptPairwiseInboxTransportRow, listPairwiseInboxPending, deletePairwiseInboxPending,
@@ -8,7 +8,7 @@ import {
   savePairwiseInboxQuarantine, getPairwiseCallState, setPairwiseCallState, savePairwisePushPermission,
   listIssuedPairwiseInvitations, savePairwiseContact, deletePairwiseContact,
   listPairwiseContactDeletionOperations, listPairwiseOutboxMessages
-} from "./local-store.js?v=72";
+} from "./local-store.js?v=73";
 import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=31";
 import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=25";
 import { decryptPairwiseEnvelopeV2 } from "./pairwise-envelope-v2.mjs?v=3";
@@ -154,7 +154,7 @@ async function resolveUnlinkedPairwiseContact(row) {
 const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
   fetchInbox: (contacts, cursor, limit) => fetchPairwiseInboxV2(client, contacts, cursor, limit),
   decryptMessage: decryptPairwiseInboxRowV2,
-  listContacts: async () => (await listPairwiseContacts()).filter(contact => !deletedPairwiseSurrogates.has(contact.contact_surrogate)),
+  listContacts: async () => (await getLocalPairwiseContacts()).filter(contact => !deletedPairwiseSurrogates.has(contact.contact_surrogate)),
   readCursor: getPairwiseInboxCursor,
   writeCursor: async value => {
     const previous = await getPairwiseInboxCursor();
@@ -283,7 +283,7 @@ async function drainPairwiseOutboxForContact(contact, preferredPort = null) {
   }
   const generationAtStart = subscribedGeneration;
   const task = (async () => {
-    const currentContact = (await listPairwiseContacts()).find(item => item.contact_surrogate === key) ||
+    const currentContact = (await getLocalPairwiseContacts()).find(item => item.contact_surrogate === key) ||
       { contact_surrogate: key };
     const sent = await retryPairwiseOutboxMessagesV2(
       client, currentContact, () => requestPairwisePushTarget(preferredPort),
@@ -373,7 +373,7 @@ function isAmbiguousPairwiseDeletionError(error) {
 
 async function retryPairwiseOutboxes() {
   if (!client || !userId || realtimeStatus !== "SUBSCRIBED" || connectedPorts.size === 0) return [];
-  const contacts = await listPairwiseContacts();
+  const contacts = await getLocalPairwiseContacts();
   const eligible = contacts.filter(contact => contact &&
     typeof contact.contact_surrogate === "string" &&
     typeof contact.shared_secret === "string" &&
@@ -706,7 +706,7 @@ function handlePortMessage(port, message) {
       if (deletingPairwiseSurrogates.has(contactSurrogate) || deletedPairwiseSurrogates.has(contactSurrogate)) {
         throw new Error("pairwise_contact_deletion_pending");
       }
-      const contact = (await listPairwiseContacts()).find(item => item.contact_surrogate === contactSurrogate);
+      const contact = (await getLocalPairwiseContacts()).find(item => item.contact_surrogate === contactSurrogate);
       broadcast("WORKER_DEBUG", { message: "[Pairwise outbound] start; type=" + data.messageType + "; contact=" + contactSurrogate + "; identity=" + userId.slice(0, 8) + "." });
       if (!contact) throw new Error("Pairwise contact is not saved on this device.");
       let body = data.body;

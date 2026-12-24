@@ -27,13 +27,16 @@ function requestValue(request) {
   });
 }
 
-function signedEncryptedPushTargetKey(userId) {
+async function signedEncryptedPushTargetKey(userId, subscriptionId) {
   if (typeof userId !== "string" || !USER_RE.test(userId)) throw new TypeError("A valid Supabase Auth user ID is required.");
-  return "signed_encrypted_push_target:" + userId.toLowerCase();
+  if (typeof subscriptionId !== "string" || !USER_RE.test(subscriptionId)) throw new TypeError("A valid OneSignal Subscription ID is required.");
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(subscriptionId.toLowerCase()));
+  const fingerprint = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+  return "signed_encrypted_push_target:" + userId.toLowerCase() + ":" + fingerprint;
 }
 
-export async function getPairwiseSignedEncryptedPushTarget(userId) {
-  const key = signedEncryptedPushTargetKey(userId);
+export async function getPairwiseSignedEncryptedPushTarget(userId, subscriptionId) {
+  const key = await signedEncryptedPushTargetKey(userId, subscriptionId);
   const db = await openDatabase();
   try {
     const tx = db.transaction("pairwise_meta", "readonly");
@@ -44,8 +47,8 @@ export async function getPairwiseSignedEncryptedPushTarget(userId) {
   } finally { db.close(); }
 }
 
-export async function setPairwiseSignedEncryptedPushTarget(userId, signedEncryptedPushTarget) {
-  const key = signedEncryptedPushTargetKey(userId);
+export async function setPairwiseSignedEncryptedPushTarget(userId, subscriptionId, signedEncryptedPushTarget) {
+  const key = signedEncryptedPushTargetKey(userId, subscriptionId);
   if (typeof signedEncryptedPushTarget !== "string" || !SIGNED_ENCRYPTED_PUSH_TARGET_RE.test(signedEncryptedPushTarget)) {
     throw new TypeError("A valid signed encrypted push target is required.");
   }

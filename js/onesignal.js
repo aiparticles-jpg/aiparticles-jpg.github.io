@@ -126,7 +126,32 @@ export function initializeOneSignal() {
   return initialization;
 }
 
-// Push permission is managed by the SDK, but Subscription IDs are never read in browser code.
+const SUBSCRIPTION_ID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+function readySubscriptionId(subscription){
+ if(typeof Notification==="undefined"||Notification.permission!=="granted"||subscription?.optedIn!==true||typeof subscription.id!=="string"||!SUBSCRIPTION_ID_RE.test(subscription.id))return null;
+ return subscription.id.toLowerCase();
+}
+export async function getOneSignalSubscriptionId(){
+ const OneSignal=await initializeOneSignal();
+ return readySubscriptionId(OneSignal.User?.PushSubscription);
+}
+export async function prepareOneSignalPushSubscription(onSubscriptionReady=()=>{}){
+ const OneSignal=await initializeOneSignal();
+ const subscription=OneSignal.User?.PushSubscription;
+ if(typeof subscription?.addEventListener!=="function")throw new Error("OneSignal PushSubscription change events are unavailable.");
+ const publishReady=candidate=>{
+  const id=readySubscriptionId(candidate||subscription);
+  if(!id)return;
+  try{onSubscriptionReady(id)}catch(error){traceOneSignalInit("subscription_ready_callback_error",{message:String(error?.message||error)})}
+ };
+ subscription.addEventListener("change",event=>publishReady(event?.current));
+ publishReady(subscription);
+ if(typeof Notification!=="undefined"&&Notification.permission==="granted"&&subscription.optedIn!==true){
+  void subscription.optIn().then(()=>publishReady(subscription)).catch(error=>traceOneSignalInit("background_push_opt_in_error",{message:String(error?.message||error)}));
+ }
+ return true;
+}
+// The browser reads only its own Subscription ID and sends it directly to Render.
 export async function enableOneSignalPush() {
   const OneSignal = await initializeOneSignal();
   if (!("Notification" in window)) throw new Error("Этот браузер не поддерживает разрешения на уведомления.");
