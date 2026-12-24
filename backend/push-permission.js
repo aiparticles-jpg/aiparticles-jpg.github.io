@@ -18,16 +18,16 @@ function decodeBase64Url(value) {
 function verifyCredential(token, expectedOwnerId, credentialPublicKey, aesKeyHex) {
   if (!isUuid(expectedOwnerId) || typeof credentialPublicKey !== "string" ||
       typeof aesKeyHex !== "string" || !/^[0-9a-f]{64}$/i.test(aesKeyHex) ||
-      typeof token !== "string" || token.length > 4096) throw new Error("invalid_push_credential");
+      typeof token !== "string" || token.length > 4096) throw new Error("invalid_encrypted_push_target");
   const parts = token.split(".");
-  if (parts.length !== 4 || parts[0] !== "v2") throw new Error("invalid_push_credential");
+  if (parts.length !== 4 || parts[0] !== "v2") throw new Error("invalid_encrypted_push_target");
   const iv = decodeBase64Url(parts[1]);
   const encrypted = decodeBase64Url(parts[2]);
   const signature = decodeBase64Url(parts[3]);
-  if (iv.length !== 12 || encrypted.length < 17 || signature.length !== 64) throw new Error("invalid_push_credential");
+  if (iv.length !== 12 || encrypted.length < 17 || signature.length !== 64) throw new Error("invalid_encrypted_push_target");
   const signed = CREDENTIAL_DOMAIN + expectedOwnerId.toLowerCase() + ":" + parts[1] + "." + parts[2];
   if (!crypto.verify(null, Buffer.from(signed, "utf8"), credentialPublicKey, signature)) {
-    throw new Error("invalid_push_credential_signature");
+    throw new Error("invalid_encrypted_push_target_signature");
   }
   const decipher = crypto.createDecipheriv("aes-256-gcm", Buffer.from(aesKeyHex, "hex"), iv);
   decipher.setAAD(AAD);
@@ -40,24 +40,24 @@ function verifyCredential(token, expectedOwnerId, credentialPublicKey, aesKeyHex
   if (!owner || typeof owner !== "object" || Array.isArray(owner) ||
       Object.keys(owner).sort().join("|") !== "o|s" ||
       owner.o !== expectedOwnerId.toLowerCase() || !isUuid(owner.s)) {
-    throw new Error("invalid_push_credential_payload");
+    throw new Error("invalid_encrypted_push_target_payload");
   }
   return owner;
 }
 function readCredentialOwnerId(token, aesKeyHex) {
-  if (typeof token !== "string" || token.length > 4096 || typeof aesKeyHex !== "string" || !/^[0-9a-f]{64}$/i.test(aesKeyHex)) throw new Error("invalid_push_credential");
+  if (typeof token !== "string" || token.length > 4096 || typeof aesKeyHex !== "string" || !/^[0-9a-f]{64}$/i.test(aesKeyHex)) throw new Error("invalid_encrypted_push_target");
   const parts = token.split(".");
-  if (parts.length !== 4 || parts[0] !== "v2") throw new Error("invalid_push_credential");
+  if (parts.length !== 4 || parts[0] !== "v2") throw new Error("invalid_encrypted_push_target");
   const iv = decodeBase64Url(parts[1]);
   const encrypted = decodeBase64Url(parts[2]);
   const signature = decodeBase64Url(parts[3]);
-  if (iv.length !== 12 || encrypted.length < 17 || signature.length !== 64) throw new Error("invalid_push_credential");
+  if (iv.length !== 12 || encrypted.length < 17 || signature.length !== 64) throw new Error("invalid_encrypted_push_target");
   const decipher = crypto.createDecipheriv("aes-256-gcm", Buffer.from(aesKeyHex, "hex"), iv);
   decipher.setAAD(AAD);
   decipher.setAuthTag(encrypted.subarray(encrypted.length - 16));
   const plaintext = Buffer.concat([decipher.update(encrypted.subarray(0, encrypted.length - 16)), decipher.final()]).toString("utf8");
   const owner = JSON.parse(plaintext);
-  if (!owner || typeof owner !== "object" || Array.isArray(owner) || Object.keys(owner).sort().join("|") !== "o|s" || !isUuid(owner.o) || !isUuid(owner.s)) throw new Error("invalid_push_credential_payload");
+  if (!owner || typeof owner !== "object" || Array.isArray(owner) || Object.keys(owner).sort().join("|") !== "o|s" || !isUuid(owner.o) || !isUuid(owner.s)) throw new Error("invalid_encrypted_push_target_payload");
   return owner.o.toLowerCase();
 }
 function validatePushPermissionRequest(body, now, permissionPublicKey, credentialPublicKey, aesKeyHex) {
@@ -83,15 +83,15 @@ function validatePushPermissionRequest(body, now, permissionPublicKey, credentia
     const signature = decodeBase64Url(parts[2]);
     if (JSON.stringify(payload) !== payloadText || signature.length !== 64 ||
         !crypto.verify(null, Buffer.from(PERMISSION_DOMAIN + body.user_id.toLowerCase() + ":" + payloadText, "utf8"), permissionPublicKey, signature)) return null;
-    const expected = ["owner_credential","sender_surrogate_for_recipient","v"];
+    const expected = ["encrypted_push_target","sender_surrogate_for_recipient","v"];
     if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
         Object.keys(payload).sort().join("|") !== expected.join("|") ||
         payload.v !== 2 ||
         typeof payload.sender_surrogate_for_recipient !== "string" ||
         !/^[0-9a-f]{16}$/.test(payload.sender_surrogate_for_recipient)) return null;
-    const ownerId = readCredentialOwnerId(payload.owner_credential, aesKeyHex);
+    const ownerId = readCredentialOwnerId(payload.encrypted_push_target, aesKeyHex);
     if (ownerId === body.user_id.toLowerCase()) return null;
-    const owner = verifyCredential(payload.owner_credential, ownerId, credentialPublicKey, aesKeyHex);
+    const owner = verifyCredential(payload.encrypted_push_target, ownerId, credentialPublicKey, aesKeyHex);
     return {
       user_id: body.user_id,
       event: body.event,
