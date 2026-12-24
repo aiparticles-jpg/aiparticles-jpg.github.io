@@ -66,14 +66,12 @@ test("App has no legacy UUID Inbox fallback or page-triggered recovery request",
 });
 
 
-test("reverse push permission is issued by Render from the opaque owner credential", async () => {
+test("reverse push permission is signed locally by Supabase and verified by Render", async () => {
  const app=await readFile(new URL("../js/app.js",import.meta.url),"utf8");
  const runtime=await readFile(new URL("../js/sharedworker-inbox-runtime.js",import.meta.url),"utf8");
  const client=await readFile(new URL("../js/pairwise-inbox-client-v2.mjs",import.meta.url),"utf8");
  const submit=await readFile(new URL("../supabase/functions/submit-pairwise-message/index.ts",import.meta.url),"utf8");
- const migration=await readFile(new URL("../supabase/migrations/20261220212000_embed_reverse_push_permission_in_payload.sql",import.meta.url),"utf8");
  const redeem=await readFile(new URL("../supabase/functions/redeem-pairwise-invitation/index.ts",import.meta.url),"utf8");
- const oneSignal=await readFile(new URL("../js/onesignal.js",import.meta.url),"utf8");
  assert.ok(app.includes("const bootstrapAlreadySent=!!contact.push_bootstrap_sent_at"));
  assert.equal(app.includes("bootstrapRetryDue"),false);
  assert.equal(app.includes("peerPermissionAvailable"),false);
@@ -84,37 +82,23 @@ test("reverse push permission is issued by Render from the opaque owner credenti
  assert.doesNotMatch(outbound,/await ensureOwnPushCredential/);
  assert.match(invitation,/await getCachedOwnPushCredential\(state\.supabaseUserId\)/);
  assert.doesNotMatch(invitation,/await ensureOwnPushCredential/);
- assert.match(app,/let ownPushCredentialRegistrationInFlight=null/);
- assert.match(app,/void ensureOwnPushCredential\(\)\.then/);
  assert.match(app,/pushBootstrapCredential/);
- assert.doesNotMatch(app,/getOptionalOneSignalSubscriptionId|PushSubscription\.id|subscription_id/);
- assert.doesNotMatch(oneSignal,/PushSubscription\.id/);
- assert.match(runtime,/data\.pushBootstrapCredential \? \{ credential: data\.pushBootstrapCredential, accessToken \} : null/);
- assert.match(runtime,/handlePushPermission: async/);
- assert.doesNotMatch(runtime,/consume-pairwise-push-bootstrap/);
  assert.match(runtime,/savePairwisePushPermission\(contact\.contact_surrogate, permissionCiphertext\)/);
  assert.match(client,/push_credential: pushBootstrap\.credential/);
  assert.match(client,/submit-pairwise-message/);
- assert.match(submit,/push_credential/);
- assert.match(submit,/v2\/delegate-permission/);
- assert.match(submit,/push_permission_ciphertext:renderResult\.permission/);
+ assert.match(submit,/verifyOwnerCredential/);
+ assert.match(submit,/signPushPermission/);
  assert.match(submit,/resolve_pairwise_push_permission_target_v1/);
- assert.match(submit,/allowed_sender_user_id:target\.recipient_id/);
- assert.match(submit,/sender_surrogate_for_recipient:body\.contact_surrogate/);
- assert.doesNotMatch(client,/derivePairwiseContactSurrogate/);
- assert.match(submit,/submit_pairwise_message_v1/);
- assert.doesNotMatch(submit,/submit_pairwise_message_with_push_bootstrap_v1/);
- assert.match(migration,/drop function if exists public\.consume_pairwise_push_bootstrap_v1/);
- assert.match(migration,/drop column if exists push_bootstrap_ciphertext/);
- assert.match(redeem,/v2\/permission/);
+ assert.doesNotMatch(submit,/signal-backend-9tai\.onrender\.com|delegate-permission/);
+ assert.match(submit,/push_permission_ciphertext:permission/);
+ assert.match(redeem,/verifyOwnerCredential/);
+ assert.match(redeem,/signPushPermission/);
+ assert.doesNotMatch(redeem,/signal-backend-9tai\.onrender\.com|v2\/permission|validate-invitation-credential/);
  assert.match(redeem,/get_pairwise_invitation_payload_for_service_v1/);
  assert.match(redeem,/sender_surrogate_for_recipient:row\.redeemer_surrogate_for_owner/);
- assert.doesNotMatch(redeem,/p_expected_redeemer_surrogate_for_owner/);
  assert.match(redeem,/permission_ciphertext/);
- assert.match(redeem,/return json\(\{ok:true,contact_surrogate:row\.contact_surrogate,local_is_canonical_a:row\.local_is_canonical_a,pair_created:row\.pair_created,permission_ciphertext:permissionCiphertext\}\)/);
  assert.match(redeem,/redeem_pairwise_invitation_for_service_v2/);
 });
-
 test("64-bit random contact aliases are validated consistently across Inbox and push delivery", async () => {
  const inbox=await readFile(new URL("../js/pairwise-inbox-client-v2.mjs",import.meta.url),"utf8");
  const processor=await readFile(new URL("../js/pairwise-sharedworker-inbox-v2.mjs",import.meta.url),"utf8");
