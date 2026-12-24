@@ -8,7 +8,7 @@ if (!globalThis.crypto) globalThis.crypto = webcrypto;
 const invitationId="A".repeat(43);
 const surrogate="a1b2c3d4e5f60718";
 const permission="v2."+"A".repeat(32)+"."+"B".repeat(86);
-const pushCredential="v2.BBBBBBBBBBBBBBBB.CCCCCCCCCCCCCCCCCCCCCCCC."+"D".repeat(86);
+const signedEncryptedPushTarget="v2."+"B".repeat(16)+"."+"C".repeat(70)+"."+"D".repeat(86);
 const calls=[];
 const accessToken="eyJhbGciOiJIUzI1NiJ9.test.signature";
 const supabase={
@@ -21,14 +21,14 @@ const supabase={
   throw new Error("unexpected_function:"+name);
  }}
 };
-const pkg=await createPairwiseInvitation(supabase,{display_name:"Damir",push_credential:pushCredential});
+const pkg=await createPairwiseInvitation(supabase,{display_name:"Damir",signed_encrypted_push_target:signedEncryptedPushTarget});
 assert.equal(pkg.version,"2026-12-17");
 assert.match(pkg.invitation_id,/^[A-Za-z0-9_-]{43}$/);
 assert.equal(pkg.display_name,"Damir");
 assert.equal(calls[0].kind,"function");
 assert.equal(calls[0].name,"create-pairwise-invitation");
-assert.deepEqual(Object.keys(calls[0].args.body).sort(),["invitation_hash","push_credential"]);
-assert.equal(calls[0].args.body.push_credential,pushCredential);
+assert.deepEqual(Object.keys(calls[0].args.body).sort(),["invitation_hash","signed_encrypted_push_target"]);
+assert.equal(calls[0].args.body.signed_encrypted_push_target,signedEncryptedPushTarget);
 assert.equal(calls[0].args.body.invitation_hash,
   Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(pkg.invitation_id))),
     byte=>byte.toString(16).padStart(2,"0")).join(""));
