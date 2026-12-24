@@ -34,16 +34,13 @@ function decryptEncryptedPushTarget(token, aesKeyHex) {
 }
 function validatePushPermissionRequest(body, now, permissionPublicKey, aesKeyHex) {
   if (!body || typeof body !== "object" || Array.isArray(body)) return null;
-  const allowedKeys = new Set(["v", "user_id", "timestamp", "event", "call_id", "permission", "expires_at", "sender_name", "invitation_id"]);
+  const allowedKeys = new Set(["v", "user_id", "timestamp", "event", "call_id", "permission", "expires_at", "sender_name"]);
   if (Object.keys(body).some(key => !allowedKeys.has(key))) return null;
   if (body.v !== 2 || !isUuid(body.user_id) ||
       !Number.isSafeInteger(body.timestamp) || Math.abs(now - body.timestamp) > 60_000 ||
-      !["incoming_call","new_message","contact_request","call_cancelled","call_ignored","call_ended"].includes(body.event) ||
+      !["incoming_call","new_message","call_cancelled","call_ignored","call_ended"].includes(body.event) ||
       !isUuid(body.call_id) || typeof body.permission !== "string" || body.permission.length > 8192 ||
       !Number.isSafeInteger(body.expires_at)) return null;
-  if (body.event === "contact_request") {
-    if (typeof body.invitation_id !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(body.invitation_id)) return null;
-  } else if (body.invitation_id !== undefined) return null;
   if (body.sender_name !== undefined &&
       (typeof body.sender_name !== "string" || body.sender_name.length > 40 ||
        body.sender_name.trim() !== body.sender_name || /[\u0000-\u001f\u007f]/.test(body.sender_name))) return null;
@@ -70,7 +67,6 @@ function validatePushPermissionRequest(body, now, permissionPublicKey, aesKeyHex
       recipient_subscription_id: subscriptionId,
       sender_surrogate: payload.sender_surrogate_for_recipient,
       expires_at: body.expires_at,
-      ...(body.event === "contact_request" ? { invitation_id: body.invitation_id } : {}),
       ...(typeof body.sender_name === "string" && body.sender_name ? { sender_name: body.sender_name } : {})
     };
   } catch {
