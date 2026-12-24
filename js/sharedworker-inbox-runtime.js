@@ -25,6 +25,7 @@ const deletingPairwiseSurrogates = new Set();
 const pendingSessionUpdates = new Map();
 const pendingPushTargetRequests = new Map();
 const outboxDrainPromises = new Map();
+const outboxDrainRequested = new Set();
 const outboxAwaitingSubscribe = new Set();
 const outboxDefinitiveBlocked = new Set();
 const connectedPorts = new Set();
@@ -262,7 +263,10 @@ async function drainPairwiseOutboxForContact(contact, preferredPort = null) {
       !contact || typeof contact.contact_surrogate !== "string") return [];
   const key = contact.contact_surrogate;
   if (outboxAwaitingSubscribe.has(key) || outboxDefinitiveBlocked.has(key)) return [];
-  if (outboxDrainPromises.has(key)) return outboxDrainPromises.get(key);
+  if (outboxDrainPromises.has(key)) {
+    outboxDrainRequested.add(key);
+    return outboxDrainPromises.get(key);
+  }
   const generationAtStart = subscribedGeneration;
   const task = (async () => {
     const currentContact = (await listPairwiseContacts()).find(item => item.contact_surrogate === key);
@@ -298,13 +302,17 @@ async function drainPairwiseOutboxForContact(contact, preferredPort = null) {
   try { return await task; }
   finally {
     if (outboxDrainPromises.get(key) === task) outboxDrainPromises.delete(key);
-    // If SUBSCRIBED returned while an older request was still unresolved, the
-    // ambiguous result can be retried now; otherwise wait for the next event.
-    if (outboxAwaitingSubscribe.has(key) && subscribedGeneration > generationAtStart &&
-        realtimeStatus === "SUBSCRIBED") {
-      outboxAwaitingSubscribe.delete(key);
+    // An enqueue can race with the final empty-queue read. Re-run once after
+    // releasing the lock so that the newly persisted head is not stranded.
+    const wasRequested = outboxDrainRequested.delete(key);
+    const subscriptionReturnedDuringRequest = outboxAwaitingSubscribe.has(key) &&
+      subscribedGeneration > generationAtStart && realtimeStatus === "SUBSCRIBED";
+    if (subscriptionReturnedDuringRequest) outboxAwaitingSubscribe.delete(key);
+    if ((wasRequested || subscriptionReturnedDuringRequest) &&
+        realtimeStatus === "SUBSCRIBED" &&
+        !outboxAwaitingSubscribe.has(key) && !outboxDefinitiveBlocked.has(key)) {
       void drainPairwiseOutboxForContact(contact, preferredPort).catch(error => broadcast("WORKER_ERROR", {
-        message: "Pairwise Outbox retry after concurrent SUBSCRIBED: " + String(error?.message || error).slice(0, 300)
+        message: "Pairwise Outbox follow-up drain: " + String(error?.message || error).slice(0, 300)
       }));
     }
   }

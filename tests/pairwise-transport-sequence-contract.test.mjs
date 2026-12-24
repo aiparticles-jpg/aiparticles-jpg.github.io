@@ -68,6 +68,8 @@ test("Outbox is queued locally and submitted only by the SUBSCRIBED queue proces
   assert.match(runtime, /drainPairwiseOutboxForContact\(contact, port\)/);
   assert.match(runtime, /outboxAwaitingSubscribe\.add\(key\)/);
   assert.match(runtime, /outboxDefinitiveBlocked\.add\(key\)/);
+  assert.match(runtime, /outboxDrainRequested\.add\(key\)/);
+  assert.match(runtime, /outboxDrainRequested\.delete\(key\)/);
 });
 
 test("push target is frozen atomically at pending -> sending", () => {
