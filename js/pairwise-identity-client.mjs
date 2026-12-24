@@ -35,8 +35,8 @@ export function parsePairwiseInvitationPackage(value) {
 export async function createPairwiseInvitation(supabase, options = {}) {
   if (!supabase?.functions || typeof supabase.functions.invoke !== "function") fail("supabase_functions_client_required");
   const displayName=validateDisplayName(options.display_name);
-  const pushCredential=options.push_credential??null;
-  if(pushCredential!==null&&(typeof pushCredential!=="string"||!PUSH_CREDENTIAL_RE.test(pushCredential))) fail("invalid_push_credential");
+  const encryptedPushTarget=options.encrypted_push_target??null;
+  if(encryptedPushTarget!==null&&(typeof encryptedPushTarget!=="string"||!PUSH_CREDENTIAL_RE.test(encryptedPushTarget))) fail("invalid_encrypted_push_target");
   const invitationBytes = new Uint8Array(32);
   crypto.getRandomValues(invitationBytes);
   const invitationId = btoa(String.fromCharCode(...invitationBytes))
@@ -51,7 +51,7 @@ export async function createPairwiseInvitation(supabase, options = {}) {
     fail("supabase_auth_session_unavailable");
   }
   const {data,error}=await supabase.functions.invoke("create-pairwise-invitation",{
-    body:{invitation_hash:invitationHash,push_credential:pushCredential},
+    body:{invitation_hash:invitationHash,encrypted_push_target:encryptedPushTarget},
     headers:{Authorization:"Bearer "+session.access_token}
   });
   if(error)throw error;
