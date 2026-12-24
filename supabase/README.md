@@ -6,8 +6,9 @@ VoiceLink no longer maintains an application migration chain.
 
 1. Create a new Supabase project with the standard Supabase Auth and Realtime services enabled.
 2. In the Supabase SQL Editor, run the complete contents of [`schema.sql`](./schema.sql) once.
-3. Deploy the three Edge Functions from `supabase/functions/` and configure their secrets as described in `backend/README.md`.
-4. Confirm the created objects against the schema checklist in `schema.sql` and the active contracts in `ARCHITECTURE.md`.
+3. Run [`verify-schema.sql`](./verify-schema.sql) to check the tables, functions, RLS, grants, resolver signature, and Realtime trigger.
+4. Deploy the three Edge Functions from `supabase/functions/` and configure their secrets as described in `backend/README.md`.
+5. Confirm the active contracts in `ARCHITECTURE.md`.
 
 `schema.sql` is the current application-schema snapshot, captured from the working VoiceLink project. It creates only VoiceLink-owned objects. Supabase-managed schemas and services (including `auth` and `realtime`) are supplied by Supabase and are not recreated by this script.
 
