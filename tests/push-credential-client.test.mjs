@@ -117,17 +117,23 @@ test("browser code never reads the OneSignal Subscription ID and login precedes 
  assert.match(app,/await getCachedOwnPushCredential/);
 });
 
-test("Render issues and validates owner-bound credentials without exposing Subscription IDs",async()=>{
+test("Render validates invitation credentials against the invitation owner before redemption",async()=>{
  const server=await readFile(new URL("../backend/server.js",import.meta.url),"utf8");
  const lookup=await readFile(new URL("../backend/onesignal-user-lookup.js",import.meta.url),"utf8");
  const invitation=await readFile(new URL("../supabase/functions/create-pairwise-invitation/index.ts",import.meta.url),"utf8");
- assert.match(server,/app\.post\("\/v2\/register"/);
- assert.match(lookup,/users\/by\/external_id/);
- assert.match(server,/owner_user_id: auth\.user\.id\.toLowerCase\(\)/);
- assert.match(server,/subscription_id: subscription\.id\.toLowerCase\(\)/);
- assert.match(server,/app\.post\("\/v2\/validate-owner-credential"/);
- assert.match(server,/owner\.owner_user_id\.toLowerCase\(\) !== auth\.user\.id\.toLowerCase\(\)/);
- assert.match(invitation,/v2\/validate-owner-credential/);
- assert.match(invitation,/invitationPayload=validatedPushCredential\?\{push_credential:validatedPushCredential\}:\{\}/);
- assert.doesNotMatch(invitation,/subscription_id/);
+ const redemption=await readFile(new URL("../supabase/functions/redeem-pairwise-invitation/index.ts",import.meta.url),"utf8");
+ assert.ok(server.includes('app.post("/v2/register"'));
+ assert.ok(lookup.includes("users/by/external_id"));
+ assert.ok(server.includes("owner_user_id: auth.user.id.toLowerCase()"));
+ assert.ok(server.includes("subscription_id: subscription.id.toLowerCase()"));
+ assert.ok(server.includes('app.post("/v2/validate-invitation-credential"'));
+ assert.ok(server.includes("owner.owner_user_id.toLowerCase() !== expectedOwnerId.toLowerCase()"));
+ assert.equal(invitation.includes("validate-owner-credential"),false);
+ assert.equal(invitation.includes("credentialPattern"),false);
+ assert.equal(invitation.includes("fetch("),false);
+ assert.ok(invitation.includes("invitationPayload=pushCredential===null?{}:{push_credential:pushCredential}"));
+ assert.ok(redemption.includes("v2/validate-invitation-credential"));
+ assert.ok(redemption.includes("invalidate_pairwise_invitation_for_service_v1"));
+ assert.ok(redemption.indexOf("invalidate_pairwise_invitation_for_service_v1") < redemption.indexOf("redeem_pairwise_invitation_for_service_v2"));
+ assert.equal(invitation.includes("subscription_id"),false);
 });
