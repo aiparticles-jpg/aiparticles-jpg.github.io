@@ -217,6 +217,22 @@ test("temporary deletion barrier persists encrypted Inbox rows without processin
   assert.deepEqual(f.receipts, [{ contact: a, messageId: "m0" }]);
 });
 
+test("durable Inbox recovery skips deleted contacts without relinking or persisting their rows", async () => {
+  let resolveCalls = 0;
+  const f = fixture([row(0, a, 0, 1)], {
+    isContactDeleted: contact => contact === a,
+    resolveUnknownContact: async () => { resolveCalls++; return null; }
+  });
+  const result = await f.processor.drain();
+  assert.equal(result.status, "ok");
+  assert.equal(result.processed, 0);
+  assert.equal(f.cursor, "0");
+  assert.equal(f.pending.size, 0);
+  assert.equal(f.events.length, 0);
+  assert.equal(f.receipts.length, 0);
+  assert.equal(resolveCalls, 0);
+});
+
 test("first random Inbox and sender sequence may both be zero", async () => {
   const f = fixture([row(0, a, 0, 1)]);
   const result = await f.processor.drain();
