@@ -241,7 +241,7 @@ function sealToken(payload, keyHex, aadText) {
 
 function signEncryptedPushTarget(encryptedToken, ownerId) {
   const parts = encryptedToken.split(".");
-  if (parts.length !== 3 || parts[0] !== "v1") throw new Error("invalid_encrypted_credential");
+  if (parts.length !== 3 || parts[0] !== "v1") throw new Error("invalid_encrypted_push_target");
   const privateKey = process.env.PUSH_CREDENTIAL_SIGNING_PRIVATE_KEY;
   if (!privateKey) throw new Error("encrypted_push_target_signing_not_configured");
   const signed = "voicelink:owner-push-credential:v2:" + ownerId.toLowerCase() + ":" + parts[1] + "." + parts[2];
@@ -314,10 +314,10 @@ app.post("/v2/register", async (req, res) => {
       })) : []
     }));
     if (!subscription) return res.status(409).json({ ok: false, error: "web_push_subscription_not_ready" });
-    const encryptedCredential = sealToken({
+    const encryptedPayload = sealToken({
       o: auth.user.id.toLowerCase(), s: subscription.id.toLowerCase()
     }, keyHex, "voicelink:owner-push-credential:v2");
-    const encryptedPushTarget = signEncryptedPushTarget(encryptedCredential, auth.user.id);
+    const encryptedPushTarget = signEncryptedPushTarget(encryptedPayload, auth.user.id);
     return res.status(200).json({ ok: true, encrypted_push_target: encryptedPushTarget });
   } catch (error) {
     console.error(JSON.stringify({ event: "push_registration_failed", category: "internal" }));
