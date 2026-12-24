@@ -680,8 +680,7 @@ export async function enqueuePairwiseOutboxMessage(contactSurrogate, type, body,
   return queued;
 }
 
-/** Assign a transport number to an older preparing Outbox item that still
- * has plaintext body. The number and Outbox update commit atomically. */
+/** Read the contact's durable Outbox in its processing order. */
 export async function listPairwiseOutboxMessages(contactSurrogate) {
   const contact = validatePairwiseSurrogate(contactSurrogate);
   const tx = await openTransaction("pairwise_outbox", "readonly");
@@ -872,8 +871,8 @@ export async function markPairwiseOutboxSending(messageId, signedEncryptedPushTa
   return record;
 }
 
-/** Persist a definitive server rejection; this record remains the blocked head
- * across page and worker restarts and is never retried automatically. */
+/** Persist a malformed or otherwise unrecoverable local Outbox record as
+ * blocked. Definitive submit rejections use markPairwiseOutboxPreparing instead. */
 export async function markPairwiseOutboxBlocked(messageId, reason) {
   if (typeof messageId !== "string" || !messageId || typeof reason !== "string" || !reason) {
     throw new TypeError("A pairwise Outbox ID and rejection reason are required.");
