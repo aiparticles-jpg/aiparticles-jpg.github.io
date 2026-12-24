@@ -114,9 +114,9 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
       diagnostic("contact_linked_received", { inbox_seq: inboxSeq, sender_seq: senderSeq, contact_surrogate: contact.contact_surrogate });
       if (deps.isContactBlocked?.(contact.contact_surrogate)) return false;
       const keys = Object.keys(message.body).sort();
-      if (keys.length !== 1 || keys[0] !== "invitation_id" ||
-          typeof message.body.invitation_id !== "string" ||
-          !/^[A-Za-z0-9_-]{43}$/.test(message.body.invitation_id) ||
+      if (keys.length !== 1 || keys[0] !== "invitation_hash" ||
+          typeof message.body.invitation_hash !== "string" ||
+          !/^[0-9a-f]{64}$/.test(message.body.invitation_hash) ||
           typeof deps.handleContactLinked !== "function" ||
           await deps.handleContactLinked({ contact, row, message }) !== true) {
         await quarantine("invalid_pairwise_contact_linked");
