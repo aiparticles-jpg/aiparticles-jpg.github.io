@@ -121,6 +121,7 @@ The recipient Inbox counter is global across a user's contacts and is retained; 
 - After redemption, Supabase signs the directional permission locally with `PUSH_PERMISSION_SIGNING_PRIVATE_KEY`. The first outbound message does the same after resolving the existing pair. Neither path calls Render.
 - The signed permission contains the opaque owner credential, its owner ID, the allowed sender ID, and the recipient-view sender surrogate. Render verifies the Supabase signature with `PUSH_PERMISSION_SIGNING_PUBLIC_KEY`, verifies the nested Render credential signature with `PUSH_CREDENTIAL_SIGNING_PUBLIC_KEY`, decrypts the credential with its AES key, and sends the push through OneSignal.
 - The only Render requests in the normal push flow are the asynchronous owner-credential registration request and the actual push send. There are no Render validation, permission-issuance, or delegation requests during invitation creation, redemption, or message submission.
+- The initial database definition keeps the existing `submit_pairwise_message_v1` RPC and validates `push_permission_ciphertext` as `v2.<base64url-payload>.<86-character-Ed25519-signature>` (maximum 8192 characters). No push-specific table or new database function is required. The compact owner credential fits inside the existing 384-byte invitation payload limit.
 - The browser does not read or choose a recipient Subscription ID in a push request.
 
 ## UI responsiveness and Render backend availability
