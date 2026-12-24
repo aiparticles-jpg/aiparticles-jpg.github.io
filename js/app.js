@@ -1,7 +1,7 @@
 import { WebRtcAudio } from "./webrtc.js?v=47";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
-import { saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, listPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=69";
-import { createPairwiseInvitation, inspectPairwiseInvitation, deletePairwiseContactV2, hashPairwiseInvitationId } from "./pairwise-identity-client.mjs?v=22";
+import { saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, listPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=70";
+import { createPairwiseInvitation, inspectPairwiseInvitation, hashPairwiseInvitationId } from "./pairwise-identity-client.mjs?v=22";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=3";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=17";
 import { loginOneSignalUser, getOneSignalPushDiagnostics, enableOneSignalPush } from "./onesignal.js?v=12";
@@ -1498,7 +1498,7 @@ async function deleteSelectedContact(){
  const contactSurrogate=peer.slice("pairwise:".length);
  els.confirmDeleteContact.disabled=true;
  let workerBlocked=false;
- let serverDeleted=false;
+ let localDeleted=false;
  let ownInvitationUrlToClear=null;
  try{
   const contact=await getPairwiseContact(contactSurrogate);
@@ -1513,21 +1513,20 @@ async function deleteSelectedContact(){
    workerBlocked=true;
    await setPairwiseContactDeletionPhase("BEGIN_DELETE_PAIRWISE_CONTACT",contactSurrogate);
   }
-  await deletePairwiseContactV2(getSupabaseClient(),contactSurrogate);
-  serverDeleted=true;
   await deletePairwiseContactInWorker(contactSurrogate,contact?.shared_secret||null,ownInvitationUrlToClear);
+  localDeleted=true;
   workerBlocked=false;
   await refreshContactOptions();
   closeContactScreen();
   clearError();
-  setStatus("Контакт удалён","Чтобы снова связаться, нужно будет заново обменяться приглашениями.","idle");
+  setStatus("Контакт удалён","Локальные данные удалены. Серверное удаление будет выполнено при подключении.","idle");
  }catch(error){
-  if(workerBlocked&&!serverDeleted){
+  if(workerBlocked&&!localDeleted){
    await setPairwiseContactDeletionPhase("ABORT_DELETE_PAIRWISE_CONTACT",contactSurrogate).catch(abortError=>
     debug("[pairwise deletion] Не удалось снять временную блокировку: "+(abortError.message||String(abortError))));
    workerBlocked=false;
   }
-  showError((serverDeleted?"Контакт удалён на сервере, но локальная очистка не завершилась: ":"Не удалось удалить контакт: ")+(error.message||String(error)));
+  showError((localDeleted?"Контакт удалён локально, но не удалось обновить интерфейс: ":"Не удалось удалить контакт: ")+(error.message||String(error)));
   closeContactDeleteScreen();
  }finally{updateCallButtons()}
 }
@@ -2175,7 +2174,11 @@ async function setPairwiseContactDeletionPhase(type,contactSurrogate){
  });
 }
 async function deletePairwiseContactInWorker(contactSurrogate,sharedSecret=null,ownInvitationUrlToClear=null){
- if(!sharedInboxTransportActive||!sharedInboxPort)return deletePairwiseContact(contactSurrogate,sharedSecret,ownInvitationUrlToClear);
+ if(!sharedInboxTransportActive||!sharedInboxPort){
+  const deleted=await deletePairwiseContact(contactSurrogate,sharedSecret,ownInvitationUrlToClear);
+  void startSupabaseInbox().catch(error=>debug("[pairwise deletion] Не удалось запустить синхронизацию Outbox: "+(error.message||String(error))));
+  return deleted;
+ }
  const requestId="pairwise-delete-"+(++sharedInboxDecryptRequestCounter);
  return new Promise((resolve,reject)=>{
   const timeout=setTimeout(()=>{sharedInboxPublishRequests.delete(requestId);reject(new Error("SharedWorker не подтвердил удаление контакта."));},30000);
