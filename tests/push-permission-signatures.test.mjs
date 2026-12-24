@@ -24,7 +24,7 @@ function makeCredential(){
  return "v2."+ivText+"."+encryptedText+"."+signature.toString("base64url");
 }
 function makePermission(credential,allowedSender=senderId){
- const payload={v:2,purpose:"voicelink-push-permission",aud:"voicelink-render-push",owner_user_id:ownerId,
+ const payload={v:2,purpose:"voicelink-push-permission",aud:"voicelink-render-push",owner_surrogate_for_redeemer:"fedcba9876543210",
   owner_credential:credential,allowed_sender_user_id:allowedSender,sender_surrogate_for_recipient:"0123456789abcdef"};
  const encoded=JSON.stringify(payload);
  const signature=crypto.sign(null,Buffer.from("voicelink:push-permission:v2:"+encoded,"utf8"),supabase.privateKey);
