@@ -85,7 +85,7 @@ test("reverse push permission is signed locally by Supabase and verified by Rend
  assert.doesNotMatch(invitation,/await ensureOwnSignedEncryptedPushTarget/);
  assert.match(app,/pushBootstrapSignedEncryptedPushTarget/);
  assert.match(runtime,/savePairwisePushPermission\(contact\.contact_surrogate, permissionCiphertext\)/);
- assert.match(client,/encrypted_push_target: pushBootstrap\.credential/);
+ assert.match(client,/signed_encrypted_push_target: pushBootstrap\.signedEncryptedPushTarget/);
  assert.match(client,/submit-pairwise-message/);
  assert.match(submit,/extractVerifiedEncryptedPushTarget/);
  assert.match(submit,/signPairwisePushPermission/);
