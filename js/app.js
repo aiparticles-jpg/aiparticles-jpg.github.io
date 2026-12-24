@@ -1205,7 +1205,7 @@ async function createContactInvitationNow({expectedRevision=null}={}){
  try{
   
   const ownPushCredential=("Notification" in window&&Notification.permission==="granted")
-   ? getCachedOwnPushCredential(state.supabaseUserId)
+   ? await getCachedOwnPushCredential(state.supabaseUserId)
    : null;
   if(!ownPushCredential&&("Notification" in window)&&Notification.permission==="granted"){
    debug("Render push credential is not cached yet; creating invitation without push bootstrap.");
@@ -2164,7 +2164,7 @@ async function publishPairwiseTypedMessageInWorker(contact,messageType,body,dedu
   void (async()=>{try{
    const bootstrapAlreadySent=!!contact.push_bootstrap_sent_at;
    const pushBootstrapCredential=!bootstrapAlreadySent&&("Notification" in window)&&Notification.permission==="granted"
-    ? getCachedOwnPushCredential(state.supabaseUserId)
+    ? await getCachedOwnPushCredential(state.supabaseUserId)
     : null;
    debug("[Pairwise push bootstrap] outbound type="+messageType+
     "; contact="+contact.contact_surrogate+
