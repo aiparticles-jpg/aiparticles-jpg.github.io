@@ -5,7 +5,7 @@ import { createPairwiseInvitation, inspectPairwiseInvitation, deletePairwiseCont
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=3";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=14";
 import { loginOneSignalUser, getOneSignalPushDiagnostics, enableOneSignalPush } from "./onesignal.js?v=12";
-import { registerOwnPushCredential, getCachedOwnPushCredential } from "./push-credential-client.mjs?v=2";
+import { registerOwnPushCredential, getCachedOwnPushCredential } from "./push-credential-client.mjs?v=3";
 import { getSupabaseIdentity, getSupabaseClient, submitSupabaseDiagnosticSnapshot } from "./supabase-client.js?v=21";
 import { collectKeyInventory, fingerprintKeyMaterial } from "./key-diagnostics.mjs?v=3";
 import { createPairwiseCallSignalingTransport } from "./pairwise-call-signaling-v2.mjs?v=2";
@@ -295,7 +295,7 @@ function updateInvitePushHint(){
  }
 }
 let ownPushCredentialRegistrationInFlight=null;
-async function ensureOwnPushCredential(){
+async function ensureOwnPushCredential({retryIfNotReady=false}={}){
  if(!state.supabaseUserId)throw new Error("Supabase Auth identity is not ready; push registration was not started.");
  const userId=state.supabaseUserId;
  // Initialize the existing pairwise database before opening pairwise_meta.
@@ -310,7 +310,7 @@ async function ensureOwnPushCredential(){
   if(state.supabaseUserId!==userId)throw new Error("Supabase Auth identity changed during push registration.");
   const accessToken=data?.session?.access_token;
   if(typeof accessToken!=="string"||accessToken.length<20)throw new Error("Supabase access token is not available.");
-  return registerOwnPushCredential(userId,accessToken);
+  return registerOwnPushCredential(userId,accessToken,{retryIfNotReady});
  })();
  ownPushCredentialRegistrationInFlight=operation;
  try{return await operation}
@@ -334,7 +334,7 @@ async function requestPushPermissionForAction(action){
    }
    await enableOneSignalPush();
    if(Notification.permission!=="granted")return null;
-   void ensureOwnPushCredential().then(credential=>{
+   void ensureOwnPushCredential({retryIfNotReady:action==="explicit_enable_push"}).then(credential=>{
     debug("[OneSignal registration] Render credential "+(credential?"issued":"not ready")+" after Supabase Auth identity and OneSignal External ID were linked.");
    }).catch(error=>{
     debug("[OneSignal registration] background Render registration failed; "+String(error?.name||"Error")+": "+String(error?.message||error).slice(0,180)+".");

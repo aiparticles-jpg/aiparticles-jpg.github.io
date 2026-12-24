@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { registerOwnPushCredential, getCachedOwnPushCredential } from "../js/push-credential-client.mjs";
 import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+const require=createRequire(import.meta.url);
+const { isActiveWebPushSubscription }=require("../backend/onesignal-subscription.js");
 
 const userId="11111111-1111-4111-8111-111111111111";
 const accessToken="eyJhbGciOiJIUzI1NiJ9.test.access-token";
@@ -24,6 +27,17 @@ test("Render registration sends only the Supabase Auth token and persists opaque
  assert.deepEqual(JSON.parse(request.options.body),{});
  assert.equal(entries.get(userId),credential);
  assert.doesNotMatch(request.options.body,/subscription_id|PushSubscription/);
+});
+
+test("OneSignal browser Web Push subscription types are accepted and other channels are rejected",()=>{
+ for(const type of ["Web Push","ChromePush","FirefoxPush","SafariPush","SafariLegacyPush"]){
+  assert.equal(isActiveWebPushSubscription({type,enabled:true,notification_types:1,id:"11111111-1111-4111-8111-111111111111"}),true,type);
+ }
+ for(const type of ["AndroidPush","iOSPush","Email","SMS","ChromeExtensionPush"]){
+  assert.equal(isActiveWebPushSubscription({type,enabled:true,notification_types:1,id:"11111111-1111-4111-8111-111111111111"}),false,type);
+ }
+ assert.equal(isActiveWebPushSubscription({type:"ChromePush",enabled:false,notification_types:1,id:"11111111-1111-4111-8111-111111111111"}),false);
+ assert.equal(isActiveWebPushSubscription({type:"FirefoxPush",enabled:true,notification_types:0,id:"11111111-1111-4111-8111-111111111111"}),false);
 });
 
 test("legacy localStorage credential migrates to IndexedDB and is removed only after successful write",async()=>{
@@ -59,6 +73,31 @@ test("409 subscription-not-ready does not repeat OneSignal lookup",async()=>{
  });
  assert.equal(result,null);
  assert.equal(calls,1);
+});
+
+test("concurrent Render registrations for one identity share a single request",async()=>{
+ const concurrentUserId="22222222-2222-4222-8222-222222222222";
+ let calls=0,release;
+ const pending=new Promise(resolve=>{release=resolve});
+ const fetchImpl=async()=>{calls++;await pending;return {ok:false,status:409,json:async()=>({ok:false,error:"web_push_subscription_not_ready"})}};
+ const first=registerOwnPushCredential(concurrentUserId,accessToken,{fetchImpl});
+ const second=registerOwnPushCredential(concurrentUserId,accessToken,{fetchImpl});
+ await Promise.resolve();
+ assert.equal(calls,1);
+ release();
+ assert.equal(await first,null);
+ assert.equal(await second,null);
+});
+
+test("409 suppresses repeated lookups until explicit retry",async()=>{
+ const retryUserId="33333333-3333-4333-8333-333333333333";
+ let calls=0;
+ const fetchImpl=async()=>{calls++;return {ok:false,status:409,json:async()=>({ok:false,error:"web_push_subscription_not_ready"})}};
+ assert.equal(await registerOwnPushCredential(retryUserId,accessToken,{fetchImpl}),null);
+ assert.equal(await registerOwnPushCredential(retryUserId,accessToken,{fetchImpl}),null);
+ assert.equal(calls,1);
+ await registerOwnPushCredential(retryUserId,accessToken,{fetchImpl,retryIfNotReady:true});
+ assert.equal(calls,2);
 });
 
 test("push registration fails closed without the Supabase identity and access token",async()=>{

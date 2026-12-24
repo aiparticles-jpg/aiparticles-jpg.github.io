@@ -2,6 +2,7 @@ const express = require("express");
 const crypto = require("crypto");
 const { validatePushPermissionRequest } = require("./push-permission");
 const { createOneSignalUserLookup } = require("./onesignal-user-lookup");
+const { isActiveWebPushSubscription } = require("./onesignal-subscription");
 
 const app = express();
 const port = Number(process.env.PORT) || 3000;
@@ -324,8 +325,7 @@ app.post("/v2/register", async (req, res) => {
     const result = await lookup.json();
     const subscriptions = result.subscriptions || result.data?.subscriptions || result.user?.subscriptions || [];
     const subscription = subscriptions.find(item =>
-      item && item.type === "Web Push" && item.enabled !== false && Number(item.notification_types) > 0 &&
-      /^[0-9a-f-]{36}$/i.test(item.id || "")
+      isActiveWebPushSubscription(item)
     );
     console.info(JSON.stringify({
       event: "onesignal_user_lookup_completed",
