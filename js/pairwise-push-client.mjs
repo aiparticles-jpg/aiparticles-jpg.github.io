@@ -1,5 +1,5 @@
 const UUID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const PERMISSION_RE=/^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}$/;
+const PERMISSION_RE=/^v2\.[A-Za-z0-9_-]{1,8192}\.[A-Za-z0-9_-]{86}$/;
 const ALLOWED_EVENTS=new Set(["incoming_call","new_message","call_cancelled","call_ignored","call_ended"]);
 
 export async function sendPairwisePushEvent({
