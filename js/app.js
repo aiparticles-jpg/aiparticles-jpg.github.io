@@ -1,6 +1,6 @@
 import { WebRtcAudio } from "./webrtc.js?v=47";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
-import { saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, listPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=68";
+import { saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, listPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushCredential, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=68";
 import { createPairwiseInvitation, inspectPairwiseInvitation, deletePairwiseContactV2 } from "./pairwise-identity-client.mjs?v=17";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=3";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=14";
@@ -1438,7 +1438,8 @@ async function saveSelectedContactName(){
    await savePairwiseContact({
     contact_surrogate:contact.contact_surrogate,
     display_name:name,
-    push_credential:contact.permission_ciphertext,
+    push_credential:contact.push_credential,
+     push_surrogate:contact.push_surrogate,
     shared_secret:contact.shared_secret,
     local_is_canonical_a:contact.local_is_canonical_a,
    });
@@ -1574,7 +1575,7 @@ async function refreshContactNameState(){
 }
 async function saveImportedPairwiseContact(contact,displayName,invitationId){
  const record={contact_surrogate:contact.contact_surrogate,display_name:displayName};
- for(const key of ["permission_ciphertext","shared_secret","local_is_canonical_a"]){
+ for(const key of ["push_credential","push_surrogate","shared_secret","local_is_canonical_a"]){
   if(Object.prototype.hasOwnProperty.call(contact,key))record[key]=contact[key];
  }
  debug("[pairwise contact link] saving local contact; surrogate="+contact.contact_surrogate+"; displayNamePresent="+!!displayName+"; displayNameLength="+String(displayName||"").length+".");
@@ -1626,8 +1627,8 @@ async function importContactFromInput({keepExistingName=false}={}){
     ...contact,
     shared_secret:latestExisting.shared_secret,
     local_is_canonical_a:latestExisting.local_is_canonical_a,
-    ...((contact.permission_ciphertext||latestExisting.permission_ciphertext)
-      ?{permission_ciphertext:contact.permission_ciphertext||latestExisting.permission_ciphertext}:{})
+    ...((contact.push_credential||latestExisting.push_credential)
+      ?{push_credential:contact.push_credential||latestExisting.push_credential}:{})
    };
   }else if(typeof contact.shared_secret!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(contact.shared_secret)){
    throw Error("existing_pairwise_contact_not_found_locally");
@@ -2122,7 +2123,8 @@ async function resolvePairwiseUiContact(peerKey){
 async function sendPairwisePush(contact,event,callId,expiresAt){
  if(!contact?.contact_surrogate||!state.supabaseUserId)return false;
  const latest=await getPairwiseContact(contact.contact_surrogate);
- const permission=latest?.permission_ciphertext||contact.permission_ciphertext;
+ const credential=latest?.push_credential||contact.push_credential;
+  const senderSurrogate=latest?.push_surrogate||contact.push_surrogate;
  if(typeof credential!=="string"||!credential||typeof senderSurrogate!=="string"||!senderSurrogate){
   debug("[pairwise push] Нет направленного разрешения для "+contact.contact_surrogate.slice(0,12)+"…; push не отправлен.");
   return false;
