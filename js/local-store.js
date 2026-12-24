@@ -819,6 +819,8 @@ export async function savePairwiseOutboxEnvelope(messageId, payload, keyMetadata
     throw new Error("pairwise_outbox_preparing_body_missing");
   }
   record.payload = payload;
+  delete record.signed_encrypted_push_target;
+  delete record.sending_at;
   delete record.key_fingerprint;
   delete record.key_slot;
   if (typeof keyMetadata.keyFingerprint === "string" && /^[0-9a-f]{16}$/.test(keyMetadata.keyFingerprint)) {
