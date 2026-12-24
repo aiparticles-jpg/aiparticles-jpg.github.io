@@ -239,19 +239,10 @@ export async function getPairwiseContact(contactSurrogate) {
   return record || null;
 }
 
-export async function listPairwiseContacts() {
-  const tx = await openTransaction("pairwise_contacts", "readwrite");
+export async function getLocalPairwiseContacts() {
+  const tx = await openTransaction("pairwise_contacts", "readonly");
   const done = transactionDone(tx);
-  const store = tx.objectStore("pairwise_contacts");
-  const records = await requestValue(store.getAll());
-  for (const record of records) {
-    if (Object.prototype.hasOwnProperty.call(record, "conversation_context") ||
-        Object.prototype.hasOwnProperty.call(record, "invitation_key_hash")) {
-      delete record.conversation_context;
-      delete record.invitation_key_hash;
-      store.put(record);
-    }
-  }
+  const records = await requestValue(tx.objectStore("pairwise_contacts").getAll());
   await done;
   return records.sort((a, b) => String(a.display_name || "").localeCompare(String(b.display_name || "")));
 }

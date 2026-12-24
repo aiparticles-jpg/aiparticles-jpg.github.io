@@ -27,13 +27,14 @@ function requestValue(request) {
   });
 }
 
-function signedEncryptedPushTargetKey(userId) {
+function signedEncryptedPushTargetKey(userId, subscriptionId) {
   if (typeof userId !== "string" || !USER_RE.test(userId)) throw new TypeError("A valid Supabase Auth user ID is required.");
-  return "signed_encrypted_push_target:" + userId.toLowerCase();
+  if (typeof subscriptionId !== "string" || !USER_RE.test(subscriptionId)) throw new TypeError("A valid OneSignal Subscription ID is required.");
+  return "signed_encrypted_push_target:" + userId.toLowerCase() + ":" + subscriptionId.toLowerCase();
 }
 
-export async function getPairwiseSignedEncryptedPushTarget(userId) {
-  const key = signedEncryptedPushTargetKey(userId);
+export async function getPairwiseSignedEncryptedPushTarget(userId, subscriptionId) {
+  const key = signedEncryptedPushTargetKey(userId, subscriptionId);
   const db = await openDatabase();
   try {
     const tx = db.transaction("pairwise_meta", "readonly");
@@ -44,8 +45,8 @@ export async function getPairwiseSignedEncryptedPushTarget(userId) {
   } finally { db.close(); }
 }
 
-export async function setPairwiseSignedEncryptedPushTarget(userId, signedEncryptedPushTarget) {
-  const key = signedEncryptedPushTargetKey(userId);
+export async function setPairwiseSignedEncryptedPushTarget(userId, subscriptionId, signedEncryptedPushTarget) {
+  const key = signedEncryptedPushTargetKey(userId, subscriptionId);
   if (typeof signedEncryptedPushTarget !== "string" || !SIGNED_ENCRYPTED_PUSH_TARGET_RE.test(signedEncryptedPushTarget)) {
     throw new TypeError("A valid signed encrypted push target is required.");
   }
@@ -53,7 +54,7 @@ export async function setPairwiseSignedEncryptedPushTarget(userId, signedEncrypt
   try {
     const tx = db.transaction("pairwise_meta", "readwrite");
     const done = transactionDone(tx);
-    tx.objectStore("pairwise_meta").put({ key, value: signedEncryptedPushTarget, updated_at: Date.now() });
+    tx.objectStore("pairwise_meta").put({ key, value: signedEncryptedPushTarget, subscription_id: subscriptionId.toLowerCase(), updated_at: Date.now() });
     await done;
     return signedEncryptedPushTarget;
   } finally { db.close(); }
