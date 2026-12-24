@@ -3,11 +3,11 @@ const PERMISSION_RE=/^v2\.[A-Za-z0-9_-]{1,8192}\.[A-Za-z0-9_-]{86}$/;
 const ALLOWED_EVENTS=new Set(["incoming_call","new_message","call_cancelled","call_ignored","call_ended"]);
 
 export async function sendPairwisePushEvent({
-  userId,accessToken,permissionCiphertext,event,callId,expiresAt,senderName="",
+  userId,accessToken,credential,senderSurrogate,event,callId,expiresAt,senderName="",
   fetchImpl=globalThis.fetch,now=Date.now()
 }) {
   if(typeof userId!=="string"||!UUID_RE.test(userId)||typeof accessToken!=="string"||accessToken.length<20)throw new TypeError("invalid_pairwise_push_sender_auth");
-  if(typeof permissionCiphertext!=="string"||!PERMISSION_RE.test(permissionCiphertext))throw new TypeError("invalid_pairwise_push_permission");
+  if(typeof credential!=="string"||!CREDENTIAL_RE.test(credential)||typeof senderSurrogate!=="string"||!/^[0-9a-f]{16}$/.test(senderSurrogate))throw new TypeError("invalid_pairwise_push_permission");
   if(!ALLOWED_EVENTS.has(event))throw new TypeError("invalid_pairwise_push_event");
   if(typeof callId!=="string"||!UUID_RE.test(callId))throw new TypeError("invalid_pairwise_push_call_id");
   if(!Number.isSafeInteger(expiresAt)||expiresAt<=now)throw new TypeError("invalid_pairwise_push_expiry");
@@ -19,7 +19,7 @@ export async function sendPairwisePushEvent({
     headers:{"Content-Type":"application/json",Authorization:"Bearer "+accessToken},
     body:JSON.stringify({
       v:2,user_id:userId,timestamp:now,event,call_id:callId,
-      permission:permissionCiphertext,expires_at:expiresAt,
+      credential,sender_surrogate:senderSurrogate,expires_at:expiresAt,
       ...(senderName?{sender_name:senderName}:{})
     })
   });
