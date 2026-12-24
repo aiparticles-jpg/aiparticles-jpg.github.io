@@ -1325,6 +1325,7 @@ async function startSupabaseInbox(){
    sharedInboxPort.addEventListener("message",async event=>{
     const message=event.data||{};
     if(message.type==="PAIRWISE_PUSH_TARGET_REQUEST"){
+     debug("[Pairwise push bootstrap] SharedWorker requested target; permission="+(("Notification" in window)?Notification.permission:"unsupported")+".");
      void (async()=>{
       let signedEncryptedPushTarget=null;
       try{
@@ -1335,6 +1336,7 @@ async function startSupabaseInbox(){
        type:"PAIRWISE_PUSH_TARGET_RESULT",requestId:message.requestId,
        signedEncryptedPushTarget
       });
+      debug("[Pairwise push bootstrap] target response sent; present="+!!signedEncryptedPushTarget+".");
      })();
     }else if(message.type==="PAIRWISE_OUTBOX_SENT"){
      const contact=await getPairwiseContact(message.contactSurrogate);
