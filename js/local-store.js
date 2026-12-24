@@ -194,6 +194,11 @@ export async function savePairwiseContact(contact) {
     throw new TypeError("Pairwise owner push credential is invalid.");
   }
 
+  if (contact.push_surrogate !== undefined && contact.push_surrogate !== null &&
+      (typeof contact.push_surrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(contact.push_surrogate))) {
+    throw new TypeError("Pairwise push surrogate is invalid.");
+  }
+
   if (contact.shared_secret !== undefined && contact.shared_secret !== null &&
       (typeof contact.shared_secret !== "string" || !PAIRWISE_SECRET_RE.test(contact.shared_secret))) {
     throw new TypeError("Pairwise shared secret must be a 256-bit Base64URL value.");
