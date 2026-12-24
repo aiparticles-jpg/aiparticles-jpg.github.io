@@ -257,6 +257,8 @@ function requestPairwisePushTarget(preferredPort = null) {
     ? preferredPort : connectedPorts.values().next().value;
   if (!port) return Promise.resolve(null);
   const requestId = "push-target-" + (++pushTargetRequestCounter) + "-" + INSTANCE_ID.slice(0, 8);
+  broadcast("WORKER_DEBUG", { message: "[Pairwise push bootstrap] requesting target; request=" + requestId +
+    "; preferredPort=" + !!preferredPort + "; permission request is optional." });
   return new Promise(resolve => {
     pendingPushTargetRequests.set(requestId, { resolve, port });
     send(port, "PAIRWISE_PUSH_TARGET_REQUEST", { requestId, userId });
@@ -696,6 +698,8 @@ function handlePortMessage(port, message) {
     const pending = pendingPushTargetRequests.get(String(data.requestId || ""));
     if (pending && pending.port === port) {
       pendingPushTargetRequests.delete(String(data.requestId));
+      broadcast("WORKER_DEBUG", { message: "[Pairwise push bootstrap] target response received; request=" +
+        String(data.requestId) + "; targetPresent=" + (typeof data.signedEncryptedPushTarget === "string") + "." });
       pending.resolve(typeof data.signedEncryptedPushTarget === "string" ? data.signedEncryptedPushTarget : null);
     }
   } else if (data.type === "PUBLISH_PAIRWISE_OUTBOUND_MESSAGE") {
