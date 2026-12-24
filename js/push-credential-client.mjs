@@ -1,29 +1,15 @@
 import { getPairwisePushCredential, setPairwisePushCredential } from "./pairwise-push-credential-store.mjs?v=1";
 
 const UUID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const CREDENTIAL_RE=/^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}$/;
+const CREDENTIAL_RE=/^v2\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}\.[A-Za-z0-9_-]{86}$/;
 const RENDER_URL="https://signal-backend-9tai.onrender.com/v2/register";
-const STORAGE_PREFIX="voicelink.push-credential.v1:";
 const registrationInFlightByUser=new Map();
 const subscriptionNotReadyUsers=new Set();
 
-export async function getCachedOwnPushCredential(userId,{readCredential=getPairwisePushCredential,writeCredential=setPairwisePushCredential,legacyStorage=globalThis.localStorage}={}) {
+export async function getCachedOwnPushCredential(userId,{readCredential=getPairwisePushCredential}={}) {
   if(typeof userId!=="string"||!UUID_RE.test(userId))return null;
-  const normalizedUserId=userId.toLowerCase();
-  const stored=await readCredential(normalizedUserId);
-  if(stored)return stored;
-
-  // One-time migration from the previous localStorage location. Keep the
-  // legacy value until IndexedDB confirms the write.
-  let legacy=null;
-  try { legacy=legacyStorage?.getItem(STORAGE_PREFIX+normalizedUserId); } catch {}
-  if(typeof legacy!=="string"||!CREDENTIAL_RE.test(legacy))return null;
-  await writeCredential(normalizedUserId,legacy);
-  try {
-    if(legacyStorage?.getItem(STORAGE_PREFIX+normalizedUserId)===legacy)
-      legacyStorage.removeItem(STORAGE_PREFIX+normalizedUserId);
-  } catch {}
-  return legacy;
+  const stored=await readCredential(userId.toLowerCase());
+  return typeof stored==="string"&&CREDENTIAL_RE.test(stored)?stored:null;
 }
 
 export async function registerOwnPushCredential(userId,accessToken,{fetchImpl=globalThis.fetch,saveCredential=setPairwisePushCredential,retryIfNotReady=false}={}) {
