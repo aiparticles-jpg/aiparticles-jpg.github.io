@@ -189,8 +189,8 @@ export async function savePairwiseContact(contact) {
        contact.display_name.trim() !== contact.display_name || /[\u0000-\u001f\u007f]/.test(contact.display_name))) {
     throw new TypeError("Pairwise display name is invalid.");
   }
-  if (contact.push_credential !== undefined && contact.permission_ciphertext !== null &&
-      (typeof contact.permission_ciphertext !== "string" || !PAIRWISE_CREDENTIAL_RE.test(contact.permission_ciphertext))) {
+  if (contact.push_credential !== undefined && contact.push_credential !== null &&
+      (typeof contact.push_credential !== "string" || !PAIRWISE_CREDENTIAL_RE.test(contact.push_credential))) {
     throw new TypeError("Pairwise owner push credential is invalid.");
   }
 
