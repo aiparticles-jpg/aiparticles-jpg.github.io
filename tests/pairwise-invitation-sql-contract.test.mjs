@@ -77,12 +77,15 @@ assert.match(pushTargetResolver,/grant execute on function public\.resolve_pairw
 assert.match(pushTargetResolver,/revoke all on function public\.resolve_pairwise_push_permission_target_v1\(uuid,text\) from public,anon,authenticated/);
 const finalPushTargetResolver=await readFile(new URL("../supabase/migrations/20261220219000_return_only_pairwise_push_recipient_id.sql",import.meta.url),"utf8");
 assert.match(finalPushTargetResolver,/returns table\(recipient_id uuid\)/);
-assert.doesNotMatch(finalPushTargetResolver,/sender_surrogate_for_recipient/);
+assert.match(finalPushTargetResolver,/sender_surrogate_for_recipient/);
 assert.match(finalPushTargetResolver,/create function public\.resolve_pairwise_push_sender_surrogate_v1\(\s*p_sender_id uuid,\s*p_recipient_id uuid/);
 assert.match(finalPushTargetResolver,/returns table\(sender_surrogate_for_recipient text\)/);
 assert.match(finalPushTargetResolver,/when p_sender_id = p\.user_a then p\.user_a_surrogate_for_b/);
 assert.match(finalPushTargetResolver,/else p\.user_b_surrogate_for_a/);
 assert.match(finalPushTargetResolver,/grant execute on function public\.resolve_pairwise_push_sender_surrogate_v1\(uuid,uuid\) to service_role/);
+const submitEdge=await readFile(new URL("../supabase/functions/submit-pairwise-message/index.ts",import.meta.url),"utf8");
+assert.match(submitEdge,/target\.sender_surrogate_for_recipient/);
+assert.doesNotMatch(submitEdge,/resolve_pairwise_push_sender_surrogate_v1/);
 const retryPayload=await readFile(new URL("../supabase/migrations/20261220213000_idempotent_pairwise_push_permission_payload.sql",import.meta.url),"utf8");
 assert.match(retryPayload,/v_existing\.payload - 'push_permission_ciphertext'/);
 assert.match(retryPayload,/jsonb_build_object\('push_permission_ciphertext'/);
