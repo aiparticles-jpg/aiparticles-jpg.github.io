@@ -99,7 +99,7 @@ export async function saveIssuedPairwiseInvitation(invitationId, localContactNam
   }
   if (localContactName !== undefined && localContactName !== null &&
       (typeof localContactName !== "string" || localContactName.length > 40 ||
-       localContactName.trim() !== localContactName || /[\\u0000-\\u001f\\u007f]/.test(localContactName))) {
+       localContactName.trim() !== localContactName || /[\u0000-\u001f\u007f]/.test(localContactName))) {
     throw new TypeError("Pairwise local contact name is invalid.");
   }
   const tx = await openTransaction("invitations", "readwrite");
