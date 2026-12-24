@@ -1,7 +1,7 @@
 const DB_NAME = "voicelink-local-pairwise-v2";
 const DB_VERSION = 1;
 const USER_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const CREDENTIAL_RE = /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}$/;
+const ENCRYPTED_PUSH_TARGET_RE = /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}$/;
 
 function openDatabase() {
   return new Promise((resolve, reject) => {
@@ -27,34 +27,34 @@ function requestValue(request) {
   });
 }
 
-function credentialKey(userId) {
+function encryptedPushTargetKey(userId) {
   if (typeof userId !== "string" || !USER_RE.test(userId)) throw new TypeError("A valid Supabase Auth user ID is required.");
   return "encrypted_push_target:" + userId.toLowerCase();
 }
 
 export async function getPairwiseEncryptedPushTarget(userId) {
-  const key = credentialKey(userId);
+  const key = encryptedPushTargetKey(userId);
   const db = await openDatabase();
   try {
     const tx = db.transaction("pairwise_meta", "readonly");
     const done = transactionDone(tx);
     const record = await requestValue(tx.objectStore("pairwise_meta").get(key));
     await done;
-    return typeof record?.value === "string" && CREDENTIAL_RE.test(record.value) ? record.value : null;
+    return typeof record?.value === "string" && ENCRYPTED_PUSH_TARGET_RE.test(record.value) ? record.value : null;
   } finally { db.close(); }
 }
 
-export async function setPairwiseEncryptedPushTarget(userId, credential) {
-  const key = credentialKey(userId);
-  if (typeof credential !== "string" || !CREDENTIAL_RE.test(credential)) {
-    throw new TypeError("A valid opaque owner push credential is required.");
+export async function setPairwiseEncryptedPushTarget(userId, encryptedPushTarget) {
+  const key = encryptedPushTargetKey(userId);
+  if (typeof encryptedPushTarget !== "string" || !ENCRYPTED_PUSH_TARGET_RE.test(encryptedPushTarget)) {
+    throw new TypeError("A valid opaque encrypted push target is required.");
   }
   const db = await openDatabase();
   try {
     const tx = db.transaction("pairwise_meta", "readwrite");
     const done = transactionDone(tx);
-    tx.objectStore("pairwise_meta").put({ key, value: credential, updated_at: Date.now() });
+    tx.objectStore("pairwise_meta").put({ key, value: encryptedPushTarget, updated_at: Date.now() });
     await done;
-    return credential;
+    return encryptedPushTarget;
   } finally { db.close(); }
 }
