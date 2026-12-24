@@ -30,9 +30,10 @@ test("pairwise message and outgoing call paths send v2 pushes after durable sign
  assert.match(app,/message\.messageType==="call_offer"/);
  assert.match(app,/message\.messageType==="text"/);
  assert.match(app,/message\.pushCallId/);
- assert.match(app,/sendPairwisePush\(contact,"incoming_call",message\.callId/);
+ assert.match(app,/queuePairwiseCallPush\(contact,"incoming_call",message\.callId/);
+ assert.match(app,/message\.messageType==="call_cancel"[\s\S]*?queuePairwiseCallPush\(contact,"call_cancelled",message\.callId/);
  assert.doesNotMatch(app,/if\(messageType==="call_offer"\)/);
- assert.match(app,/const pushEvent=type==="call_cancel"\?"call_cancelled":type==="call_reject"\?"call_ignored":"call_ended"/);
+ assert.match(app,/if\(type!=="call_cancel"\)[\s\S]*?const pushEvent=type==="call_reject"\?"call_ignored":"call_ended"/);
  assert.match(app,/sendPairwisePush\(pairwiseCall\.contact,pushEvent,pairwiseCall\.callId/);
  assert.match(app,/publishPairwiseTypedMessageInWorker\(contact,messageType,body,dedupeKey=null\)/);
 });
