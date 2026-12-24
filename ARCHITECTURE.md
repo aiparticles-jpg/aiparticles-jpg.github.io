@@ -147,6 +147,11 @@ The invitation flow has two distinct server operations: a non-consuming preview 
 - The recipient-wide Inbox counter and cursor are shared across contacts and are not deleted with one pair. Because physically deleting one pair's Inbox rows leaves sequence holes, the client advances over missing global Inbox sequence values while processing the ordered authoritative Inbox query. Per-contact sender sequences still enforce message ordering and gap detection.
 - Sending to an unknown or deleted pair returns the ordinary successful submit acknowledgement but stores no message, creates no pair marker, emits no Realtime event or push, and creates no delivery state. There is no deletion tombstone or retained deleted-pair record. The sender therefore sees an ordinary send acknowledgement, while no delivery receipt arrives.
 
+### Durable Inbox immutability
+
+- A row becomes final when it is inserted into `private.pairwise_inbox_messages`. Its payload and all other fields are read-only after insertion; retries may return the original acknowledgement only when the complete submitted payload matches the stored payload. A retry that changes any part of the payload is an idempotency conflict. Push permission data must be included in the original insert; it cannot be attached to an existing queued row later.
+- Realtime Broadcast is emitted only for the row's `INSERT`. There is no Inbox-row update path or update-trigger behavior.
+
 ### Multi-tab processing
 
 A SharedWorker coordinates Inbox and Realtime processing across open tabs. Tabs keep independent UI state while receiving conversation and call activity updates from the shared worker. Call ownership is coordinated separately so one contact's call is not duplicated across tabs.
@@ -226,7 +231,7 @@ The recipient Inbox counter is global across a user's contacts and is retained; 
 - `.github/workflows/voicelink-syntax.yml` checks JavaScript syntax and runs the Node test suite.
 - `.github/workflows/pairwise-contact-import-tests.yml` runs the full Node suite and browser contact-import scenarios.
 - `.github/workflows/voicelink-two-user-e2e.yml` exercises two-user invitation, messaging, and call flows; the 2026-12-23 run also passed the full bidirectional audio and hangup scenario after the Realtime contact-processing assertion was corrected.
-- The application has no incremental database migration chain. `supabase/schema.sql` is the complete clean-install snapshot for a fresh Supabase project; `supabase/verify-schema.sql` checks the installed objects. Follow `supabase/README.md` for setup. Do not recreate a `supabase/migrations/` history or add migration runners.
+- During development, the incremental migration files and migration runner are temporarily absent so the schema can evolve quickly. This is not the final production database lifecycle. After the first public release—when this same environment is designated as production—we will restore the migration history and the process for applying subsequent schema changes. Until then, `supabase/schema.sql` is the clean-install snapshot for a fresh project, and `supabase/verify-schema.sql` verifies the installed objects. Follow `supabase/README.md` for setup.
 
 ## Deployment
 
