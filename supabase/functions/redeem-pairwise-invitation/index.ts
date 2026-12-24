@@ -24,7 +24,7 @@ function pemBytes(value: string): ArrayBuffer {
 const CREDENTIAL_DOMAIN="voicelink:owner-push-credential:v2:";
 const PERMISSION_DOMAIN="voicelink:push-permission:v2:";
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-async function verifyOwnerCredential(token: unknown, ownerId: string): Promise<boolean> {
+async function verifyEncryptedPushTarget(token: unknown, ownerId: string): Promise<boolean> {
   if(typeof token!=="string"||token.length>4096||!uuid.test(ownerId))return false;
   const parts=token.split(".");
   if(parts.length!==4||parts[0]!=="v2")return false;
@@ -75,12 +75,12 @@ Deno.serve(async req=>{
  const invitationPayload=prepared.invitation_payload;
  if(!invitationPayload||typeof invitationPayload!=="object"||Array.isArray(invitationPayload))
   return json({ok:false,error:"invalid_invitation_payload"},500);
- const ownerCredential=invitationPayload.push_credential??null;
- if(ownerCredential!==null){
+ const encryptedPushTarget=invitationPayload.encrypted_push_target??null;
+ if(encryptedPushTarget!==null){
   if(typeof prepared.owner_id!=="string"||!uuid.test(prepared.owner_id))
    return json({ok:false,error:"invalid_invitation_payload"},500);
-  if(!await verifyOwnerCredential(ownerCredential,prepared.owner_id))
-   return json({ok:false,error:"invalid_invitation_push_credential"},409);
+  if(!await verifyEncryptedPushTarget(encryptedPushTarget,prepared.owner_id))
+   return json({ok:false,error:"invalid_invitation_encrypted_push_target"},409);
  }
  const {data:rows,error}=await admin.rpc("redeem_pairwise_invitation_for_service_v2",{p_invitation_hash:invitationHash,p_redeemer_id:user.id});
  const row=Array.isArray(rows)?rows[0]:rows;
@@ -89,11 +89,11 @@ Deno.serve(async req=>{
     typeof row.local_is_canonical_a!=="boolean"||typeof row.pair_created!=="boolean")
   return json({ok:false,error:"invitation_invalid_or_already_used"},409);
  let permissionCiphertext:string|null=null;
- if(ownerCredential!==null){
+ if(encryptedPushTarget!==null){
   try{
    permissionCiphertext=await signPushPermission({
     v:2,
-    owner_credential:ownerCredential,
+    encrypted_push_target:encryptedPushTarget,
     sender_surrogate_for_recipient:row.redeemer_surrogate_for_owner
    },user.id);
   }catch{
