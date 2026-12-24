@@ -48,7 +48,7 @@ export async function getPairwiseSignedEncryptedPushTarget(userId, subscriptionI
 }
 
 export async function setPairwiseSignedEncryptedPushTarget(userId, subscriptionId, signedEncryptedPushTarget) {
-  const key = signedEncryptedPushTargetKey(userId, subscriptionId);
+  const key = await signedEncryptedPushTargetKey(userId, subscriptionId);
   if (typeof signedEncryptedPushTarget !== "string" || !SIGNED_ENCRYPTED_PUSH_TARGET_RE.test(signedEncryptedPushTarget)) {
     throw new TypeError("A valid signed encrypted push target is required.");
   }
