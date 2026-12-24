@@ -7,7 +7,7 @@ import {
   addPairwiseConversationEvent, updatePairwiseConversationDeliveryStatus,
   savePairwiseInboxQuarantine, getPairwiseCallState, setPairwiseCallState, savePairwisePushPermission,
   listIssuedPairwiseInvitations, savePairwiseContact, deletePairwiseContact,
-  listPairwiseContactDeletionOperations
+  listPairwiseContactDeletionOperations, listPairwiseOutboxMessages
 } from "./local-store.js?v=72";
 import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=31";
 import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=25";
@@ -659,6 +659,12 @@ function handlePortMessage(port, message) {
       deletedPairwiseSurrogates.add(contactSurrogate);
       deletingPairwiseSurrogates.delete(contactSurrogate);
       outboxDefinitiveBlocked.delete(contactSurrogate);
+      const remainingOutbox = await listPairwiseOutboxMessages(contactSurrogate);
+      // Discard an old preparation retry gate when deletion removed that
+      // message. Preserve it only for the immutable ambiguous sending head.
+      if (!remainingOutbox.some(item => item.operation !== "delete_contact" && item.status === "sending")) {
+        outboxAwaitingSubscribe.delete(contactSurrogate);
+      }
     })).then(() => {
       broadcast("PAIRWISE_CONTACT_DELETED", { contactSurrogate });
       if (realtimeStatus === "SUBSCRIBED") {
