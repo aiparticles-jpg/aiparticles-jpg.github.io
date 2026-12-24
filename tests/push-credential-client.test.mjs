@@ -115,10 +115,11 @@ test("Supabase verifies Render-signed credentials locally and no longer calls Re
  assert.ok(server.includes("PUSH_CREDENTIAL_SIGNING_PRIVATE_KEY"));
  assert.ok(server.includes("signEncryptedPushTarget"));
  assert.ok(server.includes("PUSH_PERMISSION_SIGNING_PUBLIC_KEY"));
- assert.ok(server.includes("PUSH_CREDENTIAL_SIGNING_PUBLIC_KEY"));
+ assert.equal(server.includes("PUSH_CREDENTIAL_SIGNING_PUBLIC_KEY"),false);
  assert.ok(invitation.includes("verifyEncryptedPushTarget(encryptedPushTarget,user.id)"));
  assert.equal(invitation.includes("fetch("),false);
- assert.ok(redemption.includes("verifyEncryptedPushTarget(encryptedPushTarget,prepared.owner_id)"));
+ assert.equal(redemption.includes("verifyEncryptedPushTarget"),false);
+ assert.ok(redemption.includes("encrypted_push_target:encryptedPushTarget"));
  assert.ok(redemption.includes("signPushPermission"));
  assert.equal(redemption.includes("signal-backend-9tai.onrender.com"),false);
  assert.equal(redemption.includes("invalidate_pairwise_invitation_for_service_v1"),false);
