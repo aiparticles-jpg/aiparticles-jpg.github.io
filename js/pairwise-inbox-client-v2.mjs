@@ -142,8 +142,8 @@ function classifyPairwiseSubmitError(error) {
   return error?.pairwiseSubmitAmbiguous === true ? "ambiguous" : "definitive";
 }
 
-/** Encrypt a preparing item and persist its stable envelope before any send
- * metadata (including the optional push target) is chosen. */
+/** Rebuild the head envelope from its retained plaintext body. It remains
+ * replaceable until the separate atomic transition to sending. */
 async function preparePairwiseOutboxEnvelope(contact, queued) {
   if (queued.status !== "preparing") return queued;
   if (!queued.body || typeof queued.body !== "object") {
@@ -215,8 +215,8 @@ export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queu
   });
 }
 
-/** Drain one contact in strict sequence. A failed/ambiguous head blocks every
- * later item; only a successful acknowledgement permits advancing the queue. */
+/** Drain one contact in strict sequence. A preparing or ambiguous head
+ * blocks later items until a later SUBSCRIBED pass can safely resume it. */
 export async function retryPairwiseOutboxMessagesV2(supabase, contactInput, requestPushTarget = null, accessTokenValue = null, isSubscribed = () => true, processContactDeletion = null, isContactBeingDeleted = () => false) {
   validateRpcClient(supabase);
   const contact = validateContactAddress(contactInput);
@@ -271,11 +271,6 @@ export async function retryPairwiseOutboxMessagesV2(supabase, contactInput, requ
       }
       continue;
     }
-    if (record.status === "preparing") {
-      validateContact(contact);
-      await preparePairwiseOutboxEnvelope(contact, record);
-      continue;
-    }
     if (record.sender_seq == null) {
       results.push({ id: record.id, status: "blocked", reason: "missing_sender_seq" });
       break;
@@ -318,7 +313,7 @@ export async function retryPairwiseOutboxMessagesV2(supabase, contactInput, requ
         supabase, contact, sendRecord, { accessToken: accessTokenValue },
         isContactBeingDeleted
       );
-      if (record.signed_encrypted_push_target || pushBootstrap?.signedEncryptedPushTarget) bootstrapSent = true;
+      if (sendRecord.signed_encrypted_push_target) bootstrapSent = true;
       results.push({ id: record.id, status: "sent", acknowledgement });
     } catch (error) {
       const ambiguous = error?.pairwiseSubmitAmbiguous === true;
