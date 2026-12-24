@@ -24,7 +24,7 @@ function pemBytes(value: string): ArrayBuffer {
 }
 const CREDENTIAL_DOMAIN="voicelink:owner-push-credential:v2:";
 const PERMISSION_DOMAIN="voicelink:push-permission:v2:";
-async function verifyOwnerCredential(token: unknown, ownerId: string): Promise<boolean> {
+async function verifyEncryptedPushTarget(token: unknown, ownerId: string): Promise<boolean> {
   if(typeof token!=="string"||token.length>4096||!uuid.test(ownerId))return false;
   const parts=token.split(".");
   if(parts.length!==4||parts[0]!=="v2")return false;
@@ -56,10 +56,10 @@ Deno.serve(async req=>{
  let body:any;try{body=await req.json()}catch{return json({ok:false,error:"invalid_json"},400)}
  if(!surrogate.test(body?.contact_surrogate)||typeof body?.sender_seq!=="string"||!/^(0|[1-9][0-9]{0,18})$/.test(body.sender_seq)||BigInt(body.sender_seq)>9223372036854775807n||
   !body?.payload||typeof body.payload!=="object"||Array.isArray(body.payload)||body.payload.v!==2||typeof body.payload.data!=="string"||
-  Object.keys(body.payload).sort().join(",")!=="data,v"||typeof body.push_credential!=="string")
+  Object.keys(body.payload).sort().join(",")!=="data,v"||typeof body.encrypted_push_target!=="string")
   return json({ok:false,error:"invalid_pairwise_message"},400);
- if(!await verifyOwnerCredential(body.push_credential,user.id))
-  return json({ok:false,error:"invalid_push_credential"},400);
+ if(!await verifyEncryptedPushTarget(body.encrypted_push_target,user.id))
+  return json({ok:false,error:"invalid_encrypted_push_target"},400);
  const admin=createClient(url,service,{auth:{persistSession:false}});
  const {data:targetRows,error:targetError}=await admin.rpc("resolve_pairwise_push_permission_target_v1",{p_sender_id:user.id,p_contact_surrogate:body.contact_surrogate});
  const target=Array.isArray(targetRows)?targetRows[0]:targetRows;
@@ -74,7 +74,7 @@ Deno.serve(async req=>{
  try{
   const permission=await signPushPermission({
    v:2,
-   owner_credential:body.push_credential,
+   encrypted_push_target:body.encrypted_push_target,
    sender_surrogate_for_recipient:body.contact_surrogate
   },target.recipient_id);
   payload={...body.payload,push_permission_ciphertext:permission};
