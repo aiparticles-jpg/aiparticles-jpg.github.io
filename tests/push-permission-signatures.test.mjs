@@ -35,6 +35,8 @@ function request(permission,now=Date.now()){
 }
 test("Render verifies Supabase permission and nested Render credential signatures before decrypting",()=>{
  const credential=makeCredential();
+ assert.ok(credential.length<350,"signed owner credential stays within the 384-byte invitation payload budget");
+ assert.ok(Buffer.byteLength(JSON.stringify({push_credential:credential}).replace(/:/g,": "))<=384);
  const permission=makePermission(credential);
  const now=Date.now();
  const result=validatePushPermissionRequest(request(permission,now),now,
