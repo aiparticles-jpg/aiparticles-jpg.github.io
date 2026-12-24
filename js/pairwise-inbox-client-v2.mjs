@@ -234,7 +234,18 @@ export async function retryPairwiseOutboxMessagesV2(supabase, contactInput, requ
     const records = await listPairwiseOutboxMessages(contact.contact_surrogate);
     const record = records[0];
     if (!record) break;
+    const deletionQueued = records.some(item => item.operation === "delete_contact");
     if (record.blocked_at) {
+      if (deletionQueued && record.operation !== "delete_contact") {
+        try {
+          await deletePairwiseOutboxMessage(record.id);
+          results.push({ id: record.id, status: "discarded", reason: "definitive_rejection_before_contact_deletion" });
+          continue;
+        } catch (error) {
+          results.push({ id: record.id, status: "blocked", error: String(error?.message || error) });
+          break;
+        }
+      }
       results.push({ id: record.id, status: "blocked", reason: record.blocked_reason || "definitive_submit_rejection" });
       break;
     }
@@ -245,6 +256,7 @@ export async function retryPairwiseOutboxMessagesV2(supabase, contactInput, requ
       }
       try {
         await markPairwiseContactDeletionSending(contact.contact_surrogate);
+        if (!isSubscribed()) break;
         await processContactDeletion(contact.contact_surrogate);
         await deletePairwiseContactDeletionOperation(contact.contact_surrogate);
         results.push({ id: record.id, status: "deleted" });
@@ -291,6 +303,16 @@ export async function retryPairwiseOutboxMessagesV2(supabase, contactInput, requ
       results.push({ id: record.id, status: "sent", acknowledgement });
     } catch (error) {
       const ambiguous = error?.pairwiseSubmitAmbiguous === true;
+      if (!ambiguous && deletionQueued) {
+        try {
+          await deletePairwiseOutboxMessage(record.id);
+          results.push({ id: record.id, status: "discarded", reason: "definitive_rejection_before_contact_deletion" });
+          continue;
+        } catch (cleanupError) {
+          results.push({ id: record.id, status: "blocked", error: String(cleanupError?.message || cleanupError) });
+          break;
+        }
+      }
       if (!ambiguous) {
         try { await markPairwiseOutboxBlocked(record.id, String(error?.message || error)); }
         catch (persistError) {
