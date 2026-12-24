@@ -87,7 +87,7 @@ test("an already prepared sending message can be retried without the deleted con
   const client = await readFile(new URL("../js/pairwise-inbox-client-v2.mjs", import.meta.url), "utf8");
   assert.match(client, /function validateContactAddress\(/);
   assert.match(client, /const contact = validateContactAddress\(contactInput\)/);
-  assert.match(client, /if \(queued\.status === "preparing"\) validateContact\(contact\)/);
+  assert.match(client, /if \(queued\.status !== "sending"\)/);
   assert.match(client, /if \(record\.status === "preparing"\) \{\s*validateContact\(contact\)/);
   assert.match(client, /if \(!isContactBeingDeleted\(\)\)/,
     "an in-flight send must not recreate contact-local delivery or push state after deletion starts");
