@@ -1,6 +1,6 @@
 import { WebRtcAudio } from "./webrtc.js?v=47";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
-import { saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, getLocalPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=73";
+import { initializeLocalStore, saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, getLocalPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=73";
 import { createPairwiseInvitation, inspectPairwiseInvitation, hashPairwiseInvitationId } from "./pairwise-identity-client.mjs?v=23";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=4";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=17";
@@ -299,6 +299,7 @@ async function ensureOwnSignedEncryptedPushTarget(subscriptionId){
  if(!state.supabaseUserId)throw new Error("Supabase Auth identity is not ready; push registration was not started.");
  if(typeof subscriptionId!=="string"||!subscriptionId)return null;
  const userId=state.supabaseUserId;
+ await initializeLocalStore();
  const cached=await getCachedOwnSignedEncryptedPushTarget(userId,subscriptionId);
  if(cached)return cached;
  return registerOwnSignedEncryptedPushTarget(userId,subscriptionId);

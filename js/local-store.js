@@ -4,6 +4,10 @@ const HISTORY_LIMIT = 10;
 
 let databasePromise;
 
+export async function initializeLocalStore() {
+  await openDatabase();
+}
+
 function openDatabase() {
   if (databasePromise) return databasePromise;
 

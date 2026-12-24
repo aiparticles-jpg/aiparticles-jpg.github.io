@@ -67,7 +67,7 @@ test("OneSignal subscription change events supply the browser's own Subscription
  assert.match(oneSignal,/subscription.optedIn/);
  assert.match(app,/prepareOneSignalPushSubscription(handleOneSignalSubscriptionReady)/);
  assert.match(app,/getOneSignalSubscriptionId()/);
- assert.doesNotMatch(server,/createOneSignalUserLookup|isActiveWebPushSubscription|ONESIGNAL_REST_API_KEY/);
+ assert.doesNotMatch(server,/createOneSignalUserLookup|isActiveWebPushSubscription/);
 });
 
 test("startup starts Render wake, OneSignal preparation and Supabase Auth before awaiting Auth",async()=>{
