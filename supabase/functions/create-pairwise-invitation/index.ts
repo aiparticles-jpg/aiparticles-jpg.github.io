@@ -25,7 +25,7 @@ function pemBytes(value: string): ArrayBuffer {
 const CREDENTIAL_DOMAIN="voicelink:owner-push-credential:v2:";
 const PERMISSION_DOMAIN="voicelink:push-permission:v2:";
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-async function verifyOwnerCredential(token: unknown, ownerId: string): Promise<boolean> {
+async function verifyEncryptedPushTarget(token: unknown, ownerId: string): Promise<boolean> {
   if(typeof token!=="string"||token.length>4096||!uuid.test(ownerId))return false;
   const parts=token.split(".");
   if(parts.length!==4||parts[0]!=="v2")return false;
@@ -59,10 +59,10 @@ Deno.serve(async req=>{
  const invitationHash=body?.invitation_hash;
  if(typeof invitationHash!=="string"||!/^[0-9a-f]{64}$/.test(invitationHash))
   return json({ok:false,error:"invalid_invitation_hash"},400);
- const pushCredential=body?.push_credential??null;
- if(pushCredential!==null&&!await verifyOwnerCredential(pushCredential,user.id))
-  return json({ok:false,error:"invalid_push_credential"},400);
- const invitationPayload=pushCredential===null?{}:{push_credential:pushCredential};
+ const encryptedPushTarget=body?.encrypted_push_target??null;
+ if(encryptedPushTarget!==null&&!await verifyEncryptedPushTarget(encryptedPushTarget,user.id))
+  return json({ok:false,error:"invalid_encrypted_push_target"},400);
+ const invitationPayload=encryptedPushTarget===null?{}:{encrypted_push_target:encryptedPushTarget};
  if(new TextEncoder().encode(JSON.stringify(invitationPayload)).length>384)
   return json({ok:false,error:"invitation_payload_too_large"},413);
  const admin=createClient(url,service,{auth:{persistSession:false}});
