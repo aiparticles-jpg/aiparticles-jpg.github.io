@@ -330,7 +330,7 @@ export async function deletePairwiseContact(contactSurrogate, sharedSecret = nul
   const deletionId = "contact-delete:" + contactSurrogate;
   const outboxRecords = await requestValue(outboxStore.index("contact_surrogate").getAll(contactSurrogate));
   const sendingMessages = outboxRecords.filter(record =>
-    record.operation !== "delete_contact" && record.status === "sending");
+    record.operation !== "delete_contact" && record.status === "sending" && !record.blocked_at);
   if (sendingMessages.length > 1) {
     tx.abort(); try { await done; } catch {}
     throw new Error("pairwise_outbox_multiple_sending_heads");
