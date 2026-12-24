@@ -53,6 +53,9 @@ test("contact deletion is dispatched by the ordinary per-contact Outbox processo
   assert.doesNotMatch(worker, /retryPairwiseContactDeletions|contactDeletionDrainPromise|contactDeletionAwaitingGeneration/);
   assert.match(worker, /realtimeStatus === "SUBSCRIBED" && !deletingPairwiseSurrogates\.has\(key\)/);
   assert.match(worker, /const outboxAwaitingSubscribe = new Map\(\)/);
+  assert.match(worker, /const remainingOutbox = await listPairwiseOutboxMessages\(contactSurrogate\)/);
+  assert.match(worker, /if \(!remainingOutbox\.some\(item => item\.operation !== "delete_contact" && item\.status === "sending"\)\) \{\s*outboxAwaitingSubscribe\.delete\(contactSurrogate\)/,
+    "discarding a preparing head must not leave a stale retry gate in front of the deletion operation");
   assert.match(worker, /subscribedGeneration <= awaitingGeneration/);
   assert.doesNotMatch(worker, /outboxAwaitingSubscribe\.clear\(\)/,
     "a page reconnect must not retry an ambiguous operation before a newer SUBSCRIBED event");
@@ -87,8 +90,8 @@ test("an already prepared sending message can be retried without the deleted con
   const client = await readFile(new URL("../js/pairwise-inbox-client-v2.mjs", import.meta.url), "utf8");
   assert.match(client, /function validateContactAddress\(/);
   assert.match(client, /const contact = validateContactAddress\(contactInput\)/);
-  assert.match(client, /if \(queued\.status === "preparing"\) validateContact\(contact\)/);
-  assert.match(client, /if \(record\.status === "preparing"\) \{\s*validateContact\(contact\)/);
+  assert.match(client, /if \(queued\.status !== "sending"\)/);
+  assert.match(client, /if \(record\.status === "pending" \|\| record\.status === "preparing"\) \{[\s\S]*?validateContact\(contact\)/);
   assert.match(client, /if \(!isContactBeingDeleted\(\)\)/,
     "an in-flight send must not recreate contact-local delivery or push state after deletion starts");
   assert.match(client, /const deletionQueued = records\.some\(item => item\.operation === "delete_contact"\)/);
