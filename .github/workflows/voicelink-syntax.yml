@@ -40,5 +40,13 @@ jobs:
           node --check OneSignalSDKWorker.js
       - name: Run current Node test suite
         run: node --test tests/*.test.mjs
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Supabase Edge Functions
+        run: |
+          deno check --no-lock supabase/functions/create-pairwise-invitation/index.ts
+          deno check --no-lock supabase/functions/redeem-pairwise-invitation/index.ts
+          deno check --no-lock supabase/functions/submit-pairwise-message/index.ts
       - name: Check Render push permission contract
         run: node backend/scripts/test-push-permission.js
