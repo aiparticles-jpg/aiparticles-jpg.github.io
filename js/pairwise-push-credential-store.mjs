@@ -1,7 +1,7 @@
 const DB_NAME = "voicelink-local-pairwise-v2";
 const DB_VERSION = 1;
 const USER_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const ENCRYPTED_PUSH_TARGET_RE = /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,4096}$/;
+const ENCRYPTED_PUSH_TARGET_RE = /^v2\\.[A-Za-z0-9_-]{16}\\.[A-Za-z0-9_-]{22,4096}\\.[A-Za-z0-9_-]{86}$/;
 
 function openDatabase() {
   return new Promise((resolve, reject) => {
