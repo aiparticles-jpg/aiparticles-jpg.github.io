@@ -1268,6 +1268,7 @@ let sharedInboxPort=null;
 let sharedInboxAuthSubscription=null;
 let sharedInboxDecryptRequestCounter=0;
 const sharedInboxPublishRequests=new Map();
+let pairwiseOutboxNotificationQueue=Promise.resolve();
 async function startSupabaseInbox(){
  if(!state.supabaseUserId){setServiceStatus(els.supabaseStatus,"Нет идентичности");return}
  if(sharedInboxPort)return;
@@ -1308,17 +1309,19 @@ async function startSupabaseInbox(){
       debug("[Pairwise push bootstrap] target response sent; present="+!!signedEncryptedPushTarget+".");
      })();
     }else if(message.type==="PAIRWISE_OUTBOX_SENT"){
-     const contact=await getPairwiseContact(message.contactSurrogate);
-     if(contact&&message.type==="PAIRWISE_OUTBOX_SENT"){
-      if(message.callId&&message.messageType==="call_offer"){
-       void queuePairwiseCallPush(contact,"incoming_call",message.callId,Date.now()+45_000);
-      }else if(message.callId&&message.messageType==="call_cancel"){
-       void queuePairwiseCallPush(contact,"call_cancelled",message.callId,Date.now()+120_000);
-      }else if(message.messageId&&message.messageType==="text"){
-       void sendPairwisePush(contact,"new_message",message.pushCallId,Date.now()+24*60*60*1000)
-        .catch(error=>debug("[pairwise push] Не удалось отправить push сообщения: "+(error.message||String(error))));
+     pairwiseOutboxNotificationQueue=pairwiseOutboxNotificationQueue.then(async()=>{
+      const contact=await getPairwiseContact(message.contactSurrogate);
+      if(contact){
+       if(message.callId&&message.messageType==="call_offer"){
+        void queuePairwiseCallPush(contact,"incoming_call",message.callId,Date.now()+45_000);
+       }else if(message.callId&&message.messageType==="call_cancel"){
+        void queuePairwiseCallPush(contact,"call_cancelled",message.callId,Date.now()+120_000);
+       }else if(message.messageId&&message.messageType==="text"){
+        void sendPairwisePush(contact,"new_message",message.pushCallId,Date.now()+24*60*60*1000)
+         .catch(error=>debug("[pairwise push] Не удалось отправить push сообщения: "+(error.message||String(error))));
+       }
       }
-     }
+     }).catch(error=>debug("[pairwise push] Не удалось обработать подтверждение Outbox: "+(error.message||String(error))));
     }else if(message.type==="PAIRWISE_CALL_STATE_RESULT"||message.type==="PAIRWISE_OUTBOUND_MESSAGE_RESULT"||message.type==="PAIRWISE_CONTACT_DELETE_RESULT"||
        message.type==="PAIRWISE_CONTACT_DELETE_PHASE_RESULT"){
      const pending=sharedInboxPublishRequests.get(message.requestId);
