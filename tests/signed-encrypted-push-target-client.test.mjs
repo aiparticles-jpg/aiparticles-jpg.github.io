@@ -63,7 +63,7 @@ test("OneSignal change events provide this browser's Subscription ID; Render no 
  const app=await readFile(new URL("../js/app.js",import.meta.url),"utf8");
  const server=await readFile(new URL("../backend/server.js",import.meta.url),"utf8");
  const store=await readFile(new URL("../js/pairwise-signed-encrypted-push-target-store.mjs",import.meta.url),"utf8");
- assert.ok(oneSignal.includes('PushSubscription.addEventListener("change"'));
+ assert.ok(oneSignal.includes('subscription.addEventListener("change"'));
  assert.ok(oneSignal.includes("subscription.id"));
  assert.ok(oneSignal.includes("subscription.optedIn"));
  assert.ok(app.includes("prepareOneSignalPushSubscription(handleOneSignalSubscriptionReady)"));
