@@ -37,12 +37,12 @@ async function verifyOwnerCredential(token: unknown, ownerId: string): Promise<b
     return await crypto.subtle.verify({name:"Ed25519"},key,asArrayBuffer(signature),asArrayBuffer(signed));
   } catch { return false; }
 }
-async function signPushPermission(payload: Record<string,unknown>): Promise<string> {
+async function signPushPermission(payload: Record<string,unknown>, allowedSenderUserId: string): Promise<string> {
   const privatePem=Deno.env.get("PUSH_PERMISSION_SIGNING_PRIVATE_KEY");
   if(!privatePem)throw new Error("push_permission_signing_not_configured");
   const encoded=JSON.stringify(payload);
   const key=await crypto.subtle.importKey("pkcs8",pemBytes(privatePem),{name:"Ed25519"},false,["sign"]);
-  const signature=new Uint8Array(await crypto.subtle.sign({name:"Ed25519"},key,asArrayBuffer(new TextEncoder().encode(PERMISSION_DOMAIN+encoded))));
+  const signature=new Uint8Array(await crypto.subtle.sign({name:"Ed25519"},key,asArrayBuffer(new TextEncoder().encode(PERMISSION_DOMAIN+allowedSenderUserId.toLowerCase()+":"+encoded))));
   return "v2."+encodeB64Url(new TextEncoder().encode(encoded))+"."+encodeB64Url(signature);
 }
 
@@ -73,11 +73,10 @@ Deno.serve(async req=>{
  }
  try{
   const permission=await signPushPermission({
-   v:2,purpose:"voicelink-push-permission",aud:"voicelink-render-push",
-   owner_user_id:user.id.toLowerCase(),owner_credential:body.push_credential,
-   allowed_sender_user_id:target.recipient_id.toLowerCase(),
+   v:2,
+   owner_credential:body.push_credential,
    sender_surrogate_for_recipient:body.contact_surrogate
-  });
+  },target.recipient_id);
   payload={...body.payload,push_permission_ciphertext:permission};
  }catch{
   return json({ok:false,error:"push_permission_issuance_failed"},503);
