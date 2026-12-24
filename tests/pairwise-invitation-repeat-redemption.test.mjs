@@ -81,7 +81,10 @@ test("redemption returns pair role and creation status after push permission is 
   assert.doesNotMatch(source, /ownerSubscriptionCiphertext|await open\(|await seal\(/);
   assert.match(source, /local_is_canonical_a:row\.local_is_canonical_a/);
   assert.match(source, /pair_created:row\.pair_created/);
+  assert.match(source, /owner_surrogate_for_redeemer:row\.contact_surrogate/);
   assert.match(source, /sender_surrogate_for_recipient:row\.redeemer_surrogate_for_owner/);
+  assert.match(source, /p_invitation_hash:invitationHash/);
+  assert.doesNotMatch(source, /p_invitation_id:|const invitationId=body\?\.invitation_id/);
   assert.doesNotMatch(source, /p_expected_redeemer_surrogate_for_owner/);
   assert.match(source, /\^\[0-9a-f\]\{16\}\$/);
 });
