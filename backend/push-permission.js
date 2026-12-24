@@ -82,13 +82,11 @@ function validatePushPermissionRequest(body, now, permissionPublicKey, credentia
     const payload = JSON.parse(payloadText);
     const signature = decodeBase64Url(parts[2]);
     if (JSON.stringify(payload) !== payloadText || signature.length !== 64 ||
-        !crypto.verify(null, Buffer.from(PERMISSION_DOMAIN + payloadText, "utf8"), permissionPublicKey, signature)) return null;
-    const expected = ["allowed_sender_user_id","owner_credential","sender_surrogate_for_recipient","v"];
+        !crypto.verify(null, Buffer.from(PERMISSION_DOMAIN + body.user_id.toLowerCase() + ":" + payloadText, "utf8"), permissionPublicKey, signature)) return null;
+    const expected = ["owner_credential","sender_surrogate_for_recipient","v"];
     if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
         Object.keys(payload).sort().join("|") !== expected.join("|") ||
         payload.v !== 2 ||
-        !isUuid(payload.allowed_sender_user_id) ||
-        payload.allowed_sender_user_id.toLowerCase() !== body.user_id.toLowerCase() ||
         typeof payload.sender_surrogate_for_recipient !== "string" ||
         !/^[0-9a-f]{16}$/.test(payload.sender_surrogate_for_recipient)) return null;
     const ownerId = readCredentialOwnerId(payload.owner_credential, aesKeyHex);
