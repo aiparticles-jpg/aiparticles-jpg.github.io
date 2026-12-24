@@ -1,7 +1,7 @@
 import { WebRtcAudio } from "./webrtc.js?v=47";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
 import { saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, listPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=68";
-import { createPairwiseInvitation, inspectPairwiseInvitation, deletePairwiseContactV2 } from "./pairwise-identity-client.mjs?v=17";
+import { createPairwiseInvitation, inspectPairwiseInvitation, deletePairwiseContactV2 } from "./pairwise-identity-client.mjs?v=18";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=3";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=14";
 import { loginOneSignalUser, getOneSignalPushDiagnostics, enableOneSignalPush } from "./onesignal.js?v=12";
@@ -1212,7 +1212,7 @@ async function createContactInvitationNow({expectedRevision=null}={}){
   if(!ownPushCredential&&("Notification" in window)&&Notification.permission==="granted"){
    debug("Render push credential is not cached yet; creating invitation without push bootstrap.");
   }
-  const invitationPackage=await createPairwiseInvitation(getSupabaseClient(),{display_name:displayName||undefined,push_credential:ownPushCredential,user_id:state.supabaseUserId});
+  const invitationPackage=await createPairwiseInvitation(getSupabaseClient(),{display_name:displayName||undefined,push_credential:ownPushCredential});
   // A pairwise contact does not exist until the recipient redeems this invitation.
   // Keep the one-time secret locally and resolve the directional surrogate only
   // after the server confirms that redemption created the link.
