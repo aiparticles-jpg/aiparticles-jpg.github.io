@@ -1438,7 +1438,7 @@ async function saveSelectedContactName(){
    await savePairwiseContact({
     contact_surrogate:contact.contact_surrogate,
     display_name:name,
-    permission_ciphertext:contact.permission_ciphertext,
+    push_credential:contact.permission_ciphertext,
     shared_secret:contact.shared_secret,
     local_is_canonical_a:contact.local_is_canonical_a,
    });
@@ -2123,7 +2123,7 @@ async function sendPairwisePush(contact,event,callId,expiresAt){
  if(!contact?.contact_surrogate||!state.supabaseUserId)return false;
  const latest=await getPairwiseContact(contact.contact_surrogate);
  const permission=latest?.permission_ciphertext||contact.permission_ciphertext;
- if(typeof permission!=="string"||!permission){
+ if(typeof credential!=="string"||!credential||typeof senderSurrogate!=="string"||!senderSurrogate){
   debug("[pairwise push] Нет направленного разрешения для "+contact.contact_surrogate.slice(0,12)+"…; push не отправлен.");
   return false;
  }
@@ -2131,7 +2131,7 @@ async function sendPairwisePush(contact,event,callId,expiresAt){
  if(sessionError||typeof sessionData?.session?.access_token!=="string")throw new Error("Supabase Auth token is unavailable for push delivery.");
  const result=await sendPairwisePushEvent({
   userId:state.supabaseUserId,accessToken:sessionData.session.access_token,
-  permissionCiphertext:permission,event,callId,expiresAt,senderName:getProfileDisplayName()
+  credential,senderSurrogate,event,callId,expiresAt,senderName:getProfileDisplayName()
  });
  debug("[pairwise push] Render принял "+event+" для "+contact.contact_surrogate.slice(0,12)+"…; call_id="+result.call_id+".");
  return true;
