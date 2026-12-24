@@ -111,4 +111,11 @@ export function reducePairwiseCallSignal({ state = null, type, body, direction =
   return { action: "ignore", state: current, reason: "unsupported_transition" };
 }
 
+export function isRestorableIncomingCallState(state, now = Date.now()) {
+  return !!state && typeof state === "object" &&
+    state.direction === "incoming" && state.status === "incoming_ringing" &&
+    typeof state.call_id === "string" && CALL_ID_RE.test(state.call_id) &&
+    Number.isSafeInteger(state.expires_at) && state.expires_at > now;
+}
+
 export const PAIRWISE_CALL_MESSAGE_TYPES = Object.freeze([...CALL_TYPES]);
