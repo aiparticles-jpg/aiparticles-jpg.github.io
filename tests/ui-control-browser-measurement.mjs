@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
 import { chromium, firefox } from "playwright";
 
 const baseURL = process.env.VOICELINK_BASE_URL || "http://127.0.0.1:4173/";
 const viewport = { width: 360, height: 800 };
+const screenshotDir = process.env.SCREENSHOT_DIR || "artifacts/ui-control";
+await mkdir(screenshotDir, { recursive: true });
 const initialSelectors = {
   backButton: "#add-contact-screen-back",
   pasteButton: "#paste-contact",
@@ -135,6 +138,7 @@ async function measure(name, browserType) {
     assert.equal(controls.primaryButton.backgroundColor, "rgb(38, 54, 77)", name + ": disabled Add button must use its dark disabled background");
     assert.equal(controls.primaryButton.color, "rgb(196, 207, 221)", name + ": disabled Add button must use its readable disabled foreground");
 
+    await page.screenshot({ path: `${screenshotDir}/${name.toLowerCase()}.png`, fullPage: true, animations: "disabled" });
     await context.close();
     return { browser: name, viewport, deviceScaleFactor: 2, fontDiagnostics, layoutDiagnostics, controls };
   } finally { await browser.close(); }

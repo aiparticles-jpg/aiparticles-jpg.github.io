@@ -36,3 +36,11 @@ jobs:
           exit 1
       - name: Measure controls in Chromium and Firefox at mobile viewport
         run: node tests/ui-control-browser-measurement.mjs
+      - name: Upload browser screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: voicelink-chromium-firefox-screenshots
+          path: artifacts/ui-control/*.png
+          if-no-files-found: error
+          retention-days: 7
