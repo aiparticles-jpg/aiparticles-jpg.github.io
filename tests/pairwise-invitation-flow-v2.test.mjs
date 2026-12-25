@@ -93,44 +93,21 @@ assert.equal(JSON.stringify(calls[1].args.body).includes(invitation.invitation_i
 assert.equal(JSON.stringify(redeemed).includes("user_id"), false);
 
 const { invitation: repeatInvitation } = await createInvite();
-const oldSecret = "B".repeat(43);
 const existing = {
   contact_surrogate: surrogate,
   local_is_canonical_a: true,
-  shared_secret: oldSecret,
-  own_rsa_public_key: "existing-public-key-marker",
-  peer_proposed_keys: ["C".repeat(43)]
+  shared_secret: "B".repeat(43),
+  own_rsa_public_key: "existing-public-key-marker"
 };
 const existingCalls = [];
 const existingSupabase = { functions: { invoke: async (name, args) => {
   existingCalls.push({ name, args });
-  return { data: args.body.preview
-    ? { ok: true, contact_surrogate: surrogate }
-    : { ok: true, contact_surrogate: surrogate, local_is_canonical_a: true,
-        pair_created: false, permission_ciphertext: permission }, error: null };
-} } };
-const refreshed = await resolveRedeemedPairwiseContact(
-  existingSupabase, repeatInvitation, "Renamed", [existing]
-);
-assert.equal(refreshed.shared_secret, oldSecret);
-assert.equal(refreshed.local_is_canonical_a, true);
-assert.equal(refreshed.own_rsa_public_key, "existing-public-key-marker");
-assert.deepEqual(refreshed.peer_proposed_keys, ["C".repeat(43)]);
-assert.equal(refreshed.permission_ciphertext, permission);
-assert.equal(existingCalls.length, 2);
-
-let missingExistingCalls = 0;
-const missingExistingSupabase = { functions: { invoke: async (name, args) => {
-  missingExistingCalls++;
-  return { data: args.body.preview
-    ? { ok: true, contact_surrogate: surrogate }
-    : { ok: true, contact_surrogate: surrogate, local_is_canonical_a: true,
-        pair_created: false, permission_ciphertext: permission }, error: null };
+  return { data: { ok: true, contact_surrogate: surrogate }, error: null };
 } } };
 await assert.rejects(resolveRedeemedPairwiseContact(
-  missingExistingSupabase, repeatInvitation, "Contact", []
-), /pairwise_existing_contact_local_state_missing/);
-assert.equal(missingExistingCalls, 1, "missing local state must be detected before consuming the invite");
+  existingSupabase, repeatInvitation, "Renamed", [existing]
+), /pairwise_contact_already_exists/);
+assert.equal(existingCalls.length, 1, "an existing pair must be rejected during preview, before redemption");
 
 const payloadParts = invitation.invitation_payload_ciphertext.split(".");
 payloadParts[2] = (payloadParts[2][0] === "A" ? "B" : "A") + payloadParts[2].slice(1);

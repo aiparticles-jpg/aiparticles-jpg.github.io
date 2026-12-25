@@ -125,15 +125,6 @@ test("actual app import function refuses an invitation matching an existing loca
   assert.equal(ui.status, "pairwise_contact_already_exists");
 });
 
-test("actual app refuses the keep-name update path for an existing pair", async () => {
-  const existing = { contact_surrogate: "existing-surrogate", display_name: "Дамир", local_is_canonical_a: true, shared_secret: "own-invite" };
-  const { context, ui } = makeImportContext({ contacts: [existing], redeemedContact: null, invitation: { invitation_id: "own-invite" }, name: "Новое имя" });
-  await runInContext(importSource, context, "importContactFromInput({keepExistingName:true})");
-  assert.equal(ui.saved.length, 0);
-  assert.equal(ui.redemptionCalls, 0);
-  assert.equal(ui.status, "pairwise_contact_already_exists");
-});
-
 test("actual app import function redeems and saves a new contact when its name is free", async () => {
   const newContact = { contact_surrogate: "new-surrogate", display_name: "Новый контакт", local_is_canonical_a: false, shared_secret: "N".repeat(43) };
   const { context, ui } = makeImportContext({ contacts: [], redeemedContact: newContact });
@@ -247,7 +238,7 @@ test("contact import screen exposes the agreed controls and wires real input/but
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   assert.match(html, /id="contact-name-status"[^>]*role="status"/);
   assert.ok(html.includes('id="import-contact"') && html.includes("<span>Сохранить</span>"));
-  assert.ok(html.includes('id="update-contact-keep-name"') && html.includes("Обновить, не меняя имя</button>"));
+  assert.doesNotMatch(html, /update-contact-keep-name|Обновить, не меняя имя/);
 
   assert.ok(app.includes('els.contactName.addEventListener("input",()=>{void refreshContactNameState()});'));
   assert.ok(app.includes('els.importContact.addEventListener("click",()=>{void (async()=>{await requestPushPermissionForAction("add_contact");await importContactFromInput()})()});'));
@@ -288,7 +279,7 @@ test("issued invitation local contact name is stored and applied when the peer l
   assert.match(runtime, /invitationIdToDelete: message\.type === "PAIRWISE_CONTACT_LINKED"/);
   assert.match(runtime, /local-store\.js\?v=82/);
   assert.match(app, /sharedworker-inbox-runtime\.js\?v=140/);
-  assert.match(app, /pairwise-invitation-flow-v2\.mjs\?v=21/);
+  assert.match(app, /pairwise-invitation-flow-v2\.mjs\?v=22/);
 });
 
 test("actual app import accepts an empty name and defers its generated name to local save", async () => {

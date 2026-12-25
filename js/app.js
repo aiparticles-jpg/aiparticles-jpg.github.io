@@ -9,7 +9,7 @@ import { registerOwnSignedEncryptedPushTarget, getCachedOwnSignedEncryptedPushTa
 import { getSupabaseIdentity, getSupabaseClient, submitSupabaseDiagnosticSnapshot } from "./supabase-client.js?v=22";
 import { collectKeyInventory, fingerprintKeyMaterial } from "./key-diagnostics.mjs?v=3";
 import { createPairwiseCallSignalingTransport } from "./pairwise-call-signaling-v2.mjs?v=2";
-import { normalizePairwiseContactName, resolvePairwiseContactNameState, choosePairwiseContactDisplayName, hasPairwiseContactNameConflict } from "./pairwise-contact-name-domain.mjs?v=4";
+import { normalizePairwiseContactName, resolvePairwiseContactNameState, hasPairwiseContactNameConflict } from "./pairwise-contact-name-domain.mjs?v=4";
 import { acquirePairwiseCallTabLock } from "./pairwise-call-lock-v2.mjs?v=3";
 import { createPairwiseOutgoingCallState, isRestorableIncomingCallState } from "./pairwise-call-domain-v2.mjs?v=4";
 import { createDiagnosticEventQueue, DIAGNOSTIC_EVENT_QUEUE_LIMIT } from "./diagnostic-event-queue.mjs?v=1";
@@ -1700,12 +1700,12 @@ async function saveImportedPairwiseContact(contact,displayName,invitationId){
  currentPairwiseInvitation=null;matchingPairwiseContact=null;pairwiseNameConflict=false;pendingRedeemedPairwiseContact=null;
  setContactNameStatus("");
  closeAddContactScreen();clearError();
- debug("Pairwise v2 контакт обновлён/добавлен: "+savedContact.display_name+"; contact_surrogate="+contact.contact_surrogate.slice(0,12)+"…");
+ debug("Pairwise v2 контакт добавлен: "+savedContact.display_name+"; contact_surrogate="+contact.contact_surrogate.slice(0,12)+"…");
  const item=Array.from(els.contactList.querySelectorAll(".contact-list-item[data-peer]")).find(node=>node.dataset.peer===peerId);
  if(item)openContactScreen(item,false,{returnTo:"main"});
  else debug("Pairwise-контакт сохранён, но карточку не удалось открыть автоматически.");
 }
-async function importContactFromInput({keepExistingName=false}={}){
+async function importContactFromInput(){
  if(importingContact||pairwiseNameConflict)return;
  importingContact=true;updateImportContactButton();
  try{
