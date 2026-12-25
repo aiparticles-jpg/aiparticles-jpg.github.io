@@ -857,12 +857,23 @@ try {
   }
 
   async function redeemFreshInvitation(page, invitation, localName, publicName, label) {
+    // The response-name field is intentionally hidden when a profile name exists.
+    // Set the expected public name in the profile, then verify redemption reuses it.
+    await page.locator("#profile-dock-button").click();
+    await page.locator("#profile-screen").waitFor({ state: "visible" });
+    await page.locator("#profile-display-name").fill(publicName);
+    await page.locator("#profile-screen-back").click();
     await page.locator("#add-contact-fab").click();
     await page.locator("#contact-package").fill(invitation);
     await page.locator("#contact-invitation-details").waitFor({ state: "visible", timeout: 10000 });
     await page.locator("#contact-name").fill(localName);
-    await page.locator("#response-display-name-section").waitFor({ state: "visible", timeout: 10000 });
-    await page.locator("#response-display-name").fill(publicName);
+    const responseNameSection = page.locator("#response-display-name-section");
+    if (await responseNameSection.isVisible()) {
+      await page.locator("#response-display-name").fill(publicName);
+    } else {
+      assert.equal(await page.locator("#profile-display-name").inputValue(), publicName,
+        label + " should reuse the saved profile name when the response-name field is hidden.");
+    }
     await screenshot(page, "reinvite-form-" + label.toLowerCase());
     await page.waitForFunction(() => {
       const button = document.querySelector("#import-contact");
