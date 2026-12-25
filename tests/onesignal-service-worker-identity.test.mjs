@@ -44,7 +44,7 @@ test("Service Worker key lookup matches the actual local contact schema", () => 
   assert.match(localStore, /"current_outgoing_secret"/);
   assert.match(source, /contact\.current_outgoing_secret/);
   assert.doesNotMatch(source, /shared_secret|sharedSecret|shared secret/i);
-  const lookup = source.match(/async function vlFindActiveContact\\([\\s\\S]*?\\n\\}/)?.[0] || "";
+  const lookup = source.match(/async function vlFindActiveContact\([\s\S]*?\n\}/)?.[0] || "";
   assert.match(lookup, /currentOutgoingSecretIsString/);
   assert.match(lookup, /currentOutgoingSecretLength/);
   assert.match(lookup, /currentOutgoingSecretFormatValid/);
