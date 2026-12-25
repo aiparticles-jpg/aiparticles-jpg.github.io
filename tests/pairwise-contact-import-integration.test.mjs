@@ -52,10 +52,10 @@ test("actual app refreshContactNameState handles an existing contact without Ref
     state: { existingContact: contact, nameConflict: false }
   });
   await runInContext(refreshSource, context, "refreshContactNameState()");
-  assert.equal(context.matchingPairwiseContact, contact);
-  assert.equal(context.pairwiseNameConflict, false);
-  assert.equal(ui.status, "Этот контакт уже существует под именем «Дамир».");
-  assert.equal(ui.error, false);
+  assert.equal(context.matchingPairwiseContact, null);
+  assert.equal(context.pairwiseNameConflict, true);
+  assert.equal(ui.status, "Этот контакт у вас уже существует.");
+  assert.equal(ui.error, true);
 });
 
 test("actual app refresh resolves an existing pair by server preview when invitation ID changed", async () => {
@@ -71,9 +71,10 @@ test("actual app refresh resolves an existing pair by server preview when invita
     previewSurrogate: "stable-existing-surrogate"
   });
   await runInContext(refreshSource, context, "refreshContactNameState()");
-  assert.equal(context.matchingPairwiseContact, contact);
-  assert.equal(context.pairwiseNameConflict, false);
-  assert.equal(ui.status, "Этот контакт уже существует под именем «Дамир».");
+  assert.equal(context.matchingPairwiseContact, null);
+  assert.equal(context.pairwiseNameConflict, true);
+  assert.equal(ui.status, "Этот контакт у вас уже существует.");
+  assert.equal(ui.error, true);
 });
 
 test("actual app refreshContactNameState fails closed when contact lookup throws", async () => {
@@ -115,20 +116,13 @@ function makeImportContext({ contacts, latestContacts = contacts, redeemedContac
   return { context, ui };
 }
 
-test("actual app import function updates the same contact instead of redeeming again", async () => {
-  const existing = {
-    contact_surrogate: "existing-surrogate",
-        display_name: "Дамир",
-    local_is_canonical_a: true,
-    shared_secret: "own-invite",
-    permission_ciphertext: "encrypted-permission"
-  };
-  const { context, ui } = makeImportContext({ contacts: [existing], redeemedContact: null, invitation: { invitation_id: "own-invite" }, name: "Новое имя" });
+test("actual app import function refuses an invitation matching an existing local secret", async () => {
+  const existing = { contact_surrogate: "existing-surrogate", display_name: "Дамир", local_is_canonical_a: true, shared_secret: "own-invite" };
+  const { context, ui } = makeImportContext({ contacts: [existing], redeemedContact: null, invitation: { invitation_id: "own-invite" } });
   await runInContext(importSource, context, "importContactFromInput()");
   assert.equal(ui.redemptionCalls, 0);
-  assert.equal(ui.saved.length, 1);
-  assert.equal(ui.saved[0].contact, existing);
-  assert.equal(ui.saved[0].displayName, "Новое имя");
+  assert.equal(ui.saved.length, 0);
+  assert.equal(ui.status, "pairwise_contact_already_exists");
 });
 
 test("actual app import function supports keep-existing-name action", async () => {
@@ -151,75 +145,7 @@ test("actual app import function redeems and saves a new contact when its name i
   assert.deepEqual(ui.savedInvitations, ["new-invite"]);
 });
 
-test("actual app passes its local contact snapshot to redemption resolution", async () => {
-  const existing = {
-    contact_surrogate: "stable-existing-surrogate",
-        local_is_canonical_a: false,
-    shared_secret: "S".repeat(43),
-    permission_ciphertext: "old-permission"
-  };
-  const redeemed = {
-    contact_surrogate: "stable-existing-surrogate",
-    local_is_canonical_a: false,
-    shared_secret: "S".repeat(43),
-    permission_ciphertext: "new-permission"
-  };
-  const contacts = [existing];
-  const { context, ui } = makeImportContext({ contacts, redeemedContact: redeemed,
-    invitation: { invitation_id: "repeat-invite" } });
-  await runInContext(importSource, context, "importContactFromInput()");
-  assert.equal(ui.redemptionCalls, 1);
-  assert.equal(ui.resolutionLocalContacts, contacts);
-  assert.equal(ui.saved[0].contact.permission_ciphertext, "new-permission");
-  assert.equal(ui.saved[0].contact.shared_secret, "S".repeat(43));
-});
 
-test("actual app excludes the resolved existing contact from the final name-collision check", async () => {
-  const existing = {
-    contact_surrogate: "stable-existing-surrogate",
-    local_is_canonical_a: false,
-    shared_secret: "S".repeat(43),
-    display_name: "Дамир"
-  };
-  const redeemed = { ...existing, permission_ciphertext: "new-permission" };
-  const { context, ui } = makeImportContext({
-    contacts: [existing],
-    redeemedContact: redeemed,
-    invitation: { invitation_id: "new-invite-for-same-pair" },
-    name: "Дамир"
-  });
-  await runInContext(importSource, context, "importContactFromInput()");
-  assert.equal(ui.saved.length, 1);
-  assert.equal(ui.saved[0].contact.shared_secret, "S".repeat(43));
-  assert.equal(ui.nameConflictArgs[2], "stable-existing-surrogate");
-});
-
-test("actual app rebases a redeemed pair on the latest local E2EE secret before saving", async () => {
-  const existing = {
-    contact_surrogate: "stable-existing-surrogate",
-    local_is_canonical_a: true,
-    shared_secret: "O".repeat(43),
-    permission_ciphertext: "old-permission",
-    display_name: "Дамир"
-  };
-  const redeemed = {
-    contact_surrogate: "stable-existing-surrogate",
-    local_is_canonical_a: true,
-    shared_secret: "N".repeat(43),
-    permission_ciphertext: "new-permission"
-  };
-  const { context, ui } = makeImportContext({
-    contacts: [],
-    latestContacts: [existing],
-    redeemedContact: redeemed,
-    name: "Дамир"
-  });
-  await runInContext(importSource, context, "importContactFromInput()");
-  assert.equal(ui.saved.length, 1);
-  assert.equal(ui.saved[0].contact.shared_secret, "O".repeat(43));
-  assert.equal(ui.saved[0].contact.permission_ciphertext, "new-permission");
-  assert.equal(ui.saved[0].contact.local_is_canonical_a, true);
-});
 
 test("actual app refuses to save an existing pair when its local E2EE secret is missing", async () => {
   const redeemed = {

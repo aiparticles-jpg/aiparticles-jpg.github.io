@@ -51,5 +51,5 @@ try{
  // 6. Name lookup failure must fail closed.
  await setup({contacts:[],name:"Проверка ошибки",lookupFailure:true});
  s=await state();assert.match(s.status,/Не удалось проверить имя контакта/);assert.equal(s.warning,true);assert.equal(s.disabled,true);
- console.log("PASS: Chromium UI interactions — same contact/same name, rename, keep name, new/free, new/occupied/edit, race recheck, lookup failure.");
+ console.log("PASS: Chromium UI interactions — existing-pair blocked, new/free, new/occupied/edit, race recheck, lookup failure.");
 }finally{await browser.close()}
