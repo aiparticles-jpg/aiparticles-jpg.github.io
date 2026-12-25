@@ -1,5 +1,4 @@
 const DB_NAME = "voicelink-local-pairwise-v2";
-const DB_VERSION = 1;
 const HISTORY_LIMIT = 10;
 
 let databasePromise;
@@ -13,7 +12,7 @@ function openDatabase() {
 
   let openingPromise;
   openingPromise = new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    const request = indexedDB.open(DB_NAME);
 
     request.onupgradeneeded = () => {
       const db = request.result;
