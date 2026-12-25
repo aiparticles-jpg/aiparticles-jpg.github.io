@@ -1,0 +1,38 @@
+name: VoiceLink cross-browser control measurements
+
+on:
+  push:
+    paths:
+      - "css/**"
+      - "index.html"
+      - "tests/ui-control-browser-measurement.mjs"
+      - ".github/workflows/ui-control-browser-measurement.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  measure-controls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Playwright browsers
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium firefox
+      - name: Serve VoiceLink
+        run: |
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/voicelink-http.log 2>&1 &
+          echo $! > /tmp/voicelink-http.pid
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4173/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/voicelink-http.log
+          exit 1
+      - name: Measure controls in Chromium and Firefox at mobile viewport
+        run: node tests/ui-control-browser-measurement.mjs
