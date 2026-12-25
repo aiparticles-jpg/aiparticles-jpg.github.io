@@ -90,3 +90,4 @@ jobs:
           done
           VOICELINK_BASE_URL=http://127.0.0.1:4173/ node tests/contact-import-ui.browser.mjs
           VOICELINK_BASE_URL=http://127.0.0.1:4173/ node tests/pairwise-local-store-browser.mjs
+          VOICELINK_BASE_URL=http://127.0.0.1:4173/ node tests/pairwise-invitation-outbox-browser.mjs
