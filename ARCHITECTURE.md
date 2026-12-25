@@ -273,7 +273,7 @@ The recipient Inbox counter is global across a user's contacts and is retained; 
 
 - GitHub Pages publishes the static frontend from `main`.
 - The Render service runs from `backend/`.
-- Supabase Edge Functions and the one-shot clean-install schema/verification SQL are maintained under `supabase/`.
+- Supabase Edge Functions and the canonical current-schema/verification SQL are maintained under `supabase/`; schema changes are applied separately to the existing project before dependent application code is deployed.
 
 
 ## Incoming call restoration and cancellation notifications
