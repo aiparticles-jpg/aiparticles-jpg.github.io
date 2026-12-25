@@ -53,10 +53,10 @@ test("actual app refreshContactNameState handles an existing contact without Ref
     state: { existingContact: contact, nameConflict: false }
   });
   await runInContext(refreshSource, context, "refreshContactNameState()");
-  assert.equal(context.matchingPairwiseContact, null);
-  assert.equal(context.pairwiseNameConflict, true);
-  assert.equal(ui.status, "Этот контакт у вас уже существует.");
-  assert.equal(ui.error, true);
+  assert.equal(context.matchingPairwiseContact, contact);
+  assert.equal(context.pairwiseNameConflict, false);
+  assert.equal(ui.status, "");
+  assert.equal(ui.error, false);
 });
 
 test("actual app refresh recognizes a contact by its invitation fingerprint after key rotation", async () => {
@@ -74,9 +74,10 @@ test("actual app refresh recognizes a contact by its invitation fingerprint afte
     invitation
   });
   await runInContext(refreshSource, context, "refreshContactNameState()");
-  assert.equal(context.pairwiseNameConflict, true);
-  assert.equal(ui.status, "Этот контакт у вас уже существует.");
-  assert.equal(ui.error, true);
+  assert.equal(context.matchingPairwiseContact, contact);
+  assert.equal(context.pairwiseNameConflict, false);
+  assert.equal(ui.status, "");
+  assert.equal(ui.error, false);
   assert.equal(ui.debug.length, 0, "a local fingerprint match must not fall through to a failed server preview");
 });
 
@@ -93,10 +94,10 @@ test("actual app refresh resolves an existing pair by server preview when invita
     previewSurrogate: "stable-existing-surrogate"
   });
   await runInContext(refreshSource, context, "refreshContactNameState()");
-  assert.equal(context.matchingPairwiseContact, null);
-  assert.equal(context.pairwiseNameConflict, true);
-  assert.equal(ui.status, "Этот контакт у вас уже существует.");
-  assert.equal(ui.error, true);
+  assert.equal(context.matchingPairwiseContact, contact);
+  assert.equal(context.pairwiseNameConflict, false);
+  assert.equal(ui.status, "");
+  assert.equal(ui.error, false);
 });
 
 test("actual app refreshContactNameState fails closed when contact lookup throws", async () => {
@@ -116,7 +117,8 @@ function makeImportContext({ contacts, latestContacts = contacts, redeemedContac
     contact: null,
     currentPairwiseInvitation: invitation,
     pendingRedeemedPairwiseContact: null,
-    els: { contactName: { value: name }, contactPackage: { value: "https://example.test/#contact=payload" }, qrStatus: {} },
+    els: { contactName: { value: name }, contactPackage: { value: "https://example.test/#contact=payload" }, qrStatus: {},
+      contactList: { querySelectorAll: () => [{ dataset: { peer: "pairwise:existing-surrogate" } }] } },
     getCurrentSignalingIdentity: async () => ({}),
     decodePairwiseInvitationInput: () => invitation,
     hashPairwiseInvitationId: async id => createHash("sha256").update(id).digest("hex"),
@@ -129,6 +131,14 @@ function makeImportContext({ contacts, latestContacts = contacts, redeemedContac
       keepExistingName ? existingContact.display_name : requestedName,
     resolveRedeemedPairwiseContact: async (...args) => { ui.redemptionCalls++; ui.resolutionLocalContacts = args[3]; return redeemedContact; },
     getSupabaseClient: () => ({}),
+    inspectPairwiseInvitation: async () => null,
+    requestPushPermissionForAction: async action => { ui.pushActions = [...(ui.pushActions || []), action]; },
+    pairwiseUiPeerId: surrogate => "pairwise:" + surrogate,
+    refreshContactOptions: async peerId => { ui.refreshedPeer = peerId; },
+    closeAddContactScreen: () => { ui.closedAdd = true; },
+    openContactScreen: item => { ui.openedPeer = item.dataset.peer; },
+    clearError: () => {},
+    debug: () => {},
     hasPairwiseContactNameConflict: (...args) => { ui.nameConflictArgs = args; return conflict; },
     saveImportedPairwiseContact: async (contact, displayName) => { ui.saved.push({ contact, displayName }); },
     setContactNameStatus: (message, error = false) => { ui.status = message; ui.error = error; },
@@ -146,7 +156,10 @@ test("actual app import function refuses an invitation matching an existing loca
   await runInContext(importSource, context, "importContactFromInput()");
   assert.equal(ui.redemptionCalls, 0);
   assert.equal(ui.saved.length, 0);
-  assert.equal(ui.status, "pairwise_contact_already_exists");
+  assert.equal(ui.status, "");
+  assert.equal(ui.openedPeer, "pairwise:existing-surrogate");
+  assert.equal(ui.closedAdd, true);
+  assert.deepEqual(ui.pushActions || [], []);
 });
 
 test("actual app import function redeems and saves a new contact when its name is free", async () => {
@@ -154,6 +167,7 @@ test("actual app import function redeems and saves a new contact when its name i
   const { context, ui } = makeImportContext({ contacts: [], redeemedContact: newContact });
   await runInContext(importSource, context, "importContactFromInput()");
   assert.equal(ui.redemptionCalls, 1);
+  assert.deepEqual(ui.pushActions, ["add_contact"]);
   assert.equal(ui.saved.length, 1);
   assert.equal(ui.saved[0].contact, newContact);
   assert.equal(ui.saved[0].displayName, "Новый контакт");
@@ -169,7 +183,9 @@ test("actual app rejects a pair that appears locally between redemption and pers
   await runInContext(importSource, context, "importContactFromInput()");
   assert.equal(ui.redemptionCalls, 1);
   assert.equal(ui.saved.length, 0);
-  assert.equal(ui.status, "pairwise_contact_already_exists");
+  assert.equal(ui.openedPeer, "pairwise:racing-surrogate");
+  assert.equal(ui.closedAdd, true);
+  assert.equal(ui.status, "");
 });
 
 test("actual app refuses to save an existing pair when its local E2EE secret is missing", async () => {
@@ -269,7 +285,8 @@ test("contact import screen exposes the agreed controls and wires real input/but
   assert.doesNotMatch(html, /update-contact-keep-name|Обновить, не меняя имя/);
 
   assert.ok(app.includes('els.contactName.addEventListener("input",()=>{void refreshContactNameState()});'));
-  assert.ok(app.includes('els.importContact.addEventListener("click",()=>{void (async()=>{await requestPushPermissionForAction("add_contact");await importContactFromInput()})()});'));
+  assert.ok(app.includes('els.importContact.addEventListener("click",()=>{void importContactFromInput()});'));
+  assert.ok(app.includes('await requestPushPermissionForAction("add_contact");'));
   assert.ok(app.includes("els.importContact.disabled=importingContact||!hasInvitation||pairwiseNameConflict"));
 });
 
@@ -305,8 +322,8 @@ test("issued invitation local contact name is stored and applied when the peer l
   assert.match(resolver, /display_name: match\.invitation\.local_contact_name/);
   assert.match(runtime, /invitationIdToDelete: message\.type === "PAIRWISE_CONTACT_LINKED"/);
   assert.match(runtime, /local-store\.js\?v=88/);
-  assert.match(app, /sharedworker-inbox-runtime\.js\?v=141/);
-  assert.match(app, /pairwise-invitation-flow-v2\.mjs\?v=24/);
+  assert.match(app, /sharedworker-inbox-runtime\.js\?v=142/);
+  assert.match(app, /pairwise-invitation-flow-v2\.mjs\?v=25/);
 });
 
 test("actual app import accepts an empty name and defers its generated name to local save", async () => {
