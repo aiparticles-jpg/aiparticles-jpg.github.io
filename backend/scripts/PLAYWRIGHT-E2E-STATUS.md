@@ -22,7 +22,7 @@ Exercise the published VoiceLink UI in two independent Playwright browser contex
 - Added Playwright screenshot capture and CI artifact upload for screenshots/failure diagnostics.
 
 ## Current state
-The new reverse-invitation/navigation scenario and existing-pair/no-duplicate assertions have been added to `backend/scripts/test-two-user-browser-call.mjs`. The most recent scenario edits are committed, but **the latest Playwright run for this exact revision has not yet been verified**. Do not describe the full E2E as passing until the workflow completes successfully and its logs and screenshots have been inspected.
+The two-user E2E has passed on commit `bc2c1aa2b14129a06962e2bc65f21fbd3b1920f2`, including reverse invitation, repeat invitation, deletion, fresh re-invitation, bidirectional encrypted chat, WebRTC connection, bidirectional audio RTP, and hangup. Its screenshots were downloaded and visually inspected. A further regression assertion then exposed a stale global status label after re-invitation; that assertion failed as intended before the app fix. The app fix is committed as `12d20eb5dc71d6d4da1fde05090df0b3f26428bd`; the E2E rerun `51851886856` is still running at the time of this update. **Do not mark the new status regression green until that rerun completes successfully.**
 
 ## Test protocol
 For every newly discovered defect:
@@ -48,3 +48,22 @@ Append future run IDs, commit SHAs, pass/fail summaries, screenshot artifact IDs
 - Run `51850612313` still failed at the contact-card click described above. The corrected rerun is `51850836265`, commit `7ec57522c2a2926f92e70e8a57a9e57d6acffc07`; it was queued when this note was written. Do not mark the full scenario green until this run completes and its screenshots are inspected.
 - Pages publishing was consolidated into `.github/workflows/deploy-voicelink-pages.yml`, named **VoiceLink Pages — deploy on app changes**. The old manual-only `deploy-pages.yml` and the old recovery workflow were deleted. The new workflow has no manual dispatch; it pushes only on changes to published app files (plus changes to its own workflow file). Version counting is restricted to commits touching published app paths. Successful deployment: run `51850665174`, generated version `2026.12.25-1390`, cache key `cef70e2e77af`.
 - The docs/test-only commit `7ec57522c2a2926f92e70e8a57a9e57d6acffc07` did not trigger a Pages deployment; it triggered only the E2E and syntax workflows.
+
+## 2026-12-26 — mobile E2E, repeat-invite fix, and stale deletion-status regression
+
+- The two-user Playwright contexts now emulate a phone viewport: 360×800 CSS px, device scale factor 2, `isMobile: true`, and touch enabled. This is Chromium mobile emulation, not a physical Android device.
+- E2E run `51851241142` on app-fix commit `bc2c1aa2b14129a06962e2bc65f21fbd3b1920f2` passed. It exercised:
+  - A creates an invitation, returns home; B creates a separate invitation; A redeems B's invitation; both sides store the pair and B receives A's public name.
+  - Reverse redemption and repeated invitation for an existing pair, with exactly one local contact per side.
+  - Bidirectional encrypted chat; no peer raw Auth UUID in pairwise IndexedDB.
+  - Incoming-call event; both RTCPeerConnections connected; bidirectional audio RTP counters advanced with live local/remote tracks; hangup closed both connections.
+  - Independent local deletion; the peer's contact remained; both deletion Outboxes drained.
+  - Fresh invitation after both deletions created new directional surrogates and propagated the new display name; both contacts survived reload.
+- Screenshot artifact `17874450390` (run `51851241142`) was downloaded and visually inspected at mobile dimensions. The screenshots show the invitation/redemption forms, contact cards, deletion confirmations, restored contact, and repeated-invitation path.
+- That visual inspection showed the contact screen still displaying the global status title **“Контакт удалён”** after the pair had been re-created. The earlier E2E assertions checked contact records and duplicate counts but not this stale status text.
+- Added a regression assertion to `backend/scripts/test-two-user-browser-call.mjs` to require that neither user continues to display “Контакт удалён” after a fresh pair has been created.
+- Red confirmation: run `51851744481`, commit `d1326b347b5fa971c05bc653b4e6c06e91530e36`, failed exactly at that new assertion. The observed value was `Контакт удалён` for User A even though the new contact record existed and the Inbox trace showed `PAIRWISE_CONTACT_LINKED` decrypted, validated, and processed.
+- Root cause: contact deletion sets a persistent global call/status panel label. Re-creating a contact refreshed the local contact list but did not clear this old deletion label.
+- Fix: commit `12d20eb5dc71d6d4da1fde05090df0b3f26428bd` resets the stale deletion status to “Локальная идентичность готова” when `refreshContactOptions` sees that contacts exist again. It does not clear the deletion label while the local contact list remains empty.
+- Post-fix checks: Pages deployment run `51851886767` succeeded; syntax/type-check run `51851886789` succeeded; contact-import regression workflow `51851886805` succeeded; Chromium startup smoke test `51851886837` succeeded. Two-user E2E rerun `51851886856` was still in progress at the time of this note.
+- The repeat-invitation app bug was independently reproduced by the earlier failing E2E run `51850836265` and fixed in `bc2c1aa2b14129a06962e2bc65f21fbd3b1920f2`: matching the existing local pair surrogate is sufficient; a new invitation's hash must not be required to match a previously redeemed invitation hash.
