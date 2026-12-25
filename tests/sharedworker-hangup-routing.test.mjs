@@ -62,7 +62,7 @@ test("pairwise contact import uses stable identity, normalized names, and fail-c
   assert.match(contactNameDomain, /normalize\("NFC"\)/);
   assert.match(contactNameDomain, /toLocaleLowerCase\("ru-RU"\)/);
   assert.doesNotMatch(app, /Этот контакт у вас уже существует/);
-  assert.match(app, /openExistingPairwiseContact\(existingByPair\)/);
+  assert.match(app, /openExistingPairwiseContact(refreshed||existingByPair)/);
   assert.match(app, /Контакт с таким именем уже существует\./);
   assert.match(localStore, /record\.push_bootstrap_sent_at = existing\.push_bootstrap_sent_at/);
   assert.match(localStore, /existing\?\.last_interaction_at/);
