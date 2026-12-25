@@ -1587,18 +1587,20 @@ async function deleteSelectedContact(){
  let ownInvitationUrlToClear=null;
  try{
   const contact=await getPairwiseContact(contactSurrogate);
-  if(typeof contact?.current_outgoing_secret==="string"){
+  if(typeof contact?.invitation_hash==="string"){
    try{
     const ownInvitationUrl=await getMyInvitation();
-    if(ownInvitationUrl&&decodePairwiseInvitationInput(ownInvitationUrl).invitation_id===contact.current_outgoing_secret)
-     ownInvitationUrlToClear=ownInvitationUrl;
+    if(ownInvitationUrl){
+     const ownInvitationId=decodePairwiseInvitationInput(ownInvitationUrl).invitation_id;
+     if(await hashPairwiseInvitationId(ownInvitationId)===contact.invitation_hash)ownInvitationUrlToClear=ownInvitationUrl;
+    }
    }catch{}
   }
   if(sharedInboxTransportActive&&sharedInboxPort){
    workerBlocked=true;
    await setPairwiseContactDeletionPhase("BEGIN_DELETE_PAIRWISE_CONTACT",contactSurrogate);
   }
-  await deletePairwiseContactInWorker(contactSurrogate,contact?.current_outgoing_secret||null,ownInvitationUrlToClear);
+  await deletePairwiseContactInWorker(contactSurrogate,ownInvitationUrlToClear);
   localDeleted=true;
   workerBlocked=false;
   await refreshContactOptions();
@@ -1684,7 +1686,7 @@ async function saveImportedPairwiseContact(contact,displayName,invitationId){
  const record={contact_surrogate:contact.contact_surrogate,display_name:displayName,
   invitation_hash:invitationHash};
  for(const key of [
-  "permission_ciphertext","current_outgoing_secret","local_is_canonical_a","current_outgoing_secret",
+  "permission_ciphertext","current_outgoing_secret","local_is_canonical_a",
   "peer_proposed_keys","own_rsa_public_key","own_rsa_private_key","own_rsa_private_keys",
   "peer_rsa_public_key","pending_rotation_secret","pending_rotation_header",
   "pending_outgoing_secret","pending_outgoing_rsa_public_key","pending_outgoing_rsa_private_key","outgoing_rotation_required",
@@ -2290,9 +2292,9 @@ async function setPairwiseContactDeletionPhase(type,contactSurrogate){
   catch(error){clearTimeout(timeout);sharedInboxPublishRequests.delete(requestId);reject(error);}
  });
 }
-async function deletePairwiseContactInWorker(contactSurrogate,symmetricKey=null,ownInvitationUrlToClear=null){
+async function deletePairwiseContactInWorker(contactSurrogate,ownInvitationUrlToClear=null){
  if(!sharedInboxTransportActive||!sharedInboxPort){
-  const deleted=await deletePairwiseContact(contactSurrogate,symmetricKey,ownInvitationUrlToClear);
+  const deleted=await deletePairwiseContact(contactSurrogate,ownInvitationUrlToClear);
   void startSupabaseInbox().catch(error=>debug("[pairwise deletion] Не удалось запустить синхронизацию Outbox: "+(error.message||String(error))));
   return deleted;
  }
@@ -2300,7 +2302,7 @@ async function deletePairwiseContactInWorker(contactSurrogate,symmetricKey=null,
  return new Promise((resolve,reject)=>{
   const timeout=setTimeout(()=>{sharedInboxPublishRequests.delete(requestId);reject(new Error("SharedWorker не подтвердил удаление контакта."));},30000);
   sharedInboxPublishRequests.set(requestId,{resolve,reject,timeout});
-  try{sharedInboxPort.postMessage({type:"DELETE_PAIRWISE_CONTACT",requestId,contactSurrogate,symmetricKey,ownInvitationUrlToClear,localUserId:state.supabaseUserId});}
+  try{sharedInboxPort.postMessage({type:"DELETE_PAIRWISE_CONTACT",requestId,contactSurrogate,ownInvitationUrlToClear,localUserId:state.supabaseUserId});}
   catch(error){clearTimeout(timeout);sharedInboxPublishRequests.delete(requestId);reject(error);}
  });
 }
