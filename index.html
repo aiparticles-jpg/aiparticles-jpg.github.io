@@ -43,7 +43,7 @@
     <header class="topbar">
       <button id="brand-about" class="brand brand-button" type="button" aria-label="О приложении Voice Link">
         <span class="brand-mark">V</span>
-        <span class="brand-copy"><span class="brand-name">voice<span class="brand-light">link</span></span><small id="app-version" class="brand-version">Версия 2026.12.25-1212</small></span>
+        <span class="brand-copy"><span class="brand-name">voice<span class="brand-light">link</span></span><small id="app-version" class="brand-version">Версия 2026.12.25-1215</small></span>
       </button>
       <div class="topbar-actions">
         <details id="header-menu" class="header-menu">
@@ -289,13 +289,13 @@
           <ul id="camera-devices-list" class="camera-devices-list"><li>Нажмите «Обновить».</li></ul>
         </section>
         <section class="event-log-panel primary-event-log" aria-labelledby="event-log-title">
-          <div class="panel-heading"><h2 id="event-log-title" class="contact-edit-screen-title">Журнал событий</h2><button id="copy-debug-log" class="button button-secondary log-copy-button" type="button" title="Скопировать журнал событий">Копировать</button></div>
+          <div class="panel-heading"><h2 id="event-log-title" class="contact-edit-screen-title">Журнал событий</h2><span class="contacts-search diagnostic-log-search"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg><input id="debug-log-search" type="search" placeholder="Поиск" aria-label="Поиск по журналу событий" autocomplete="off"><button id="debug-log-search-clear" class="contacts-search-clear hidden" type="button" aria-label="Очистить поиск" title="Очистить поиск">×</button></span><button id="copy-debug-log" class="button button-secondary log-copy-button" type="button" title="Скопировать журнал событий">Копировать</button></div>
           <div class="debug-meta" hidden>Канал: <code id="debug-url">Supabase</code></div>
           <div class="debug-meta" hidden>Состояние: <strong id="debug-state">—</strong></div>
           <pre id="debug-log" class="debug-log">Ожидаем подключения. Здесь появятся события защищённого канала.</pre>
         </section>
         <section class="event-log-panel secondary-event-log" aria-labelledby="sw-event-log-title">
-          <div class="panel-heading"><h2 id="sw-event-log-title" class="contact-edit-screen-title">Журнал фонового обработчика</h2><button id="copy-sw-debug-log" class="button button-secondary log-copy-button" type="button" title="Скопировать журнал фонового обработчика">Копировать</button></div>
+          <div class="panel-heading"><h2 id="sw-event-log-title" class="contact-edit-screen-title">Журнал фонового обработчика</h2><span class="contacts-search diagnostic-log-search"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg><input id="sw-debug-log-search" type="search" placeholder="Поиск" aria-label="Поиск по журналу фонового обработчика" autocomplete="off"><button id="sw-debug-log-search-clear" class="contacts-search-clear hidden" type="button" aria-label="Очистить поиск" title="Очистить поиск">×</button></span><button id="copy-sw-debug-log" class="button button-secondary log-copy-button" type="button" title="Скопировать журнал фонового обработчика">Копировать</button></div>
           <pre id="sw-debug-log" class="debug-log">Ожидаем событий Service Worker.</pre>
         </section>
         <section class="event-log-panel service-availability-panel" aria-label="Статусы сервисов">
@@ -396,6 +396,6 @@
     })();
   </script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script type="module" src="./js/bootstrap.js?v=114"></script>
+  <script type="module" src="./js/bootstrap.js?v=115"></script>
 </body>
 </html>
