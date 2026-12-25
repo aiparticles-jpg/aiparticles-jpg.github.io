@@ -12,6 +12,32 @@ try{
   const store=await import("/js/local-store.js?fresh-install-test=1");
   const contactsBefore=await store.getLocalPairwiseContacts();
   const invitationsBefore=await store.listIssuedPairwiseInvitations();
+  const legacyKey="Q".repeat(43);
+  const legacyDb=await req(indexedDB.open("voicelink-local-pairwise-v2"));
+  const legacyWrite=legacyDb.transaction("pairwise_contacts","readwrite");
+  legacyWrite.objectStore("pairwise_contacts").put({
+    contact_surrogate:"eeeeeeeeeeeeeeee",display_name:"Legacy field migration",
+    shared_secret:legacyKey,shared_secret_created_at:123456789
+  });
+  await new Promise((resolve,reject)=>{legacyWrite.oncomplete=resolve;legacyWrite.onerror=()=>reject(legacyWrite.error);legacyWrite.onabort=()=>reject(legacyWrite.error)});
+  legacyDb.close();
+  const migratedLegacy=await store.getPairwiseContact("eeeeeeeeeeeeeeee");
+  const legacyVerifyDb=await req(indexedDB.open("voicelink-local-pairwise-v2"));
+  const legacyVerifyTx=legacyVerifyDb.transaction("pairwise_contacts","readonly");
+  const legacyStored=await req(legacyVerifyTx.objectStore("pairwise_contacts").get("eeeeeeeeeeeeeeee"));
+  legacyVerifyDb.close();
+  const legacyKeyMigrated=migratedLegacy.current_outgoing_secret===legacyKey&&
+    migratedLegacy.outgoing_key_created_at===123456789&&
+    !Object.hasOwn(migratedLegacy,"shared_secret")&&
+    legacyStored.current_outgoing_secret===legacyKey&&
+    legacyStored.outgoing_key_created_at===123456789&&
+    !Object.hasOwn(legacyStored,"shared_secret")&&
+    !Object.hasOwn(legacyStored,"shared_secret_created_at");
+  const legacyCleanupDb=await req(indexedDB.open("voicelink-local-pairwise-v2"));
+  const legacyCleanupTx=legacyCleanupDb.transaction("pairwise_contacts","readwrite");
+  legacyCleanupTx.objectStore("pairwise_contacts").delete("eeeeeeeeeeeeeeee");
+  await new Promise((resolve,reject)=>{legacyCleanupTx.oncomplete=resolve;legacyCleanupTx.onerror=()=>reject(legacyCleanupTx.error);legacyCleanupTx.onabort=()=>reject(legacyCleanupTx.error)});
+  legacyCleanupDb.close();
   const db=await req(indexedDB.open("voicelink-local-pairwise-v2"));
   const expected=["invitations","meta","pairwise_call_history","pairwise_contacts","pairwise_conversation","pairwise_inbox_pending","pairwise_meta","pairwise_outbox","pairwise_pending_call_cancel","pairwise_quarantine","pairwise_sequence","pairwise_transport_sequence"];
   const names=[...db.objectStoreNames].sort();
@@ -133,7 +159,7 @@ try{
   const rotationPeer=await rotationKeys.createPairwiseRsaKeyPair();
   const rotationContact=await store.savePairwiseContact({
     contact_surrogate:"abcdef0123456789",display_name:"Rotation test",
-    current_outgoing_secret:previousSymmetricKey,current_outgoing_secret:previousSymmetricKey,
+    current_outgoing_secret:previousSymmetricKey,
     peer_proposed_keys:[previousSymmetricKey],local_is_canonical_a:true,
     own_rsa_public_key:rotationLocal.publicKey,own_rsa_private_key:rotationLocal.privateKey,
     own_rsa_private_keys:[{public_key:rotationLocal.publicKey,private_key:rotationLocal.privateKey}],
@@ -302,7 +328,7 @@ try{
   const ownInvitationAfterMismatch=await store.getMyInvitation();
   const contactsAfter=await store.getLocalPairwiseContacts();
   const invitationsAfter=await store.listIssuedPairwiseInvitations();
-  return {version,names,expected,counts,signedEncryptedPushTargetRead,generatedNames,customName:customName.display_name,afterCustom:afterCustom.display_name,afterOccupied:afterOccupied.display_name,generatedOneDeleted,afterGeneratedDelete:afterGeneratedDelete.display_name,invitationFingerprintPreserved,contactsBefore:contactsBefore.length,invitationsBefore:invitationsBefore.length,
+  return {version,names,expected,counts,signedEncryptedPushTargetRead,legacyKeyMigrated,generatedNames,customName:customName.display_name,afterCustom:afterCustom.display_name,afterOccupied:afterOccupied.display_name,generatedOneDeleted,afterGeneratedDelete:afterGeneratedDelete.display_name,invitationFingerprintPreserved,contactsBefore:contactsBefore.length,invitationsBefore:invitationsBefore.length,
     saved:saved.contact_surrogate,invitationsWithContact:invitationsWithContact.length,savedInvitationName,creatorKeyStored,deletedCreatorInvitation,creatorInvitationAfterDelete,deleted,
     lifecycle:{initialStatus:initialQueue.status,initialBody:initialQueue.body.text,sendingFromPendingRejected,preparingStatus:preparing.status,preparedStatus:prepared.status,preparedBody:prepared.body.text,preparedHasPayload:!!prepared.payload,sendingStatus:sending.status,sendingBody:sendingQueue.body.text,sendingTarget:sendingQueue.signed_encrypted_push_target,rePreparingStatus:rePreparing.status,resetStatus:resetQueue.status,resetBody:resetQueue.body.text,resetHasPayload:!!resetQueue.payload,resetHasTarget:!!resetQueue.signed_encrypted_push_target,preparedAgainStatus:preparedAgain.status,sendingAgainStatus:sendingAgain.status,finalBody:finalLifecycleQueue.body.text,finalHasPayload:!!finalLifecycleQueue.payload,finalHasTarget:!!finalLifecycleQueue.signed_encrypted_push_target},
     retryLifecycle:{queued:queuedForRetry.queued,firstStatus:firstAttempt[0]?.status,afterRejectStatus:afterDefinitiveReject.status,afterRejectBody:afterDefinitiveReject.body.text,afterRejectHasPayload:!!afterDefinitiveReject.payload,afterRejectHasTarget:!!afterDefinitiveReject.signed_encrypted_push_target,sequenceAfterReject:afterDefinitiveReject.sequence,senderSeqAfterReject:afterDefinitiveReject.sender_seq,secondStatus:secondAttempt[0]?.status,afterAmbiguousStatus:afterAmbiguous.status,afterAmbiguousBody:afterAmbiguous.body.text,afterAmbiguousHasPayload:!!afterAmbiguous.payload,afterAmbiguousTarget:afterAmbiguous.signed_encrypted_push_target,thirdStatus:thirdAttempt[0]?.status,targetRequests,submissions:submissions.map(item=>({name:item.name,payload:item.body.payload.data,sender_seq:item.body.sender_seq,target:item.body.signed_encrypted_push_target})),queueAfterSuccess:afterSuccessfulRetry.length},
@@ -333,6 +359,7 @@ try{
  assert.deepEqual(result.names,result.expected);
  assert.ok(result.counts.every(count=>count===0),"fresh database must not contain migrated records");
  assert.equal(result.contactsBefore,0);
+ assert.equal(result.legacyKeyMigrated,true,"legacy local key fields must be atomically renamed to directional outgoing-key fields");
  assert.equal(result.invitationsBefore,0);
  assert.equal(result.saved,"0123456789abcdef");
  assert.equal(result.invitationsWithContact,1);
