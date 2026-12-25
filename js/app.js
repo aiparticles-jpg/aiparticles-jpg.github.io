@@ -1,9 +1,9 @@
 import { WebRtcAudio } from "./webrtc.js?v=49";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
-import { initializeLocalStore, saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, getPairwiseCallState, getLocalPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=73";
-import { createPairwiseInvitation, inspectPairwiseInvitation, hashPairwiseInvitationId } from "./pairwise-identity-client.mjs?v=23";
+import { initializeLocalStore, saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, getPairwiseCallState, getLocalPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=74";
+import { createPairwiseInvitation, inspectPairwiseInvitation, hashPairwiseInvitationId } from "./pairwise-identity-client.mjs?v=24";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=4";
-import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=17";
+import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=18";
 import { loginOneSignalUser, getOneSignalPushDiagnostics, getOneSignalSubscriptionId, prepareOneSignalPushSubscription, enableOneSignalPush } from "./onesignal.js?v=13";
 import { registerOwnSignedEncryptedPushTarget, getCachedOwnSignedEncryptedPushTarget } from "./signed-encrypted-push-target-client.mjs?v=3";
 import { getSupabaseIdentity, getSupabaseClient, submitSupabaseDiagnosticSnapshot } from "./supabase-client.js?v=22";
