@@ -65,7 +65,7 @@ test("actual app refresh recognizes a contact by its invitation fingerprint afte
   const contact = {
     contact_surrogate: "rotated-existing-surrogate",
     display_name: "Дамир",
-    shared_secret: "R".repeat(43),
+    current_outgoing_secret: "R".repeat(43),
     invitation_hash: invitationHash
   };
   const { context, ui } = makeRefreshContext({
@@ -141,7 +141,7 @@ function makeImportContext({ contacts, latestContacts = contacts, redeemedContac
 
 test("actual app import function refuses an invitation matching an existing local fingerprint", async () => {
   const invitationHash = createHash("sha256").update("own-invite").digest("hex");
-  const existing = { contact_surrogate: "existing-surrogate", display_name: "Дамир", local_is_canonical_a: true, shared_secret: "rotated-key", invitation_hash: invitationHash };
+  const existing = { contact_surrogate: "existing-surrogate", display_name: "Дамир", local_is_canonical_a: true, current_outgoing_secret: "rotated-key", invitation_hash: invitationHash };
   const { context, ui } = makeImportContext({ contacts: [existing], redeemedContact: null, invitation: { invitation_id: "own-invite" } });
   await runInContext(importSource, context, "importContactFromInput()");
   assert.equal(ui.redemptionCalls, 0);
@@ -150,7 +150,7 @@ test("actual app import function refuses an invitation matching an existing loca
 });
 
 test("actual app import function redeems and saves a new contact when its name is free", async () => {
-  const newContact = { contact_surrogate: "new-surrogate", display_name: "Новый контакт", local_is_canonical_a: false, shared_secret: "N".repeat(43) };
+  const newContact = { contact_surrogate: "new-surrogate", display_name: "Новый контакт", local_is_canonical_a: false, current_outgoing_secret: "N".repeat(43) };
   const { context, ui } = makeImportContext({ contacts: [], redeemedContact: newContact });
   await runInContext(importSource, context, "importContactFromInput()");
   assert.equal(ui.redemptionCalls, 1);
@@ -163,8 +163,8 @@ test("actual app import function redeems and saves a new contact when its name i
 
 
 test("actual app rejects a pair that appears locally between redemption and persistence", async () => {
-  const redeemed = { contact_surrogate: "racing-surrogate", local_is_canonical_a: true, shared_secret: "N".repeat(43) };
-  const existing = { contact_surrogate: "racing-surrogate", local_is_canonical_a: true, shared_secret: "O".repeat(43) };
+  const redeemed = { contact_surrogate: "racing-surrogate", local_is_canonical_a: true, current_outgoing_secret: "N".repeat(43) };
+  const existing = { contact_surrogate: "racing-surrogate", local_is_canonical_a: true, current_outgoing_secret: "O".repeat(43) };
   const { context, ui } = makeImportContext({ contacts: [], latestContacts: [existing], redeemedContact: redeemed });
   await runInContext(importSource, context, "importContactFromInput()");
   assert.equal(ui.redemptionCalls, 1);
@@ -190,7 +190,7 @@ test("actual app refuses to save an existing pair when its local E2EE secret is 
 });
 
 test("actual app import function refuses a name occupied after redemption and keeps the redeemed result pending", async () => {
-  const newContact = { contact_surrogate: "new-surrogate", local_is_canonical_a: false, shared_secret: "N".repeat(43) };
+  const newContact = { contact_surrogate: "new-surrogate", local_is_canonical_a: false, current_outgoing_secret: "N".repeat(43) };
   const { context, ui } = makeImportContext({ contacts: [], redeemedContact: newContact, conflict: true });
   await runInContext(importSource, context, "importContactFromInput()");
   assert.equal(ui.redemptionCalls, 1);
@@ -205,7 +205,7 @@ test("actual app save helper persists the invitation fingerprint even when redem
   const contact = {
     contact_surrogate: "a".repeat(16),
     permission_ciphertext: "encrypted-permission",
-    shared_secret: "B".repeat(43),
+    current_outgoing_secret: "B".repeat(43),
     local_is_canonical_a: true,
   };
   const ui = { savedRecord: null };
@@ -234,10 +234,10 @@ test("actual app save helper persists the invitation fingerprint even when redem
   await runInContext(saveSource, context, 'saveImportedPairwiseContact(contact, "Новое имя", "C".repeat(43))');
   assert.deepEqual(
     Object.keys(ui.savedRecord).sort(),
-    ["contact_surrogate", "display_name", "invitation_hash", "local_is_canonical_a", "permission_ciphertext", "shared_secret"].sort()
+    ["contact_surrogate", "display_name", "invitation_hash", "local_is_canonical_a", "permission_ciphertext", "current_outgoing_secret"].sort()
   );
   assert.equal(ui.savedRecord.permission_ciphertext, "encrypted-permission");
-  assert.equal(ui.savedRecord.shared_secret, "B".repeat(43));
+  assert.equal(ui.savedRecord.current_outgoing_secret, "B".repeat(43));
   assert.equal(ui.savedRecord.invitation_hash, createHash("sha256").update("C".repeat(43)).digest("hex"));
   assert.equal(JSON.stringify(ui.savedRecord).includes("C".repeat(43)), false);
   assert.equal(ui.savedRecord.local_is_canonical_a, true);
@@ -280,7 +280,7 @@ test("local-store update merges existing credentials and push bootstrap state in
   assert.ok(start >= 0 && end > start, "savePairwiseContact implementation must exist");
   const implementation = store.slice(start, end);
   assert.ok(implementation.includes("existing?.permission_ciphertext"));
-  assert.ok(implementation.includes("existing?.shared_secret"));
+  assert.ok(implementation.includes("existing?.current_outgoing_secret"));
   assert.ok(implementation.includes('record.invitation_hash = contact.invitation_hash'));
   assert.ok(implementation.includes("existing?.local_is_canonical_a"));
   assert.ok(!implementation.includes("invitation_key_hash"));
@@ -310,7 +310,7 @@ test("issued invitation local contact name is stored and applied when the peer l
 });
 
 test("actual app import accepts an empty name and defers its generated name to local save", async () => {
-  const newContact = { contact_surrogate: "new-surrogate", local_is_canonical_a: false, shared_secret: "N".repeat(43) };
+  const newContact = { contact_surrogate: "new-surrogate", local_is_canonical_a: false, current_outgoing_secret: "N".repeat(43) };
   const { context, ui } = makeImportContext({ contacts: [], redeemedContact: newContact, name: "" });
   await runInContext(importSource, context, "importContactFromInput()");
   assert.equal(ui.redemptionCalls, 1);
