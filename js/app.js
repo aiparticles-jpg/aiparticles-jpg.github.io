@@ -1729,6 +1729,10 @@ async function saveImportedPairwiseContact(contact,displayName,invitationId,resp
  }
  debug("[pairwise contact link] saving local contact; surrogate="+contact.contact_surrogate+"; displayNamePresent="+!!displayName+"; displayNameLength="+String(displayName||"").length+".");
  const savedContact=await savePairwiseContact(record,{generateDisplayNameIfEmpty:true});
+ if(els.saveResponseDisplayName.checked&&responseDisplayName){
+  els.profileDisplayName.value=responseDisplayName;
+  persistProfileDisplayName();
+ }
  debug("[pairwise contact link] local save verified; displayNamePresent="+(typeof savedContact.display_name==="string"&&!!savedContact.display_name.trim())+"; displayNameLength="+String(savedContact.display_name||"").length+"; matchesRequested="+(savedContact.display_name===displayName)+".");
  const linkBody={invitation_id:invitationId};
  if(responseDisplayName)linkBody.display_name=responseDisplayName;
