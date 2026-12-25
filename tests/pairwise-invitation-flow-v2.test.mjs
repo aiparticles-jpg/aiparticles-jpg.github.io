@@ -75,6 +75,7 @@ assert.match(redeemed.shared_secret, /^[A-Za-z0-9_-]{43}$/);
 assert.equal(redeemed.current_outgoing_secret, redeemed.shared_secret);
 assert.deepEqual(redeemed.peer_proposed_keys, [invitation.invitation_id]);
 assert.equal(redeemed.pending_rotation_secret, invitation.invitation_id);
+assert.equal(redeemed.outgoing_rotation_required, true);
 assert.equal(redeemed.peer_rsa_public_key, invitation.creator_key_material.publicKey);
 assert.equal(redeemed.pending_rotation_header.new_public_key, redeemed.own_rsa_public_key);
 assert.equal(redeemed.own_rsa_private_keys.length, 1);
