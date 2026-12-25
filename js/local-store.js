@@ -240,7 +240,7 @@ function validatePairwiseRsaPrivateKeys(value) {
 
 
 
-export async function savePairwiseContact(contact) {
+export async function savePairwiseContact(contact, { generateDisplayNameIfEmpty = false } = {}) {
   if (!contact || typeof contact !== "object" || Array.isArray(contact)) throw new TypeError("A pairwise contact object is required.");
   const allowedKeys = new Set([
     "contact_surrogate", "display_name", "permission_ciphertext", "shared_secret", "local_is_canonical_a",
@@ -329,7 +329,22 @@ export async function savePairwiseContact(contact) {
   const record = { ...(existing || {}), contact_surrogate: contact.contact_surrogate,
     created_at: existing?.created_at || new Date().toISOString(), updated_at: new Date().toISOString(),
     ...(existing?.last_interaction_at ? { last_interaction_at: existing.last_interaction_at } : {}) };
-  const displayName = contact.display_name === undefined ? existing?.display_name : (contact.display_name || undefined);
+  let displayName = contact.display_name === undefined ? existing?.display_name : (contact.display_name || undefined);
+  if (!existing && generateDisplayNameIfEmpty && !displayName) {
+    const contacts = await requestValue(store.getAll());
+    const generatedNamePattern = /^Без имени\s+(\d+)$/i;
+    let highestNumber = contacts.reduce((highest, item) => {
+      const match = generatedNamePattern.exec(String(item.display_name || "").trim());
+      return match ? Math.max(highest, Number(match[1]) || 0) : highest;
+    }, 0);
+    const normalizedNames = new Set(contacts.map(item =>
+      String(item.display_name || "").normalize("NFC").trim().toLocaleLowerCase("ru-RU")
+    ));
+    do {
+      highestNumber++;
+      displayName = "Без имени " + highestNumber;
+    } while (normalizedNames.has(displayName.normalize("NFC").toLocaleLowerCase("ru-RU")));
+  }
   const permission = contact.permission_ciphertext === undefined ? existing?.permission_ciphertext : (contact.permission_ciphertext || undefined);
   const sharedSecret = contact.shared_secret === undefined ? existing?.shared_secret : (contact.shared_secret || undefined);
   const canonicalRole = contact.local_is_canonical_a === undefined ? existing?.local_is_canonical_a : contact.local_is_canonical_a;
