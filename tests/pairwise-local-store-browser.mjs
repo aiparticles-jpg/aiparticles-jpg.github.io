@@ -111,7 +111,7 @@ try{
     peer_proposed_keys:[rotationSecret],local_is_canonical_a:true,
     own_rsa_public_key:rotationLocal.publicKey,own_rsa_private_key:rotationLocal.privateKey,
     own_rsa_private_keys:[{public_key:rotationLocal.publicKey,private_key:rotationLocal.privateKey}],
-    peer_rsa_public_key:rotationPeer.publicKey
+    peer_rsa_public_key:rotationPeer.publicKey,outgoing_rotation_required:true
   });
   const rotationQueued=await client.queueAndSubmitPairwiseMessageV2(
     {rpc:async()=>({data:null,error:null})},rotationContact,"text",
@@ -215,7 +215,7 @@ try{
       firstSenderSeq:rotationSubmissions[0]?.args.p_sender_seq,secondSenderSeq:rotationSubmissions[1]?.args.p_sender_seq,
       pendingStatus:rotationPending.status,pendingHasRotation:typeof rotationEnvelopeStored.rotation==="string",
       openedMessage:openedRotationMessage,openedSecretMatches:openedRotationSecret===rotationContactAfterAck.current_outgoing_secret,
-      outgoingRotationFinalized:!rotationContactAfterAck.pending_rotation_header&&!!rotationContactAfterAck.last_outgoing_rotation_created_at,
+      outgoingRotationFinalized:!rotationContactAfterAck.pending_rotation_header&&rotationContactAfterAck.outgoing_rotation_required===false,
       inboundAccepted:acceptedIncoming,revisionConflict,pendingAfterConflict:pendingAfterConflict.length,
       incomingAfterConflict:sequenceAfterConflict.incoming,commitDeleted:committedIncoming.deleted,
       invitationDeleted:committedIncoming.invitationDeleted,invitationAfterConflict,invitationAfterCommit,
