@@ -64,6 +64,32 @@ async function measure(name, browserType) {
       }];
     })), requested);
 
+    const layoutDiagnostics = await page.evaluate(() => {
+      const read = selector => {
+        const el = document.querySelector(selector);
+        const cs = getComputedStyle(el), r = el.getBoundingClientRect();
+        return {
+          selector, text: el.textContent.trim(), className: el.className,
+          display: cs.display, width: cs.width, flex: cs.flex, flexBasis: cs.flexBasis,
+          flexDirection: cs.flexDirection, justifyContent: cs.justifyContent,
+          rect: { x: +r.x.toFixed(2), width: +r.width.toFixed(2), height: +r.height.toFixed(2) }
+        };
+      };
+      const button = document.querySelector("#paste-contact");
+      const canvas = document.createElement("canvas"), ctx = canvas.getContext("2d");
+      ctx.font = getComputedStyle(button).font;
+      return {
+        innerWidth: window.innerWidth, devicePixelRatio: window.devicePixelRatio,
+        mobileMediaQuery: matchMedia("(max-width: 520px)").matches,
+        pasteText: button.textContent.trim(),
+        cyrillicTextWidth: ctx.measureText(button.textContent.trim()).width,
+        latinTextWidth: ctx.measureText("Paste").width,
+        row: read(".contact-package-row"),
+        actions: read(".contact-package-actions"),
+        pasteButton: read("#paste-contact"),
+        scanButton: read("#scan-qr")
+      };
+    });
     const controls = await readControls(initialSelectors);
     // Exercise the real invitation-input flow to reveal the name fields.
     const invitation = {
@@ -84,7 +110,7 @@ async function measure(name, browserType) {
     Object.assign(controls, await readControls(invitationSelectors));
     assert.equal(controls.primaryButton.opacity, "1", name + ": disabled Add button must remain legible");
     await context.close();
-    return { browser: name, viewport, deviceScaleFactor: 2, fontDiagnostics, controls };
+    return { browser: name, viewport, deviceScaleFactor: 2, fontDiagnostics, layoutDiagnostics, controls };
   } finally { await browser.close(); }
 }
 
