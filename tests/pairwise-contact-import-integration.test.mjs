@@ -75,7 +75,7 @@ test("actual app refresh recognizes a contact by its invitation fingerprint afte
     contact_surrogate: "rotated-existing-surrogate",
     display_name: "Дамир",
     current_outgoing_secret: "R".repeat(43),
-    invitation_hash: invitationHash
+    invitation_hashes: [invitationHash]
   };
   const { context, ui } = makeRefreshContext({
     contacts: [contact],
@@ -388,11 +388,11 @@ test("actual app save helper persists the invitation fingerprint even when redem
   await runInContext(saveSource, context, 'saveImportedPairwiseContact(contact, "Новое имя", "C".repeat(43))');
   assert.deepEqual(
     Object.keys(ui.savedRecord).sort(),
-    ["contact_surrogate", "display_name", "invitation_hash", "local_is_canonical_a", "permission_ciphertext", "current_outgoing_secret"].sort()
+    ["contact_surrogate", "display_name", "invitation_hashes", "local_is_canonical_a", "permission_ciphertext", "current_outgoing_secret"].sort()
   );
   assert.equal(ui.savedRecord.permission_ciphertext, "encrypted-permission");
   assert.equal(ui.savedRecord.current_outgoing_secret, "B".repeat(43));
-  assert.equal(ui.savedRecord.invitation_hash, createHash("sha256").update("C".repeat(43)).digest("hex"));
+  assert.equal(ui.savedRecord.invitation_hashes, [createHash("sha256").update("C".repeat(43)).digest("hex")]);
   assert.equal(JSON.stringify(ui.savedRecord).includes("C".repeat(43)), false);
   assert.equal(ui.savedRecord.local_is_canonical_a, true);
   assert.equal(ui.linkMessage.type, "PAIRWISE_CONTACT_LINKED");
@@ -436,7 +436,7 @@ test("local-store update merges existing credentials and push bootstrap state in
   const implementation = store.slice(start, end);
   assert.ok(implementation.includes("existing?.permission_ciphertext"));
   assert.ok(implementation.includes("existing?.current_outgoing_secret"));
-  assert.ok(implementation.includes('record.invitation_hash = contact.invitation_hash'));
+  assert.ok(implementation.includes('record.invitation_hashes = [...new Set([...(existing?.invitation_hashes || []), ...contact.invitation_hashes])]'));
   assert.ok(implementation.includes("existing?.local_is_canonical_a"));
   assert.ok(!implementation.includes("invitation_key_hash"));
   assert.ok(implementation.includes("push_bootstrap_sent_at"));
