@@ -121,6 +121,7 @@ function makeValidateContext({ existingContact = null } = {}) {
     contactInvitationLookupRevision: 1,
     lastValidatedContactInvitationId: null,
     currentPairwiseInvitation: null,
+    allContacts: [],
     matchingPairwiseContact: null,
     pairwiseNameConflict: false,
     pendingRedeemedPairwiseContact: null,
