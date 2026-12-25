@@ -167,8 +167,10 @@ try{
   Date.now=()=>fakeNow;
   let retryRotationSubmitCount=0;
   const retryRotationEnvelopes=[];
+  const retryRotationSenderSeqs=[];
   const retryRotationSupabase={rpc:async(name,args)=>{
     retryRotationEnvelopes.push(args.p_payload);
+    retryRotationSenderSeqs.push(args.p_sender_seq);
     retryRotationSubmitCount++;
     if(retryRotationSubmitCount===1)return {data:null,error:{status:400,message:"definitive rotation rejection"}};
     return {data:{message_id:"rotation-reprepare-ack",inbox_seq:"41",
@@ -194,22 +196,19 @@ try{
     retryRotationTimestampAfterAck=afterAcceptedRotation.shared_secret_created_at;
     retryRotationSecretAfterAck=afterAcceptedRotation.current_outgoing_secret;
     const rebuiltEnvelope=retryRotationEnvelopes[1];
+    const rebuiltSenderSeq=retryRotationSenderSeqs[1];
     const rebuiltHeader=await rotationEnvelope.decryptPairwiseRotationHeaderV2({
       sharedSecret:retryRotationSecret,localIsCanonicalA:false,
-      senderSeq:(await store.listPairwiseOutboxMessages(retryRotationContact.contact_surrogate))[0]?.sender_seq||"0",
-      envelope:rebuiltEnvelope
-    }).catch(async()=>{
-      // The acknowledged Outbox row is deleted; its reserved sender sequence
-      // is recovered from the envelope's submission record below.
-      throw new Error("reprepared rotation header could not be authenticated");
+      senderSeq:rebuiltSenderSeq,envelope:rebuiltEnvelope
     });
     const rebuiltSecret=await rotationKeys.unwrapPairwiseRotationKey(
       retryRotationPeer.privateKey,rebuiltHeader.wrapped_symmetric_key
     );
     retryRotationMessage=await rotationEnvelope.decryptPairwiseRotationBodyV2({
       sharedSecret:rebuiltSecret,localIsCanonicalA:false,
-      senderSeq:"0",envelope:rebuiltEnvelope
-    }).catch(()=>null);
+      senderSeq:rebuiltSenderSeq,envelope:rebuiltEnvelope
+    });
+    retryRotationSecretAfterAck=rebuiltSecret;
   } finally {
     Date.now=realDateNow;
   }
@@ -280,7 +279,7 @@ try{
       firstEnvelope:retryRotationEnvelopes[0],secondEnvelope:retryRotationEnvelopes[1],
       timestampAfterReject:retryRotationTimestampAfterReject,timestampAfterAck:retryRotationTimestampAfterAck,
       timestampAdvanced:retryRotationTimestampAfterAck>retryRotationTimestampAfterReject,
-      finalSecretMatches:retryRotationSecretAfterAck===retryRotationSecretAfterAck,
+      finalSecretMatches:retryRotationSecretAfterAck===(await store.getPairwiseContact(retryRotationContact.contact_surrogate)).current_outgoing_secret,
       message:retryRotationMessage},
     rotationLifecycle:{queued:rotationQueued.queued,firstStatus:rotationFirst[0]?.status,secondStatus:rotationSecond[0]?.status,
       firstEnvelope:rotationSubmissions[0]?.args.p_payload,secondEnvelope:rotationSubmissions[1]?.args.p_payload,
@@ -353,8 +352,9 @@ try{
  assert.equal(result.retryRotationLifecycle.timestampAdvanced,true,
   "shared_secret_created_at must be updated when the replacement outgoing key is generated");
  assert.equal(result.retryRotationLifecycle.finalSecretMatches,true);
- assert.equal(result.retryRotationLifecycle.message,null,
-  "the accepted Outbox item must be removed; no plaintext body remains in local Outbox");
+ assert.deepEqual(result.retryRotationLifecycle.message,{
+  type:"text",seq:"1",body:{text:"reprepared rotation body",message_id:"reprepared-rotation-message"}
+ });
  assert.equal(result.rotationLifecycle.queued,true);
  assert.equal(result.rotationLifecycle.firstStatus,"ambiguous");
  assert.equal(result.rotationLifecycle.secondStatus,"sent");
