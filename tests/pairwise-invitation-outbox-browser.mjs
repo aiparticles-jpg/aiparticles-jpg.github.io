@@ -76,13 +76,14 @@ try {
       envelope
     });
     const serverPermissionCiphertext = "v2.x." + "A".repeat(86);
+    const receiverSurrogate = "fedcba9876543210";
     const inboxRows = await client.fetchPairwiseInboxV2({
       rpc: async (name, args) => {
         if (name !== "fetch_pairwise_inbox_v1") throw new Error("Unexpected Inbox RPC: " + name);
         return { data: [{
           message_id: "integration-message-1",
           inbox_seq: "1",
-          sender_surrogate: saved.contact_surrogate,
+          sender_surrogate: receiverSurrogate,
           sender_seq: senderSeq,
           payload: { ...envelope, push_permission_ciphertext: serverPermissionCiphertext },
           created_at: "2026-12-25T12:00:00.000Z"
@@ -91,7 +92,6 @@ try {
     }, []);
     if (inboxRows.length !== 1) throw new Error("Production Inbox adapter did not return the rotation row.");
     const receivedPayloadKeys = Object.keys(inboxRows[0].payload).sort();
-    await store.deletePairwiseContact(saved.contact_surrogate);
     const resolverDiagnostics = [];
     const resolvedContact = await resolver.resolveUnlinkedPairwiseContactV2(inboxRows[0], {
       listIssuedPairwiseInvitations: () => store.listIssuedPairwiseInvitations(),
@@ -102,7 +102,7 @@ try {
     });
     if (!resolvedContact) throw new Error("Production unknown-sender resolver did not create the contact.");
     const message = await client.decryptPairwiseInboxRowV2(resolvedContact, inboxRows[0]);
-    const finalContact = await store.getPairwiseContact(saved.contact_surrogate);
+    const finalContact = await store.getPairwiseContact(receiverSurrogate);
     return {
       initialState,
       drainStatus: drain[0]?.status,
@@ -110,7 +110,7 @@ try {
       hasRotation: typeof envelope?.rotation === "string",
       receivedPayloadKeys,
       transportPermissionPreserved: inboxRows[0].push_permission_ciphertext === serverPermissionCiphertext,
-      contactResolved: resolvedContact.contact_surrogate === saved.contact_surrogate,
+      contactResolved: resolvedContact.contact_surrogate === receiverSurrogate,
       resolvedRole: resolvedContact.local_is_canonical_a,
       peerRotationKeyPresent: resolvedContact.peer_rsa_public_key === receivedRotationHeader.new_public_key,
       resolverDiagnosticsCount: resolverDiagnostics.length,
