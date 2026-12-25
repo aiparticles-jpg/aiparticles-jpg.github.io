@@ -315,7 +315,7 @@ export async function savePairwiseContact(contact, { generateDisplayNameIfEmpty 
        !/^[A-Za-z0-9_-]{300,800}$/.test(contact.pending_rotation_header.wrapped_symmetric_key))) {
     throw new TypeError("Invalid pending Pairwise rotation header.");
   }
-  const tx = await openTransaction(["pairwise_contacts", "pairwise_outbox"], "readwrite");
+  const tx = await openTransaction(["pairwise_contacts", "pairwise_outbox", "pairwise_meta"], "readwrite");
   const done = transactionDone(tx);
   const store = tx.objectStore("pairwise_contacts");
   const pendingDeletion = await requestValue(
@@ -330,20 +330,48 @@ export async function savePairwiseContact(contact, { generateDisplayNameIfEmpty 
     created_at: existing?.created_at || new Date().toISOString(), updated_at: new Date().toISOString(),
     ...(existing?.last_interaction_at ? { last_interaction_at: existing.last_interaction_at } : {}) };
   let displayName = contact.display_name === undefined ? existing?.display_name : (contact.display_name || undefined);
+  const generatedNamePattern = /^Без имени\s+(\d+)$/i;
+  const explicitGeneratedName = generatedNamePattern.exec(String(displayName || "").trim());
+  const pairwiseMeta = tx.objectStore("pairwise_meta");
+  const generatedNameCounterKey = "generated_contact_name_counter";
   if (!existing && generateDisplayNameIfEmpty && !displayName) {
     const contacts = await requestValue(store.getAll());
-    const generatedNamePattern = /^Без имени\s+(\d+)$/i;
-    let highestNumber = contacts.reduce((highest, item) => {
+    const counterRecord = await requestValue(pairwiseMeta.get(generatedNameCounterKey));
+    const highestExistingName = contacts.reduce((highest, item) => {
       const match = generatedNamePattern.exec(String(item.display_name || "").trim());
-      return match ? Math.max(highest, Number(match[1]) || 0) : highest;
+      const number = match ? Number(match[1]) : 0;
+      return Number.isSafeInteger(number) ? Math.max(highest, number) : highest;
     }, 0);
+    let lastIssuedNumber = Number.isSafeInteger(counterRecord?.last_issued_number) &&
+      counterRecord.last_issued_number >= 0
+      ? Math.max(counterRecord.last_issued_number, highestExistingName)
+      : highestExistingName;
     const normalizedNames = new Set(contacts.map(item =>
       String(item.display_name || "").normalize("NFC").trim().toLocaleLowerCase("ru-RU")
     ));
     do {
-      highestNumber++;
-      displayName = "Без имени " + highestNumber;
+      lastIssuedNumber++;
+      displayName = "Без имени " + lastIssuedNumber;
     } while (normalizedNames.has(displayName.normalize("NFC").toLocaleLowerCase("ru-RU")));
+    pairwiseMeta.put({ key: generatedNameCounterKey, last_issued_number: lastIssuedNumber });
+  } else if (explicitGeneratedName) {
+    // A manually assigned "Без имени N" also reserves every number up to N.
+    const manualNumber = Number(explicitGeneratedName[1]);
+    if (Number.isSafeInteger(manualNumber) && manualNumber > 0) {
+      const counterRecord = await requestValue(pairwiseMeta.get(generatedNameCounterKey));
+      const contacts = counterRecord ? null : await requestValue(store.getAll());
+      const highestExistingName = (contacts || []).reduce((highest, item) => {
+        const match = generatedNamePattern.exec(String(item.display_name || "").trim());
+        const number = match ? Number(match[1]) : 0;
+        return Number.isSafeInteger(number) ? Math.max(highest, number) : highest;
+      }, 0);
+      const lastIssuedNumber = Math.max(
+        Number.isSafeInteger(counterRecord?.last_issued_number) ? counterRecord.last_issued_number : 0,
+        highestExistingName,
+        manualNumber
+      );
+      pairwiseMeta.put({ key: generatedNameCounterKey, last_issued_number: lastIssuedNumber });
+    }
   }
   const permission = contact.permission_ciphertext === undefined ? existing?.permission_ciphertext : (contact.permission_ciphertext || undefined);
   const sharedSecret = contact.shared_secret === undefined ? existing?.shared_secret : (contact.shared_secret || undefined);

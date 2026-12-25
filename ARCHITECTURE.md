@@ -107,6 +107,16 @@ The invitation flow has two distinct server operations: a non-consuming preview 
 6. B saves the new local contact first. The invitation ID remains the local bootstrap outgoing/incoming secret, and the authenticated creator public key is stored as the peer RSA key. Redemption does not generate a second symmetric key or a pending rotation header. Only after the local save succeeds does the browser enqueue the ordinary encrypted Pairwise Inbox message `PAIRWISE_CONTACT_LINKED`, with the exact body `{ "invitation_id": "<43-character Base64URL 256-bit secret>" }`.
 7. If local contact persistence fails, this encrypted linking message is not sent. If the send is temporarily unavailable, it follows the normal Pairwise Outbox/Inbox delivery path.
 
+#### Local display-name allocation
+
+When B saves a new contact with an empty display-name field, the browser allocates the next **«Без имени N»** number from the persistent `generated_contact_name_counter` record in the existing IndexedDB `pairwise_meta` store. This counter is independent of the contact list and is never decremented or reset when a contact is deleted.
+
+Allocation, collision checks, counter advancement, and contact persistence occur in the same IndexedDB read-write transaction covering `pairwise_contacts` and `pairwise_meta`. IndexedDB serializes competing read-write transactions, including saves from different tabs, so two simultaneous creations cannot receive the same number.
+
+For each candidate, the browser checks whether that normalized display name is already used by a local contact. If occupied, it increments the counter and checks the next number; it repeats until it finds a free name, then stores the contact and final counter value atomically. Every attempted number remains consumed, including skipped occupied numbers. A manually assigned name matching «Без имени N» also advances/reserves the counter through N, so automatic allocation cannot later reuse that number. On an installation that has not yet stored the counter, existing contact names are scanned to initialize its baseline.
+
+Deleting a contact removes the contact and its related local records but does not modify `generated_contact_name_counter`. Thus, after deleting «Без имени 1», the next automatically generated name continues from the last allocated number rather than reusing 1. The IndexedDB schema is unchanged; `pairwise_meta` already exists for Pairwise-local metadata.
+
 #### Automatic local contact creation (A)
 
 1. A's SharedWorker receives B's first Inbox row even though B is not yet in A's local contact list. The normal Inbox processor calls its unknown-sender resolver before processing the row as a known contact.

@@ -53,9 +53,19 @@ try{
   const generatedNames=[generatedOne.display_name,generatedTwo.display_name,...generatedConcurrent.map(item=>item.display_name)];
   const customName=await store.savePairwiseContact({contact_surrogate:"1000000000000005",display_name:"Без имени 10",shared_secret:"5".repeat(43)});
   const afterCustom=await store.savePairwiseContact({contact_surrogate:"1000000000000006",shared_secret:"6".repeat(43)},{generateDisplayNameIfEmpty:true});
+  // Simulate a pre-counter/manual contact occupying the next candidate.
+  const dbForOccupiedName=await req(indexedDB.open("voicelink-local-pairwise-v2"));
+  const occupiedTx=dbForOccupiedName.transaction("pairwise_contacts","readwrite");
+  occupiedTx.objectStore("pairwise_contacts").put({contact_surrogate:"1000000000000007",display_name:"Без имени 12"});
+  await new Promise((resolve,reject)=>{occupiedTx.oncomplete=resolve;occupiedTx.onerror=()=>reject(occupiedTx.error);occupiedTx.onabort=()=>reject(occupiedTx.error)});
+  dbForOccupiedName.close();
+  const afterOccupied=await store.savePairwiseContact({contact_surrogate:"1000000000000008",shared_secret:"8".repeat(43)},{generateDisplayNameIfEmpty:true});
+  const generatedOneDeleted=await store.deletePairwiseContact(generatedOne.contact_surrogate);
+  const afterGeneratedDelete=await store.savePairwiseContact({contact_surrogate:"1000000000000009",shared_secret:"9".repeat(43)},{generateDisplayNameIfEmpty:true});
   const dbForGeneratedCleanup=await req(indexedDB.open("voicelink-local-pairwise-v2"));
-  const cleanupTx=dbForGeneratedCleanup.transaction("pairwise_contacts","readwrite");
-  for(const id of ["1000000000000001","1000000000000002","1000000000000003","1000000000000004","1000000000000005","1000000000000006"])cleanupTx.objectStore("pairwise_contacts").delete(id);
+  const cleanupTx=dbForGeneratedCleanup.transaction(["pairwise_contacts","pairwise_outbox"],"readwrite");
+  for(const id of ["1000000000000001","1000000000000002","1000000000000003","1000000000000004","1000000000000005","1000000000000006","1000000000000007","1000000000000008","1000000000000009"])cleanupTx.objectStore("pairwise_contacts").delete(id);
+  cleanupTx.objectStore("pairwise_outbox").delete("contact-delete:1000000000000001");
   await new Promise((resolve,reject)=>{cleanupTx.oncomplete=resolve;cleanupTx.onerror=()=>reject(cleanupTx.error);cleanupTx.onabort=()=>reject(cleanupTx.error)});
   dbForGeneratedCleanup.close();
   const saved=await store.savePairwiseContact({contact_surrogate:"0123456789abcdef",display_name:"Новый контакт",shared_secret:secret,local_is_canonical_a:false});
@@ -289,7 +299,7 @@ try{
   const ownInvitationAfterMismatch=await store.getMyInvitation();
   const contactsAfter=await store.getLocalPairwiseContacts();
   const invitationsAfter=await store.listIssuedPairwiseInvitations();
-  return {version,names,expected,counts,signedEncryptedPushTargetRead,generatedNames,customName:customName.display_name,afterCustom:afterCustom.display_name,contactsBefore:contactsBefore.length,invitationsBefore:invitationsBefore.length,
+  return {version,names,expected,counts,signedEncryptedPushTargetRead,generatedNames,customName:customName.display_name,afterCustom:afterCustom.display_name,afterOccupied:afterOccupied.display_name,generatedOneDeleted,afterGeneratedDelete:afterGeneratedDelete.display_name,contactsBefore:contactsBefore.length,invitationsBefore:invitationsBefore.length,
     saved:saved.contact_surrogate,invitationsWithContact:invitationsWithContact.length,savedInvitationName,creatorKeyStored,deletedCreatorInvitation,creatorInvitationAfterDelete,deleted,
     lifecycle:{initialStatus:initialQueue.status,initialBody:initialQueue.body.text,sendingFromPendingRejected,preparingStatus:preparing.status,preparedStatus:prepared.status,preparedBody:prepared.body.text,preparedHasPayload:!!prepared.payload,sendingStatus:sending.status,sendingBody:sendingQueue.body.text,sendingTarget:sendingQueue.signed_encrypted_push_target,rePreparingStatus:rePreparing.status,resetStatus:resetQueue.status,resetBody:resetQueue.body.text,resetHasPayload:!!resetQueue.payload,resetHasTarget:!!resetQueue.signed_encrypted_push_target,preparedAgainStatus:preparedAgain.status,sendingAgainStatus:sendingAgain.status,finalBody:finalLifecycleQueue.body.text,finalHasPayload:!!finalLifecycleQueue.payload,finalHasTarget:!!finalLifecycleQueue.signed_encrypted_push_target},
     retryLifecycle:{queued:queuedForRetry.queued,firstStatus:firstAttempt[0]?.status,afterRejectStatus:afterDefinitiveReject.status,afterRejectBody:afterDefinitiveReject.body.text,afterRejectHasPayload:!!afterDefinitiveReject.payload,afterRejectHasTarget:!!afterDefinitiveReject.signed_encrypted_push_target,sequenceAfterReject:afterDefinitiveReject.sequence,senderSeqAfterReject:afterDefinitiveReject.sender_seq,secondStatus:secondAttempt[0]?.status,afterAmbiguousStatus:afterAmbiguous.status,afterAmbiguousBody:afterAmbiguous.body.text,afterAmbiguousHasPayload:!!afterAmbiguous.payload,afterAmbiguousTarget:afterAmbiguous.signed_encrypted_push_target,thirdStatus:thirdAttempt[0]?.status,targetRequests,submissions:submissions.map(item=>({name:item.name,payload:item.body.payload.data,sender_seq:item.body.sender_seq,target:item.body.signed_encrypted_push_target})),queueAfterSuccess:afterSuccessfulRetry.length},
@@ -405,6 +415,9 @@ try{
  assert.deepEqual(result.generatedNames,["Без имени 1","Без имени 2","Без имени 3","Без имени 4"]);
  assert.equal(result.customName,"Без имени 10");
  assert.equal(result.afterCustom,"Без имени 11");
+ assert.equal(result.afterOccupied,"Без имени 13","an occupied next candidate must be skipped while advancing the persistent counter");
+ assert.equal(result.generatedOneDeleted,true);
+ assert.equal(result.afterGeneratedDelete,"Без имени 14","deleting an earlier generated contact must not reset or reuse its number");
  assert.equal(result.deleted,true);
  assert.equal(result.firstDeletionOperations.length,1);
  assert.equal(result.readdRejected,true,"a pending server deletion must prevent recreating the same surrogate locally");
