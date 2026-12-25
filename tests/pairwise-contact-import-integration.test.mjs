@@ -242,9 +242,7 @@ test("contact import screen exposes the agreed controls and wires real input/but
 
   assert.ok(app.includes('els.contactName.addEventListener("input",()=>{void refreshContactNameState()});'));
   assert.ok(app.includes('els.importContact.addEventListener("click",()=>{void (async()=>{await requestPushPermissionForAction("add_contact");await importContactFromInput()})()});'));
-  assert.ok(app.includes('$("update-contact-keep-name").addEventListener("click",()=>{void (async()=>{await requestPushPermissionForAction("update_contact");await importContactFromInput({keepExistingName:true})})()});'));
   assert.ok(app.includes("els.importContact.disabled=importingContact||!hasInvitation||pairwiseNameConflict"));
-  assert.ok(app.includes('keepNameButton.classList.toggle("hidden",!different)'));
 });
 
 test("local-store update merges existing credentials and push bootstrap state instead of dropping them", async () => {

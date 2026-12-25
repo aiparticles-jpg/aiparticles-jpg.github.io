@@ -1631,12 +1631,12 @@ function setContactNameStatus(message="",isWarning=false){
  els.contactNameStatus.classList.toggle("hint-error",!!message&&isWarning);
 }
 function updateImportContactButton(){
- const name=els.contactName.value.trim();
  const hasInvitation=!!els.contactPackage.value.trim();
  els.importContact.disabled=importingContact||!hasInvitation||pairwiseNameConflict;
  const label=els.importContact.querySelector("span");
  if(label)label.textContent="Добавить";
 
+ const heading=$("add-contact-screen-title");
  if(heading)heading.textContent="Добавить контакт";
 }
 async function refreshContactNameState(){
