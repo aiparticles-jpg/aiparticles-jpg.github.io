@@ -68,7 +68,8 @@ try{
   cleanupTx.objectStore("pairwise_outbox").delete("contact-delete:1000000000000001");
   await new Promise((resolve,reject)=>{cleanupTx.oncomplete=resolve;cleanupTx.onerror=()=>reject(cleanupTx.error);cleanupTx.onabort=()=>reject(cleanupTx.error)});
   dbForGeneratedCleanup.close();
-  const saved=await store.savePairwiseContact({contact_surrogate:"0123456789abcdef",display_name:"Новый контакт",shared_secret:secret,local_is_canonical_a:false});
+  const invitationFingerprint="a".repeat(64);
+  const saved=await store.savePairwiseContact({contact_surrogate:"0123456789abcdef",display_name:"Новый контакт",shared_secret:secret,invitation_hash:invitationFingerprint,local_is_canonical_a:false});
   const queued=await store.enqueuePairwiseOutboxMessage(saved.contact_surrogate,"text",{text:"lifecycle body",message_id:"lifecycle-message"});
   const initialQueue=(await store.listPairwiseOutboxMessages(saved.contact_surrogate))[0];
   let sendingFromPendingRejected=false;
@@ -114,6 +115,7 @@ try{
   const changedContact=await store.savePairwiseContact({
    contact_surrogate:saved.contact_surrogate,shared_secret:"M".repeat(43),local_is_canonical_a:false
   });
+  const invitationFingerprintPreserved=changedContact.invitation_hash===invitationFingerprint;
   const secondAttempt=await client.retryPairwiseOutboxMessagesV2(
    supabase,changedContact,async()=>{targetRequests++;return secondTarget},"T".repeat(30),()=>true
   );
@@ -299,7 +301,7 @@ try{
   const ownInvitationAfterMismatch=await store.getMyInvitation();
   const contactsAfter=await store.getLocalPairwiseContacts();
   const invitationsAfter=await store.listIssuedPairwiseInvitations();
-  return {version,names,expected,counts,signedEncryptedPushTargetRead,generatedNames,customName:customName.display_name,afterCustom:afterCustom.display_name,afterOccupied:afterOccupied.display_name,generatedOneDeleted,afterGeneratedDelete:afterGeneratedDelete.display_name,contactsBefore:contactsBefore.length,invitationsBefore:invitationsBefore.length,
+  return {version,names,expected,counts,signedEncryptedPushTargetRead,generatedNames,customName:customName.display_name,afterCustom:afterCustom.display_name,afterOccupied:afterOccupied.display_name,generatedOneDeleted,afterGeneratedDelete:afterGeneratedDelete.display_name,invitationFingerprintPreserved,contactsBefore:contactsBefore.length,invitationsBefore:invitationsBefore.length,
     saved:saved.contact_surrogate,invitationsWithContact:invitationsWithContact.length,savedInvitationName,creatorKeyStored,deletedCreatorInvitation,creatorInvitationAfterDelete,deleted,
     lifecycle:{initialStatus:initialQueue.status,initialBody:initialQueue.body.text,sendingFromPendingRejected,preparingStatus:preparing.status,preparedStatus:prepared.status,preparedBody:prepared.body.text,preparedHasPayload:!!prepared.payload,sendingStatus:sending.status,sendingBody:sendingQueue.body.text,sendingTarget:sendingQueue.signed_encrypted_push_target,rePreparingStatus:rePreparing.status,resetStatus:resetQueue.status,resetBody:resetQueue.body.text,resetHasPayload:!!resetQueue.payload,resetHasTarget:!!resetQueue.signed_encrypted_push_target,preparedAgainStatus:preparedAgain.status,sendingAgainStatus:sendingAgain.status,finalBody:finalLifecycleQueue.body.text,finalHasPayload:!!finalLifecycleQueue.payload,finalHasTarget:!!finalLifecycleQueue.signed_encrypted_push_target},
     retryLifecycle:{queued:queuedForRetry.queued,firstStatus:firstAttempt[0]?.status,afterRejectStatus:afterDefinitiveReject.status,afterRejectBody:afterDefinitiveReject.body.text,afterRejectHasPayload:!!afterDefinitiveReject.payload,afterRejectHasTarget:!!afterDefinitiveReject.signed_encrypted_push_target,sequenceAfterReject:afterDefinitiveReject.sequence,senderSeqAfterReject:afterDefinitiveReject.sender_seq,secondStatus:secondAttempt[0]?.status,afterAmbiguousStatus:afterAmbiguous.status,afterAmbiguousBody:afterAmbiguous.body.text,afterAmbiguousHasPayload:!!afterAmbiguous.payload,afterAmbiguousTarget:afterAmbiguous.signed_encrypted_push_target,thirdStatus:thirdAttempt[0]?.status,targetRequests,submissions:submissions.map(item=>({name:item.name,payload:item.body.payload.data,sender_seq:item.body.sender_seq,target:item.body.signed_encrypted_push_target})),queueAfterSuccess:afterSuccessfulRetry.length},
@@ -417,7 +419,8 @@ try{
  assert.equal(result.afterCustom,"Без имени 11");
  assert.equal(result.afterOccupied,"Без имени 13","an occupied next candidate must be skipped while advancing the persistent counter");
  assert.equal(result.generatedOneDeleted,true);
- assert.equal(result.afterGeneratedDelete,"Без имени 14","deleting an earlier generated contact must not reset or reuse its number");
+ assert.equal(result.invitationFingerprintPreserved,true,"invitation fingerprint must survive key rotation updates");
+  assert.equal(result.afterGeneratedDelete,"Без имени 14","deleting an earlier generated contact must not reset or reuse its number");
  assert.equal(result.deleted,true);
  assert.equal(result.firstDeletionOperations.length,1);
  assert.equal(result.readdRejected,true,"a pending server deletion must prevent recreating the same surrogate locally");
