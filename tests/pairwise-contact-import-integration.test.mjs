@@ -340,6 +340,7 @@ test("issued invitation local contact name is stored and applied when the peer l
   assert.ok(store.includes("saveIssuedPairwiseInvitation(invitationId, localContactName, keyMaterial = null)"));
   assert.match(store, /record\.local_contact_name = localContactName/);
   assert.ok(app.includes("saveIssuedPairwiseInvitation(invitationPackage.invitation_id,inviteContactName||undefined,invitationPackage.creator_key_material)"));
+  assert.match(app, /outgoing_rotation_required/);
   assert.match(runtime, /const candidates = issued\.filter\(item =>/);
   assert.match(runtime, /creator_public_key/);
   assert.match(runtime, /creator_private_key/);
