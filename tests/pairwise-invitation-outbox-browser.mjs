@@ -106,7 +106,8 @@ try {
       transportPermissionPreserved: inboxRows[0].push_permission_ciphertext === serverPermissionCiphertext,
       contactResolved: resolvedContact.contact_surrogate === saved.contact_surrogate,
       resolvedRole: resolvedContact.local_is_canonical_a,
-      peerRotationKeyPresent: resolvedContact.peer_rsa_public_key === (await store.getPairwiseContact(saved.contact_surrogate)).peer_rsa_public_key,
+      peerRotationKeyPresent: typeof resolvedContact.peer_rsa_public_key === "string" &&
+        resolvedContact.peer_rsa_public_key !== creatorInvitation.creator_public_key,
       resolverDiagnosticsCount: resolverDiagnostics.length,
       invitationId: invitation.invitation_id,
       messageType: message.type,
