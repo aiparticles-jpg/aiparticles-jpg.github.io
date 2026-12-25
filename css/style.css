@@ -468,7 +468,7 @@ body.contact-screen-open{overflow:hidden;overscroll-behavior:none}
 .contact-edit-tools input{
  display:block;width:100%;margin:0 0 16px;padding:13px;
  color:var(--text);background:#0c1727;border:1px solid var(--line);
- border-radius:10px;font:inherit;
+ border-radius:10px;font:inherit;font-family:'DM Sans',sans-serif;
 }
 .contact-edit-tools .button{margin-top:10px}
 .contact-edit-tools .button-danger{display:block;width:100%}
