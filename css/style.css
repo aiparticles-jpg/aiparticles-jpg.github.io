@@ -422,7 +422,7 @@ body.contact-screen-open{overflow:hidden;overscroll-behavior:none}
 .contact-request-screen-content #contact-request-name{
  display:block;width:100%;margin:0 0 18px;padding:13px;
  color:var(--text);background:#0c1727;border:1px solid var(--line);
- border-radius:10px;font:inherit;
+ border-radius:10px;font:inherit;font-family:'DM Sans',sans-serif;
 }
 .contact-request-screen-content #contact-request-panel .actions{display:grid;gap:10px;margin-top:22px}
 .contact-request-screen-content #contact-request-panel .button{width:100%}
