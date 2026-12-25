@@ -1862,7 +1862,7 @@ function formatPairwiseContactError(error,fallback){
   pairwise_contact_deletion_pending:"Удаление этого контакта ещё завершается. Повторите попытку позже."
  };
  if(messages[raw])return messages[raw];
- if(/^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/i.test(raw)||/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(raw))return fallback;
+ if(/^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/i.test(raw)||/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(raw)||/^[A-Z]{2,}\\d{2,}$/i.test(raw)||/^\\d{5}$/.test(raw))return fallback;
  return raw||fallback;
 }
 async function validateContactInvitation(value,source="Ссылка-приглашение"){
