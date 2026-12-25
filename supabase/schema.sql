@@ -1,5 +1,5 @@
 -- VoiceLink application schema snapshot
--- Captured from Supabase project lcmccpecmtnqknthtijl on 2026-12-24.
+-- Canonical VoiceLink schema snapshot; parity checked against project lcmccpecmtnqknthtijl on 2026-12-25.
 -- Run once in the SQL Editor of a fresh Supabase project.
 -- Supabase-managed schemas (auth, realtime, storage, vault, extensions) are not recreated here.
 -- This script creates only VoiceLink-owned objects and assumes the standard Supabase Auth and Realtime services.
