@@ -322,7 +322,7 @@ test("actual app import function redeems and saves a new contact when its name i
 
 
 test("actual app rejects a pair that appears locally between redemption and persistence", async () => {
-  const redeemed = { contact_surrogate: "racing-surrogate", local_is_canonical_a: true, current_outgoing_secret: "N".repeat(43) };
+  const redeemed = { contact_surrogate: "racing-surrogate", local_is_canonical_a: true, current_outgoing_secret: "N".repeat(43), pair_created: false, invitation_hash: "f".repeat(64) };
   const existing = { contact_surrogate: "racing-surrogate", local_is_canonical_a: true, current_outgoing_secret: "O".repeat(43) };
   const { context, ui } = makeImportContext({ contacts: [], latestContacts: [existing], redeemedContact: redeemed });
   await runInContext(importSource, context, "importContactFromInput()");
@@ -331,6 +331,9 @@ test("actual app rejects a pair that appears locally between redemption and pers
   assert.equal(ui.openedPeer, "pairwise:racing-surrogate");
   assert.equal(ui.closedAdd, true);
   assert.equal(ui.status, "");
+  assert.deepEqual(ui.pushActions || [], []);
+  assert.deepEqual(ui.savedInvitations || [], []);
+  assert.equal(ui.appendedFingerprint.hash, "f".repeat(64));
 });
 
 test("actual app refuses to save an existing pair when its local E2EE secret is missing", async () => {
