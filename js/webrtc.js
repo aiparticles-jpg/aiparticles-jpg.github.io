@@ -751,10 +751,30 @@ export class WebRtcAudio {
       if(!remoteStream.getTracks().some(existing=>existing.id===event.track.id))remoteStream.addTrack(event.track);
       if(event.track.kind==="audio")this.attachRemoteMonitor(remoteStream);
       if(event.track.kind==="video"){
-        this.onState("REMOTE_VIDEO_TRACK_RECEIVED; readyState="+event.track.readyState+"; muted="+event.track.muted);
-        event.track.addEventListener("unmute",()=>{if(isCurrent())this.onState("REMOTE_VIDEO_UNMUTED; readyState="+event.track.readyState);});
-        event.track.addEventListener("mute",()=>{if(isCurrent())this.onState("REMOTE_VIDEO_MUTED");});
-        event.track.addEventListener("ended",()=>{if(isCurrent())this.onState("REMOTE_VIDEO_ENDED");});
+        const videoTransceivers=pc.getTransceivers().filter(item=>
+          item.receiver?.track?.kind==="video"||item.sender?.track?.kind==="video"
+        );
+        const transceiver=event.transceiver;
+        const describeVideoTransceivers=()=>videoTransceivers.map(item=>
+          "mid="+(item.mid??"pending")+
+          ",dir="+item.direction+
+          ",current="+(item.currentDirection||"pending")+
+          ",receiver="+(item.receiver?.track?item.receiver.track.id+"/"+item.receiver.track.readyState+"/muted:"+item.receiver.track.muted:"none")+
+          ",sender="+(item.sender?.track?item.sender.track.id+"/"+item.sender.track.readyState:"none")
+        ).join(" | ");
+        this.onState("REMOTE_VIDEO_TRACK_RECEIVED; trackId="+event.track.id+
+          "; readyState="+event.track.readyState+
+          "; muted="+event.track.muted+
+          "; enabled="+event.track.enabled+
+          "; streamIds="+(event.streams||[]).map(stream=>stream.id).join(",")+
+          "; transceiverMid="+(transceiver?.mid??"pending")+
+          "; direction="+(transceiver?.direction||"unknown")+
+          "; currentDirection="+(transceiver?.currentDirection||"pending")+
+          "; videoTransceiverCount="+videoTransceivers.length+
+          "; transceivers={"+describeVideoTransceivers()+"}");
+        event.track.addEventListener("unmute",()=>{if(isCurrent())this.onState("REMOTE_VIDEO_UNMUTED; trackId="+event.track.id+"; readyState="+event.track.readyState+"; enabled="+event.track.enabled+"; transceiverMid="+(transceiver?.mid??"pending"));});
+        event.track.addEventListener("mute",()=>{if(isCurrent())this.onState("REMOTE_VIDEO_MUTED; trackId="+event.track.id+"; readyState="+event.track.readyState+"; transceiverMid="+(transceiver?.mid??"pending"));});
+        event.track.addEventListener("ended",()=>{if(isCurrent())this.onState("REMOTE_VIDEO_ENDED; trackId="+event.track.id+"; transceiverMid="+(transceiver?.mid??"pending"));});
       }
       this.onRemoteStream(remoteStream);
     };
@@ -903,7 +923,7 @@ export class WebRtcAudio {
 
   startStatsMonitoring(pc) {
     if (this.statsTimer) return;
-    // Compact 5s snapshots are temporary targeted diagnostics for short video calls.
+    // Aggregate cumulative RTP counters every 5s; never emit one diagnostic per RTP packet.
     this.logMediaStats(pc);
     this.statsTimer = setInterval(() => this.logMediaStats(pc), 5000);
   }
