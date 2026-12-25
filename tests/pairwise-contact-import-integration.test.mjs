@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
+import { validatePairwiseContactLinkedMessage } from "../js/pairwise-unlinked-contact-v2.mjs";
 
 const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
 
@@ -401,7 +402,7 @@ test("actual app save helper persists the invitation fingerprint even when redem
     pairwiseNameConflict: false,
     pendingRedeemedPairwiseContact: null
   };
-  await runInContext(saveSource, context, 'saveImportedPairwiseContact(contact, "Новое имя", "C".repeat(43))');
+  await runInContext(saveSource, context, 'saveImportedPairwiseContact(contact, "Новое имя", "C".repeat(43), "Профильное имя")');
   assert.deepEqual(
     Object.keys(ui.savedRecord).sort(),
     ["contact_surrogate", "display_name", "invitation_hashes", "local_is_canonical_a", "permission_ciphertext", "current_outgoing_secret"].sort()
@@ -412,8 +413,8 @@ test("actual app save helper persists the invitation fingerprint even when redem
   assert.equal(JSON.stringify(ui.savedRecord).includes("C".repeat(43)), false);
   assert.equal(ui.savedRecord.local_is_canonical_a, true);
   assert.equal(ui.linkMessage.type, "PAIRWISE_CONTACT_LINKED");
-  assert.equal(JSON.stringify(ui.linkMessage.body), JSON.stringify({ invitation_id: "C".repeat(43) }));
-  assert.equal(Object.keys(ui.linkMessage.body).length, 1);
+  assert.equal(JSON.stringify(ui.linkMessage.body), JSON.stringify({ invitation_id: "C".repeat(43), display_name: "Профильное имя" }));
+  assert.equal(Object.keys(ui.linkMessage.body).length, 2);
   assert.equal(ui.linkMessage.dedupeKey, "pairwise-contact-linked:" + "C".repeat(43));
 });
 
@@ -499,4 +500,32 @@ test("actual app import forwards the responder's public display name separately 
   assert.equal(ui.saveArgs?.[3], "Имя для собеседника",
     "the response display name must reach the link-message builder independently of the local contact label");
   assert.equal(ui.saveArgs?.[1], "Как я назову собеседника");
+});
+
+
+test("encrypted link receiver accepts the responder name and keeps legacy link messages valid", () => {
+  assert.equal(validatePairwiseContactLinkedMessage({
+    type: "PAIRWISE_CONTACT_LINKED",
+    body: { invitation_id: "I".repeat(43), display_name: "Алексей" }
+  }, "I".repeat(43)), "Алексей");
+  assert.equal(validatePairwiseContactLinkedMessage({
+    type: "PAIRWISE_CONTACT_LINKED",
+    body: { invitation_id: "I".repeat(43) }
+  }, "I".repeat(43)), undefined);
+});
+
+test("encrypted link receiver rejects malformed names and unexpected fields", () => {
+  const id = "I".repeat(43);
+  for (const body of [
+    { invitation_id: id, display_name: 42 },
+    { invitation_id: id, display_name: " Имя" },
+    { invitation_id: id, display_name: "Имя\\nПодмена" },
+    { invitation_id: id, display_name: "x".repeat(41) },
+    { invitation_id: id, display_name: "Алексей", extra: true },
+    { invitation_id: "wrong", display_name: "Алексей" }
+  ]) {
+    assert.throws(() => validatePairwiseContactLinkedMessage({
+      type: "PAIRWISE_CONTACT_LINKED", body
+    }, id));
+  }
 });
