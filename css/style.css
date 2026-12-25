@@ -599,13 +599,13 @@ body.contact-screen-open{overflow:hidden;overscroll-behavior:none}
 /* Contact name and sender profile name use matching section containers. */
 .contact-name-section{margin:18px 0 16px;padding:14px;border:1px solid var(--line);border-radius:12px;background:rgba(5,13,24,.24)}
 .contact-name-section .field-label{display:block;margin:0 0 8px}
-.contact-name-section input[type="text"]{display:block;width:100%;margin:0;padding:13px;color:var(--text);background:#0c1727;border:1px solid var(--line);border-radius:10px;font:inherit;font-family:'DM Sans',sans-serif}
+.contact-name-section input[type="text"]{display:block;width:100%;margin:0;padding:13px;color:var(--text);background:#0c1727;border:1px solid var(--line);border-radius:10px;font:inherit;font-family:'DM Sans',sans-serif;}
 .contact-name-section .hint{margin:8px 0 0}
 
 /* Optional sender name when replying to a newly imported invitation. */
 .response-display-name-section{margin:18px 0 16px;padding:14px;border:1px solid var(--line);border-radius:12px;background:rgba(5,13,24,.24)}
 .response-display-name-section .field-label{display:block;margin:0 0 8px}
-.response-display-name-section input[type="text"]{display:block;width:100%;margin:0;padding:13px;color:var(--text);background:#0c1727;border:1px solid var(--line);border-radius:10px;font:inherit;font-family:'DM Sans',sans-serif}
+.response-display-name-section input[type="text"]{display:block;width:100%;margin:0;padding:13px;color:var(--text);background:#0c1727;border:1px solid var(--line);border-radius:10px;font:inherit;font-family:'DM Sans',sans-serif;}
 .response-display-name-section .hint{margin:8px 0 12px}
 .response-display-name-save{display:flex;align-items:center;gap:9px;color:var(--text);font-size:13px;line-height:1.4}
 .response-display-name-save input{width:18px;height:18px;margin:0;accent-color:var(--accent)}
