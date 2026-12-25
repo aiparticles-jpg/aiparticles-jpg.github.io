@@ -353,7 +353,7 @@ export async function updatePairwiseContactRotation(contactSurrogate, patch) {
     "shared_secret", "current_outgoing_secret", "peer_proposed_keys",
     "own_rsa_public_key", "own_rsa_private_key", "own_rsa_private_keys", "peer_rsa_public_key",
     "outgoing_rotation_required", "pending_rotation_header", "pending_rotation_secret",
-    "pending_outgoing_secret", "pending_outgoing_rsa_public_key", "pending_outgoing_rsa_private_key", "outgoing_rotation_required"
+    "pending_outgoing_secret", "pending_outgoing_rsa_public_key", "pending_outgoing_rsa_private_key"
   ]);
   if (!patch || typeof patch !== "object" || Array.isArray(patch) ||
       Object.keys(patch).length === 0 || Object.keys(patch).some(key => !allowed.has(key))) {
