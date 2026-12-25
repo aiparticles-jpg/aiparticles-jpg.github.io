@@ -1804,7 +1804,7 @@ async function importContactFromInput(){
    updateImportContactButton();
    return;
   }
-  const responseDisplayName=String(els.responseDisplayName.value||"").trim().slice(0,40);
+  const responseDisplayName=String(els.responseDisplayName.value||getProfileDisplayName()||"").trim().slice(0,40);
   await saveImportedPairwiseContact(contact,name,invitation.invitation_id,responseDisplayName);
  }catch(error){
   const raw=String(error?.message||error);
