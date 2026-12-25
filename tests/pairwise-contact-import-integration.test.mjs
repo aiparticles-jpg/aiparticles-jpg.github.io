@@ -336,6 +336,7 @@ test("local-store update merges existing credentials and push bootstrap state in
 test("issued invitation local contact name is stored and applied when the peer links back", async () => {
   const store = await readFile(new URL("../js/local-store.js", import.meta.url), "utf8");
   const runtime = await readFile(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
+  const resolver = await readFile(new URL("../js/pairwise-unlinked-contact-v2.mjs", import.meta.url), "utf8");
   const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
   assert.ok(store.includes("saveIssuedPairwiseInvitation(invitationId, localContactName, keyMaterial = null)"));
   assert.match(store, /record\.local_contact_name = localContactName/);
