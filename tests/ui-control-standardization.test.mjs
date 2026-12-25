@@ -25,10 +25,10 @@ test("disabled Add contact button remains legible and visually distinct", async 
 test("specialized text inputs keep the explicit DM Sans family after font inheritance", async () => {
   const css = await readFile(new URL("../css/style.css", import.meta.url), "utf8");
   const rules = [
-    /#contact-request-name\\s*\\{[^}]*font-family:\\s*'DM Sans',\\s*sans-serif\\s*;/s,
-    /\\.contact-edit-tools input\\s*\\{[^}]*font-family:\\s*'DM Sans',\\s*sans-serif\\s*;/s,
-    /\\.contact-name-section input\\[type="text"\\]\\s*\\{[^}]*font-family:\\s*'DM Sans',\\s*sans-serif\\s*;/s,
-    /\\.response-display-name-section input\\[type="text"\\]\\s*\\{[^}]*font-family:\\s*'DM Sans',\\s*sans-serif\\s*;/s
+    /\.contact-request-screen-content\s+#contact-request-name\s*\{[^}]*font:inherit;[^}]*font-family:\s*'DM Sans',\s*sans-serif\s*;/s,
+    /\.contact-edit-tools input\s*\{[^}]*font:inherit;[^}]*font-family:\s*'DM Sans',\s*sans-serif\s*;/s,
+    /\.contact-name-section input\[type="text"\]\s*\{[^}]*font:inherit;[^}]*font-family:\s*'DM Sans',\s*sans-serif\s*;/s,
+    /\.response-display-name-section input\[type="text"\]\s*\{[^}]*font:inherit;[^}]*font-family:\s*'DM Sans',\s*sans-serif\s*;/s
   ];
   for (const rule of rules) assert.match(css, rule);
 });
