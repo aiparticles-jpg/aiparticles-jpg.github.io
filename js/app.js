@@ -12,6 +12,7 @@ import { createPairwiseCallSignalingTransport } from "./pairwise-call-signaling-
 import { normalizePairwiseContactName, resolvePairwiseContactNameState, choosePairwiseContactDisplayName, hasPairwiseContactNameConflict } from "./pairwise-contact-name-domain.mjs?v=3";
 import { acquirePairwiseCallTabLock } from "./pairwise-call-lock-v2.mjs?v=3";
 import { createPairwiseOutgoingCallState, isRestorableIncomingCallState } from "./pairwise-call-domain-v2.mjs?v=4";
+import { createDiagnosticEventQueue, DIAGNOSTIC_EVENT_QUEUE_LIMIT } from "./diagnostic-event-queue.mjs?v=1";
 
 const $=id=>document.getElementById(id);
 const els={
@@ -129,11 +130,16 @@ function startAppVersionWatcher(){
 
 let diagnosticReportStartedPerf=null;
 const diagnosticLogAutoFollow={main:true,serviceWorker:true};
-const MAX_DIAGNOSTIC_LOG_LINES=1000;
+const MAX_DIAGNOSTIC_LOG_LINES=DIAGNOSTIC_EVENT_QUEUE_LIMIT;
 const diagnosticLogSources=new WeakMap();
+function getDiagnosticLogQueue(element){
+ if(!element)return createDiagnosticEventQueue();
+ let queue=diagnosticLogSources.get(element);
+ if(!queue){queue=createDiagnosticEventQueue();diagnosticLogSources.set(element,queue);}
+ return queue;
+}
 function getDiagnosticLogEntries(element){
- const entries=diagnosticLogSources.get(element);
- return Array.isArray(entries)?entries:[];
+ return getDiagnosticLogQueue(element).toArray();
 }
 function renderDiagnosticLog(element,searchInput,clearButton){
  if(!element)return;
@@ -145,7 +151,7 @@ function renderDiagnosticLog(element,searchInput,clearButton){
 }
 function setDiagnosticLogEntries(element,entries,searchInput,clearButton){
  if(!element)return;
- diagnosticLogSources.set(element,entries.slice(-MAX_DIAGNOSTIC_LOG_LINES));
+ getDiagnosticLogQueue(element).replace(entries);
  renderDiagnosticLog(element,searchInput,clearButton);
 }
 function setDiagnosticLogText(element,value,searchInput,clearButton){
@@ -155,12 +161,10 @@ function setDiagnosticLogText(element,value,searchInput,clearButton){
 }
 function appendBoundedDiagnosticLine(element,line,placeholders=[],searchInput,clearButton){
  if(!element)return;
- const entries=getDiagnosticLogEntries(element).slice();
- const currentText=entries.join("\n");
- if(placeholders.includes(currentText))entries.length=0;
- entries.push(String(line));
- if(entries.length>MAX_DIAGNOSTIC_LOG_LINES)entries.splice(0,entries.length-MAX_DIAGNOSTIC_LOG_LINES);
- setDiagnosticLogEntries(element,entries,searchInput,clearButton);
+ const queue=getDiagnosticLogQueue(element);
+ if(placeholders.includes(queue.toString()))queue.clear();
+ queue.push(String(line));
+ renderDiagnosticLog(element,searchInput,clearButton);
 }
 function scrollDiagnosticLogToBottom(element){
  if(element)element.scrollTop=element.scrollHeight;
