@@ -868,7 +868,7 @@ try {
   assert.equal(await readPairwiseContactCount(userA.page), 1);
   assert.equal(await readPairwiseContactCount(userB.page), 1);
   assert.equal((await readPairwiseContactRecord(userA.page, surrogateAAfterDelete))?.display_name,
-    "CI User A после удаления");
+    "CI User B после удаления");
   assert.equal((await readPairwiseContactRecord(userB.page, surrogateBAfterDelete))?.display_name,
     "Имя A после удаления");
   await screenshot(userA.page, "14-reloaded-contact-list-user-a");
