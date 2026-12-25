@@ -9,6 +9,31 @@ import { hashPairwiseInvitationId } from "./pairwise-identity-client.mjs?v=25";
 const INVITATION_ID_RE = /^[A-Za-z0-9_-]{43}$/;
 const SURROGATE_RE = /^[0-9a-f]{16}$/;
 
+export function validatePairwiseContactLinkedMessage(message, invitationId) {
+  if (!message || message.type !== "PAIRWISE_CONTACT_LINKED" ||
+      !message.body || typeof message.body !== "object" || Array.isArray(message.body)) {
+    throw new Error("invalid_pairwise_contact_link_message");
+  }
+  const body = message.body;
+  const keys = Object.keys(body).sort();
+  if (body.invitation_id !== invitationId ||
+      (keys.length !== 1 && keys.length !== 2) ||
+      keys[0] !== "invitation_id" ||
+      (keys.length === 2 && keys[1] !== "display_name")) {
+    throw new Error("invalid_pairwise_contact_link_message");
+  }
+  if (Object.prototype.hasOwnProperty.call(body, "display_name")) {
+    const value = body.display_name;
+    if (typeof value !== "string" || value.length > 40 || value.trim() !== value ||
+        /[\u0000-\u001f\u007f]/.test(value)) {
+      throw new Error("invalid_pairwise_contact_link_display_name");
+    }
+    return value || undefined;
+  }
+  return undefined;
+}
+
+
 /** Resolve the first encrypted link message from an unknown sender. */
 export async function resolveUnlinkedPairwiseContactV2(row, {
   listIssuedPairwiseInvitations,
