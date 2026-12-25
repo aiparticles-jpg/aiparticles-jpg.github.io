@@ -37,7 +37,7 @@ try {
       redeemerSupabase, invitation, "Creator contact", []
     );
     const initialState = {
-      bootstrapIsActive: redeemed.shared_secret === invitation.invitation_id &&
+      bootstrapIsActive: redeemed.current_outgoing_secret === invitation.invitation_id &&
         redeemed.current_outgoing_secret === invitation.invitation_id,
       peerPublicKeyPresent: redeemed.peer_rsa_public_key === invitation.creator_key_material.publicKey,
       noPrematurePendingRotation: !redeemed.pending_rotation_header &&
@@ -70,7 +70,7 @@ try {
     const envelope = submitted?.p_payload;
     const senderSeq = String(submitted?.p_sender_seq);
     const receivedRotationHeader = await rotation.decryptPairwiseRotationHeaderV2({
-      sharedSecret: invitation.invitation_id,
+      symmetricKey: invitation.invitation_id,
       localIsCanonicalA: true,
       senderSeq,
       envelope
@@ -120,7 +120,7 @@ try {
       creatorPrivateKeyPersisted: creatorInvitation.creator_private_key?.type === "private",
       creatorOutgoingRotationStillRequired: finalContact.outgoing_rotation_required === true &&
         !finalContact.pending_rotation_header &&
-        finalContact.shared_secret_created_at == null
+        finalContact.outgoing_key_created_at == null
     };
   });
 
