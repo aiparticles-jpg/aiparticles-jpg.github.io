@@ -1,0 +1,115 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+
+const baseUrl = process.env.VOICELINK_BASE_URL || "http://127.0.0.1:4173/";
+const browser = await chromium.launch({ headless: true, args: ["--ignore-certificate-errors"] });
+try {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true });
+  const page = await context.newPage();
+  await page.goto(new URL("tests/pairwise-local-store-harness.html", baseUrl).href);
+  const result = await page.evaluate(async () => {
+    const store = await import("/js/local-store.js?invitation-outbox-integration=1");
+    const identity = await import("/js/pairwise-identity-client.mjs?invitation-outbox-integration=1");
+    const flow = await import("/js/pairwise-invitation-flow-v2.mjs?invitation-outbox-integration=1");
+    const client = await import("/js/pairwise-inbox-client-v2.mjs?invitation-outbox-integration=1");
+    const rotation = await import("/js/pairwise-rotation-envelope-v2.mjs?invitation-outbox-integration=1");
+    const keys = await import("/js/pairwise-rotation-keys-v2.mjs?invitation-outbox-integration=1");
+
+    const creatorSupabase = {
+      auth: { getSession: async () => ({ data: { session: { access_token: "A".repeat(32) } }, error: null }) },
+      functions: { invoke: async () => ({ data: { ok: true }, error: null }) }
+    };
+    const invitation = await identity.createPairwiseInvitation(creatorSupabase);
+    await store.saveIssuedPairwiseInvitation(
+      invitation.invitation_id, "Creator contact", invitation.creator_key_material
+    );
+
+    const redeemerSupabase = {
+      functions: { invoke: async (_name, options) => ({
+        data: options.body.preview
+          ? { ok: true, contact_surrogate: null }
+          : { ok: true, contact_surrogate: "0123456789abcdef",
+              local_is_canonical_a: false, pair_created: true },
+        error: null
+      }) }
+    };
+    const redeemed = await flow.resolveRedeemedPairwiseContact(
+      redeemerSupabase, invitation, "Creator contact", []
+    );
+    const initialState = {
+      bootstrapIsActive: redeemed.shared_secret === invitation.invitation_id &&
+        redeemed.current_outgoing_secret === invitation.invitation_id,
+      peerPublicKeyPresent: redeemed.peer_rsa_public_key === invitation.creator_key_material.publicKey,
+      noPrematurePendingRotation: !redeemed.pending_rotation_header &&
+        !redeemed.pending_rotation_secret && !redeemed.own_rsa_private_key
+    };
+    const saved = await store.savePairwiseContact(redeemed);
+
+    let submitted = null;
+    const transport = {
+      rpc: async (name, args) => {
+        assert.equal(name, "submit_pairwise_message_v1");
+        submitted = args;
+        return { data: {
+          message_id: "integration-message-1", inbox_seq: "1",
+          created_at: "2026-12-25T12:00:00.000Z"
+        }, error: null };
+      }
+    };
+    await client.queueAndSubmitPairwiseMessageV2(
+      transport, saved, "PAIRWISE_CONTACT_LINKED",
+      { invitation_id: invitation.invitation_id },
+      "pairwise-contact-linked:" + invitation.invitation_id
+    );
+    const drain = await client.retryPairwiseOutboxMessagesV2(
+      transport, saved, null, null, () => true
+    );
+    const creatorInvitation = (await store.listIssuedPairwiseInvitations())
+      .find(item => item.invitation_id === invitation.invitation_id);
+    const envelope = submitted?.p_payload;
+    const senderSeq = String(submitted?.p_sender_seq);
+    const header = await rotation.decryptPairwiseRotationHeaderV2({
+      sharedSecret: creatorInvitation.invitation_id,
+      localIsCanonicalA: true,
+      senderSeq,
+      envelope
+    });
+    const newSecret = await keys.unwrapPairwiseRotationKey(
+      creatorInvitation.creator_private_key, header.wrapped_symmetric_key
+    );
+    const message = await rotation.decryptPairwiseRotationBodyV2({
+      sharedSecret: newSecret,
+      localIsCanonicalA: true,
+      senderSeq,
+      envelope
+    });
+    const finalContact = await store.getPairwiseContact(saved.contact_surrogate);
+    return {
+      initialState,
+      drainStatus: drain[0]?.status,
+      senderSeq,
+      hasRotation: typeof envelope?.rotation === "string",
+      messageType: message.type,
+      messageBody: message.body,
+      creatorPrivateKeyPersisted: creatorInvitation.creator_private_key?.type === "private",
+      rotationTimestampPersisted: Number.isSafeInteger(finalContact.shared_secret_created_at),
+      rotationFinalized: finalContact.outgoing_rotation_required === false &&
+        !finalContact.pending_rotation_header
+    };
+  });
+
+  assert.deepEqual(result.initialState, {
+    bootstrapIsActive: true, peerPublicKeyPresent: true, noPrematurePendingRotation: true
+  });
+  assert.equal(result.drainStatus, "sent");
+  assert.ok(Number(result.senderSeq) >= 0);
+  assert.equal(result.hasRotation, true);
+  assert.equal(result.messageType, "PAIRWISE_CONTACT_LINKED");
+  assert.deepEqual(result.messageBody, { invitation_id: result.messageBody.invitation_id });
+  assert.equal(result.creatorPrivateKeyPersisted, true);
+  assert.equal(result.rotationTimestampPersisted, true);
+  assert.equal(result.rotationFinalized, true);
+  console.log("PASS: invitation redemption -> IndexedDB -> real Outbox preparation -> creator RSA unwrap -> linked-message decrypt");
+} finally {
+  await browser.close();
+}
