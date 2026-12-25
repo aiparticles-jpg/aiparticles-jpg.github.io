@@ -1,0 +1,16 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+test("interactive controls use the same explicit font metrics across browsers", async () => {
+  const css = await readFile(new URL("../css/style.css", import.meta.url), "utf8");
+
+  assert.match(css, /button\s*,\s*input\s*,\s*select\s*,\s*textarea\s*\{[^}]*font-family:\s*'DM Sans'\s*,\s*sans-serif\s*;[^}]*font-kerning:\s*normal\s*;[^}]*font-synthesis:\s*none\s*;/s,
+    "all interactive control families must use the same explicit font family and rendering metrics");
+  assert.match(css, /\.contact-tools textarea\s*,\s*\.invite-tools textarea\s*,\s*\.invite-generator textarea\s*\{[^}]*font-family:\s*ui-monospace/s,
+    "invitation/debug payload textareas must retain their intentional monospace typography");
+  assert.match(css, /select\s*\{[^}]*appearance:\s*none\s*;[^}]*min-height:\s*42px/s,
+    "custom select appearance and minimum height must remain normalized");
+  assert.match(css, /input\[type="checkbox"\]\s*\{[^}]*appearance:\s*none\s*;[^}]*width:\s*18px\s*;[^}]*height:\s*18px/s,
+    "custom checkbox dimensions and appearance must remain stable");
+});
