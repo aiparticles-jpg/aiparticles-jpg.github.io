@@ -1,4 +1,17 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
+@font-face {
+  font-family: "DM Sans";
+  src: url("../assets/fonts/dm-sans-variable.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Manrope";
+  src: url("../assets/fonts/manrope-variable.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+}
 
 :root {
   color-scheme: dark;
@@ -18,9 +31,13 @@ body {
   min-height: 100vh;
   color: var(--text);
   background: var(--bg);
-  font-family: 'DM Sans', system-ui, sans-serif;
+  font-family: "DM Sans", sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
-button, input, select { font: inherit; }
+button, input, select, textarea { font: inherit; }
 .shell { width: min(100% - 36px, 680px); margin: 0 auto; padding: 26px 0 30px; }
 .topbar { display:flex; align-items:center; justify-content:space-between; margin-bottom:64px; position:relative; }
  .brand-button{border:0;padding:0;background:transparent;cursor:pointer;text-align:left}
@@ -1336,7 +1353,9 @@ button,
 input,
 select,
 textarea {
-  font-family: 'DM Sans', sans-serif;
+  font-family: "DM Sans", sans-serif;
+  font-size: inherit;
+  line-height: inherit;
   font-kerning: normal;
   font-synthesis: none;
 }
