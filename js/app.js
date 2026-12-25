@@ -1774,7 +1774,27 @@ async function importContactFromInput(){
   }
   await saveImportedPairwiseContact(contact,name,invitation.invitation_id);
  }catch(error){
-  setInlineStatus(els.qrStatus,formatPairwiseContactError(error,"Не удалось добавить или обновить контакт. Повторите попытку."),true);
+  let finalError=error;
+  if(String(error?.message||error)==="pairwise_contact_already_exists"){
+   try{
+    const invitation=currentPairwiseInvitation||decodePairwiseInvitationInput(els.contactPackage.value);
+    const latestContacts=await getLocalPairwiseContacts();
+    const invitationHash=await hashPairwiseInvitationId(invitation.invitation_id);
+    let existing=latestContacts.find(item=>item?.invitation_hash===invitationHash)||null;
+    if(!existing){
+     const existingSurrogate=await inspectPairwiseInvitation(getSupabaseClient(),invitation);
+     if(existingSurrogate)existing=latestContacts.find(item=>item?.contact_surrogate===existingSurrogate)||null;
+    }
+    if(existing){
+     await openExistingPairwiseContact(existing);
+     return;
+    }
+    finalError=new Error("pairwise_existing_contact_local_state_missing");
+   }catch(recoveryError){
+    finalError=recoveryError;
+   }
+  }
+  setInlineStatus(els.qrStatus,formatPairwiseContactError(finalError,"Не удалось добавить или открыть контакт. Повторите попытку."),true);
  }finally{
   importingContact=false;updateImportContactButton();
  }
