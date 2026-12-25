@@ -1,4 +1,4 @@
-import { WebRtcAudio } from "./webrtc.js?v=48";
+import { WebRtcAudio } from "./webrtc.js?v=49";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
 import { initializeLocalStore, saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, getPairwiseCallState, getLocalPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=73";
 import { createPairwiseInvitation, inspectPairwiseInvitation, hashPairwiseInvitationId } from "./pairwise-identity-client.mjs?v=23";
@@ -800,6 +800,13 @@ function logRemoteVideoElementEvent(eventName){
   "; totalVideoFrames="+(Number.isFinite(quality?.totalVideoFrames)?quality.totalVideoFrames:"n/a")+
   "; droppedVideoFrames="+(Number.isFinite(quality?.droppedVideoFrames)?quality.droppedVideoFrames:"n/a")+
   "; streamTracks="+(video.srcObject?.getVideoTracks?.().length||0));
+ if(!("requestVideoFrameCallback" in video)&&
+   (eventName==="loadeddata"||eventName==="playing"||eventName==="resize")&&
+   video.videoWidth>0&&video.videoHeight>0&&Number(quality?.totalVideoFrames)>0){
+  const stream=video.srcObject;
+  setRemoteVideoFramePresented(true,stream);
+  scheduleRemoteVideoFrameStaleCheck(stream);
+ }
 }
 for(const eventName of ["loadedmetadata","loadeddata","playing","waiting","stalled","pause","emptied","resize","error"]){
  els.remoteVideo.addEventListener(eventName,()=>logRemoteVideoElementEvent(eventName));
