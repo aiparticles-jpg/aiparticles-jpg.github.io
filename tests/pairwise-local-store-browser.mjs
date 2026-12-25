@@ -37,6 +37,9 @@ try{
     creatorInvitation.creator_private_key.algorithm?.name==="RSA-OAEP"&&
     creatorInvitation.creator_public_key===creatorKeys.publicKey&&
     creatorInvitation.creator_public_key_ciphertext===invitationPayloadCiphertext;
+  const deletedCreatorInvitation=await store.deleteIssuedPairwiseInvitation("N".repeat(43));
+  const creatorInvitationAfterDelete=(await store.listIssuedPairwiseInvitations())
+    .some(item=>item.invitation_id==="N".repeat(43));
   const signedPushTargetStore=await import("/js/pairwise-signed-encrypted-push-target-store.mjs?fresh-install-test=1");
   await signedPushTargetStore.setPairwiseSignedEncryptedPushTarget(pushUserId,pushSubscriptionId,signedEncryptedPushTarget);
   const signedEncryptedPushTargetRead=await signedPushTargetStore.getPairwiseSignedEncryptedPushTarget(pushUserId,pushSubscriptionId);
@@ -198,7 +201,7 @@ try{
   const contactsAfter=await store.getLocalPairwiseContacts();
   const invitationsAfter=await store.listIssuedPairwiseInvitations();
   return {version,names,expected,counts,signedEncryptedPushTargetRead,contactsBefore:contactsBefore.length,invitationsBefore:invitationsBefore.length,
-    saved:saved.contact_surrogate,invitationsWithContact:invitationsWithContact.length,savedInvitationName,creatorKeyStored,deleted,
+    saved:saved.contact_surrogate,invitationsWithContact:invitationsWithContact.length,savedInvitationName,creatorKeyStored,deletedCreatorInvitation,creatorInvitationAfterDelete,deleted,
     lifecycle:{initialStatus:initialQueue.status,initialBody:initialQueue.body.text,sendingFromPendingRejected,preparingStatus:preparing.status,preparedStatus:prepared.status,preparedBody:prepared.body.text,preparedHasPayload:!!prepared.payload,sendingStatus:sending.status,sendingBody:sendingQueue.body.text,sendingTarget:sendingQueue.signed_encrypted_push_target,rePreparingStatus:rePreparing.status,resetStatus:resetQueue.status,resetBody:resetQueue.body.text,resetHasPayload:!!resetQueue.payload,resetHasTarget:!!resetQueue.signed_encrypted_push_target,preparedAgainStatus:preparedAgain.status,sendingAgainStatus:sendingAgain.status,finalBody:finalLifecycleQueue.body.text,finalHasPayload:!!finalLifecycleQueue.payload,finalHasTarget:!!finalLifecycleQueue.signed_encrypted_push_target},
     retryLifecycle:{queued:queuedForRetry.queued,firstStatus:firstAttempt[0]?.status,afterRejectStatus:afterDefinitiveReject.status,afterRejectBody:afterDefinitiveReject.body.text,afterRejectHasPayload:!!afterDefinitiveReject.payload,afterRejectHasTarget:!!afterDefinitiveReject.signed_encrypted_push_target,sequenceAfterReject:afterDefinitiveReject.sequence,senderSeqAfterReject:afterDefinitiveReject.sender_seq,secondStatus:secondAttempt[0]?.status,afterAmbiguousStatus:afterAmbiguous.status,afterAmbiguousBody:afterAmbiguous.body.text,afterAmbiguousHasPayload:!!afterAmbiguous.payload,afterAmbiguousTarget:afterAmbiguous.signed_encrypted_push_target,thirdStatus:thirdAttempt[0]?.status,targetRequests,submissions:submissions.map(item=>({name:item.name,payload:item.body.payload.data,sender_seq:item.body.sender_seq,target:item.body.signed_encrypted_push_target})),queueAfterSuccess:afterSuccessfulRetry.length},
     rotationLifecycle:{queued:rotationQueued.queued,firstStatus:rotationFirst[0]?.status,secondStatus:rotationSecond[0]?.status,
@@ -225,6 +228,8 @@ try{
  assert.equal(result.invitationsWithContact,1);
  assert.equal(result.savedInvitationName,"Имя контакта","saving the issued secret again must preserve its local contact name");
  assert.equal(result.creatorKeyStored,true,"creator RSA private key and encrypted public key must survive IndexedDB structured cloning");
+ assert.equal(result.deletedCreatorInvitation,true,"the accepted contact-link event must be able to erase its issued invitation key");
+ assert.equal(result.creatorInvitationAfterDelete,false);
  assert.deepEqual(result.lifecycle,{
   initialStatus:"pending",initialBody:"lifecycle body",sendingFromPendingRejected:true,
   preparingStatus:"preparing",preparedStatus:"preparing",preparedBody:"lifecycle body",preparedHasPayload:true,
