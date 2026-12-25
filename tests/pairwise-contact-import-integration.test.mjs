@@ -139,8 +139,9 @@ function makeImportContext({ contacts, latestContacts = contacts, redeemedContac
   return { context, ui };
 }
 
-test("actual app import function refuses an invitation matching an existing local secret", async () => {
-  const existing = { contact_surrogate: "existing-surrogate", display_name: "Дамир", local_is_canonical_a: true, shared_secret: "own-invite" };
+test("actual app import function refuses an invitation matching an existing local fingerprint", async () => {
+  const invitationHash = createHash("sha256").update("own-invite").digest("hex");
+  const existing = { contact_surrogate: "existing-surrogate", display_name: "Дамир", local_is_canonical_a: true, shared_secret: "rotated-key", invitation_hash: invitationHash };
   const { context, ui } = makeImportContext({ contacts: [existing], redeemedContact: null, invitation: { invitation_id: "own-invite" } });
   await runInContext(importSource, context, "importContactFromInput()");
   assert.equal(ui.redemptionCalls, 0);
@@ -210,6 +211,7 @@ test("actual app save helper persists the invitation fingerprint even when redem
   const ui = { savedRecord: null };
   const context = {
     contact,
+    hashPairwiseInvitationId: async invitationId => createHash("sha256").update(invitationId).digest("hex"),
     pairwiseUiPeerId: () => "peer-ui-id",
     hashPairwiseInvitationId: async invitationId => createHash("sha256").update(invitationId).digest("hex"),
     savePairwiseContact: async record => { ui.savedRecord = record; return record; },
@@ -278,6 +280,7 @@ test("local-store update merges existing credentials and push bootstrap state in
   const implementation = store.slice(start, end);
   assert.ok(implementation.includes("existing?.permission_ciphertext"));
   assert.ok(implementation.includes("existing?.shared_secret"));
+  assert.ok(implementation.includes('record.invitation_hash = contact.invitation_hash'));
   assert.ok(implementation.includes("existing?.local_is_canonical_a"));
   assert.ok(!implementation.includes("invitation_key_hash"));
   assert.ok(implementation.includes("push_bootstrap_sent_at"));
