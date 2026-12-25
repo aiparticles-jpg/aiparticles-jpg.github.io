@@ -164,7 +164,8 @@ async function resolveUnlinkedPairwiseContact(row) {
       public_key: match.invitation.creator_public_key,
       private_key: match.invitation.creator_private_key
     }],
-    peer_rsa_public_key: match.header.new_public_key
+    peer_rsa_public_key: match.header.new_public_key,
+    outgoing_rotation_required: true
   });
   if (deletedPairwiseSurrogates.has(row.sender_surrogate) ||
       deletingPairwiseSurrogates.has(row.sender_surrogate)) {
