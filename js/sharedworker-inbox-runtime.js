@@ -10,12 +10,13 @@ import {
   getPairwiseContact, commitPairwiseInboxProcessing,
   listPairwiseContactDeletionOperations, listPairwiseOutboxMessages
 } from "./local-store.js?v=81";
-import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=37";
+import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=38";
 import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=26";
 import {
   decryptPairwiseRotationHeaderV2,
-  decryptPairwiseRotationBodyV2
-} from "./pairwise-rotation-envelope-v2.mjs?v=1";
+  decryptPairwiseRotationBodyV2,
+  extractPairwiseCryptoEnvelopeV2
+} from "./pairwise-rotation-envelope-v2.mjs?v=2";
 import { unwrapPairwiseRotationKey } from "./pairwise-rotation-keys-v2.mjs?v=1";
 import { applyPairwiseIncomingKeyTransition } from "./pairwise-key-state-v2.mjs?v=1";
 import { reducePairwiseCallSignal } from "./pairwise-call-domain-v2.mjs?v=3";
@@ -98,9 +99,11 @@ function enqueue(task) {
 
 async function resolveUnlinkedPairwiseContact(row) {
   if (!row || typeof row.sender_surrogate !== "string" ||
-      !/^[0-9a-f]{16}$/.test(row.sender_surrogate) ||
-      row.payload?.v !== 2 || typeof row.payload?.rotation !== "string" ||
-      typeof row.payload?.data !== "string") return null;
+      !/^[0-9a-f]{16}$/.test(row.sender_surrogate)) return null;
+  let envelope;
+  try { envelope = extractPairwiseCryptoEnvelopeV2(row.payload); }
+  catch { return null; }
+  if (typeof envelope.rotation !== "string") return null;
   if (deletedPairwiseSurrogates.has(row.sender_surrogate) ||
       deletingPairwiseSurrogates.has(row.sender_surrogate)) return null;
   const issued = await listIssuedPairwiseInvitations();
@@ -122,7 +125,7 @@ async function resolveUnlinkedPairwiseContact(row) {
           sharedSecret: invitation.invitation_id,
           localIsCanonicalA,
           senderSeq: String(row.sender_seq),
-          envelope: row.payload
+          envelope
         });
         stage = "rsa-key-unwrap";
         const nextSecret = await unwrapPairwiseRotationKey(
@@ -133,7 +136,7 @@ async function resolveUnlinkedPairwiseContact(row) {
           sharedSecret: nextSecret,
           localIsCanonicalA,
           senderSeq: String(row.sender_seq),
-          envelope: row.payload
+          envelope
         });
         stage = "link-message-validation";
         const keys = Object.keys(message.body || {}).sort();
