@@ -68,7 +68,7 @@ try{
   cleanupTx.objectStore("pairwise_outbox").delete("contact-delete:1000000000000001");
   await new Promise((resolve,reject)=>{cleanupTx.oncomplete=resolve;cleanupTx.onerror=()=>reject(cleanupTx.error);cleanupTx.onabort=()=>reject(cleanupTx.error)});
   dbForGeneratedCleanup.close();
-  const invitationFingerprint="a".repeat(64);
+  const invitationFingerprint=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(secret))),byte=>byte.toString(16).padStart(2,"0")).join("");
   const saved=await store.savePairwiseContact({contact_surrogate:"0123456789abcdef",display_name:"Новый контакт",current_outgoing_secret:secret,invitation_hash:invitationFingerprint,local_is_canonical_a:false});
   const queued=await store.enqueuePairwiseOutboxMessage(saved.contact_surrogate,"text",{text:"lifecycle body",message_id:"lifecycle-message"});
   const initialQueue=(await store.listPairwiseOutboxMessages(saved.contact_surrogate))[0];
@@ -289,7 +289,8 @@ try{
   }catch(error){readdRejected=error?.message==="pairwise_contact_deletion_pending"}
   const ownInvitationAfter=await store.getMyInvitation();
   const secondSecret="M".repeat(43);
-  const second=await store.savePairwiseContact({contact_surrogate:"fedcba9876543210",display_name:"Другой контакт",current_outgoing_secret:secondSecret});
+  const secondInvitationHash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(secondSecret))),byte=>byte.toString(16).padStart(2,"0")).join("");
+  const second=await store.savePairwiseContact({contact_surrogate:"fedcba9876543210",display_name:"Другой контакт",current_outgoing_secret:secondSecret,invitation_hash:secondInvitationHash});
   const currentOwnInvitationUrl="https://voicelink.example/#contact=unrelated-invitation";
   await store.saveMyInvitation(currentOwnInvitationUrl);
   await store.saveIssuedPairwiseInvitation(secondSecret);
