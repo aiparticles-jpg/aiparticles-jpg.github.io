@@ -12,7 +12,7 @@ import {
 } from "./local-store.js?v=91";
 import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=39";
 import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=26";
-import { resolveUnlinkedPairwiseContactV2 } from "./pairwise-unlinked-contact-v2.mjs?v=3";
+import { resolveUnlinkedPairwiseContactV2 } from "./pairwise-unlinked-contact-v2.mjs?v=4";
 import { applyPairwiseIncomingKeyTransition } from "./pairwise-key-state-v2.mjs?v=2";
 import { reducePairwiseCallSignal } from "./pairwise-call-domain-v2.mjs?v=3";
 
