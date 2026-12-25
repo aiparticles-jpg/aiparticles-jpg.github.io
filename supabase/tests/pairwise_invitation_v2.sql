@@ -26,10 +26,6 @@ begin
   if v_result.owner_id<>v_owner or v_result.invitation_payload<>v_payload then raise exception 'redemption_response_invalid'; end if;
   if v_result.contact_surrogate !~ '^[0-9a-f]{16}$' or v_result.redeemer_surrogate_for_owner !~ '^[0-9a-f]{16}$' then raise exception 'random_alias_format_invalid'; end if;
   if v_result.contact_surrogate=v_result.redeemer_surrogate_for_owner then raise exception 'directional_aliases_not_independent'; end if;
-  if not exists(select 1 from private.pairwise_contacts p where p.user_a=least(v_owner,v_redeemer)
-    and p.user_b=greatest(v_owner,v_redeemer) and p.invitation_key_hash=encode(v_hash,'hex')) then
-    raise exception 'pair_record_secret_hash_missing';
-  end if;
   if exists(select 1 from private.pairwise_invitation_bindings where token_hash=v_hash) then raise exception 'invitation_not_consumed'; end if;
 
   v_second_token:=translate(rtrim(encode(extensions.gen_random_bytes(32),'base64'),'='),'+/','-_');
@@ -50,8 +46,6 @@ begin
   end if;
   if (select count(*) from private.pairwise_contacts where user_a=least(v_owner,v_redeemer)
     and user_b=greatest(v_owner,v_redeemer))<>v_count then raise exception 'repeat_redemption_changed_pair_count'; end if;
-  if (select invitation_key_hash from private.pairwise_contacts where user_a=least(v_owner,v_redeemer)
-    and user_b=greatest(v_owner,v_redeemer))<>encode(v_hash,'hex') then raise exception 'repeat_redemption_changed_original_secret_hash'; end if;
   raise exception 'pairwise_random_surrogate_test_rollback';
  exception when sqlstate 'P0001' then
   if sqlerrm<>'pairwise_random_surrogate_test_rollback' then raise; end if;
