@@ -33,3 +33,9 @@ test("specialized text inputs keep the explicit DM Sans family after font inheri
   ];
   for (const rule of rules) assert.match(css, rule);
 });
+
+test("mobile invitation action buttons do not size from browser-specific text metrics", async () => {
+  const css = await readFile(new URL("../css/style.css", import.meta.url), "utf8");
+  assert.match(css, /@media\(max-width:520px\)\s*\{[^}]*\.contact-package-actions\s*\{[^}]*width:100%[^}]*\}[^}]*\.contact-package-actions \.button\s*\{[^}]*flex:1[^}]*min-width:0[^}]*white-space:normal/s,
+    "mobile paste and QR buttons must use equal flex columns and allow labels to wrap instead of imposing intrinsic min-content widths");
+});
