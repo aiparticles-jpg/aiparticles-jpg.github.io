@@ -34,3 +34,7 @@ test("final pre-save recheck detects a collision introduced after initial valida
  const contacts=[own];assert.equal(hasPairwiseContactNameConflict(contacts,"Алина"),false);
  contacts.push(other);assert.equal(hasPairwiseContactNameConflict(contacts,"Алина"),true);
 });
+
+test("blank requested name preserves an existing contact name",()=>{
+ assert.equal(choosePairwiseContactDisplayName({requestedName:"",existingContact:own}),"Дамир");
+});
