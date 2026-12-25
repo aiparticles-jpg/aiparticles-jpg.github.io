@@ -8,6 +8,7 @@ import { loginOneSignalUser, getOneSignalPushDiagnostics, getOneSignalSubscripti
 import { registerOwnSignedEncryptedPushTarget, getCachedOwnSignedEncryptedPushTarget } from "./signed-encrypted-push-target-client.mjs?v=3";
 import { getSupabaseIdentity, getSupabaseClient, submitSupabaseDiagnosticSnapshot } from "./supabase-client.js?v=22";
 import { collectKeyInventory, fingerprintKeyMaterial } from "./key-diagnostics.mjs?v=4";
+import { decryptPairwiseInvitationPayload } from "./pairwise-rotation-keys-v2.mjs?v=1";
 import { createPairwiseCallSignalingTransport } from "./pairwise-call-signaling-v2.mjs?v=2";
 import { normalizePairwiseContactName, resolvePairwiseContactNameState, hasPairwiseContactNameConflict } from "./pairwise-contact-name-domain.mjs?v=5";
 import { acquirePairwiseCallTabLock } from "./pairwise-call-lock-v2.mjs?v=3";
@@ -1654,14 +1655,36 @@ async function refreshContactNameState(){
   const localInvitationMatches=contacts.filter(contact=>
    contact?.invitation_hash===invitationHash);
   if(localInvitationMatches.length>1)throw Error("duplicate_local_pairwise_contact");
-  const targetSurrogate=localInvitationMatches.length?localInvitationMatches[0].contact_surrogate:
+  // Older local contacts may predate invitation_hash. The invitation's creator
+  // RSA key is authenticated by the invitation bootstrap key and survives local
+  // key rotation in peer_rsa_public_key / retained own_rsa_private_keys.
+  const invitationPayload=await decryptPairwiseInvitationPayload(
+   invitation.invitation_id,invitation.invitation_payload_ciphertext
+  );
+  const creatorPublicKey=invitationPayload.creator_public_key;
+  const localCreatorKeyMatches=contacts.filter(contact=>
+   contact?.peer_rsa_public_key===creatorPublicKey||
+   contact?.own_rsa_public_key===creatorPublicKey||
+   (Array.isArray(contact?.own_rsa_private_keys)&&
+    contact.own_rsa_private_keys.some(item=>item?.public_key===creatorPublicKey))
+  );
+  if(localCreatorKeyMatches.length>1)throw Error("duplicate_local_pairwise_contact");
+  const localIdentityMatch=localInvitationMatches[0]||localCreatorKeyMatches[0]||null;
+  const targetSurrogate=localIdentityMatch?localIdentityMatch.contact_surrogate:
    await inspectPairwiseInvitation(getSupabaseClient(),invitation);
   const matches=targetSurrogate?contacts.filter(contact=>contact?.contact_surrogate===targetSurrogate):[];
   if(matches.length>1)throw Error("duplicate_local_pairwise_contact");
   const state=resolvePairwiseContactNameState({invitation,invitationHash,contacts,name,targetSurrogate});
   if(revision!==contactNameLookupRevision||invitation!==currentPairwiseInvitation)return null;
-  const existingLocalContact=matches[0]||state.existingContact||localInvitationMatches[0]||null;
+  const existingLocalContact=matches[0]||state.existingContact||localIdentityMatch||null;
   const pairAlreadyExists=!!targetSurrogate||!!state.existingContact||!!existingLocalContact;
+  const matchMethod=localInvitationMatches.length?"invitation_hash":
+   localCreatorKeyMatches.length?"invitation_creator_key":targetSurrogate?"server_surrogate":"none";
+  debug("[contact invitation] local match lookup; contacts="+contacts.length+
+   "; invitation_hash_matches="+localInvitationMatches.length+
+   "; creator_key_matches="+localCreatorKeyMatches.length+
+   "; server_preview="+(targetSurrogate?"matched":"none")+
+   "; match="+matchMethod+".");
   matchingPairwiseContact=existingLocalContact;
   pairwiseNameConflict=(!existingLocalContact&&pairAlreadyExists)||(!pairAlreadyExists&&state.nameConflict);
   if(!existingLocalContact&&pairAlreadyExists){
