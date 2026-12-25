@@ -55,8 +55,27 @@ async function measure(name, browserType) {
       if (cs.display === "none" || r.width === 0 || r.height === 0) {
         throw new Error(key + " is not visible in its actual Add Contact state");
       }
+      const matchingRules = [];
+      if (key === "primaryButton") {
+        for (const sheet of Array.from(document.styleSheets)) {
+          try {
+            for (const rule of Array.from(sheet.cssRules)) {
+              if (rule.selectorText && rule.selectorText.includes("#import-contact")) {
+                let matches = false;
+                try { matches = el.matches(rule.selectorText); } catch {}
+                if (matches) matchingRules.push({
+                  selector: rule.selectorText,
+                  background: rule.style.background,
+                  backgroundColor: rule.style.backgroundColor,
+                  color: rule.style.color
+                });
+              }
+            }
+          } catch {}
+        }
+      }
       return [key, {
-        selector, fontFamily: cs.fontFamily.replaceAll('"', ""), fontSize: cs.fontSize,
+        selector, matchingRules, fontFamily: cs.fontFamily.replaceAll('"', ""), fontSize: cs.fontSize,
         lineHeight: cs.lineHeight, fontWeight: cs.fontWeight, letterSpacing: cs.letterSpacing,
         padding: cs.padding, borderWidth: cs.borderTopWidth, borderStyle: cs.borderTopStyle,
         borderColor: cs.borderTopColor, borderRadius: cs.borderRadius,
