@@ -92,7 +92,7 @@ export async function resolveUnlinkedPairwiseContactV2(row, {
   const invitationHash = await hashPairwiseInvitationId(bootstrap);
   const saved = await savePairwiseContact({
     contact_surrogate: senderSurrogate,
-    invitation_hash: invitationHash,
+    invitation_hashes: [invitationHash],
     ...(typeof match.invitation.local_contact_name === "string" && match.invitation.local_contact_name
       ? { display_name: match.invitation.local_contact_name } : {}),
     current_outgoing_secret: bootstrap,
