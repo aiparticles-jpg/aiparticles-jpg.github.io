@@ -83,14 +83,13 @@ async function vlReadLog(){
   request.onsuccess=()=>resolve(request.result||[]);request.onerror=()=>reject(request.error);
  })}finally{db.close()}
 }
+const VL_SW_BUILD="2026.12.25-1214";
 const VL_PUSH_DB="voicelink-push-events-v1";
 const VL_APP_EVENTS=new Set([
  "incoming_call",
  "new_message",
  "contact_request",
- "call_cancelled",
- "call_ignored",
- "call_ended"
+ "call_cancelled"
 ]);
 function vlIsPairwiseSurrogate(value){
  return typeof value==="string"&&/^[0-9a-f]{16}$/.test(value);
@@ -448,7 +447,7 @@ self.addEventListener("message",event=>{
 // an installed worker can remain waiting and the previous push handler keeps running.
 self.addEventListener("install",event=>{
  event.waitUntil((async()=>{
-  await vlWriteLog("install_skip_waiting_requested",{build:"2026-12-19-push-receipt-journal-2"});
+  await vlWriteLog("install_skip_waiting_requested",{build:VL_SW_BUILD});
   await self.skipWaiting();
  })());
 });
@@ -456,7 +455,7 @@ self.addEventListener("install",event=>{
 self.addEventListener("activate",event=>{
  event.waitUntil((async()=>{
   await self.clients.claim();
-  await vlWriteLog("worker_activated",{build:"2026-12-19-push-receipt-journal-2"});
+  await vlWriteLog("worker_activated",{build:VL_SW_BUILD});
  })());
 });
 
@@ -469,4 +468,4 @@ self.addEventListener("push",vlHandlePush);
 // Do not inspect or remove its private listener: intercept app events above.
 importScripts("https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js");
 
-void vlWriteLog("worker_loaded",{pushHandlerRegisteredBeforeOneSignal:true});
+void vlWriteLog("worker_loaded",{build:VL_SW_BUILD,pushHandlerRegisteredBeforeOneSignal:true});
