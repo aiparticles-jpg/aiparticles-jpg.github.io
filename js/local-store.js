@@ -554,8 +554,9 @@ export async function commitPairwiseInboxProcessing({
     try { await done; } catch {}
     throw new Error("Pairwise contact disappeared before Inbox commit.");
   }
-  const actualKeyStateRevision = Number.isSafeInteger(contactRecord.key_state_revision)
-    ? contactRecord.key_state_revision : 0;
+  const normalizedContactRecord = normalizeStoredPairwiseContact(contactRecord);
+  const actualKeyStateRevision = Number.isSafeInteger(normalizedContactRecord.key_state_revision)
+    ? normalizedContactRecord.key_state_revision : 0;
   if (expectedKeyStateRevision !== undefined &&
       actualKeyStateRevision !== expectedKeyStateRevision) {
     tx.abort();
@@ -574,10 +575,10 @@ export async function commitPairwiseInboxProcessing({
   }
 
   const updatedContact = {
-    ...contactRecord,
+    ...normalizedContactRecord,
     updated_at: new Date().toISOString(),
-    key_state_revision: Number.isSafeInteger(contactRecord.key_state_revision)
-      ? contactRecord.key_state_revision + 1 : 1
+    key_state_revision: Number.isSafeInteger(normalizedContactRecord.key_state_revision)
+      ? normalizedContactRecord.key_state_revision + 1 : 1
   };
   for (const [key, value] of Object.entries(keyStatePatch)) {
     if (value === null) delete updatedContact[key];
