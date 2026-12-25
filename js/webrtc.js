@@ -498,7 +498,7 @@ export class WebRtcAudio {
 
   logTransceiverSnapshot(reason,pc=this.pc){
     if(!pc)return;
-    const rows=pc.getTransceivers().map((item,index)=>({
+    const rows=(pc.getTransceivers?.()||[]).map((item,index)=>({
       index,mid:item.mid??"pending",kind:item.receiver?.track?.kind||item.sender?.track?.kind||"unknown",
       direction:item.direction,currentDirection:item.currentDirection||"pending",
       senderTrack:item.sender?.track?{id:item.sender.track.id,readyState:item.sender.track.readyState}:null,
