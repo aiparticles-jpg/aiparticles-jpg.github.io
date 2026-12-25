@@ -1659,7 +1659,7 @@ async function refreshContactNameState(){
   const matches=targetSurrogate?contacts.filter(contact=>contact?.contact_surrogate===targetSurrogate):[];
   if(matches.length>1)throw Error("duplicate_local_pairwise_contact");
   const state=resolvePairwiseContactNameState({invitation,invitationHash,contacts,name,targetSurrogate});
-  if(revision!==contactNameLookupRevision||invitation!==currentPairwiseInvitation)return;
+  if(revision!==contactNameLookupRevision||invitation!==currentPairwiseInvitation)return null;
   const existingLocalContact=matches[0]||state.existingContact||localInvitationMatches[0]||null;
   const pairAlreadyExists=!!targetSurrogate||!!state.existingContact||!!existingLocalContact;
   matchingPairwiseContact=existingLocalContact;
@@ -1679,6 +1679,7 @@ async function refreshContactNameState(){
   setContactNameStatus("Не удалось проверить имя контакта. Повторите проверку.",true);
   updateImportContactButton();
   debug("Не удалось проверить совпадение имени контакта: "+(error.message||String(error)));
+  return null;
  }
 }
 async function openExistingPairwiseContact(contact,expectedRevision=null,expectedInvitation=null){
