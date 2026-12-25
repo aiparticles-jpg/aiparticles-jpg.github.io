@@ -37,8 +37,7 @@ try {
       redeemerSupabase, invitation, "Creator contact", []
     );
     const initialState = {
-      bootstrapIsActive: redeemed.current_outgoing_secret === invitation.invitation_id &&
-        redeemed.current_outgoing_secret === invitation.invitation_id,
+      bootstrapIsActive: redeemed.current_outgoing_secret === invitation.invitation_id,
       peerPublicKeyPresent: redeemed.peer_rsa_public_key === invitation.creator_key_material.publicKey,
       noPrematurePendingRotation: !redeemed.pending_rotation_header &&
         !redeemed.pending_rotation_secret && !redeemed.own_rsa_private_key
