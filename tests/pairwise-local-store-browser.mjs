@@ -69,7 +69,9 @@ try{
   await new Promise((resolve,reject)=>{cleanupTx.oncomplete=resolve;cleanupTx.onerror=()=>reject(cleanupTx.error);cleanupTx.onabort=()=>reject(cleanupTx.error)});
   dbForGeneratedCleanup.close();
   const invitationFingerprint=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(secret))),byte=>byte.toString(16).padStart(2,"0")).join("");
-  const saved=await store.savePairwiseContact({contact_surrogate:"0123456789abcdef",display_name:"Новый контакт",current_outgoing_secret:secret,invitation_hash:invitationFingerprint,local_is_canonical_a:false});
+  const saved=await store.savePairwiseContact({contact_surrogate:"0123456789abcdef",display_name:"Новый контакт",current_outgoing_secret:secret,invitation_hashes:[invitationFingerprint],local_is_canonical_a:false});
+  await store.savePairwiseContact({contact_surrogate:saved.contact_surrogate,invitation_hashes:["f".repeat(64),invitationFingerprint]});
+  const multipleFingerprints=(await store.getPairwiseContact(saved.contact_surrogate)).invitation_hashes;
   const queued=await store.enqueuePairwiseOutboxMessage(saved.contact_surrogate,"text",{text:"lifecycle body",message_id:"lifecycle-message"});
   const initialQueue=(await store.listPairwiseOutboxMessages(saved.contact_surrogate))[0];
   let sendingFromPendingRejected=false;
@@ -115,7 +117,7 @@ try{
   const changedContact=await store.savePairwiseContact({
    contact_surrogate:saved.contact_surrogate,current_outgoing_secret:"M".repeat(43),local_is_canonical_a:false
   });
-  const invitationFingerprintPreserved=changedContact.invitation_hash===invitationFingerprint;
+  const invitationFingerprintPreserved=changedContact.invitation_hashes.includes(invitationFingerprint)&&multipleFingerprints.length===2;
   const secondAttempt=await client.retryPairwiseOutboxMessagesV2(
    supabase,changedContact,async()=>{targetRequests++;return secondTarget},"T".repeat(30),()=>true
   );
@@ -273,6 +275,8 @@ try{
   const pendingAfterCommit=await store.listPairwiseInboxPending(rotationContact.contact_surrogate);
   const sequenceAfterCommit=await store.getPairwiseSequenceState(rotationContact.contact_surrogate);
   const contactAfterCommit=await store.getPairwiseContact(rotationContact.contact_surrogate);
+  const linkedInvitationHash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(linkedInvitationId))),byte=>byte.toString(16).padStart(2,"0")).join("");
+  const linkedFingerprintCommitted=contactAfterCommit.invitation_hashes?.includes(linkedInvitationHash)===true;
   const invitationAfterCommit=(await store.listIssuedPairwiseInvitations()).some(item=>item.invitation_id===linkedInvitationId);
   await store.saveIssuedPairwiseInvitation(secret,"Имя контакта");
   await store.saveIssuedPairwiseInvitation(secret);
@@ -290,7 +294,7 @@ try{
   const ownInvitationAfter=await store.getMyInvitation();
   const secondSecret="M".repeat(43);
   const secondInvitationHash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(secondSecret))),byte=>byte.toString(16).padStart(2,"0")).join("");
-  const second=await store.savePairwiseContact({contact_surrogate:"fedcba9876543210",display_name:"Другой контакт",current_outgoing_secret:secondSecret,invitation_hash:secondInvitationHash});
+  const second=await store.savePairwiseContact({contact_surrogate:"fedcba9876543210",display_name:"Другой контакт",current_outgoing_secret:secondSecret,invitation_hashes:[secondInvitationHash]});
   const currentOwnInvitationUrl="https://voicelink.example/#contact=unrelated-invitation";
   await store.saveMyInvitation(currentOwnInvitationUrl);
   await store.saveIssuedPairwiseInvitation(secondSecret);
@@ -323,7 +327,7 @@ try{
       incomingAfterConflict:sequenceAfterConflict.incoming,commitDeleted:committedIncoming.deleted,
       invitationDeleted:committedIncoming.invitationDeleted,invitationAfterConflict,invitationAfterCommit,
       pendingAfterCommit:pendingAfterCommit.length,incomingAfterCommit:sequenceAfterCommit.incoming,
-      peerQueueAfterCommit:contactAfterCommit.peer_proposed_keys},
+      peerQueueAfterCommit:contactAfterCommit.peer_proposed_keys,linkedFingerprintCommitted},
     ownInvitationAfter,deletedSecond,ownInvitationAfterMismatch,
     firstDeletionOperations,allDeletionOperations,readdRejected,
     contactsAfter:contactsAfter.length,invitationsAfter:invitationsAfter.length};
@@ -415,6 +419,7 @@ try{
  assert.equal(result.rotationLifecycle.pendingAfterCommit,0);
  assert.equal(result.rotationLifecycle.incomingAfterCommit,"1");
  assert.deepEqual(result.rotationLifecycle.peerQueueAfterCommit,["B".repeat(43)]);
+ assert.equal(result.rotationLifecycle.linkedFingerprintCommitted,true,"the creator must atomically associate the invitation fingerprint with the contact when the first contact-link message is committed");
  assert.deepEqual(result.generatedNames,["Без имени 1","Без имени 2","Без имени 3","Без имени 4"]);
  assert.equal(result.customName,"Без имени 10");
  assert.equal(result.afterCustom,"Без имени 11");
