@@ -324,19 +324,30 @@ function updateInvitePushHint(){
  }
 }
 let oneSignalIdentityReady=false;
+const ownPushTargetPreparationByIdentity=new Map();
 async function ensureOwnSignedEncryptedPushTarget(subscriptionId){
  if(!state.supabaseUserId)throw new Error("Supabase Auth identity is not ready; push registration was not started.");
  if(typeof subscriptionId!=="string"||!subscriptionId)return null;
  const userId=state.supabaseUserId;
- await initializeLocalStore();
- const cached=await getCachedOwnSignedEncryptedPushTarget(userId,subscriptionId);
- if(cached)return cached;
- return registerOwnSignedEncryptedPushTarget(userId,subscriptionId);
+ const key=userId.toLowerCase()+":"+subscriptionId.toLowerCase();
+ if(ownPushTargetPreparationByIdentity.has(key))return ownPushTargetPreparationByIdentity.get(key);
+ const operation=(async()=>{
+  await initializeLocalStore();
+  const cached=await getCachedOwnSignedEncryptedPushTarget(userId,subscriptionId);
+  if(cached)return cached;
+  return registerOwnSignedEncryptedPushTarget(userId,subscriptionId);
+ })();
+ ownPushTargetPreparationByIdentity.set(key,operation);
+ try{return await operation}
+ catch(error){
+  if(ownPushTargetPreparationByIdentity.get(key)===operation)ownPushTargetPreparationByIdentity.delete(key);
+  throw error;
+ }
 }
 function handleOneSignalSubscriptionReady(subscriptionId){
  if(!state.supabaseUserId||!oneSignalIdentityReady)return;
  void ensureOwnSignedEncryptedPushTarget(subscriptionId).then(target=>{
-  debug("[OneSignal registration] Render encrypted push target "+(target?"issued":"not available")+".");
+  if(target)debug("[OneSignal registration] Render encrypted push target ready.");
  }).catch(error=>{
   debug("[OneSignal registration] Render registration failed; "+String(error?.name||"Error")+": "+String(error?.message||error).slice(0,180)+".");
  });
