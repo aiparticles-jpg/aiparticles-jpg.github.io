@@ -68,7 +68,7 @@ function splitDiagnosticLine(line, maxBytes) {
   return parts;
 }
 
-function buildDiagnosticChunks(appEntries, serviceWorkerEntries) {
+export function buildDiagnosticChunks(appEntries, serviceWorkerEntries) {
   const chunks = [];
   let current = { app: [], serviceWorker: [], bytes: 0 };
   const startChunk = () => {
