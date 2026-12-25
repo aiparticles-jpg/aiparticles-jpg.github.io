@@ -64,14 +64,10 @@ export async function resolveUnlinkedPairwiseContactV2(row, {
           envelope
         });
         stage = "link-message-validation";
-        const keys = Object.keys(message.body || {}).sort();
-        if (message.type === "PAIRWISE_CONTACT_LINKED" &&
-            keys.length === 1 && keys[0] === "invitation_id" &&
-            message.body.invitation_id === invitation.invitation_id) {
-          matches.push({ invitation, localIsCanonicalA, header });
-        } else {
-          failureStages.push(stage + ":message_mismatch");
-        }
+        const responseDisplayName = validatePairwiseContactLinkedMessage(
+          message, invitation.invitation_id
+        );
+        matches.push({ invitation, localIsCanonicalA, header, responseDisplayName });
       } catch (error) {
         const name = String(error?.name || "Error").replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 32);
         failureStages.push(stage + ":" + (name || "Error"));
@@ -93,8 +89,10 @@ export async function resolveUnlinkedPairwiseContactV2(row, {
   const saved = await savePairwiseContact({
     contact_surrogate: senderSurrogate,
     invitation_hashes: [invitationHash],
-    ...(typeof match.invitation.local_contact_name === "string" && match.invitation.local_contact_name
-      ? { display_name: match.invitation.local_contact_name } : {}),
+    ...(typeof match.responseDisplayName === "string" && match.responseDisplayName
+      ? { display_name: match.responseDisplayName }
+      : (typeof match.invitation.local_contact_name === "string" && match.invitation.local_contact_name
+        ? { display_name: match.invitation.local_contact_name } : {})),
     current_outgoing_secret: bootstrap,
     local_is_canonical_a: match.localIsCanonicalA,
     peer_proposed_keys: [bootstrap],
