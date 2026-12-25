@@ -201,7 +201,6 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
         const updated = applyPairwiseIncomingKeyTransition(stored, keyTransition);
         keyStatePatch = {
           current_outgoing_secret: updated.current_outgoing_secret,
-          current_outgoing_secret: updated.current_outgoing_secret,
           peer_proposed_keys: updated.peer_proposed_keys,
           own_rsa_private_keys: updated.own_rsa_private_keys,
           own_rsa_public_key: updated.own_rsa_public_key ?? null,
@@ -643,7 +642,7 @@ function handlePortMessage(port, message) {
     }
     deletingPairwiseSurrogates.add(contactSurrogate);
     Promise.resolve().then(() => enqueue(async () => {
-      await deletePairwiseContact(contactSurrogate, symmetricKey, ownInvitationUrlToClear);
+      await deletePairwiseContact(contactSurrogate, ownInvitationUrlToClear);
       deletedPairwiseSurrogates.add(contactSurrogate);
       deletingPairwiseSurrogates.delete(contactSurrogate);
       outboxDefinitiveBlocked.delete(contactSurrogate);
