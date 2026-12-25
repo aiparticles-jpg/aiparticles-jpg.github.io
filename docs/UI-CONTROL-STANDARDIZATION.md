@@ -25,7 +25,7 @@ This standard applies to native interactive controls used by the application: `b
 - A CSS contract test must assert that all four control families receive the explicit DM Sans font family and normalized font-rendering properties.
 - The test must also protect existing per-control sizing rules and custom select/checkbox treatment from accidental removal.
 - Run the full Node test suite and JavaScript syntax checks.
-- Use the same mobile viewport for Chromium and Firefox when browser automation is available. Compare computed font family, font size, line height, bounding-box dimensions, and padding for representative buttons, text inputs, selects, textareas, and checkboxes.
+- Use the same mobile viewport for Chromium and Firefox when browser automation is available. Measure controls inside an explicitly visible fixture (never remove hidden classes globally and assume hidden screens have valid geometry). Compare computed font family, font size, line height, weight, letter spacing, padding, border, radius, and rendered width/height for representative buttons, text inputs, selects, textareas, and checkboxes. Treat any zero-sized target as a fixture error, not as a browser difference.
 - A CSS contract test is not a substitute for a measured cross-browser run. Record browser availability and any unperformed comparison honestly.
 
 ## Non-goals
