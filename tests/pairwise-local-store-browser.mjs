@@ -268,6 +268,9 @@ try{
   await store.saveIssuedPairwiseInvitation(secondSecret);
   const deletedSecond=await store.deletePairwiseContact(second.contact_surrogate,secondSecret,ownInvitationUrl);
   const allDeletionOperations=await store.listPairwiseContactDeletionOperations();
+  // The extra timing scenario is isolated from the contact-deletion counts
+  // asserted above; remove its test contact before checking the final address book.
+  await store.deletePairwiseContact(retryRotationContact.contact_surrogate);
   const ownInvitationAfterMismatch=await store.getMyInvitation();
   const contactsAfter=await store.getLocalPairwiseContacts();
   const invitationsAfter=await store.listIssuedPairwiseInvitations();
