@@ -7,7 +7,7 @@ import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRede
 import { loginOneSignalUser, getOneSignalPushDiagnostics, getOneSignalSubscriptionId, prepareOneSignalPushSubscription, enableOneSignalPush } from "./onesignal.js?v=13";
 import { registerOwnSignedEncryptedPushTarget, getCachedOwnSignedEncryptedPushTarget } from "./signed-encrypted-push-target-client.mjs?v=3";
 import { getSupabaseIdentity, getSupabaseClient, submitSupabaseDiagnosticSnapshot } from "./supabase-client.js?v=22";
-import { collectKeyInventory, fingerprintKeyMaterial } from "./key-diagnostics.mjs?v=3";
+import { collectKeyInventory, fingerprintKeyMaterial } from "./key-diagnostics.mjs?v=4";
 import { createPairwiseCallSignalingTransport } from "./pairwise-call-signaling-v2.mjs?v=2";
 import { normalizePairwiseContactName, resolvePairwiseContactNameState, hasPairwiseContactNameConflict } from "./pairwise-contact-name-domain.mjs?v=5";
 import { acquirePairwiseCallTabLock } from "./pairwise-call-lock-v2.mjs?v=3";
