@@ -486,6 +486,25 @@ test("contact-linked messages accept the responder public display name", async (
   assert.equal(f.pending.size, 0);
 });
 
+test("contact-linked messages reject malformed responder display names", async () => {
+  const incoming = {
+    message_id: "bad-named-link",
+    inbox_seq: "0",
+    sender_surrogate: a,
+    sender_seq: "10",
+    message: {
+      type: "PAIRWISE_CONTACT_LINKED",
+      seq: "1",
+      body: { invitation_id: "b".repeat(43), display_name: " Имя" }
+    },
+    created_at: stamp
+  };
+  const f = fixture([incoming], { handleContactLinked: async () => true });
+  await f.processor.drain();
+  assert.equal(f.quarantine[0].reason, "invalid_pairwise_contact_linked");
+  assert.equal(f.pending.size, 0);
+});
+
 test("contact-linked messages with extra body fields are quarantined", async () => {
   const f = fixture([{
     message_id: "bad-link", inbox_seq: "0", sender_surrogate: a, sender_seq: "10",
