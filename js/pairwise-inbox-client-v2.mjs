@@ -160,51 +160,110 @@ function classifyPairwiseSubmitError(error) {
  * replaceable until the separate atomic transition to sending. */
 const rotationPreparationByContact = new Map();
 
-async function preparePairwiseRotationForOutgoing(contact) {
+const PAIRWISE_OUTGOING_ROTATION_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
+async function preparePairwiseOutboxEnvelope(contact, queued) {
+  if (queued.status !== "preparing") return queued;
+  if (!queued.body || typeof queued.body !== "object") {
+    throw new Error("pairwise_outbox_preparing_body_missing");
+  }
+
   const contactId = contact.contact_surrogate;
   const active = rotationPreparationByContact.get(contactId) || Promise.resolve();
   const operation = active.then(async () => {
-    const stored = await getPairwiseContact(contactId);
-    if (!stored) throw new Error("Pairwise contact disappeared before key rotation.");
-    if (stored.pending_rotation_header) {
-      if (typeof stored.pending_rotation_secret !== "string" ||
-          typeof stored.pending_outgoing_secret !== "string" ||
-          typeof stored.pending_outgoing_rsa_public_key !== "string" ||
-          !stored.pending_outgoing_rsa_private_key) {
-        throw new Error("pairwise_pending_rotation_state_incomplete");
-      }
-      return true;
+    let stored = await getPairwiseContact(contactId);
+    if (!stored) throw new Error("Pairwise contact disappeared before Outbox preparation.");
+
+    const hasPendingRotation = !!stored.pending_rotation_header;
+    if (hasPendingRotation &&
+        (typeof stored.pending_rotation_secret !== "string" ||
+         typeof stored.pending_outgoing_secret !== "string" ||
+         typeof stored.pending_outgoing_rsa_public_key !== "string" ||
+         !stored.pending_outgoing_rsa_private_key)) {
+      throw new Error("pairwise_pending_rotation_state_incomplete");
     }
-    // Contacts without a peer RSA key can still exchange ordinary Pairwise v2
-    // envelopes; rotation becomes available once the authenticated link installs it.
-    if (typeof stored.peer_rsa_public_key !== "string") return false;
-    // The invitation-derived bootstrap key is stale immediately. Rotate
-    // once on the first real outgoing message; periodic timing is a separate
-    // protocol step and will use shared_secret_created_at, not send/ack time.
-    if (stored.outgoing_rotation_required === false) return false;
-    const generated = await createPairwiseRotationMaterial(stored.peer_rsa_public_key);
-    const transitioned = applyPairwiseOutgoingKeyTransition(stored, {
-      newSecret: generated.sharedSecret,
-      newPublicKey: generated.newPublicKey,
-      newPrivateKey: generated.newPrivateKey
+
+    // A contact without the peer's RSA key can still send ordinary Pairwise
+    // messages. Rotation becomes possible after the authenticated link installs it.
+    if (typeof stored.peer_rsa_public_key === "string") {
+      const createdAt = stored.shared_secret_created_at;
+      const timestampMissing = createdAt === undefined || createdAt === null;
+      if (!timestampMissing && (!Number.isSafeInteger(createdAt) || createdAt < 0)) {
+        throw new Error("pairwise_shared_secret_created_at_invalid");
+      }
+      const now = Date.now();
+      const intervalElapsed = timestampMissing || now - createdAt >= PAIRWISE_OUTGOING_ROTATION_INTERVAL_MS;
+      // A pending key is already the candidate for this message. Reuse it while
+      // it is fresh; if preparation is repeated after the interval, replace it
+      // from the last key the peer could actually know.
+      const shouldRotate = hasPendingRotation
+        ? intervalElapsed
+        : (stored.outgoing_rotation_required !== false || intervalElapsed);
+
+      if (shouldRotate) {
+        const previousOutgoing = hasPendingRotation
+          ? stored.pending_rotation_secret
+          : (stored.current_outgoing_secret || stored.shared_secret);
+        let rotationBase = stored;
+        if (hasPendingRotation) {
+          // The pending RSA key was never sent (we are still in preparing).
+          // Remove it before generating its replacement; the prior RSA history
+          // remains the only history the peer could have learned.
+          const priorKeys = (stored.own_rsa_private_keys || [])
+            .filter(item => item.public_key !== stored.pending_outgoing_rsa_public_key);
+          const latestPriorKey = priorKeys.at(-1) || null;
+          rotationBase = {
+            ...stored,
+            shared_secret: previousOutgoing,
+            current_outgoing_secret: previousOutgoing,
+            own_rsa_private_keys: priorKeys,
+            own_rsa_public_key: latestPriorKey?.public_key || null,
+            own_rsa_private_key: latestPriorKey?.private_key || null
+          };
+        }
+        const generated = await createPairwiseRotationMaterial(stored.peer_rsa_public_key);
+        const generatedAt = Date.now();
+        const transitioned = applyPairwiseOutgoingKeyTransition(rotationBase, {
+          newSecret: generated.sharedSecret,
+          newPublicKey: generated.newPublicKey,
+          newPrivateKey: generated.newPrivateKey
+        });
+        await updatePairwiseContactRotation(contactId, {
+          shared_secret: transitioned.shared_secret,
+          current_outgoing_secret: transitioned.current_outgoing_secret,
+          own_rsa_public_key: transitioned.own_rsa_public_key,
+          own_rsa_private_key: transitioned.own_rsa_private_key,
+          own_rsa_private_keys: transitioned.own_rsa_private_keys,
+          pending_rotation_secret: previousOutgoing,
+          pending_rotation_header: {
+            wrapped_symmetric_key: generated.wrappedSymmetricKey,
+            new_public_key: generated.newPublicKey
+          },
+          pending_outgoing_secret: generated.sharedSecret,
+          pending_outgoing_rsa_public_key: generated.newPublicKey,
+          pending_outgoing_rsa_private_key: generated.newPrivateKey,
+          shared_secret_created_at: generatedAt
+        });
+        stored = await getPairwiseContact(contactId);
+        if (!stored) throw new Error("Pairwise contact disappeared after Outbox key preparation.");
+      }
+    }
+
+    const rotating = typeof stored.pending_rotation_secret === "string" &&
+      typeof stored.pending_outgoing_secret === "string" &&
+      !!stored.pending_rotation_header;
+    const message = { type: queued.type, seq: queued.sequence, body: queued.body };
+    const envelope = await encryptPairwiseRotationEnvelopeV2({
+      sharedSecret: rotating
+        ? stored.pending_outgoing_secret
+        : (stored.current_outgoing_secret || stored.shared_secret),
+      localIsCanonicalA: stored.local_is_canonical_a,
+      message,
+      senderSeq: decimal(queued.sender_seq, "sender sequence", true),
+      rotationHeader: rotating ? stored.pending_rotation_header : null,
+      rotationSecret: rotating ? stored.pending_rotation_secret : null
     });
-    const previousOutgoing = stored.current_outgoing_secret || stored.shared_secret;
-    await updatePairwiseContactRotation(contactId, {
-      shared_secret: transitioned.shared_secret,
-      current_outgoing_secret: transitioned.current_outgoing_secret,
-      own_rsa_public_key: transitioned.own_rsa_public_key,
-      own_rsa_private_key: transitioned.own_rsa_private_key,
-      own_rsa_private_keys: transitioned.own_rsa_private_keys,
-      pending_rotation_secret: previousOutgoing,
-      pending_rotation_header: {
-        wrapped_symmetric_key: generated.wrappedSymmetricKey,
-        new_public_key: generated.newPublicKey
-      },
-      pending_outgoing_secret: generated.sharedSecret,
-      pending_outgoing_rsa_public_key: generated.newPublicKey,
-      pending_outgoing_rsa_private_key: generated.newPrivateKey
-    });
-    return true;
+    return savePairwiseOutboxEnvelope(queued.id, envelope);
   });
   const settled = operation.finally(() => {
     if (rotationPreparationByContact.get(contactId) === settled) {
@@ -215,27 +274,6 @@ async function preparePairwiseRotationForOutgoing(contact) {
   return settled;
 }
 
-async function preparePairwiseOutboxEnvelope(contact, queued) {
-  if (queued.status !== "preparing") return queued;
-  if (!queued.body || typeof queued.body !== "object") {
-    throw new Error("pairwise_outbox_preparing_body_missing");
-  }
-  const message = { type: queued.type, seq: queued.sequence, body: queued.body };
-  const rotating = typeof contact.pending_rotation_secret === "string" &&
-    typeof contact.pending_outgoing_secret === "string" &&
-    !!contact.pending_rotation_header;
-  const envelope = await encryptPairwiseRotationEnvelopeV2({
-    sharedSecret: rotating
-      ? contact.pending_outgoing_secret
-      : (contact.current_outgoing_secret || contact.shared_secret),
-    localIsCanonicalA: contact.local_is_canonical_a,
-    message,
-    senderSeq: decimal(queued.sender_seq, "sender sequence", true),
-    rotationHeader: rotating ? contact.pending_rotation_header : null,
-    rotationSecret: rotating ? contact.pending_rotation_secret : null
-  });
-  return savePairwiseOutboxEnvelope(queued.id, envelope);
-}
 
 /** Send the head item only. Its exact ciphertext, sender_seq and optional push
  * target are persisted before the request and reused unchanged after ambiguity. */
@@ -376,14 +414,10 @@ export async function retryPairwiseOutboxMessagesV2(supabase, contactInput, requ
           sendRecord = await markPairwiseOutboxPreparing(sendRecord.id);
         }
         sendContact = await getPairwiseContact(contact.contact_surrogate) || contact;
-        if (!isContactBeingDeleted()) {
-          await preparePairwiseRotationForOutgoing(sendContact);
-          sendContact = await getPairwiseContact(contact.contact_surrogate) || sendContact;
-        }
         validateContact(sendContact);
-        // Rotation state is durable before encryption. A crash before the
-        // sending boundary reuses the same prepared key material; a sending
-        // record never enters this path and therefore never gets re-encrypted.
+        // Message assembly decides whether this real outgoing message carries
+        // a rotation. The resulting key state and exact envelope are durable
+        // before the separate immutable sending boundary.
         sendRecord = await preparePairwiseOutboxEnvelope(sendContact, sendRecord);
         let signedEncryptedPushTarget = null;
         if (!bootstrapSent && typeof requestPushTarget === "function") {
