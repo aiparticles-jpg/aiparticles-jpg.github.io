@@ -11,7 +11,7 @@ try {
     const store = await import("/js/local-store.js?invitation-outbox-integration=1");
     const identity = await import("/js/pairwise-identity-client.mjs?invitation-outbox-integration=1");
     const flow = await import("/js/pairwise-invitation-flow-v2.mjs?invitation-outbox-integration=1");
-    const client = await import("/js/pairwise-inbox-client-v2.mjs?invitation-outbox-integration=1");
+    const client = await import("/js/pairwise-inbox-client-v2.mjs?invitation-outbox-integration=2");
     const rotation = await import("/js/pairwise-rotation-envelope-v2.mjs?invitation-outbox-integration=1");
     const keys = await import("/js/pairwise-rotation-keys-v2.mjs?invitation-outbox-integration=1");
 
@@ -69,27 +69,44 @@ try {
       .find(item => item.invitation_id === invitation.invitation_id);
     const envelope = submitted?.p_payload;
     const senderSeq = String(submitted?.p_sender_seq);
-    const header = await rotation.decryptPairwiseRotationHeaderV2({
-      sharedSecret: creatorInvitation.invitation_id,
-      localIsCanonicalA: true,
-      senderSeq,
-      envelope
-    });
-    const newSecret = await keys.unwrapPairwiseRotationKey(
-      creatorInvitation.creator_private_key, header.wrapped_symmetric_key
-    );
-    const message = await rotation.decryptPairwiseRotationBodyV2({
-      sharedSecret: newSecret,
-      localIsCanonicalA: true,
-      senderSeq,
-      envelope
-    });
+    const serverPermissionCiphertext = "v2.x." + "A".repeat(86);
+    const inboxRows = await client.fetchPairwiseInboxV2({
+      rpc: async (name, args) => {
+        if (name !== "fetch_pairwise_inbox_v1") throw new Error("Unexpected Inbox RPC: " + name);
+        return { data: [{
+          message_id: "integration-message-1",
+          inbox_seq: "1",
+          sender_surrogate: saved.contact_surrogate,
+          sender_seq: senderSeq,
+          payload: { ...envelope, push_permission_ciphertext: serverPermissionCiphertext },
+          created_at: "2026-12-25T12:00:00.000Z"
+        }], error: null };
+      }
+    }, []);
+    if (inboxRows.length !== 1) throw new Error("Production Inbox adapter did not return the rotation row.");
+    const receivedPayloadKeys = Object.keys(inboxRows[0].payload).sort();
+    const creatorContact = {
+      contact_surrogate: saved.contact_surrogate,
+      local_is_canonical_a: true,
+      shared_secret: creatorInvitation.invitation_id,
+      current_outgoing_secret: creatorInvitation.invitation_id,
+      peer_proposed_keys: [creatorInvitation.invitation_id],
+      own_rsa_public_key: creatorInvitation.creator_public_key,
+      own_rsa_private_key: creatorInvitation.creator_private_key,
+      own_rsa_private_keys: [{
+        public_key: creatorInvitation.creator_public_key,
+        private_key: creatorInvitation.creator_private_key
+      }]
+    };
+    const message = await client.decryptPairwiseInboxRowV2(creatorContact, inboxRows[0]);
     const finalContact = await store.getPairwiseContact(saved.contact_surrogate);
     return {
       initialState,
       drainStatus: drain[0]?.status,
       senderSeq,
       hasRotation: typeof envelope?.rotation === "string",
+      receivedPayloadKeys,
+      transportPermissionPreserved: inboxRows[0].push_permission_ciphertext === serverPermissionCiphertext,
       invitationId: invitation.invitation_id,
       messageType: message.type,
       messageBody: message.body,
@@ -106,12 +123,14 @@ try {
   assert.equal(result.drainStatus, "sent");
   assert.ok(Number(result.senderSeq) >= 0);
   assert.equal(result.hasRotation, true);
+  assert.deepEqual(result.receivedPayloadKeys, ["data", "push_permission_ciphertext", "rotation", "v"]);
+  assert.equal(result.transportPermissionPreserved, true);
   assert.equal(result.messageType, "PAIRWISE_CONTACT_LINKED");
   assert.deepEqual(result.messageBody, { invitation_id: result.invitationId });
   assert.equal(result.creatorPrivateKeyPersisted, true);
   assert.equal(result.rotationTimestampPersisted, true);
   assert.equal(result.rotationFinalized, true);
-  console.log("PASS: invitation redemption -> IndexedDB -> real Outbox preparation -> creator RSA unwrap -> linked-message decrypt");
+  console.log("PASS: invitation redemption -> IndexedDB -> real Outbox preparation -> Supabase Inbox payload normalization -> production decrypt");
 } finally {
   await browser.close();
 }
