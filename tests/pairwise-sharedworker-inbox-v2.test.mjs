@@ -430,7 +430,7 @@ test("unknown sender rows are retained until the encrypted contact-linked messag
       linked = contact.contact_surrogate;
       return true;
     },
-    onContactLinked: value => { linked = value; }
+    onContactLinked: ({ contact, invitationId }) => { linked = contact.contact_surrogate; assert.equal(invitationId, "b".repeat(43)); }
   });
   const result = await f.processor.drain();
   assert.equal(result.status, "ok");
