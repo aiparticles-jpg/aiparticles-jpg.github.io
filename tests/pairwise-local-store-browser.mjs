@@ -95,6 +95,84 @@ try{
    supabase,changedContact,async()=>{targetRequests++;return thirdTarget},"T".repeat(30),()=>true
   );
   const afterSuccessfulRetry=await store.listPairwiseOutboxMessages(saved.contact_surrogate);
+
+  // A directional rotation is prepared with the pending Outbox head, and an
+  // ambiguous submit must retry the exact persisted envelope and sender_seq.
+  const rotationEnvelope=await import("/js/pairwise-rotation-envelope-v2.mjs?fresh-install-test=1");
+  const rotationSecret="A".repeat(43);
+  const rotationLocal=await rotationKeys.createPairwiseRsaKeyPair();
+  const rotationPeer=await rotationKeys.createPairwiseRsaKeyPair();
+  const rotationContact=await store.savePairwiseContact({
+    contact_surrogate:"abcdef0123456789",display_name:"Rotation test",
+    shared_secret:rotationSecret,current_outgoing_secret:rotationSecret,
+    peer_proposed_keys:[rotationSecret],local_is_canonical_a:true,
+    own_rsa_public_key:rotationLocal.publicKey,own_rsa_private_key:rotationLocal.privateKey,
+    own_rsa_private_keys:[{public_key:rotationLocal.publicKey,private_key:rotationLocal.privateKey}],
+    peer_rsa_public_key:rotationPeer.publicKey
+  });
+  const rotationQueued=await client.queueAndSubmitPairwiseMessageV2(
+    {rpc:async()=>({data:null,error:null})},rotationContact,"text",
+    {text:"rotation body",message_id:"rotation-message"},"rotation-dedupe"
+  );
+  const rotationSubmissions=[];
+  let rotationSubmitCount=0;
+  const rotationSupabase={rpc:async(name,args)=>{
+    rotationSubmissions.push({name,args});
+    rotationSubmitCount++;
+    if(rotationSubmitCount===1)throw new TypeError("Failed to fetch");
+    return {data:{message_id:"rotation-server-message",inbox_seq:"31",
+      created_at:"2026-12-25T10:30:00.000Z"},error:null};
+  }};
+  const rotationFirst=await client.retryPairwiseOutboxMessagesV2(
+    rotationSupabase,rotationContact,null,null,()=>true
+  );
+  const rotationPending=(await store.listPairwiseOutboxMessages(rotationContact.contact_surrogate))[0];
+  const rotationEnvelopeStored=rotationPending.payload;
+  const rotationSenderSeq=rotationPending.sender_seq;
+  const rotationSecond=await client.retryPairwiseOutboxMessagesV2(
+    rotationSupabase,rotationContact,null,null,()=>true
+  );
+  const rotationContactAfterAck=await store.getPairwiseContact(rotationContact.contact_surrogate);
+  const openedRotationHeader=await rotationEnvelope.decryptPairwiseRotationHeaderV2({
+    sharedSecret:rotationSecret,localIsCanonicalA:false,senderSeq:rotationSenderSeq,
+    envelope:rotationEnvelopeStored
+  });
+  const openedRotationSecret=await rotationKeys.unwrapPairwiseRotationKey(
+    rotationPeer.privateKey,openedRotationHeader.wrapped_symmetric_key
+  );
+  const openedRotationMessage=await rotationEnvelope.decryptPairwiseRotationBodyV2({
+    sharedSecret:openedRotationSecret,localIsCanonicalA:false,senderSeq:rotationSenderSeq,
+    envelope:rotationEnvelopeStored
+  });
+
+  // Verify the inbound key transition, inner sequence and pending Inbox row
+  // are committed in one IndexedDB transaction.
+  await store.persistPairwiseInboxPending({
+    message_id:"rotation-incoming",inbox_seq:"30",sender_surrogate:rotationContact.contact_surrogate,
+    sender_seq:"0",payload:{v:2,data:"A".repeat(64)},created_at:"2026-12-25T10:31:00.000Z"
+  });
+  const acceptedIncoming=await store.acceptPairwiseInboxTransportRow(
+    rotationContact.contact_surrogate,"30","0"
+  );
+  const beforeAtomicCommit=await store.getPairwiseContact(rotationContact.contact_surrogate);
+  let revisionConflict=false;
+  try {
+    await store.commitPairwiseInboxProcessing({
+      contactSurrogate:rotationContact.contact_surrogate,innerSequence:"1",inboxSequence:"30",
+      keyStatePatch:{peer_proposed_keys:["B".repeat(43)]},
+      expectedKeyStateRevision:beforeAtomicCommit.key_state_revision+1
+    });
+  } catch(error) { revisionConflict=error?.message==="pairwise_contact_state_changed"; }
+  const pendingAfterConflict=await store.listPairwiseInboxPending(rotationContact.contact_surrogate);
+  const sequenceAfterConflict=await store.getPairwiseSequenceState(rotationContact.contact_surrogate);
+  const committedIncoming=await store.commitPairwiseInboxProcessing({
+    contactSurrogate:rotationContact.contact_surrogate,innerSequence:"1",inboxSequence:"30",
+    keyStatePatch:{peer_proposed_keys:["B".repeat(43)]},
+    expectedKeyStateRevision:beforeAtomicCommit.key_state_revision
+  });
+  const pendingAfterCommit=await store.listPairwiseInboxPending(rotationContact.contact_surrogate);
+  const sequenceAfterCommit=await store.getPairwiseSequenceState(rotationContact.contact_surrogate);
+  const contactAfterCommit=await store.getPairwiseContact(rotationContact.contact_surrogate);
   await store.saveIssuedPairwiseInvitation(secret,"Имя контакта");
   await store.saveIssuedPairwiseInvitation(secret);
   const invitationsWithContact=await store.listIssuedPairwiseInvitations();
@@ -103,6 +181,7 @@ try{
   await store.saveMyInvitation(ownInvitationUrl);
   const deleted=await store.deletePairwiseContact(saved.contact_surrogate,secret,ownInvitationUrl);
   const firstDeletionOperations=await store.listPairwiseContactDeletionOperations();
+  await store.deletePairwiseContact(rotationContact.contact_surrogate);
   let readdRejected=false;
   try{
    await store.savePairwiseContact({contact_surrogate:saved.contact_surrogate,shared_secret:secret,display_name:"Re-added"});
@@ -122,6 +201,16 @@ try{
     saved:saved.contact_surrogate,invitationsWithContact:invitationsWithContact.length,savedInvitationName,creatorKeyStored,deleted,
     lifecycle:{initialStatus:initialQueue.status,initialBody:initialQueue.body.text,sendingFromPendingRejected,preparingStatus:preparing.status,preparedStatus:prepared.status,preparedBody:prepared.body.text,preparedHasPayload:!!prepared.payload,sendingStatus:sending.status,sendingBody:sendingQueue.body.text,sendingTarget:sendingQueue.signed_encrypted_push_target,rePreparingStatus:rePreparing.status,resetStatus:resetQueue.status,resetBody:resetQueue.body.text,resetHasPayload:!!resetQueue.payload,resetHasTarget:!!resetQueue.signed_encrypted_push_target,preparedAgainStatus:preparedAgain.status,sendingAgainStatus:sendingAgain.status,finalBody:finalLifecycleQueue.body.text,finalHasPayload:!!finalLifecycleQueue.payload,finalHasTarget:!!finalLifecycleQueue.signed_encrypted_push_target},
     retryLifecycle:{queued:queuedForRetry.queued,firstStatus:firstAttempt[0]?.status,afterRejectStatus:afterDefinitiveReject.status,afterRejectBody:afterDefinitiveReject.body.text,afterRejectHasPayload:!!afterDefinitiveReject.payload,afterRejectHasTarget:!!afterDefinitiveReject.signed_encrypted_push_target,sequenceAfterReject:afterDefinitiveReject.sequence,senderSeqAfterReject:afterDefinitiveReject.sender_seq,secondStatus:secondAttempt[0]?.status,afterAmbiguousStatus:afterAmbiguous.status,afterAmbiguousBody:afterAmbiguous.body.text,afterAmbiguousHasPayload:!!afterAmbiguous.payload,afterAmbiguousTarget:afterAmbiguous.signed_encrypted_push_target,thirdStatus:thirdAttempt[0]?.status,targetRequests,submissions:submissions.map(item=>({name:item.name,payload:item.body.payload.data,sender_seq:item.body.sender_seq,target:item.body.signed_encrypted_push_target})),queueAfterSuccess:afterSuccessfulRetry.length},
+    rotationLifecycle:{queued:rotationQueued.queued,firstStatus:rotationFirst[0]?.status,secondStatus:rotationSecond[0]?.status,
+      firstEnvelope:rotationSubmissions[0]?.args.p_payload,secondEnvelope:rotationSubmissions[1]?.args.p_payload,
+      firstSenderSeq:rotationSubmissions[0]?.args.p_sender_seq,secondSenderSeq:rotationSubmissions[1]?.args.p_sender_seq,
+      pendingStatus:rotationPending.status,pendingHasRotation:typeof rotationEnvelopeStored.rotation==="string",
+      openedMessage:openedRotationMessage,openedSecretMatches:openedRotationSecret===rotationContactAfterAck.current_outgoing_secret,
+      outgoingRotationFinalized:!rotationContactAfterAck.pending_rotation_header&&!!rotationContactAfterAck.last_outgoing_rotation_created_at,
+      inboundAccepted:acceptedIncoming,revisionConflict,pendingAfterConflict:pendingAfterConflict.length,
+      incomingAfterConflict:sequenceAfterConflict.incoming,commitDeleted:committedIncoming.deleted,
+      pendingAfterCommit:pendingAfterCommit.length,incomingAfterCommit:sequenceAfterCommit.incoming,
+      peerQueueAfterCommit:contactAfterCommit.peer_proposed_keys},
     ownInvitationAfter,deletedSecond,ownInvitationAfterMismatch,
     firstDeletionOperations,allDeletionOperations,readdRejected,
     contactsAfter:contactsAfter.length,invitationsAfter:invitationsAfter.length};
@@ -171,6 +260,29 @@ try{
  assert.equal(result.retryLifecycle.submissions[0].target,"v2."+"E".repeat(16)+"."+"F".repeat(70)+"."+"G".repeat(86));
  assert.equal(result.retryLifecycle.submissions[1].target,"v2."+"H".repeat(16)+"."+"I".repeat(70)+"."+"J".repeat(86));
  assert.equal(result.retryLifecycle.queueAfterSuccess,0);
+ assert.equal(result.rotationLifecycle.queued,true);
+ assert.equal(result.rotationLifecycle.firstStatus,"ambiguous");
+ assert.equal(result.rotationLifecycle.secondStatus,"sent");
+ assert.equal(result.rotationLifecycle.pendingStatus,"sending");
+ assert.equal(result.rotationLifecycle.pendingHasRotation,true);
+ assert.deepEqual(result.rotationLifecycle.openedMessage,{
+  type:"text",seq:"1",body:{text:"rotation body",message_id:"rotation-message"}
+ });
+ assert.equal(result.rotationLifecycle.openedSecretMatches,true);
+ assert.equal(result.rotationLifecycle.outgoingRotationFinalized,true);
+ assert.equal(result.rotationLifecycle.firstEnvelope.rotation,result.rotationLifecycle.secondEnvelope.rotation,
+  "ambiguous rotation retry must preserve the exact rotation header");
+ assert.equal(result.rotationLifecycle.firstEnvelope.data,result.rotationLifecycle.secondEnvelope.data,
+  "ambiguous rotation retry must preserve the exact encrypted message body");
+ assert.equal(result.rotationLifecycle.firstSenderSeq,result.rotationLifecycle.secondSenderSeq);
+ assert.equal(result.rotationLifecycle.inboundAccepted,"accepted");
+ assert.equal(result.rotationLifecycle.revisionConflict,true);
+ assert.equal(result.rotationLifecycle.pendingAfterConflict,1);
+ assert.equal(result.rotationLifecycle.incomingAfterConflict,"0");
+ assert.equal(result.rotationLifecycle.commitDeleted,true);
+ assert.equal(result.rotationLifecycle.pendingAfterCommit,0);
+ assert.equal(result.rotationLifecycle.incomingAfterCommit,"1");
+ assert.deepEqual(result.rotationLifecycle.peerQueueAfterCommit,["B".repeat(43)]);
  assert.equal(result.deleted,true);
  assert.equal(result.firstDeletionOperations.length,1);
  assert.equal(result.readdRejected,true,"a pending server deletion must prevent recreating the same surrogate locally");
@@ -180,7 +292,7 @@ try{
   {operation:"delete_contact",status:"pending",contact_surrogate:"0123456789abcdef"},
   "local cleanup must atomically preserve a typed server-deletion operation"
  );
- assert.equal(result.allDeletionOperations.length,2,"each deleted pair must have its own queued server operation");
+ assert.equal(result.allDeletionOperations.length,3,"each deleted pair must have its own queued server operation");
  assert.equal(result.contactsAfter,0,"contact deletion must erase the local contact record");
  assert.equal(result.invitationsAfter,0,"contact deletion must erase its retained invitation secret");
  assert.equal(result.ownInvitationAfter,"","deletion must clear a matching own invitation URL");
