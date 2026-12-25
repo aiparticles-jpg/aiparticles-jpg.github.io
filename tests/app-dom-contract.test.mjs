@@ -150,4 +150,9 @@ test("checked invitation-name option persists the response name into the local p
     "the accepted response name must update the profile field");
   assert.match(saveFunction, /persistProfileDisplayName\(\)/,
     "the accepted response name must use the existing profile persistence function");
+  const importStart = app.indexOf("async function importContactFromInput(");
+  const importEnd = app.indexOf("async function ", importStart + 1);
+  const importFunction = app.slice(importStart, importEnd);
+  assert.match(importFunction, /els\.responseDisplayName\.value\s*\|\|\s*getProfileDisplayName\(\)/,
+    "redemption must reuse an existing profile name when the optional response field is hidden");
 });
