@@ -635,9 +635,11 @@ try {
     "Each viewer must receive a distinct directional contact surrogate.");
   console.log("PASS: invitation redemption and encrypted contact acceptance completed in both independent contexts.");
 
-  // A is already on the home screen after the reverse-invitation scenario.
-  // Do not navigate back from an invitation screen that is no longer open.
-  await userA.page.locator(`.contact-list-item[data-peer="pairwise:${surrogateA}"]`).click();
+  // The redemption flow may already have opened the contact card automatically.
+  // Only open it from the list when it is not already visible.
+  if (!await userA.page.locator("#contact-screen").isVisible()) {
+    await userA.page.locator(`.contact-list-item[data-peer="pairwise:${surrogateA}"]`).click();
+  }
   await userA.page.locator("#contact-screen").waitFor({ state: "visible" });
   if (!await userB.page.locator("#contact-screen").isVisible()) {
     await userB.page.locator(`.contact-list-item[data-peer="pairwise:${surrogateB}"]`).click();
