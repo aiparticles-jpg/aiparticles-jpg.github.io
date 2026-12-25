@@ -1294,7 +1294,7 @@ async function createContactInvitationNow({expectedRevision=null}={}){
   // A pairwise contact does not exist until the recipient redeems this invitation.
   // Keep the one-time secret locally and resolve the directional surrogate only
   // after the server confirms that redemption created the link.
-  await saveIssuedPairwiseInvitation(invitationPackage.invitation_id,inviteContactName||undefined);
+  await saveIssuedPairwiseInvitation(invitationPackage.invitation_id,inviteContactName||undefined,invitationPackage.creator_key_material);
   const url=encodePairwiseInvitationUrl(window.location.origin+window.location.pathname,invitationPackage);
   const isCurrentRevision=()=>profileRevision===profileInviteRevision&&displayName===getProfileDisplayName()&&inviteContactName===getInviteContactName()&&(expectedRevision===null||expectedRevision===profileInviteRevision);
   if(!isCurrentRevision())return false;
@@ -1683,7 +1683,12 @@ async function refreshContactNameState(){
 }
 async function saveImportedPairwiseContact(contact,displayName,invitationId){
  const record={contact_surrogate:contact.contact_surrogate,display_name:displayName};
- for(const key of ["permission_ciphertext","shared_secret","local_is_canonical_a"]){
+ for(const key of [
+  "permission_ciphertext","shared_secret","local_is_canonical_a","current_outgoing_secret",
+  "peer_proposed_keys","own_rsa_public_key","own_rsa_private_key","own_rsa_private_keys",
+  "peer_rsa_public_key","pending_rotation_secret","pending_rotation_header",
+  "pending_outgoing_secret","pending_outgoing_rsa_public_key","pending_outgoing_rsa_private_key"
+ ]){
   if(Object.prototype.hasOwnProperty.call(contact,key))record[key]=contact[key];
  }
  debug("[pairwise contact link] saving local contact; surrogate="+contact.contact_surrogate+"; displayNamePresent="+!!displayName+"; displayNameLength="+String(displayName||"").length+".");
