@@ -1,0 +1,35 @@
+# VoiceLink UI control standardization
+
+Updated: 2026-12-26
+
+## Goal
+
+Keep the visual dimensions and typography of interactive controls consistent in Chromium and Firefox, especially on mobile, without redesigning the existing VoiceLink interface.
+
+## Scope
+
+This standard applies to native interactive controls used by the application: `button`, `input`, `select`, and `textarea`, including checkbox inputs. It does not attempt to standardize browser chrome, operating-system text scaling, or controls rendered by the browser outside the page.
+
+## Rules
+
+1. Use the loaded **DM Sans** family explicitly for all form controls. Do not rely on `system-ui` fallback selection for controls, because that can resolve to different platform fonts in Firefox and Chromium.
+2. Keep the existing per-component font sizes, weights, and spacing as the design source of truth. The normalization layer must not globally replace those values or enlarge/shrink the interface.
+3. Normalize font rendering inputs shared by controls: `font-family`, `font-kerning`, `font-synthesis`, and `letter-spacing`.
+4. Preserve the existing explicit control sizing and box model (`box-sizing: border-box`), including the 42px minimum select height, existing input padding, button dimensions, and custom 18px checkbox.
+5. Keep browser-native select and checkbox appearance disabled where VoiceLink already supplies its own visual treatment. Do not apply the custom checkbox treatment to radio buttons or other input types.
+6. Keep focus-visible, disabled, touch, and reduced-motion behavior intact.
+7. Avoid broad resets that erase accessibility affordances, platform text zoom, or the established component-specific dimensions.
+
+## Verification contract
+
+- A CSS contract test must assert that all four control families receive the explicit DM Sans font family and normalized font-rendering properties.
+- The test must also protect existing per-control sizing rules and custom select/checkbox treatment from accidental removal.
+- Run the full Node test suite and JavaScript syntax checks.
+- Use the same mobile viewport for Chromium and Firefox when browser automation is available. Compare computed font family, font size, line height, bounding-box dimensions, and padding for representative buttons, text inputs, selects, textareas, and checkboxes.
+- A CSS contract test is not a substitute for a measured cross-browser run. Record browser availability and any unperformed comparison honestly.
+
+## Non-goals
+
+- No application redesign or global typography redesign.
+- No change to the established font-size scale or control heights.
+- No database, protocol, IndexedDB, or backend changes.
