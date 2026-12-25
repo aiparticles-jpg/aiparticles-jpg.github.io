@@ -128,6 +128,7 @@ async function measure(name, browserType) {
     await page.locator("#save-response-display-name-label").waitFor({ state: "visible", timeout: 10000 });
     // Measure the real form with its primary action in the disabled visual state.
     await page.locator("#import-contact").evaluate(button => { button.disabled = true; });
+    await page.waitForTimeout(200); // Let the 150ms disabled background transition settle.
     await page.evaluate(() => document.fonts.ready);
     Object.assign(controls, await readControls(invitationSelectors));
     assert.equal(controls.primaryButton.opacity, "1", name + ": disabled Add button must remain legible");
