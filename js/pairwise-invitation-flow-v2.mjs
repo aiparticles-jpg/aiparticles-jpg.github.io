@@ -3,10 +3,7 @@ import {
   inspectPairwiseInvitation,
   redeemPairwiseInvitation
 } from "./pairwise-identity-client.mjs?v=24";
-import {
-  createPairwiseRotationMaterial,
-  decryptPairwiseInvitationPayload
-} from "./pairwise-rotation-keys-v2.mjs?v=1";
+import { decryptPairwiseInvitationPayload } from "./pairwise-rotation-keys-v2.mjs?v=1";
 
 const SURROGATE_RE = /^[0-9a-f]{16}$/;
 
@@ -75,9 +72,6 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
     invitation.invitation_id, invitation.invitation_payload_ciphertext
   );
   const creatorPublicKey = invitationPayload.creator_public_key;
-  const rotation = !previewSurrogate
-    ? await createPairwiseRotationMaterial(creatorPublicKey)
-    : null;
 
   const redemption = await redeemPairwiseInvitation(supabase, invitation);
   if (!SURROGATE_RE.test(redemption.contact_surrogate) ||
@@ -106,31 +100,21 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
     });
   }
 
-  if (!redemption.pair_created || !rotation || !creatorPublicKey) {
+  if (!redemption.pair_created || !creatorPublicKey) {
     fail("pairwise_existing_contact_local_state_missing");
   }
   const bootstrap = invitation.invitation_id;
   return Object.freeze({
     contact_surrogate: redemption.contact_surrogate,
     local_is_canonical_a: redemption.local_is_canonical_a,
-    shared_secret: rotation.sharedSecret,
-    current_outgoing_secret: rotation.sharedSecret,
+    // Keep the invitation secret as the only known outgoing key until the
+    // first real message is prepared. Outbox creates and advertises the fresh
+    // directional key in that message; redemption itself does not pre-generate
+    // a candidate that preparation would immediately replace.
+    shared_secret: bootstrap,
+    current_outgoing_secret: bootstrap,
     peer_proposed_keys: [bootstrap],
-    own_rsa_public_key: rotation.newPublicKey,
-    own_rsa_private_key: rotation.newPrivateKey,
-    own_rsa_private_keys: [{
-      public_key: rotation.newPublicKey,
-      private_key: rotation.newPrivateKey
-    }],
     peer_rsa_public_key: creatorPublicKey,
-    pending_rotation_secret: bootstrap,
-    pending_rotation_header: {
-      wrapped_symmetric_key: rotation.wrappedSymmetricKey,
-      new_public_key: rotation.newPublicKey
-    },
-    pending_outgoing_secret: rotation.sharedSecret,
-    pending_outgoing_rsa_public_key: rotation.newPublicKey,
-    pending_outgoing_rsa_private_key: rotation.newPrivateKey,
     outgoing_rotation_required: true,
     ...(redemption.permission_ciphertext ? { permission_ciphertext: redemption.permission_ciphertext } : {}),
     ...(typeof displayName === "string" && displayName ? { display_name: displayName } : {})
