@@ -17,12 +17,12 @@ begin
   v_hash:=extensions.digest(convert_to(v_token,'UTF8'),'sha256');
   v_payload:=jsonb_build_object('push_subscription_ciphertext','ciphertext-marker','test_marker','new-pair');
   insert into private.pairwise_invitation_bindings(token_hash,owner_id,invitation_payload) values(v_hash,v_owner,v_payload);
-  v_prepared:=public.get_pairwise_invitation_payload_for_service_v1(v_token,v_redeemer);
+  v_prepared:=public.get_pairwise_invitation_payload_for_service_v1(encode(v_hash,'hex'),v_redeemer);
   if v_prepared->'invitation_payload'<>v_payload or v_prepared ? 'redeemer_surrogate_for_owner' then raise exception 'invalid_payload_preflight'; end if;
-  v_preview:=public.inspect_pairwise_invitation_for_service_v1(v_token,v_redeemer);
+  v_preview:=public.inspect_pairwise_invitation_for_service_v1(encode(v_hash,'hex'),v_redeemer);
   if v_preview is not null then raise exception 'new_pair_preview_must_not_predict_random_alias'; end if;
 
-  select * into v_result from public.redeem_pairwise_invitation_for_service_v2(v_token,v_redeemer);
+  select * into v_result from public.redeem_pairwise_invitation_for_service_v2(encode(v_hash,'hex'),v_redeemer);
   if v_result.owner_id<>v_owner or v_result.invitation_payload<>v_payload then raise exception 'redemption_response_invalid'; end if;
   if v_result.contact_surrogate !~ '^[0-9a-f]{16}$' or v_result.redeemer_surrogate_for_owner !~ '^[0-9a-f]{16}$' then raise exception 'random_alias_format_invalid'; end if;
   if v_result.contact_surrogate=v_result.redeemer_surrogate_for_owner then raise exception 'directional_aliases_not_independent'; end if;
@@ -37,10 +37,10 @@ begin
   insert into private.pairwise_invitation_bindings(token_hash,owner_id,invitation_payload)
    values(v_second_hash,v_owner,jsonb_build_object('test_marker','repeat'));
   select count(*) into v_count from private.pairwise_contacts where user_a=least(v_owner,v_redeemer) and user_b=greatest(v_owner,v_redeemer);
-  v_preview:=public.inspect_pairwise_invitation_for_service_v1(v_second_token,v_redeemer);
+  v_preview:=public.inspect_pairwise_invitation_for_service_v1(encode(v_second_hash,'hex'),v_redeemer);
   if v_preview is distinct from v_result.contact_surrogate then raise exception 'existing_pair_preview_missing_or_wrong'; end if;
   begin
-   perform * from public.redeem_pairwise_invitation_for_service_v2(v_second_token,v_redeemer);
+   perform * from public.redeem_pairwise_invitation_for_service_v2(encode(v_second_hash,'hex'),v_redeemer);
    raise exception 'repeat_redemption_should_have_failed';
   exception when sqlstate 'P0001' then
    if sqlerrm<>'pairwise_contact_already_exists' then raise; end if;
