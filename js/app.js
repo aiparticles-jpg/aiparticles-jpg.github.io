@@ -2193,9 +2193,38 @@ async function recordTypographyDiagnostics(){
    };
   });
   const faces=Array.from(document.fonts).map(face=>({family:face.family,weight:face.weight,status:face.status}));
+  const vv=window.visualViewport;
+  const rootStyle=getComputedStyle(document.documentElement);
+  const bodyStyle=getComputedStyle(document.body);
+  const screenMetrics={
+   width:screen.width,height:screen.height,availWidth:screen.availWidth,availHeight:screen.availHeight,
+   orientation:screen.orientation?.type||null,colorDepth:screen.colorDepth
+  };
+  const viewportMetrics={
+   innerWidth,innerHeight,outerWidth,outerHeight,
+   documentClientWidth:document.documentElement.clientWidth,
+   documentClientHeight:document.documentElement.clientHeight,
+   devicePixelRatio,
+   screenWidth:screen.width,screenHeight:screen.height,
+   visualViewport:vv?{
+    width:+vv.width.toFixed(3),height:+vv.height.toFixed(3),scale:+vv.scale.toFixed(4),
+    offsetLeft:+vv.offsetLeft.toFixed(2),offsetTop:+vv.offsetTop.toFixed(2),
+    pageLeft:+vv.pageLeft.toFixed(2),pageTop:+vv.pageTop.toFixed(2)
+   }:null,
+   estimatedPhysicalViewport:{width:+(innerWidth*devicePixelRatio).toFixed(2),height:+(innerHeight*devicePixelRatio).toFixed(2)},
+   estimatedPhysicalScreen:{width:+(screen.width*devicePixelRatio).toFixed(2),height:+(screen.height*devicePixelRatio).toFixed(2)}
+  };
+  const typographyEnvironment={
+   rootFontSize:rootStyle.fontSize,bodyFontSize:bodyStyle.fontSize,
+   rootZoom:rootStyle.zoom,bodyZoom:bodyStyle.zoom,
+   textSizeAdjust:bodyStyle.textSizeAdjust,webkitTextSizeAdjust:bodyStyle.webkitTextSizeAdjust,
+   visualViewportScale:vv?.scale??null,
+   resolutionDppx:matchMedia("(resolution: "+devicePixelRatio+"dppx)").matches,
+   preferredFontScale:matchMedia("(prefers-reduced-motion: reduce)").matches?"reduced-motion":"normal-motion"
+  };
   debug("[typography] "+JSON.stringify({
    browser:getBrowserDiagnosticName(),userAgent:navigator.userAgent,
-   viewport:{width:innerWidth,height:innerHeight,devicePixelRatio},
+   viewport:viewportMetrics,screen:screenMetrics,typographyEnvironment,
    fonts:{status:document.fonts.status,dmSans400:document.fonts.check('400 14px "DM Sans"'),dmSans700:document.fonts.check('700 16px "DM Sans"'),manrope700:document.fonts.check('700 20px "Manrope"'),faces},
    elements
   }));
