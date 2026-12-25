@@ -354,16 +354,22 @@ export async function retryPairwiseOutboxMessagesV2(supabase, contactInput, requ
       break;
     }
     let sendRecord = record;
+    let sendContact = contact;
     if (record.status === "pending" || record.status === "preparing") {
       try {
         if (sendRecord.status === "pending") {
           sendRecord = await markPairwiseOutboxPreparing(sendRecord.id);
         }
-        validateContact(contact);
-        // The same preparation operation is used for first send and every
-        // deterministic retry. Until the next atomic sending transition,
-        // the plaintext body remains available and no request has been made.
-        sendRecord = await preparePairwiseOutboxEnvelope(contact, sendRecord);
+        sendContact = await getPairwiseContact(contact.contact_surrogate) || contact;
+        if (!isContactBeingDeleted()) {
+          await preparePairwiseRotationForOutgoing(sendContact);
+          sendContact = await getPairwiseContact(contact.contact_surrogate) || sendContact;
+        }
+        validateContact(sendContact);
+        // Rotation state is durable before encryption. A crash before the
+        // sending boundary reuses the same prepared key material; a sending
+        // record never enters this path and therefore never gets re-encrypted.
+        sendRecord = await preparePairwiseOutboxEnvelope(sendContact, sendRecord);
         let signedEncryptedPushTarget = null;
         if (!bootstrapSent && typeof requestPushTarget === "function") {
           signedEncryptedPushTarget = await requestPushTarget();
@@ -388,7 +394,7 @@ export async function retryPairwiseOutboxMessagesV2(supabase, contactInput, requ
     if (!isSubscribed()) break;
     try {
       const acknowledgement = await submitPairwiseOutboxMessageV2(
-        supabase, contact, sendRecord, { accessToken: accessTokenValue },
+        supabase, sendContact, sendRecord, { accessToken: accessTokenValue },
         isContactBeingDeleted
       );
       if (sendRecord.signed_encrypted_push_target) bootstrapSent = true;
