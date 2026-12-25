@@ -20,7 +20,14 @@ Deno.serve(async req=>{
   if(body?.invitation_id!==undefined||typeof invitationHash!=="string"||!/^[0-9a-f]{64}$/.test(invitationHash))
    return json({ok:false,error:"invalid_invitation_hash"},400);
   const {data:contactSurrogate,error:previewError}=await admin.rpc("inspect_pairwise_invitation_for_service_v1",{p_invitation_hash:invitationHash,p_redeemer_id:user.id});
-  if(previewError)return json({ok:false,error:"invitation_preview_failed"},409);
+  if(previewError){
+   const message=String(previewError.message||"");
+   if(message.includes("invitation_invalid_or_already_used"))
+    return json({ok:false,error:"invitation_invalid_or_already_used"},409);
+   if(message.includes("cannot_redeem_own_invitation"))
+    return json({ok:false,error:"cannot_redeem_own_invitation"},409);
+   return json({ok:false,error:"invitation_preview_failed"},409);
+  }
   if(contactSurrogate!==null&&contactSurrogate!==undefined&&(typeof contactSurrogate!=="string"||!/^[0-9a-f]{16}$/.test(contactSurrogate)))
    return json({ok:false,error:"invalid_invitation_preview"},500);
   return json({ok:true,contact_surrogate:contactSurrogate||null});
