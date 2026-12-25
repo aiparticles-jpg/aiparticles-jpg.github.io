@@ -1,6 +1,6 @@
 import { WebRtcAudio } from "./webrtc.js?v=49";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
-import { initializeLocalStore, saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, getPairwiseCallState, getLocalPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=89";
+import { initializeLocalStore, saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, getPairwiseCallState, getLocalPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, appendPairwiseInvitationHash, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=90";
 import { createPairwiseInvitation, hashPairwiseInvitationId, inspectPairwiseInvitation } from "./pairwise-identity-client.mjs?v=25";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=4";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact, redeemExistingPairwiseInvitation } from "./pairwise-invitation-flow-v2.mjs?v=26";
@@ -1760,8 +1760,7 @@ async function importContactFromInput(){
    const existingByPair=contacts.find(contact=>contact?.contact_surrogate===previewSurrogate)||null;
    if(!existingByPair)throw Error("pairwise_existing_contact_local_state_missing");
    await redeemExistingPairwiseInvitation(getSupabaseClient(),invitation,existingByPair);
-   await savePairwiseContact({contact_surrogate:existingByPair.contact_surrogate,invitation_hashes:[invitationHash]});
-   const refreshed=await getPairwiseContact(existingByPair.contact_surrogate);
+   const refreshed=await appendPairwiseInvitationHash(existingByPair.contact_surrogate,invitationHash);
    await openExistingPairwiseContact(refreshed||existingByPair);
    return;
   }
