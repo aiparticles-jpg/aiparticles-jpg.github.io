@@ -7,15 +7,16 @@ const selectors = {
   backButton: "#add-contact-screen-back",
   pasteButton: "#paste-contact",
   textarea: "#contact-package",
+  textInput: "#contact-name",
+  responseNameInput: "#response-display-name",
+  checkbox: "#save-response-display-name",
   primaryButton: "#import-contact"
 };
 
 async function measure(name, browserType) {
   const browser = await browserType.launch({ headless: true });
   try {
-    const context = await browser.newContext({
-      viewport, screen: viewport, deviceScaleFactor: 2, hasTouch: true,
-    });
+    const context = await browser.newContext({ viewport, screen: viewport, deviceScaleFactor: 2, hasTouch: true });
     const page = await context.newPage();
     await page.addInitScript(() => {
       if ("Notification" in window) {
@@ -23,10 +24,30 @@ async function measure(name, browserType) {
         Notification.requestPermission = async () => "denied";
       }
     });
+    await page.route("**/functions/v1/redeem-pairwise-invitation", route => route.fulfill({
+      status: 200, contentType: "application/json",
+      body: JSON.stringify({ ok: true, contact_surrogate: null })
+    }));
     await page.goto(baseURL, { waitUntil: "domcontentloaded", timeout: 30000 });
     await page.locator("#add-contact-fab").waitFor({ state: "visible", timeout: 20000 });
     await page.locator("#add-contact-fab").click();
     await page.locator("#add-contact-screen").waitFor({ state: "visible", timeout: 10000 });
+
+    // Exercise the real invitation-input flow to reveal the name fields.
+    const invitation = {
+      version: "2026-12-25",
+      invitation_id: "A".repeat(43),
+      invitation_payload_ciphertext: "v1." + "B".repeat(16) + "." + "C".repeat(120)
+    };
+    const encoded = btoa(JSON.stringify(invitation)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/g, "");
+    await page.locator("#contact-package").fill("https://example.test/#contact=" + encoded);
+    await page.locator("#contact-invitation-details").waitFor({ state: "visible", timeout: 10000 });
+    await page.locator("#contact-name").waitFor({ state: "visible", timeout: 10000 });
+    await page.locator("#response-display-name").fill("Проверка");
+    await page.locator("#save-response-display-name").waitFor({ state: "visible", timeout: 10000 });
+
+    // The same real screen, with the primary action placed in its disabled visual state.
+    await page.locator("#import-contact").evaluate(button => { button.disabled = true; });
     await page.evaluate(() => document.fonts.ready);
     const controls = await page.evaluate(selectors => Object.fromEntries(Object.entries(selectors).map(([key, selector]) => {
       const el = document.querySelector(selector);
@@ -34,7 +55,7 @@ async function measure(name, browserType) {
       const cs = getComputedStyle(el);
       const r = el.getBoundingClientRect();
       if (cs.display === "none" || r.width === 0 || r.height === 0) {
-        throw new Error(key + " is not visible in the real Add Contact screen");
+        throw new Error(key + " is not visible in the actual Add Contact flow");
       }
       return [key, {
         selector, fontFamily: cs.fontFamily.replaceAll('"', ""), fontSize: cs.fontSize,
@@ -62,3 +83,5 @@ for (const key of Object.keys(selectors)) {
     assert.equal(get(a, property), get(b, property), key + ": " + property + " differs between Chromium and Firefox");
   }
 }
+assert.equal(chromiumResult.controls.primaryButton.opacity, "1");
+assert.equal(firefoxResult.controls.primaryButton.opacity, "1");
