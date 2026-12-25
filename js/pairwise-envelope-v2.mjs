@@ -22,7 +22,7 @@ function decode64url(value) {
 }
 function validateSecret(secret) {
   if (typeof secret !== "string" || !SECRET_RE.test(secret) || decode64url(secret).length !== 32) {
-    throw new TypeError("Pairwise shared secret must be exactly 32 bytes.");
+    throw new TypeError("Pairwise symmetric key must be exactly 32 bytes.");
   }
   return decode64url(secret);
 }
@@ -99,9 +99,9 @@ function associatedData(direction) {
  * Encrypt one v2 envelope without Auth UUIDs. Canonical role is the
  * complementary server-derived A/B bit stored with the pairwise contact.
  */
-export async function encryptPairwiseEnvelopeV2({ sharedSecret, localIsCanonicalA, message }) {
+export async function encryptPairwiseEnvelopeV2({ symmetricKey, localIsCanonicalA, message }) {
   requireCrypto();
-  const secretBytes = validateSecret(sharedSecret);
+  const secretBytes = validateSecret(symmetricKey);
   const direction = directionForSender(localIsCanonicalA);
   const valid = validateMessage(message);
   const key = await deriveKey(secretBytes, direction);
@@ -120,10 +120,10 @@ export async function encryptPairwiseEnvelopeV2({ sharedSecret, localIsCanonical
 
 /** Decrypt using the receiver's complementary role and server-returned row metadata. */
 export async function decryptPairwiseEnvelopeV2({
-  sharedSecret, localIsCanonicalA, envelope
+  symmetricKey, localIsCanonicalA, envelope
 }) {
   requireCrypto();
-  const secretBytes = validateSecret(sharedSecret);
+  const secretBytes = validateSecret(symmetricKey);
   const direction = directionForReceiver(localIsCanonicalA);
   if (!envelope || typeof envelope !== "object" || Array.isArray(envelope) ||
       Object.keys(envelope).sort().join(",") !== "data,v" ||
