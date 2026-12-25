@@ -31,7 +31,7 @@ body {
   min-height: 100vh;
   color: var(--text);
   background: var(--bg);
-  font-family: "DM Sans", sans-serif;
+  font-family: 'DM Sans', sans-serif;
   font-size: 14px;
   line-height: 1.5;
   -webkit-text-size-adjust: 100%;
@@ -1353,7 +1353,7 @@ button,
 input,
 select,
 textarea {
-  font-family: "DM Sans", sans-serif;
+  font-family: 'DM Sans', sans-serif;
   font-size: inherit;
   line-height: inherit;
   font-kerning: normal;
