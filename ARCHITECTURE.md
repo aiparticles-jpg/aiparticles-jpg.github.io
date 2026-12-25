@@ -268,3 +268,8 @@ The recipient Inbox counter is global across a user's contacts and is retained; 
 - The page restores only a state whose direction is incoming, status is incoming_ringing, call ID is valid, and expires_at is still in the future. A cancellation already processed by the SharedWorker changes the persisted state to ended, so it cannot be restored. Expired calls are likewise ignored. The existing per-contact tab lock still decides which visible tab may own the incoming call.
 - call_cancel remains an encrypted pairwise Inbox control message and remains authoritative for changing the recipient's call state. The accompanying call_cancelled Push is queued only after the call_cancel Outbox item is acknowledged by Inbox, and is serialized behind the earlier incoming_call Push for that contact. It is retained only as a silent Service Worker control event: it closes the already displayed incoming_call notification for the same sender and call_id. It never creates a second visible “call cancelled” notification. If the notification has already been dismissed or is absent, the control event does nothing.
 - These changes use the existing IndexedDB state, SharedWorker, Inbox, and Push path. They add no Supabase tables, migrations, RPCs, or Edge Functions.
+
+
+### SharedWorker call-state response contract
+
+- GET_PAIRWISE_CALL_STATE replies with a result envelope containing both contactSurrogate and state. The page must validate and restore result.state, not the envelope itself. The app's activation reconciliation explicitly unwraps this field before checking direction, status, call_id, and expires_at.
