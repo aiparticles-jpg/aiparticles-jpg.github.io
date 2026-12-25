@@ -132,3 +132,22 @@ test("each diagnostic journal has an independent contact-style text search", asy
   assert.match(app, /els\.debugLogSearch\.addEventListener\("input"/);
   assert.match(app, /els\.swDebugLogSearch\.addEventListener\("input"/);
 });
+
+
+test("checked invitation-name option persists the response name into the local profile", async () => {
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+  const saveStart = app.indexOf("async function saveImportedPairwiseContact(");
+  const saveEnd = app.indexOf("async function importContactFromInput(", saveStart);
+  assert.ok(saveStart >= 0 && saveEnd > saveStart, "pairwise import save function must exist");
+  const saveFunction = app.slice(saveStart, saveEnd);
+
+  assert.match(html, /<input id="save-response-display-name" type="checkbox"/);
+  assert.match(html, /id="profile-display-name"/);
+  assert.match(saveFunction, /if\s*\(\s*els\.saveResponseDisplayName\.checked\s*&&\s*responseDisplayName\s*\)/,
+    "the opt-in checkbox must gate profile persistence");
+  assert.match(saveFunction, /els\.profileDisplayName\.value\s*=\s*responseDisplayName/,
+    "the accepted response name must update the profile field");
+  assert.match(saveFunction, /persistProfileDisplayName\(\)/,
+    "the accepted response name must use the existing profile persistence function");
+});
