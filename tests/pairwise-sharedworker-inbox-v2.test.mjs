@@ -446,6 +446,46 @@ test("unknown sender rows are retained until the encrypted contact-linked messag
   assert.equal(f.quarantine.length, 0);
 });
 
+test("contact-linked messages accept the responder public display name", async () => {
+  const sender = "d".repeat(16);
+  const invitationId = "i".repeat(43);
+  const responseDisplayName = "Имя B для A";
+  let handled = null;
+  let linked = null;
+  const incoming = {
+    message_id: "named-link",
+    inbox_seq: "0",
+    sender_surrogate: sender,
+    sender_seq: "10",
+    message: {
+      type: "PAIRWISE_CONTACT_LINKED",
+      seq: "1",
+      body: { invitation_id: invitationId, display_name: responseDisplayName }
+    },
+    created_at: stamp
+  };
+  const f = fixture([incoming], {
+    contacts: [{ contact_surrogate: sender }],
+    handleContactLinked: async ({ contact, message }) => {
+      handled = { contact: contact.contact_surrogate, body: message.body };
+      return true;
+    },
+    onContactLinked: ({ contact, invitationId: linkedInvitationId }) => {
+      linked = { contact: contact.contact_surrogate, invitationId: linkedInvitationId };
+    }
+  });
+  const result = await f.processor.drain();
+  assert.equal(result.status, "ok");
+  assert.equal(result.processed, 1);
+  assert.deepEqual(handled, {
+    contact: sender,
+    body: { invitation_id: invitationId, display_name: responseDisplayName }
+  });
+  assert.deepEqual(linked, { contact: sender, invitationId });
+  assert.equal(f.quarantine.length, 0);
+  assert.equal(f.pending.size, 0);
+});
+
 test("contact-linked messages with extra body fields are quarantined", async () => {
   const f = fixture([{
     message_id: "bad-link", inbox_seq: "0", sender_surrogate: a, sender_seq: "10",
