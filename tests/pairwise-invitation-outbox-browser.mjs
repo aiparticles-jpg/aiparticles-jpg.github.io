@@ -44,6 +44,7 @@ try {
     };
     const saved = await store.savePairwiseContact(redeemed);
 
+    const redeemerProfileName = "Профильное имя отправителя";
     let submitted = null;
     const transport = {
       rpc: async (name, args) => {
@@ -57,7 +58,7 @@ try {
     };
     await client.queueAndSubmitPairwiseMessageV2(
       transport, saved, "PAIRWISE_CONTACT_LINKED",
-      { invitation_id: invitation.invitation_id },
+      { invitation_id: invitation.invitation_id, profile_display_name: redeemerProfileName },
       "pairwise-contact-linked:" + invitation.invitation_id
     );
     const drain = await client.retryPairwiseOutboxMessagesV2(
@@ -110,6 +111,7 @@ try {
       receivedPayloadKeys,
       transportPermissionPreserved: inboxRows[0].push_permission_ciphertext === serverPermissionCiphertext,
       contactResolved: resolvedContact.contact_surrogate === receiverSurrogate,
+      creatorStoredRedeemerProfileName: finalContact.display_name === redeemerProfileName,
       resolvedRole: resolvedContact.local_is_canonical_a,
       peerRotationKeyPresent: resolvedContact.peer_rsa_public_key === receivedRotationHeader.new_public_key,
       resolverDiagnosticsCount: resolverDiagnostics.length,
@@ -134,11 +136,12 @@ try {
   assert.deepEqual(result.receivedPayloadKeys, ["data", "push_permission_ciphertext", "rotation", "v"]);
   assert.equal(result.transportPermissionPreserved, true);
   assert.equal(result.contactResolved, true);
+  assert.equal(result.creatorStoredRedeemerProfileName, true);
   assert.equal(result.resolvedRole, true);
   assert.equal(result.peerRotationKeyPresent, true);
   assert.ok(result.resolverDiagnosticsCount >= 2);
   assert.equal(result.messageType, "PAIRWISE_CONTACT_LINKED");
-  assert.deepEqual(result.messageBody, { invitation_id: result.invitationId });
+  assert.deepEqual(result.messageBody, { invitation_id: result.invitationId, profile_display_name: "Профильное имя отправителя" });
   assert.equal(result.creatorPrivateKeyPersisted, true);
   assert.equal(result.creatorOutgoingRotationStillRequired, true);
   assert.equal(result.creatorInvitationFingerprintStored, true);
