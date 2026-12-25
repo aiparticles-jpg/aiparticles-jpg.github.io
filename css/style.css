@@ -1069,13 +1069,16 @@ body{
 }
 
 
-/* Make the import-contact action visible even while its required fields are incomplete. */
-#add-contact-screen #import-contact.button-primary:not(:disabled){
+/* Keep the Add action's icon and label as one centered group in every state. */
+#add-contact-screen #import-contact.button-primary{
   display:flex;
+  flex-direction:row;
   align-items:center;
   justify-content:center;
   gap:10px;
   min-height:52px;
+}
+#add-contact-screen #import-contact.button-primary:not(:disabled){
   color:#092019;
   background:var(--accent);
   border:1px solid rgba(139,224,194,.55);
