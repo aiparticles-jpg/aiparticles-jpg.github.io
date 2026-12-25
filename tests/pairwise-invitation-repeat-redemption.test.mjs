@@ -58,9 +58,9 @@ test("the atomic redemption race resolves to the existing local contact or repor
   assert.equal(supabase.calls[1].preview, undefined);
 });
 
-test("the redemption Edge Function preserves the existing-pair error from the atomic RPC", async () => {
+test("the redemption Edge Function does not issue a second push permission for an existing pair", async () => {
   const source = await readFile(new URL("../supabase/functions/redeem-pairwise-invitation/index.ts", import.meta.url), "utf8");
-  assert.match(source, /error\.message==="pairwise_contact_already_exists"/);
-  assert.match(source, /error:"pairwise_contact_already_exists"/);
   assert.match(source, /redeem_pairwise_invitation_for_service_v2/);
+  assert.match(source, /if\(row\.pair_created&&encryptedPushTarget!==null\)/);
+  assert.doesNotMatch(source, /pairwise_contact_already_exists/);
 });
