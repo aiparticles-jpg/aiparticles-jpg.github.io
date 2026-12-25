@@ -3,15 +3,18 @@ import { chromium, firefox } from "playwright";
 
 const baseURL = process.env.VOICELINK_BASE_URL || "http://127.0.0.1:4173/";
 const viewport = { width: 360, height: 800 };
-const selectors = {
+const initialSelectors = {
   backButton: "#add-contact-screen-back",
   pasteButton: "#paste-contact",
-  textarea: "#contact-package",
+  textarea: "#contact-package"
+};
+const invitationSelectors = {
   textInput: "#contact-name",
   responseNameInput: "#response-display-name",
   checkbox: "#save-response-display-name",
   primaryButton: "#import-contact"
 };
+const selectors = { ...initialSelectors, ...invitationSelectors };
 
 async function measure(name, browserType) {
   const browser = await browserType.launch({ headless: true });
@@ -33,6 +36,26 @@ async function measure(name, browserType) {
     await page.locator("#add-contact-fab").click();
     await page.locator("#add-contact-screen").waitFor({ state: "visible", timeout: 10000 });
 
+    const readControls = async requested => page.evaluate(requested => Object.fromEntries(Object.entries(requested).map(([key, selector]) => {
+      const el = document.querySelector(selector);
+      if (!el) throw new Error("Missing control: " + selector);
+      const cs = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      if (cs.display === "none" || r.width === 0 || r.height === 0) {
+        throw new Error(key + " is not visible in its actual Add Contact state");
+      }
+      return [key, {
+        selector, fontFamily: cs.fontFamily.replaceAll('"', ""), fontSize: cs.fontSize,
+        lineHeight: cs.lineHeight, fontWeight: cs.fontWeight, letterSpacing: cs.letterSpacing,
+        padding: cs.padding, borderWidth: cs.borderTopWidth, borderStyle: cs.borderTopStyle,
+        borderColor: cs.borderTopColor, borderRadius: cs.borderRadius,
+        color: cs.color, backgroundColor: cs.backgroundColor, opacity: cs.opacity,
+        appearance: cs.appearance,
+        rect: { x: +r.x.toFixed(2), y: +r.y.toFixed(2), width: +r.width.toFixed(2), height: +r.height.toFixed(2) }
+      }];
+    })), requested);
+
+    const controls = await readControls(initialSelectors);
     // Exercise the real invitation-input flow to reveal the name fields.
     const invitation = {
       version: "2026-12-25",
@@ -45,28 +68,10 @@ async function measure(name, browserType) {
     await page.locator("#contact-name").waitFor({ state: "visible", timeout: 10000 });
     await page.locator("#response-display-name").fill("Проверка");
     await page.locator("#save-response-display-name").waitFor({ state: "visible", timeout: 10000 });
-
-    // The same real screen, with the primary action placed in its disabled visual state.
+    // Measure the real form with its primary action in the disabled visual state.
     await page.locator("#import-contact").evaluate(button => { button.disabled = true; });
     await page.evaluate(() => document.fonts.ready);
-    const controls = await page.evaluate(selectors => Object.fromEntries(Object.entries(selectors).map(([key, selector]) => {
-      const el = document.querySelector(selector);
-      if (!el) throw new Error("Missing control: " + selector);
-      const cs = getComputedStyle(el);
-      const r = el.getBoundingClientRect();
-      if (cs.display === "none" || r.width === 0 || r.height === 0) {
-        throw new Error(key + " is not visible in the actual Add Contact flow");
-      }
-      return [key, {
-        selector, fontFamily: cs.fontFamily.replaceAll('"', ""), fontSize: cs.fontSize,
-        lineHeight: cs.lineHeight, fontWeight: cs.fontWeight, letterSpacing: cs.letterSpacing,
-        padding: cs.padding, borderWidth: cs.borderTopWidth, borderStyle: cs.borderTopStyle,
-        borderColor: cs.borderTopColor, borderRadius: cs.borderRadius,
-        color: cs.color, backgroundColor: cs.backgroundColor, opacity: cs.opacity,
-        appearance: cs.appearance,
-        rect: { x: +r.x.toFixed(2), y: +r.y.toFixed(2), width: +r.width.toFixed(2), height: +r.height.toFixed(2) }
-      }];
-    })), selectors);
+    Object.assign(controls, await readControls(invitationSelectors));
     assert.equal(controls.primaryButton.opacity, "1", name + ": disabled Add button must remain legible");
     await context.close();
     return { browser: name, viewport, deviceScaleFactor: 2, controls };
