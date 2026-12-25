@@ -6,7 +6,6 @@ import {
   resolveRedeemedPairwiseContact
 } from "../js/pairwise-invitation-flow-v2.mjs";
 import { createPairwiseInvitation } from "../js/pairwise-identity-client.mjs";
-import { unwrapPairwiseRotationKey } from "../js/pairwise-rotation-keys-v2.mjs";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 
@@ -70,23 +69,16 @@ const supabase = {
 const redeemed = await resolveRedeemedPairwiseContact(supabase, url, "Local Damir");
 assert.equal(redeemed.contact_surrogate, surrogate);
 assert.equal(redeemed.local_is_canonical_a, false);
-assert.notEqual(redeemed.shared_secret, invitation.invitation_id);
-assert.match(redeemed.shared_secret, /^[A-Za-z0-9_-]{43}$/);
-assert.equal(redeemed.current_outgoing_secret, redeemed.shared_secret);
+assert.equal(redeemed.shared_secret, invitation.invitation_id);
+assert.equal(redeemed.current_outgoing_secret, invitation.invitation_id);
 assert.deepEqual(redeemed.peer_proposed_keys, [invitation.invitation_id]);
-assert.equal(redeemed.pending_rotation_secret, invitation.invitation_id);
+assert.equal(redeemed.pending_rotation_secret, undefined);
+assert.equal(redeemed.pending_rotation_header, undefined);
+assert.equal(redeemed.own_rsa_private_keys, undefined);
 assert.equal(redeemed.outgoing_rotation_required, true);
 assert.equal(redeemed.peer_rsa_public_key, invitation.creator_key_material.publicKey);
-assert.equal(redeemed.pending_rotation_header.new_public_key, redeemed.own_rsa_public_key);
-assert.equal(redeemed.own_rsa_private_keys.length, 1);
-assert.equal(redeemed.own_rsa_private_keys[0].private_key, redeemed.own_rsa_private_key);
 assert.equal(redeemed.permission_ciphertext, permission);
 assert.equal(redeemed.display_name, "Local Damir");
-const creatorCanUnwrap = await unwrapPairwiseRotationKey(
-  invitation.creator_key_material.privateKey,
-  redeemed.pending_rotation_header.wrapped_symmetric_key
-);
-assert.equal(creatorCanUnwrap, redeemed.shared_secret);
 assert.equal(calls.length, 2);
 assert.equal(calls[0].name, "redeem-pairwise-invitation");
 assert.deepEqual(Object.keys(calls[0].args.body).sort(), ["invitation_hash", "preview"]);
