@@ -139,7 +139,7 @@ async function decryptLayer({ secret, direction, senderSeq, purpose, framed, rot
 
 export async function encryptPairwiseRotationEnvelopeV2({
   symmetricKey, localIsCanonicalA, message, senderSeq,
-  rotationHeader = null, rotationSecret = null
+  rotationHeader = null, previousSymmetricKey = null
 }) {
   requireCrypto();
   const direction = directionForSender(localIsCanonicalA);
@@ -148,10 +148,10 @@ export async function encryptPairwiseRotationEnvelopeV2({
   let rotation = null;
   if (rotationHeader !== null) {
     validateRotationHeader(rotationHeader);
-    if (typeof rotationSecret !== "string") throw new TypeError("The prior symmetric key is required for rotation.");
-    if (rotationSecret === symmetricKey) throw new TypeError("A rotation must introduce a fresh symmetric key.");
+    if (typeof previousSymmetricKey !== "string") throw new TypeError("The prior symmetric key is required for rotation.");
+    if (previousSymmetricKey === symmetricKey) throw new TypeError("A rotation must introduce a fresh symmetric key.");
     rotation = await encryptLayer({
-      secret: rotationSecret, direction, senderSeq, purpose: "rotation-header",
+      secret: previousSymmetricKey, direction, senderSeq, purpose: "rotation-header",
       plaintext: encoder.encode(JSON.stringify(rotationHeader))
     });
   }
