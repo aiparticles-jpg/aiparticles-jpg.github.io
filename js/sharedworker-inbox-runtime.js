@@ -206,6 +206,12 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
       localIsCanonicalA: contact.local_is_canonical_a,
       now
     });
+    broadcast("WORKER_DEBUG", { message: "[Pairwise call reducer] type=" + message.type +
+      "; call_id=" + String(message.body.call_id) +
+      "; current_call_id=" + String((await getPairwiseCallState(contact.contact_surrogate))?.call_id || "none") +
+      "; action=" + transition.action +
+      "; reason=" + String(transition.reason || "none") +
+      "; current_status=" + String((await getPairwiseCallState(contact.contact_surrogate))?.status || "none") + "." });
     if (transition.state && !["ignore", "duplicate", "duplicate_ice", "busy"].includes(transition.action)) {
       await setPairwiseCallState(contact.contact_surrogate, transition.state);
     }
