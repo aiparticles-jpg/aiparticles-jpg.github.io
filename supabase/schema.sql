@@ -270,9 +270,7 @@ begin
   where p.user_a = least(v_owner, p_redeemer_id)
     and p.user_b = greatest(v_owner, p_redeemer_id)
   for update;
-  if found then
-    raise exception 'pairwise_contact_already_exists' using errcode = 'P0001';
-  end if;
+  if not found then
     v_surrogate_a := encode(extensions.gen_random_bytes(8), 'hex');
     v_surrogate_b := encode(extensions.gen_random_bytes(8), 'hex');
     insert into private.pairwise_contacts(
@@ -285,6 +283,7 @@ begin
     )
     returning * into v_pair;
     v_pair_created := true;
+  end if;
   v_actual_redeemer_surrogate := case
     when v_owner = v_pair.user_a then v_pair.user_b_surrogate_for_a
     else v_pair.user_a_surrogate_for_b
