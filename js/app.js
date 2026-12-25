@@ -19,7 +19,7 @@ const els={
  statusIcon:$("status-icon"),statusTitle:$("status-title"),statusText:$("status-text"),
  transport:$("transport-label"),tcp:$("tcp-fallback"),hangup:$("hangup"),micToggle:$("mic-toggle"),speakerToggle:$("speaker-toggle"),cameraToggle:$("camera-toggle"),cameraSwitch:$("camera-switch"),
  audio:$("remote-audio"),remoteVideo:$("remote-video"),localVideo:$("local-video"),callVideoStage:$("call-video-stage"),remoteVideoPlaceholder:$("remote-video-placeholder"),pilot:$("diagnostic-pilot"),cameraPilot:$("diagnostic-camera-pilot"),error:$("error-message"),debugLog:$("debug-log"),swDebugLog:$("sw-debug-log"),
- copyDebugLog:$("copy-debug-log"),copySwDebugLog:$("copy-sw-debug-log"),debugUrl:$("debug-url"),debugState:$("debug-state"),oneSignalStatus:$("onesignal-status"),cameraDevicesStatus:$("camera-devices-status"),cameraDevicesList:$("camera-devices-list"),microphoneDevicesStatus:$("microphone-devices-status"),microphoneDevicesList:$("microphone-devices-list"),refreshCameraDevices:$("refresh-camera-devices"),
+ copyDebugLog:$("copy-debug-log"),copySwDebugLog:$("copy-sw-debug-log"),debugLogSearch:$("debug-log-search"),debugLogSearchClear:$("debug-log-search-clear"),swDebugLogSearch:$("sw-debug-log-search"),swDebugLogSearchClear:$("sw-debug-log-search-clear"),debugUrl:$("debug-url"),debugState:$("debug-state"),oneSignalStatus:$("onesignal-status"),cameraDevicesStatus:$("camera-devices-status"),cameraDevicesList:$("camera-devices-list"),microphoneDevicesStatus:$("microphone-devices-status"),microphoneDevicesList:$("microphone-devices-list"),refreshCameraDevices:$("refresh-camera-devices"),
   contactTools:$("contact-tools"),contactInvitationEntry:$("contact-invitation-entry"),contactInvitationDetails:$("contact-invitation-details"),contactPackage:$("contact-package"),pasteContact:$("paste-contact"),contactName:$("contact-name"),contactNameStatus:$("contact-name-status"),responseDisplayName:$("response-display-name"),saveResponseDisplayName:$("save-response-display-name"),saveResponseDisplayNameLabel:$("save-response-display-name-label"),responseDisplayNameSection:$("response-display-name-section"),importContact:$("import-contact"),scanQr:$("scan-qr"),qrVideo:$("qr-video"),qrStatus:$("qr-status"),profileDisplayName:$("profile-display-name"),inviteContactName:$("invite-contact-name"),inviteStatus:$("invite-status"),invitePushHint:$("invite-push-hint"),enablePush:$("enable-push"),createInvite:$("create-invite"),inviteUrl:$("invite-url"),copyInviteInline:$("copy-invite-inline"),inviteQr:$("invite-qr"),shareInvite:$("share-invite"),chatEvents:$("chat-events"),chatComposer:$("chat-composer"),chatMessage:$("chat-message"),sendChatMessage:$("send-chat-message")
 };
 const contactOverlayScreens=[
@@ -130,12 +130,27 @@ function startAppVersionWatcher(){
 let diagnosticReportStartedPerf=null;
 const diagnosticLogAutoFollow={main:true,serviceWorker:true};
 const MAX_DIAGNOSTIC_LOG_LINES=200;
-function appendBoundedDiagnosticLine(element,line,placeholders=[]){
+const diagnosticLogSources=new WeakMap();
+function renderDiagnosticLog(element,searchInput,clearButton){
  if(!element)return;
- const current=element.textContent||"";
+ const source=diagnosticLogSources.get(element)??element.textContent??"";
+ const query=String(searchInput?.value||"").trim().toLocaleLowerCase("ru");
+ if(clearButton)clearButton.classList.toggle("hidden",!searchInput?.value);
+ if(!query){element.textContent=source;return}
+ const matches=source.split("\n").filter(line=>line.toLocaleLowerCase("ru").includes(query));
+ element.textContent=matches.join("\n")||"Совпадений не найдено.";
+}
+function setDiagnosticLogText(element,value,searchInput,clearButton){
+ if(!element)return;
+ diagnosticLogSources.set(element,String(value??""));
+ renderDiagnosticLog(element,searchInput,clearButton);
+}
+function appendBoundedDiagnosticLine(element,line,placeholders=[],searchInput,clearButton){
+ if(!element)return;
+ const current=diagnosticLogSources.get(element)??element.textContent??"";
  const lines=current&&!placeholders.includes(current)?current.split("\n"):[];
  lines.push(String(line));
- element.textContent=lines.slice(-MAX_DIAGNOSTIC_LOG_LINES).join("\n");
+ setDiagnosticLogText(element,lines.slice(-MAX_DIAGNOSTIC_LOG_LINES).join("\n"),searchInput,clearButton);
 }
 function scrollDiagnosticLogToBottom(element){
  if(element)element.scrollTop=element.scrollHeight;
@@ -163,7 +178,7 @@ function formatDiagnosticLogTimestamp(date,elapsedMs){
  return "["+time+"."+String(date.getMilliseconds()).padStart(3,"0")+" (+"+(Math.max(0,elapsedMs)/1000).toFixed(3)+"s)]";
 }
 async function copyDiagnosticLog(element,button){
- const value=element?.textContent?.trim();
+ const value=(element?diagnosticLogSources.get(element)??element.textContent:null)?.trim();
  if(!value)return;
  const copiedAt=new Date().toLocaleString("ru-RU",{year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false});
  const elapsedMs=Math.max(0,Math.round(performance.now()));
@@ -213,10 +228,10 @@ function debug(message){
  const perfNow=performance.now();
  if(diagnosticReportStartedPerf===null){
   diagnosticReportStartedPerf=perfNow;
-  if(els.debugLog.textContent==="Ожидаем подключения. Здесь появятся события защищённого канала.")els.debugLog.textContent="";
+  if((diagnosticLogSources.get(els.debugLog)??els.debugLog.textContent)==="Ожидаем подключения. Здесь появятся события защищённого канала.")setDiagnosticLogText(els.debugLog,"",els.debugLogSearch,els.debugLogSearchClear);
  }
  const timestamp=formatDiagnosticLogTimestamp(now,perfNow-diagnosticReportStartedPerf);
- appendBoundedDiagnosticLine(els.debugLog,timestamp+" "+message,["Ожидаем подключения. Здесь появятся события защищённого канала.","Диагностика выключена. Новые записи не сохраняются."]);
+ appendBoundedDiagnosticLine(els.debugLog,timestamp+" "+message,["Ожидаем подключения. Здесь появятся события защищённого канала.","Диагностика выключена. Новые записи не сохраняются."],els.debugLogSearch,els.debugLogSearchClear);
  if(diagnosticLogAutoFollow.main)scrollDiagnosticLogToBottom(els.debugLog);
 }
 
@@ -811,7 +826,7 @@ if("serviceWorker" in navigator){
   const now=new Date();
   if(swLogStartedAt===null)swLogStartedAt=now.getTime();
   const line=formatDiagnosticLogTimestamp(now,now.getTime()-swLogStartedAt)+" "+stage+" "+JSON.stringify(details);
-  appendBoundedDiagnosticLine(els.swDebugLog,line,["Ожидаем событий Service Worker.","Записей пока нет.","Диагностика выключена. Новые записи не сохраняются."]);
+  appendBoundedDiagnosticLine(els.swDebugLog,line,["Ожидаем событий Service Worker.","Записей пока нет.","Диагностика выключена. Новые записи не сохраняются."],els.swDebugLogSearch,els.swDebugLogSearchClear);
   if(diagnosticLogAutoFollow.serviceWorker)scrollDiagnosticLogToBottom(els.swDebugLog);
  }
  function renderServiceWorkerLog(logs){
@@ -819,12 +834,12 @@ if("serviceWorker" in navigator){
   const entries=Array.isArray(logs)?logs.slice(-MAX_DIAGNOSTIC_LOG_LINES):[];
   const firstTime=entries.length?Number(entries[0].time):NaN;
   swLogStartedAt=Number.isFinite(firstTime)?firstTime:null;
-  els.swDebugLog.textContent=entries.map(item=>{
+  setDiagnosticLogText(els.swDebugLog,entries.map(item=>{
    const timestamp=Number(item.time)||Date.now();
    const time=new Date(timestamp);
    const elapsed=swLogStartedAt===null?0:timestamp-swLogStartedAt;
    return formatDiagnosticLogTimestamp(time,elapsed)+" "+item.stage+" "+JSON.stringify(item.details||{});
-  }).join("\n")||"Записей пока нет.";
+  }).join("\n")||"Записей пока нет.",els.swDebugLogSearch,els.swDebugLogSearchClear);
   if(diagnosticLogAutoFollow.serviceWorker)scrollDiagnosticLogToBottom(els.swDebugLog);
  }
  function requestServiceWorkerStatus(reg){
@@ -1982,6 +1997,10 @@ els.diagnosticScreenBack.addEventListener("click",closeDiagnosticScreen);
 els.refreshCameraDevices.addEventListener("click",refreshCameraDevices);
 els.copyDebugLog.addEventListener("click",()=>copyDiagnosticLog(els.debugLog,els.copyDebugLog));
 els.copySwDebugLog.addEventListener("click",()=>copyDiagnosticLog(els.swDebugLog,els.copySwDebugLog));
+ els.debugLogSearch.addEventListener("input",()=>renderDiagnosticLog(els.debugLog,els.debugLogSearch,els.debugLogSearchClear));
+ els.swDebugLogSearch.addEventListener("input",()=>renderDiagnosticLog(els.swDebugLog,els.swDebugLogSearch,els.swDebugLogSearchClear));
+ els.debugLogSearchClear.addEventListener("click",()=>{els.debugLogSearch.value="";renderDiagnosticLog(els.debugLog,els.debugLogSearch,els.debugLogSearchClear);els.debugLogSearch.focus()});
+ els.swDebugLogSearchClear.addEventListener("click",()=>{els.swDebugLogSearch.value="";renderDiagnosticLog(els.swDebugLog,els.swDebugLogSearch,els.swDebugLogSearchClear);els.swDebugLogSearch.focus()});
 
 els.copyInviteInline.addEventListener("click",copyContactInvitation);
 els.scanQr.addEventListener("click",startQrScan);
@@ -2010,8 +2029,9 @@ els.debugMode.addEventListener("change",()=>{
  applyDebugMode();
  if(els.debugMode.checked){
   diagnosticReportStartedPerf=null;
-  els.debugLog.textContent="";
-  els.swDebugLog.textContent="Записей пока нет.";
+  els.debugLogSearch.value="";els.swDebugLogSearch.value="";
+  setDiagnosticLogText(els.debugLog,"",els.debugLogSearch,els.debugLogSearchClear);
+  setDiagnosticLogText(els.swDebugLog,"Записей пока нет.",els.swDebugLogSearch,els.swDebugLogSearchClear);
   requestAnimationFrame(()=>{
    const requestLog=worker=>{try{worker?.postMessage({type:"VL_GET_SW_LOG"})}catch{}};
    requestLog(navigator.serviceWorker?.controller);
@@ -2019,8 +2039,8 @@ els.debugMode.addEventListener("change",()=>{
   });
   debug("Режим диагностики включён.");
  }else{
-  els.debugLog.textContent="Диагностика выключена. Новые записи не сохраняются.";
-  els.swDebugLog.textContent="Диагностика выключена. Новые записи не сохраняются.";
+  setDiagnosticLogText(els.debugLog,"Диагностика выключена. Новые записи не сохраняются.",els.debugLogSearch,els.debugLogSearchClear);
+  setDiagnosticLogText(els.swDebugLog,"Диагностика выключена. Новые записи не сохраняются.",els.swDebugLogSearch,els.swDebugLogSearchClear);
  }
 });
 els.pilot.addEventListener("change",()=>{
