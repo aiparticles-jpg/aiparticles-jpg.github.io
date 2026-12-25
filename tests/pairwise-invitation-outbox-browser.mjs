@@ -119,7 +119,9 @@ try {
       creatorPrivateKeyPersisted: creatorInvitation.creator_private_key?.type === "private",
       creatorOutgoingRotationStillRequired: finalContact.outgoing_rotation_required === true &&
         !finalContact.pending_rotation_header &&
-        finalContact.outgoing_key_created_at == null
+        finalContact.outgoing_key_created_at == null,
+      creatorInvitationFingerprintStored: Array.isArray(finalContact.invitation_hashes) &&
+        finalContact.invitation_hashes.includes(await identity.hashPairwiseInvitationId(invitation.invitation_id))
     };
   });
 
@@ -139,6 +141,7 @@ try {
   assert.deepEqual(result.messageBody, { invitation_id: result.invitationId });
   assert.equal(result.creatorPrivateKeyPersisted, true);
   assert.equal(result.creatorOutgoingRotationStillRequired, true);
+  assert.equal(result.creatorInvitationFingerprintStored, true);
   console.log("PASS: invitation redemption -> IndexedDB -> real Outbox preparation -> production unknown-sender resolver -> production Inbox decrypt");
 } finally {
   await browser.close();
