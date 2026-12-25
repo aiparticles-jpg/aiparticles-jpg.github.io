@@ -15,7 +15,7 @@ This standard applies to native interactive controls used by the application: `b
 1. Use the loaded **DM Sans** family explicitly for all form controls. Do not rely on `system-ui` fallback selection for controls, because that can resolve to different platform fonts in Firefox and Chromium.
 2. Keep the existing per-component font sizes, weights, and spacing as the design source of truth. The normalization layer must not globally replace those values or enlarge/shrink the interface.
 3. Normalize font rendering inputs shared by controls: `font-family`, `font-kerning`, `font-synthesis`, and `letter-spacing`.
-4. Preserve the existing explicit control sizing and box model (`box-sizing: border-box`), including the 42px minimum select height, existing input padding, button dimensions, and custom 18px checkbox.
+4. Preserve the existing explicit control sizing and box model (`box-sizing: border-box`), including the 42px minimum select height, existing input padding, and custom 18px checkbox. The narrow-screen Paste/QR row is the one intentional exception: its buttons may grow vertically to wrap long labels while keeping equal widths.
 5. Keep browser-native select and checkbox appearance disabled where VoiceLink already supplies its own visual treatment. Do not apply the custom checkbox treatment to radio buttons or other input types.
 6. Keep focus-visible, disabled, touch, and reduced-motion behavior intact.
 7. Disabled controls must remain legible and retain a recognizable boundary. Communicate the disabled state with explicit foreground, background, and border styling; do not rely on reducing opacity across the entire control when that makes its label difficult to read. The disabled appearance must remain clearly distinct from the enabled state.
@@ -33,7 +33,7 @@ This standard applies to native interactive controls used by the application: `b
 ## Non-goals
 
 - No application redesign or global typography redesign.
-- No change to the established font-size scale or control heights.
+- No global change to the established font-size scale or control heights; only the narrow-screen Paste/QR row may grow vertically to accommodate wrapped text.
 - No database, protocol, IndexedDB, or backend changes.
 
 ## Implementation
