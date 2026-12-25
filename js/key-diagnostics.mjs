@@ -10,7 +10,7 @@ function validSecret(value) {
 }
 
 /** Full SHA-256 fingerprint; context is a public purpose/direction label, never secret material. */
-export async function fingerprintKeyMaterial(secret, context = "shared-secret") {
+export async function fingerprintKeyMaterial(secret, context = "symmetric-key") {
   if (!validSecret(secret)) throw new TypeError("Key material is not a valid 256-bit Base64URL secret.");
   if (typeof context !== "string" || !context || context.length > 160) throw new TypeError("Invalid key fingerprint context.");
   const digest = new Uint8Array(await crypto.subtle.digest(
@@ -35,7 +35,7 @@ export async function fingerprintPairwiseDerivedKey(secret, direction) {
   return [...digest].map(byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-function addCandidate(entries, { source, slot, secret, contactRef = null, context = "shared-secret" }) {
+function addCandidate(entries, { source, slot, secret, contactRef = null, context = "symmetric-key" }) {
   if (secret === undefined || secret === null || secret === "") {
     entries.push({ source, slot, contact_ref: contactRef, status: "missing" });
     return;
@@ -52,7 +52,7 @@ export async function collectKeyInventory({ pairwiseContacts = [], issuedInvitat
   const candidates = [];
   for (const contact of pairwiseContacts) {
     const ref = typeof contact?.contact_surrogate === "string" ? contact.contact_surrogate : "unknown";
-    addCandidate(candidates, { source: "pairwise_contacts", slot: "shared_secret", secret: contact?.shared_secret, contactRef: ref });
+    addCandidate(candidates, { source: "pairwise_contacts", slot: "current_outgoing_secret", secret: contact?.current_outgoing_secret, contactRef: ref });
   }
   for (const invitation of issuedInvitations) {
     if (invitation?.kind !== "pairwise") continue;
