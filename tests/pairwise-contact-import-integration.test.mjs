@@ -143,7 +143,7 @@ function makeValidateContext({ existingContact = null } = {}) {
     refreshContactNameState: async () => { context.matchingPairwiseContact = existingContact; },
     openExistingPairwiseContact: async (contact, revision, invitation) => {
       ui.opened.push(contact);
-      assert.equal(revision, 1);
+      assert.equal(revision, 2);
       assert.equal(invitation, context.currentPairwiseInvitation);
       return true;
     }
