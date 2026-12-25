@@ -7,13 +7,13 @@ import { encryptPairwiseRotationEnvelopeV2, extractPairwiseCryptoEnvelopeV2 } fr
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 const secret = "A".repeat(43);
-const contact = { contact_surrogate: "c".repeat(16), local_is_canonical_a: false, shared_secret: secret };
+const contact = { contact_surrogate: "c".repeat(16), local_is_canonical_a: false, current_outgoing_secret: secret };
 const stamp = "2026-12-21T10:00:00.000Z";
 
 test("pairwise Inbox fetch persists raw envelopes and defers decryption from transport sequencing", async () => {
   const message = { type: "text", seq: "1", body: { text: "A to B", message_id: "m-a1" } };
   const envelope = await encryptPairwiseRotationEnvelopeV2({
-    sharedSecret: secret, localIsCanonicalA: true, message, senderSeq: "9876543"
+    symmetricKey: secret, localIsCanonicalA: true, message, senderSeq: "9876543"
   });
   let args;
   const receiver = { async rpc(name, values) {
@@ -57,7 +57,7 @@ test("Inbox rows reject the -1 cursor sentinel as a record sequence", async () =
 test("pairwise Inbox returns unknown senders for processor quarantine and rejects unordered Inbox rows", async () => {
   const message = { type: "text", seq: "1", body: { text: "test", message_id: "m" } };
   const envelope = await encryptPairwiseRotationEnvelopeV2({
-    sharedSecret: secret, localIsCanonicalA: true, message, senderSeq: "0"
+    symmetricKey: secret, localIsCanonicalA: true, message, senderSeq: "0"
   });
   const unknown = { ...contact, contact_surrogate: "d".repeat(16) };
   const unknownRows = await fetchPairwiseInboxV2({
@@ -96,7 +96,7 @@ test("deferred decryption diagnostics identify transport and Inbox sequence with
     assert.match(error.message, /inbox_seq=17 sender_seq=144 message_id=message-42/);
     assert.match(error.message, /key_sha256=[0-9a-f]{64}/);
     assert.match(error.message, /derived_key_sha256=[0-9a-f]{64}/);
-    assert.doesNotMatch(error.message, /shared_secret|AAAAAAAA/);
+    assert.doesNotMatch(error.message, /current_outgoing_secret|AAAAAAAA/);
     return true;
   });
 });
