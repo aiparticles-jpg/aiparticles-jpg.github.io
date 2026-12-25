@@ -14,7 +14,7 @@ Production app: https://aiparticles-jpg.github.io/
 - **Calls:** WebRTC audio is peer-to-peer. STUN is used; there is no TURN relay.
 - **Push notifications:** Render exposes the Pairwise push endpoint at `/v2/push` and delivers notifications through OneSignal. The browser submits an encrypted directional permission, not a peer's raw Subscription ID.
 
-## Development checks
+## UI consistency\n\nCross-browser control typography and sizing rules are documented in [UI control standardization](docs/UI-CONTROL-STANDARDIZATION.md).\n\n## Development checks
 
 The current automated checks are in `.github/workflows/` and `tests/`. Run the Node test suite with:
 
