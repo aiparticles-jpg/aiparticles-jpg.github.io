@@ -342,11 +342,12 @@ test("issued invitation local contact name is stored and applied when the peer l
   assert.match(store, /record\.local_contact_name = localContactName/);
   assert.ok(app.includes("saveIssuedPairwiseInvitation(invitationPackage.invitation_id,inviteContactName||undefined,invitationPackage.creator_key_material)"));
   assert.match(app, /outgoing_rotation_required/);
-  assert.match(runtime, /const candidates = issued\.filter\(item =>/);
-  assert.match(runtime, /creator_public_key/);
-  assert.match(runtime, /creator_private_key/);
-  assert.match(runtime, /decryptPairwiseRotationHeaderV2/);
-  assert.match(runtime, /display_name: match\.invitation\.local_contact_name/);
+  assert.match(runtime, /resolveUnlinkedPairwiseContactV2/);
+  assert.match(resolver, /const candidates = issued\.filter\(item =>/);
+  assert.match(resolver, /creator_public_key/);
+  assert.match(resolver, /creator_private_key/);
+  assert.match(resolver, /decryptPairwiseRotationHeaderV2/);
+  assert.match(resolver, /display_name: match\.invitation\.local_contact_name/);
   assert.match(runtime, /invitationIdToDelete: message\.type === "PAIRWISE_CONTACT_LINKED"/);
   assert.match(runtime, /local-store\.js\?v=81/);
   assert.match(app, /sharedworker-inbox-runtime\.js\?v=139/);
