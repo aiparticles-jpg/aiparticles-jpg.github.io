@@ -401,7 +401,7 @@ function updateCallVideoStage(){
  // A negotiated recvonly/sendrecv video m-line creates a remote MediaStreamTrack
  // even when the peer has not enabled its camera. A muted track is only a
  // reserved receiver, not an attempt to connect video.
- const remoteActive=!!remoteTrack&&!remoteTrack.muted;
+ const remoteActive=!!remoteTrack&&!remoteTrack.muted&&remoteVideoFramePresented&&els.remoteVideo.videoWidth>0&&els.remoteVideo.videoHeight>0;
  const stageVisible=localActive||remoteActive;
  els.callVideoStage.classList.toggle("hidden",!stageVisible);
  els.remoteVideo.classList.toggle("hidden",!remoteActive);
@@ -757,6 +757,11 @@ let lastCallVideoStageDiagnosticSignature=null;
 let remoteVideoFrameWatchStream=null;
 let remoteVideoFrameLastSize=null;
 let remoteVideoFrameWatchStartedAt=0;
+let remoteVideoFramePresented=false;
+let remoteVideoFrameWatchTimer=null;
+const REMOTE_VIDEO_FRAME_STALE_MS=2500;
+function setRemoteVideoFramePresented(value,stream=remoteVideoFrameWatchStream){if(stream!==remoteVideoFrameWatchStream)return;const next=!!value;if(remoteVideoFramePresented===next)return;remoteVideoFramePresented=next;updateCallVideoStage()}
+function scheduleRemoteVideoFrameStaleCheck(stream){if(remoteVideoFrameWatchTimer!==null)clearTimeout(remoteVideoFrameWatchTimer);remoteVideoFrameWatchTimer=setTimeout(()=>{remoteVideoFrameWatchTimer=null;if(remoteVideoFrameWatchStream!==stream||els.remoteVideo.srcObject!==stream)return;debug("[video-frame] no frame for "+REMOTE_VIDEO_FRAME_STALE_MS+"ms; hiding remote stage.");setRemoteVideoFramePresented(false,stream)},REMOTE_VIDEO_FRAME_STALE_MS)}
 const remoteVideoDiagnosticTracks=new WeakSet();
 function stopRemoteAudioDiagnostics(){
  if(remoteAudioDiagnosticTimer!==null){clearInterval(remoteAudioDiagnosticTimer);remoteAudioDiagnosticTimer=null}
@@ -774,18 +779,16 @@ function logRemoteAudioPlayback(){
   "; error="+(audio.error?.code||"none"));}
 function watchRemoteVideoFrames(stream){
  if(remoteVideoFrameWatchStream===stream&&remoteVideoFrameWatchStartedAt)return;
- remoteVideoFrameWatchStream=stream;remoteVideoFrameLastSize=null;remoteVideoFrameWatchStartedAt=performance.now();
+ if(remoteVideoFrameWatchTimer!==null)clearTimeout(remoteVideoFrameWatchTimer);
+ remoteVideoFrameWatchTimer=null;remoteVideoFrameWatchStream=stream;remoteVideoFrameLastSize=null;
+ remoteVideoFrameWatchStartedAt=performance.now();remoteVideoFramePresented=false;
  const video=els.remoteVideo;
- if(typeof video.requestVideoFrameCallback!=="function"){debug("[video-frame] requestVideoFrameCallback unavailable; use video element events and getStats counters.");return;}
+ if(typeof video.requestVideoFrameCallback!=="function"){debug("[video-frame] requestVideoFrameCallback unavailable; remote video remains hidden until decoded-frame fallback.");return}
  const observeFrame=(now,metadata)=>{
   if(remoteVideoFrameWatchStream!==stream||video.srcObject!==stream)return;
   const width=Number(metadata?.width||video.videoWidth||0),height=Number(metadata?.height||video.videoHeight||0),size=width+"x"+height;
-  if(remoteVideoFrameLastSize!==size){
-   debug("[video-frame] "+(remoteVideoFrameLastSize===null?"first presented frame":"frame dimensions changed")+
-    "; size="+size+"; mediaTime="+(Number.isFinite(metadata?.mediaTime)?metadata.mediaTime.toFixed(3):"n/a")+
-    "; presentedFrames="+(Number.isFinite(metadata?.presentedFrames)?metadata.presentedFrames:"n/a")+"; elapsed="+Math.round(now-remoteVideoFrameWatchStartedAt)+"ms.");
-   remoteVideoFrameLastSize=size;
-  }
+  if(width>0&&height>0){setRemoteVideoFramePresented(true,stream);scheduleRemoteVideoFrameStaleCheck(stream)}
+  if(remoteVideoFrameLastSize!==size){debug("[video-frame] "+(remoteVideoFrameLastSize===null?"first presented frame":"frame dimensions changed")+"; size="+size+"; mediaTime="+(Number.isFinite(metadata?.mediaTime)?metadata.mediaTime.toFixed(3):"n/a")+"; presentedFrames="+(Number.isFinite(metadata?.presentedFrames)?metadata.presentedFrames:"n/a")+"; elapsed="+Math.round(now-remoteVideoFrameWatchStartedAt)+"ms.");remoteVideoFrameLastSize=size}
   video.requestVideoFrameCallback(observeFrame);
  };
  video.requestVideoFrameCallback(observeFrame);
@@ -1034,7 +1037,7 @@ async function hangup({notifyPeer=true,remote=false,failure=false,reason="unknow
  stopOutgoingCall();stopRemoteAudioDiagnostics();clearIncomingUi();stopRinging();
  if(state.disconnectTimer){clearTimeout(state.disconnectTimer);state.disconnectTimer=null}
  if(state.webrtc){await state.webrtc.close({stopTracks:true});state.webrtc=null}
- els.audio.srcObject=null;els.remoteVideo.srcObject=null;remoteVideoFrameWatchStream=null;remoteVideoFrameLastSize=null;remoteVideoFrameWatchStartedAt=0;els.localVideo.srcObject=null;updateCallVideoStage();try{if(typeof els.audio.setSinkId==="function")await els.audio.setSinkId("");}catch(error){debug("Не удалось вернуть аудиовыход по умолчанию: "+error.message)}state.speakerOutputId=null;els.pilot.disabled=false;els.transport.textContent="Не выбран";
+ els.audio.srcObject=null;els.remoteVideo.srcObject=null;if(remoteVideoFrameWatchTimer!==null)clearTimeout(remoteVideoFrameWatchTimer);remoteVideoFrameWatchTimer=null;remoteVideoFrameWatchStream=null;remoteVideoFrameLastSize=null;remoteVideoFrameWatchStartedAt=0;remoteVideoFramePresented=false;els.localVideo.srcObject=null;updateCallVideoStage();try{if(typeof els.audio.setSinkId==="function")await els.audio.setSinkId("");}catch(error){debug("Не удалось вернуть аудиовыход по умолчанию: "+error.message)}state.speakerOutputId=null;els.pilot.disabled=false;els.transport.textContent="Не выбран";
  state.callStarted=false;state.peerPresent=false;state.answeringCall=false;state.hangingUp=false;
  if(pairwiseCall){
   const outcome=failure?"Неудачный звонок":(!pairwiseHadPeer&&pairwiseWasOutgoing?"Нет ответа":(!pairwiseHadPeer&&pairwiseWasIncoming?"Отклонённый вызов":"Звонок завершён"));
