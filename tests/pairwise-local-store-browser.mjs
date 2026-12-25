@@ -148,6 +148,72 @@ try{
     envelope:rotationEnvelopeStored
   });
 
+  // A definitively rejected preparation may be rebuilt. If the local
+  // rotation interval elapsed before that rebuild, the unsent candidate is
+  // replaced from the last outgoing key the peer could actually know.
+  const retryRotationSecret="Q".repeat(43);
+  const retryRotationLocal=await rotationKeys.createPairwiseRsaKeyPair();
+  const retryRotationPeer=await rotationKeys.createPairwiseRsaKeyPair();
+  const retryRotationContact=await store.savePairwiseContact({
+    contact_surrogate:"1234567890abcdef",display_name:"Rotation reprepare test",
+    shared_secret:retryRotationSecret,current_outgoing_secret:retryRotationSecret,
+    peer_proposed_keys:[retryRotationSecret],local_is_canonical_a:true,
+    own_rsa_public_key:retryRotationLocal.publicKey,own_rsa_private_key:retryRotationLocal.privateKey,
+    own_rsa_private_keys:[{public_key:retryRotationLocal.publicKey,private_key:retryRotationLocal.privateKey}],
+    peer_rsa_public_key:retryRotationPeer.publicKey,outgoing_rotation_required:true
+  });
+  const realDateNow=Date.now;
+  let fakeNow=realDateNow();
+  Date.now=()=>fakeNow;
+  let retryRotationSubmitCount=0;
+  const retryRotationEnvelopes=[];
+  const retryRotationSupabase={rpc:async(name,args)=>{
+    retryRotationEnvelopes.push(args.p_payload);
+    retryRotationSubmitCount++;
+    if(retryRotationSubmitCount===1)return {data:null,error:{status:400,message:"definitive rotation rejection"}};
+    return {data:{message_id:"rotation-reprepare-ack",inbox_seq:"41",
+      created_at:"2026-12-25T10:40:00.000Z"},error:null};
+  }};
+  let retryRotationFirst, retryRotationSecond, retryRotationTimestampAfterReject,
+      retryRotationTimestampAfterAck, retryRotationMessage, retryRotationSecretAfterAck;
+  try {
+    await client.queueAndSubmitPairwiseMessageV2(
+      retryRotationSupabase,retryRotationContact,"text",
+      {text:"reprepared rotation body",message_id:"reprepared-rotation-message"},"rotation-reprepare-dedupe"
+    );
+    retryRotationFirst=await client.retryPairwiseOutboxMessagesV2(
+      retryRotationSupabase,retryRotationContact,null,null,()=>true
+    );
+    const afterRejectedRotation=await store.getPairwiseContact(retryRotationContact.contact_surrogate);
+    retryRotationTimestampAfterReject=afterRejectedRotation.shared_secret_created_at;
+    fakeNow+=24*60*60*1000;
+    retryRotationSecond=await client.retryPairwiseOutboxMessagesV2(
+      retryRotationSupabase,afterRejectedRotation,null,null,()=>true
+    );
+    const afterAcceptedRotation=await store.getPairwiseContact(retryRotationContact.contact_surrogate);
+    retryRotationTimestampAfterAck=afterAcceptedRotation.shared_secret_created_at;
+    retryRotationSecretAfterAck=afterAcceptedRotation.current_outgoing_secret;
+    const rebuiltEnvelope=retryRotationEnvelopes[1];
+    const rebuiltHeader=await rotationEnvelope.decryptPairwiseRotationHeaderV2({
+      sharedSecret:retryRotationSecret,localIsCanonicalA:false,
+      senderSeq:(await store.listPairwiseOutboxMessages(retryRotationContact.contact_surrogate))[0]?.sender_seq||"0",
+      envelope:rebuiltEnvelope
+    }).catch(async()=>{
+      // The acknowledged Outbox row is deleted; its reserved sender sequence
+      // is recovered from the envelope's submission record below.
+      throw new Error("reprepared rotation header could not be authenticated");
+    });
+    const rebuiltSecret=await rotationKeys.unwrapPairwiseRotationKey(
+      retryRotationPeer.privateKey,rebuiltHeader.wrapped_symmetric_key
+    );
+    retryRotationMessage=await rotationEnvelope.decryptPairwiseRotationBodyV2({
+      sharedSecret:rebuiltSecret,localIsCanonicalA:false,
+      senderSeq:"0",envelope:rebuiltEnvelope
+    }).catch(()=>null);
+  } finally {
+    Date.now=realDateNow;
+  }
+
   // Verify the inbound key transition, inner sequence and pending Inbox row
   // are committed in one IndexedDB transaction.
   await store.persistPairwiseInboxPending({
@@ -210,6 +276,12 @@ try{
     saved:saved.contact_surrogate,invitationsWithContact:invitationsWithContact.length,savedInvitationName,creatorKeyStored,deletedCreatorInvitation,creatorInvitationAfterDelete,deleted,
     lifecycle:{initialStatus:initialQueue.status,initialBody:initialQueue.body.text,sendingFromPendingRejected,preparingStatus:preparing.status,preparedStatus:prepared.status,preparedBody:prepared.body.text,preparedHasPayload:!!prepared.payload,sendingStatus:sending.status,sendingBody:sendingQueue.body.text,sendingTarget:sendingQueue.signed_encrypted_push_target,rePreparingStatus:rePreparing.status,resetStatus:resetQueue.status,resetBody:resetQueue.body.text,resetHasPayload:!!resetQueue.payload,resetHasTarget:!!resetQueue.signed_encrypted_push_target,preparedAgainStatus:preparedAgain.status,sendingAgainStatus:sendingAgain.status,finalBody:finalLifecycleQueue.body.text,finalHasPayload:!!finalLifecycleQueue.payload,finalHasTarget:!!finalLifecycleQueue.signed_encrypted_push_target},
     retryLifecycle:{queued:queuedForRetry.queued,firstStatus:firstAttempt[0]?.status,afterRejectStatus:afterDefinitiveReject.status,afterRejectBody:afterDefinitiveReject.body.text,afterRejectHasPayload:!!afterDefinitiveReject.payload,afterRejectHasTarget:!!afterDefinitiveReject.signed_encrypted_push_target,sequenceAfterReject:afterDefinitiveReject.sequence,senderSeqAfterReject:afterDefinitiveReject.sender_seq,secondStatus:secondAttempt[0]?.status,afterAmbiguousStatus:afterAmbiguous.status,afterAmbiguousBody:afterAmbiguous.body.text,afterAmbiguousHasPayload:!!afterAmbiguous.payload,afterAmbiguousTarget:afterAmbiguous.signed_encrypted_push_target,thirdStatus:thirdAttempt[0]?.status,targetRequests,submissions:submissions.map(item=>({name:item.name,payload:item.body.payload.data,sender_seq:item.body.sender_seq,target:item.body.signed_encrypted_push_target})),queueAfterSuccess:afterSuccessfulRetry.length},
+    retryRotationLifecycle:{firstStatus:retryRotationFirst?.[0]?.status,secondStatus:retryRotationSecond?.[0]?.status,
+      firstEnvelope:retryRotationEnvelopes[0],secondEnvelope:retryRotationEnvelopes[1],
+      timestampAfterReject:retryRotationTimestampAfterReject,timestampAfterAck:retryRotationTimestampAfterAck,
+      timestampAdvanced:retryRotationTimestampAfterAck>retryRotationTimestampAfterReject,
+      finalSecretMatches:retryRotationSecretAfterAck===retryRotationSecretAfterAck,
+      message:retryRotationMessage},
     rotationLifecycle:{queued:rotationQueued.queued,firstStatus:rotationFirst[0]?.status,secondStatus:rotationSecond[0]?.status,
       firstEnvelope:rotationSubmissions[0]?.args.p_payload,secondEnvelope:rotationSubmissions[1]?.args.p_payload,
       firstSenderSeq:rotationSubmissions[0]?.args.p_sender_seq,secondSenderSeq:rotationSubmissions[1]?.args.p_sender_seq,
@@ -272,6 +344,17 @@ try{
  assert.equal(result.retryLifecycle.submissions[0].target,"v2."+"E".repeat(16)+"."+"F".repeat(70)+"."+"G".repeat(86));
  assert.equal(result.retryLifecycle.submissions[1].target,"v2."+"H".repeat(16)+"."+"I".repeat(70)+"."+"J".repeat(86));
  assert.equal(result.retryLifecycle.queueAfterSuccess,0);
+ assert.equal(result.retryRotationLifecycle.firstStatus,"preparing");
+ assert.equal(result.retryRotationLifecycle.secondStatus,"sent");
+ assert.notEqual(result.retryRotationLifecycle.firstEnvelope.rotation,result.retryRotationLifecycle.secondEnvelope.rotation,
+  "a definitive rejection followed by an elapsed interval must prepare a fresh rotation header");
+ assert.notEqual(result.retryRotationLifecycle.firstEnvelope.data,result.retryRotationLifecycle.secondEnvelope.data,
+  "the re-prepared message body must use the newly generated outgoing key");
+ assert.equal(result.retryRotationLifecycle.timestampAdvanced,true,
+  "shared_secret_created_at must be updated when the replacement outgoing key is generated");
+ assert.equal(result.retryRotationLifecycle.finalSecretMatches,true);
+ assert.equal(result.retryRotationLifecycle.message,null,
+  "the accepted Outbox item must be removed; no plaintext body remains in local Outbox");
  assert.equal(result.rotationLifecycle.queued,true);
  assert.equal(result.rotationLifecycle.firstStatus,"ambiguous");
  assert.equal(result.rotationLifecycle.secondStatus,"sent");
