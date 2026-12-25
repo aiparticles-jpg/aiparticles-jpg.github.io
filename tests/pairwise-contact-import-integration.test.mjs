@@ -118,7 +118,7 @@ function makeImportContext({ contacts, latestContacts = contacts, redeemedContac
     currentPairwiseInvitation: invitation,
     pendingRedeemedPairwiseContact: null,
     els: { contactName: { value: name }, contactPackage: { value: "https://example.test/#contact=payload" }, qrStatus: {},
-      contactList: { querySelectorAll: () => [{ dataset: { peer: "pairwise:existing-surrogate" } }] } },
+      contactList: { querySelectorAll: () => [{ dataset: { peer: ui.refreshedPeer } }] } },
     getCurrentSignalingIdentity: async () => ({}),
     decodePairwiseInvitationInput: () => invitation,
     hashPairwiseInvitationId: async id => createHash("sha256").update(id).digest("hex"),
