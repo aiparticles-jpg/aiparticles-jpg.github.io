@@ -55,6 +55,8 @@ export class WebRtcAudio {
     this.iceGatheringCompletedAt = 0;
     this.lastIceCandidateAt = 0;
     this.iceCandidateErrorCount = 0;
+    this.iceCandidateTypeCounts = {};
+    this.iceCandidateProtocolCounts = {};
     this.signalEnabled = false;
     this.pendingLocalCandidates = [];
     this.localStream = null;
@@ -494,6 +496,17 @@ export class WebRtcAudio {
     return true;
   }
 
+  logTransceiverSnapshot(reason,pc=this.pc){
+    if(!pc)return;
+    const rows=pc.getTransceivers().map((item,index)=>({
+      index,mid:item.mid??"pending",kind:item.receiver?.track?.kind||item.sender?.track?.kind||"unknown",
+      direction:item.direction,currentDirection:item.currentDirection||"pending",
+      senderTrack:item.sender?.track?{id:item.sender.track.id,readyState:item.sender.track.readyState}:null,
+      receiverTrack:item.receiver?.track?{id:item.receiver.track.id,readyState:item.receiver.track.readyState,muted:item.receiver.track.muted}:null
+    }));
+    this.onState("PC["+this.pcDiagnosticId+"] transceivers "+reason+": count="+rows.length+"; "+JSON.stringify(rows));
+  }
+
   async bindNegotiatedTransceivers(pc) {
     const generation = this.lifecycleGeneration;
     if (this.pc !== pc) return false;
@@ -546,6 +559,7 @@ export class WebRtcAudio {
       }
     }
     if (generation !== this.lifecycleGeneration || this.pc !== pc) return false;
+    this.logTransceiverSnapshot("after-binding-negotiated-transceivers",pc);
     this.onState("NEGOTIATED_TRANSCEIVERS_BOUND: audio=" +
       (audio ? "mid=" + audio.mid + "/" + audio.direction : "not-found") +
       "; video=" + (video ? "mid=" + video.mid + "/" + video.direction : "not-found"));
@@ -667,13 +681,16 @@ export class WebRtcAudio {
     const isCurrent=()=>generation===this.lifecycleGeneration&&this.pc===pc;
     this.pcDiagnosticId=Math.random().toString(36).slice(2,8);
     this.onState("PC["+this.pcDiagnosticId+"] created; initiator="+this.initiator+"; microphone deferred until call acceptance.");
-    // Reserve the audio m-line before SDP exchange. Attach the real microphone
-    // track later, after the user accepts the call.
-    this.audioTransceiver=pc.addTransceiver("audio",{direction:"sendrecv"});
-    this.audioSender=this.audioTransceiver.sender;
-    // Reserve the video m-line in the initial offer; later camera toggles use replaceTrack().
-    this.videoTransceiver=pc.addTransceiver("video",{direction:"sendrecv"});
-    this.videoSender=this.videoTransceiver.sender;
+    // Only the offerer pre-creates m-lines. The answerer lets setRemoteDescription
+    // create transceivers from the incoming offer; pre-creating here leaves
+    // extra pending transceivers beside the negotiated ones in Firefox.
+    if(this.initiator){
+      this.audioTransceiver=pc.addTransceiver("audio",{direction:"sendrecv"});
+      this.audioSender=this.audioTransceiver.sender;
+      this.videoTransceiver=pc.addTransceiver("video",{direction:"sendrecv"});
+      this.videoSender=this.videoTransceiver.sender;
+    }
+    this.logTransceiverSnapshot("peer-connection-created",pc);
     if(this.localStream){
       await this.attachLocalAudioTrack();
       if(generation!==this.lifecycleGeneration||this.pc!==pc){try{pc.close()}catch{};throw new Error("Создание PeerConnection отменено закрытием звонка.");}
@@ -690,6 +707,10 @@ export class WebRtcAudio {
           return;
         }
         this.lastIceCandidateAt=Date.now();this.localCandidateCount++;
+        const candidateType=event.candidate.type||"unknown";
+        const candidateProtocol=event.candidate.protocol||"unknown";
+        this.iceCandidateTypeCounts[candidateType]=(this.iceCandidateTypeCounts[candidateType]||0)+1;
+        this.iceCandidateProtocolCounts[candidateProtocol]=(this.iceCandidateProtocolCounts[candidateProtocol]||0)+1;
         const batch=this.iceBatching;
         if(batch&&!batch.stopped){
           const rawCandidate=event.candidate;
@@ -699,12 +720,8 @@ export class WebRtcAudio {
           this.pendingLocalCandidates.push({candidate:candidateString,sdpMid,sdpMLineIndex});
           if(batch.descriptionSent)this.flushIceBatch(4,batch).catch(error=>this.onError(error));
         }
-        const elapsed=this.iceGatheringStartedAt?((Date.now()-this.iceGatheringStartedAt)/1000).toFixed(3)+"s":"n/a";
-        this.onState("PC["+this.pcDiagnosticId+"] ICE candidate #"+this.localCandidateCount+
-          "; type="+(event.candidate.type||"unknown")+"; protocol="+(event.candidate.protocol||"unknown")+
-          "; local="+(event.candidate.address||"n/a")+":"+(event.candidate.port??"n/a")+
-          "; related="+(event.candidate.relatedAddress?event.candidate.relatedAddress+":"+(event.candidate.relatedPort??"n/a"):"n/a")+
-          "; elapsed="+elapsed+(this.iceBatching&&!this.iceBatching.stopped?"; queued for signaling.":"; no active ICE batch."));
+        // Candidate details are summarized once when gathering completes;
+        // individual candidate records add volume without explaining the selected route.
       }else{
         const batch=this.iceBatching;
         if(batch&&!batch.stopped){batch.gatheringComplete=true;this.flushIceBatch(4,batch).catch(error=>this.onError(error));}
@@ -732,7 +749,9 @@ export class WebRtcAudio {
         }
         const elapsed=this.iceGatheringStartedAt?((this.iceGatheringCompletedAt-this.iceGatheringStartedAt)/1000).toFixed(3):"n/a";
         const since=this.lastIceCandidateAt?((this.iceGatheringCompletedAt-this.lastIceCandidateAt)/1000).toFixed(3)+"s":"n/a";
+        const summarize=counts=>Object.entries(counts).sort((a,b)=>a[0].localeCompare(b[0])).map(([key,count])=>key+"="+count).join(",");
         this.onState("PC["+this.pcDiagnosticId+"] ICE gathering complete; duration="+elapsed+"s; candidates="+this.localCandidateCount+
+          "; types={"+summarize(this.iceCandidateTypeCounts)+"}; protocols={"+summarize(this.iceCandidateProtocolCounts)+"}"+
           "; since-last-candidate="+since+"; candidate-errors="+this.iceCandidateErrorCount+".");
       }
     };
@@ -1199,8 +1218,10 @@ export class WebRtcAudio {
     if(payload.description){
       const description=payload.description;
       this.onState("PC["+this.pcDiagnosticId+"] setRemoteDescription("+description.type+") started; SDP chars="+(description.sdp?.length||0)+".");
+      this.logTransceiverSnapshot("before-setRemoteDescription-"+description.type,pc);
       await pc.setRemoteDescription(description);
       if(generation!==this.lifecycleGeneration||this.pc!==pc)return;
+      this.logTransceiverSnapshot("after-setRemoteDescription-"+description.type,pc);
       this.onState("PC["+this.pcDiagnosticId+"] setRemoteDescription("+description.type+") completed.");
       this.remoteDescriptionSet=true;
       if (description.type === "offer") {
