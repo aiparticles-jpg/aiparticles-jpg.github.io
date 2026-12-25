@@ -6,12 +6,17 @@ import {
   acceptPairwiseInboxTransportRow, listPairwiseInboxPending, deletePairwiseInboxPending,
   addPairwiseConversationEvent, updatePairwiseConversationDeliveryStatus,
   savePairwiseInboxQuarantine, getPairwiseCallState, setPairwiseCallState, savePairwisePushPermission,
-  listIssuedPairwiseInvitations, savePairwiseContact, deletePairwiseContact,
+  listIssuedPairwiseInvitations, savePairwiseContact, deletePairwiseContact,\n  deleteIssuedPairwiseInvitation, getPairwiseContact, commitPairwiseInboxProcessing,
   listPairwiseContactDeletionOperations, listPairwiseOutboxMessages
-} from "./local-store.js?v=74";
-import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=32";
-import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=25";
-import { decryptPairwiseEnvelopeV2 } from "./pairwise-envelope-v2.mjs?v=3";
+} from "./local-store.js?v=75";
+import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=33";
+import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=26";
+import {
+  decryptPairwiseRotationHeaderV2,
+  decryptPairwiseRotationBodyV2
+} from "./pairwise-rotation-envelope-v2.mjs?v=1";
+import { unwrapPairwiseRotationKey } from "./pairwise-rotation-keys-v2.mjs?v=1";
+import { applyPairwiseIncomingKeyTransition } from "./pairwise-key-state-v2.mjs?v=1";
 import { reducePairwiseCallSignal } from "./pairwise-call-domain-v2.mjs?v=3";
 
 const INSTANCE_ID = crypto.randomUUID();
@@ -90,67 +95,84 @@ function enqueue(task) {
   return result;
 }
 
-async function hashPairwiseInvitationId(invitationId) {
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(invitationId)));
-  return Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
-}
 async function resolveUnlinkedPairwiseContact(row) {
   if (!row || typeof row.sender_surrogate !== "string" ||
       !/^[0-9a-f]{16}$/.test(row.sender_surrogate) ||
-      row.payload?.v !== 2 || typeof row.payload?.data !== "string") return null;
-  if (deletedPairwiseSurrogates.has(row.sender_surrogate) || deletingPairwiseSurrogates.has(row.sender_surrogate)) return null;
+      row.payload?.v !== 2 || typeof row.payload?.rotation !== "string" ||
+      typeof row.payload?.data !== "string") return null;
+  if (deletedPairwiseSurrogates.has(row.sender_surrogate) ||
+      deletingPairwiseSurrogates.has(row.sender_surrogate)) return null;
   const issued = await listIssuedPairwiseInvitations();
-  const invitationIds = [...new Set(issued.map(item => item?.invitation_id)
-    .filter(value => typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value)))];
-  broadcast("WORKER_DEBUG", { message: "[Pairwise link] неизвестный sender=" + row.sender_surrogate.slice(0, 8) +
-    "; issued invitations=" + invitationIds.length + "; inbox_seq=" + String(row.inbox_seq) + "." });
-  if (!invitationIds.length) return null;
-  const invitationHashById = new Map();
-  for (const invitationId of invitationIds) invitationHashById.set(invitationId, await hashPairwiseInvitationId(invitationId));
+  const candidates = issued.filter(item =>
+    typeof item?.invitation_id === "string" && /^[A-Za-z0-9_-]{43}$/.test(item.invitation_id) &&
+    typeof item.creator_public_key === "string" && item.creator_private_key?.type === "private"
+  );
+  broadcast("WORKER_DEBUG", { message: "[Pairwise link] неизвестный sender=" +
+    row.sender_surrogate.slice(0, 8) + "; issued RSA invitations=" + candidates.length +
+    "; inbox_seq=" + String(row.inbox_seq) + "." });
+  if (!candidates.length) return null;
   const matches = [];
-  for (const secret of invitationIds) {
+  for (const invitation of candidates) {
     for (const localIsCanonicalA of [false, true]) {
       try {
-        const message = await decryptPairwiseEnvelopeV2({
-          sharedSecret: secret,
+        const header = await decryptPairwiseRotationHeaderV2({
+          sharedSecret: invitation.invitation_id,
           localIsCanonicalA,
-          envelope: { v: row.payload.v, data: row.payload.data }
+          senderSeq: String(row.sender_seq),
+          envelope: row.payload
+        });
+        const nextSecret = await unwrapPairwiseRotationKey(
+          invitation.creator_private_key, header.wrapped_symmetric_key
+        );
+        const message = await decryptPairwiseRotationBodyV2({
+          sharedSecret: nextSecret,
+          localIsCanonicalA,
+          senderSeq: String(row.sender_seq),
+          envelope: row.payload
         });
         const keys = Object.keys(message.body || {}).sort();
         if (message.type === "PAIRWISE_CONTACT_LINKED" &&
-            keys.length === 1 && keys[0] === "invitation_hash" &&
-            typeof message.body.invitation_hash === "string" &&
-            invitationHashById.get(secret) === message.body.invitation_hash) {
-          matches.push({ secret, localIsCanonicalA });
+            keys.length === 1 && keys[0] === "invitation_id" &&
+            message.body.invitation_id === invitation.invitation_id) {
+          matches.push({ invitation, localIsCanonicalA, header });
         }
       } catch {}
     }
   }
   if (!matches.length) {
-    broadcast("WORKER_DEBUG", { message: "[Pairwise link] не удалось расшифровать контактное связывание; проверено вариантов=" +
-      (invitationIds.length * 2) + "; inbox_seq=" + String(row.inbox_seq) + "." });
+    broadcast("WORKER_DEBUG", { message: "[Pairwise link] не удалось аутентифицировать первое rotation-приглашение; проверено вариантов=" +
+      (candidates.length * 2) + "; inbox_seq=" + String(row.inbox_seq) + "." });
     return null;
   }
   if (matches.length !== 1) throw new Error("ambiguous_pairwise_contact_linked_secret");
-  if (deletedPairwiseSurrogates.has(row.sender_surrogate)) return null;
+  if (deletedPairwiseSurrogates.has(row.sender_surrogate) ||
+      deletingPairwiseSurrogates.has(row.sender_surrogate)) return null;
   const match = matches[0];
-  const issuedInvitation = issued.find(item => item?.invitation_id === match.secret);
-  const localContactName = typeof issuedInvitation?.local_contact_name === "string"
-    ? issuedInvitation.local_contact_name : "";
+  const bootstrap = match.invitation.invitation_id;
   const saved = await savePairwiseContact({
     contact_surrogate: row.sender_surrogate,
-    shared_secret: match.secret,
+    shared_secret: bootstrap,
+    current_outgoing_secret: bootstrap,
     local_is_canonical_a: match.localIsCanonicalA,
-    ...(localContactName ? { display_name: localContactName } : {})
+    peer_proposed_keys: [bootstrap],
+    own_rsa_public_key: match.invitation.creator_public_key,
+    own_rsa_private_key: match.invitation.creator_private_key,
+    own_rsa_private_keys: [{
+      public_key: match.invitation.creator_public_key,
+      private_key: match.invitation.creator_private_key
+    }],
+    peer_rsa_public_key: match.header.new_public_key
   });
-  if (deletedPairwiseSurrogates.has(row.sender_surrogate) || deletingPairwiseSurrogates.has(row.sender_surrogate)) {
+  if (deletedPairwiseSurrogates.has(row.sender_surrogate) ||
+      deletingPairwiseSurrogates.has(row.sender_surrogate)) {
     await deletePairwiseContact(row.sender_surrogate);
     return null;
   }
-  broadcast("WORKER_DEBUG", { message: "[Pairwise link] контакт создан автоматически; surrogate=" +
+  broadcast("WORKER_DEBUG", { message: "[Pairwise link] аутентифицирован новый контакт; surrogate=" +
     saved.contact_surrogate.slice(0, 8) + "; role=" + String(saved.local_is_canonical_a) + "." });
   return saved;
 }
+
 const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
   fetchInbox: (contacts, cursor, limit) => fetchPairwiseInboxV2(client, contacts, cursor, limit),
   decryptMessage: decryptPairwiseInboxRowV2,
