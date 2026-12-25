@@ -275,7 +275,7 @@ function makeImportContext({ contacts, latestContacts = contacts, redeemedContac
 
 test("actual app import function refuses an invitation matching an existing local fingerprint", async () => {
   const invitationHash = createHash("sha256").update("own-invite").digest("hex");
-  const existing = { contact_surrogate: "existing-surrogate", display_name: "Дамир", local_is_canonical_a: true, current_outgoing_secret: "rotated-key", invitation_hash: invitationHash };
+  const existing = { contact_surrogate: "existing-surrogate", display_name: "Дамир", local_is_canonical_a: true, current_outgoing_secret: "rotated-key", invitation_hashes: [invitationHash] };
   const { context, ui } = makeImportContext({ contacts: [existing], redeemedContact: null, invitation: { invitation_id: "own-invite" } });
   await runInContext(importSource, context, "importContactFromInput()");
   assert.equal(ui.redemptionCalls, 0);
@@ -465,7 +465,7 @@ test("issued invitation local contact name is stored and applied when the peer l
   assert.match(runtime, /invitationIdToDelete: message\.type === "PAIRWISE_CONTACT_LINKED"/);
   assert.match(runtime, /local-store\.js\?v=88/);
   assert.match(app, /sharedworker-inbox-runtime\.js\?v=142/);
-  assert.match(app, /pairwise-invitation-flow-v2\.mjs\?v=25/);
+  assert.match(app, /pairwise-invitation-flow-v2\.mjs\?v=27/);
 });
 
 test("actual app import accepts an empty name and defers its generated name to local save", async () => {
