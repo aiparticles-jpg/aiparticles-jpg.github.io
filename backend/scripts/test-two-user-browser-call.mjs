@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { Client } from "pg";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 
 // End-to-end test uses two isolated browser contexts and real production services.
@@ -15,6 +15,11 @@ const SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY;
 const SUPABASE_DB_URL = process.env.SUPABASE_DB_URL;
 const INDEX_HTML = await readFile(new URL("../../index.html", import.meta.url), "utf8");
 const APP_VERSION = INDEX_HTML.match(/id="app-version"[^>]*>Версия\s+([^<]+)/)?.[1]?.trim();
+await mkdir("test-results", { recursive: true });
+async function screenshot(page, name) {
+  await page.screenshot({ path: `test-results/${name}.png`, fullPage: true });
+  console.log(`SCREENSHOT: test-results/${name}.png`);
+}
 assert.ok(APP_VERSION, "Could not read the app version from index.html.");
 
 function requireConfig() {
@@ -31,6 +36,23 @@ function requireConfig() {
 }
 
 
+async function readPairwiseContactRecord(page, contactSurrogate) {
+  return page.evaluate(async surrogate => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("voicelink-local-pairwise-v2");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction("pairwise_contacts", "readonly");
+        const request = tx.objectStore("pairwise_contacts").get(surrogate);
+        request.onsuccess = () => resolve(request.result || null);
+        request.onerror = () => reject(request.error);
+      });
+    } finally { db.close(); }
+  }, contactSurrogate);
+}
 async function readPairwiseContactSurrogate(page) {
   return page.evaluate(async () => {
     const db = await new Promise((resolve, reject) => {
@@ -458,6 +480,7 @@ try {
     "User A invitation URL is malformed.");
   assert.equal(await readPairwiseContactSurrogate(userA.page), null,
     "The invitation owner must not create a pairwise contact before redemption.");
+  await screenshot(userA.page, "01-invitation-created-user-a");
   console.log("PASS: User A created a one-time invitation; no contact exists before redemption.");
 
   // User B imports the exact invitation through the production UI. This redeems
@@ -466,6 +489,9 @@ try {
   await userB.page.locator("#contact-package").fill(invitationUrl);
   await userB.page.locator("#contact-invitation-details").waitFor({ state: "visible", timeout: 10000 });
   await userB.page.locator("#contact-name").fill("CI User A");
+  await userB.page.locator("#response-display-name-section").waitFor({ state: "visible", timeout: 10000 });
+  await userB.page.locator("#response-display-name").fill("Имя B для A");
+  await screenshot(userB.page, "02-redemption-form-user-b");
   // New-pair and existing-pair detection includes an asynchronous non-consuming
   // invitation preview; wait for that result before asserting the button state.
   await userB.page.waitForFunction(() => {
@@ -492,7 +518,15 @@ try {
   // processing (or Replay), not by a durable Inbox recovery pass. Wait for the
   // actual local contact state instead of requiring a recovery-only event.
   const surrogateA = await waitForPairwiseContact(userA.page, "User A");
-  console.log("PASS: inviter processed the encrypted contact-linked Inbox message.");
+  const inviterRecord = await readPairwiseContactRecord(userA.page, surrogateA);
+  assert.equal(inviterRecord?.display_name, "Имя B для A",
+    "The inviter must persist the redeemer's public display name, not the local contact label.");
+  const redeemerRecord = await readPairwiseContactRecord(userB.page, surrogateB);
+  assert.equal(redeemerRecord?.display_name, "CI User A",
+    "The redeemer must retain the local label assigned to the inviter.");
+  await screenshot(userA.page, "03-contact-received-user-a");
+  await screenshot(userB.page, "04-contact-saved-user-b");
+  console.log("PASS: inviter processed the encrypted contact-linked Inbox message and persisted the responder profile name.");
   assert.notEqual(surrogateA, surrogateB,
     "Each viewer must receive a distinct directional contact surrogate.");
   console.log("PASS: invitation redemption and encrypted contact acceptance completed in both independent contexts.");
@@ -506,6 +540,8 @@ try {
     await userB.page.locator(`.contact-list-item[data-peer="pairwise:${surrogateB}"]`).click();
   }
   await userB.page.locator("#contact-screen").waitFor({ state: "visible" });
+  await screenshot(userA.page, "05-contact-card-user-a");
+  await screenshot(userB.page, "06-contact-card-user-b");
 
   // Verify encrypted messages in both directions through the active pairwise UI.
   const messageA = "CI pairwise A to B " + crypto.randomUUID();
@@ -649,6 +685,48 @@ try {
     userB.page.waitForFunction(() => (window.__vlPeerConnections || []).every(pc => pc.connectionState === "closed"), null, { timeout: 10000 })
   ]);
   console.log("PASS: hangup propagated and both PeerConnections closed.");
+  await screenshot(userA.page, "07-before-contact-deletion-user-a");
+  await screenshot(userB.page, "08-before-contact-deletion-user-b");
+
+  async function deleteContactFromUi(page, surrogate, label) {
+    await page.locator("#contact-screen-menu summary").click();
+    await page.locator("#open-contact-delete").click();
+    await page.locator("#contact-delete-screen").waitFor({ state: "visible" });
+    await screenshot(page, "delete-confirmation-" + label.toLowerCase());
+    await page.locator("#confirm-delete-contact").click();
+    await page.waitForFunction(async value => {
+      const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open("voicelink-local-pairwise-v2");
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      try {
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction("pairwise_contacts", "readonly");
+          const request = tx.objectStore("pairwise_contacts").get(value);
+          request.onsuccess = () => resolve(!request.result);
+          request.onerror = () => reject(request.error);
+        });
+      } finally { db.close(); }
+    }, surrogate, { timeout: 12000 });
+    await page.waitForFunction(value =>
+      !document.querySelector('.contact-list-item[data-peer="pairwise:' + value + '"]'),
+      surrogate, { timeout: 12000 });
+    await screenshot(page, "after-contact-deletion-" + label.toLowerCase());
+    console.log("PASS: " + label + " deleted the local contact and its list entry.");
+  }
+
+  // Deletion is deliberately one-sided first: the peer must not be notified or
+  // have its own local contact removed as a side effect.
+  await deleteContactFromUi(userA.page, surrogateA, "A");
+  assert.ok(await readPairwiseContactRecord(userB.page, surrogateB),
+    "Deleting the contact on A must not silently delete B's local contact.");
+  await screenshot(userB.page, "09-peer-contact-remains-user-b");
+  console.log("PASS: contact deletion on A did not remove the contact on B.");
+  await deleteContactFromUi(userB.page, surrogateB, "B");
+  assert.equal(await readPairwiseContactRecord(userA.page, surrogateA), null);
+  assert.equal(await readPairwiseContactRecord(userB.page, surrogateB), null);
+  console.log("PASS: both users independently deleted their local contact records.");
   console.log("ALL TWO-USER VOICELINK CALL E2E CHECKS PASSED.");
 } catch (error) {
   await dumpFailure(pages, pageErrors, rtpSnapshots);
