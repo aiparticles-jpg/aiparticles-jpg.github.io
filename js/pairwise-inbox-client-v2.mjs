@@ -18,8 +18,9 @@ import {
   encryptPairwiseRotationEnvelopeV2,
   decryptPairwiseRotationHeaderV2,
   decryptPairwiseRotationBodyV2,
-  validatePairwiseRotationEnvelopeV2
-} from "./pairwise-rotation-envelope-v2.mjs?v=1";
+  validatePairwiseRotationEnvelopeV2,
+  extractPairwiseCryptoEnvelopeV2
+} from "./pairwise-rotation-envelope-v2.mjs?v=2";
 import {
   createPairwiseRotationMaterial,
   unwrapPairwiseRotationKey
@@ -501,11 +502,7 @@ export async function decryptPairwiseInboxRowV2(contactInput, row) {
   }
   const inboxSeq = decimal(row.inbox_seq, "Inbox sequence", true);
   const senderSeq = decimal(row.sender_seq, "sender sequence", true);
-  const payload = row.payload;
-  if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
-      payload.v !== 2 || typeof payload.data !== "string") {
-    throw new TypeError("Malformed encrypted pairwise Inbox payload.");
-  }
+  const payload = extractPairwiseCryptoEnvelopeV2(row.payload);
   const direction = contact.local_is_canonical_a ? "b-to-a" : "a-to-b";
   const state = normalizePairwiseKeyState(contact);
   const candidates = getPairwiseDecryptionCandidates(contact);
@@ -681,7 +678,8 @@ export async function fetchPairwiseInboxV2(supabase, contacts, afterInboxSeq = "
     previous = seqBig;
     if (!row.payload || typeof row.payload !== "object" || Array.isArray(row.payload) ||
         row.payload.v !== 2 || typeof row.payload.data !== "string" ||
-        Object.keys(row.payload).some(key => !["v", "data", "push_permission_ciphertext"].includes(key))) {
+        Object.keys(row.payload).some(key => !["v", "data", "rotation", "push_permission_ciphertext"].includes(key)) ||
+        (row.payload.rotation !== undefined && typeof row.payload.rotation !== "string")) {
       throw new Error("Malformed pairwise Inbox payload.");
     }
     const permissionCiphertext = row.payload.push_permission_ciphertext;
@@ -699,6 +697,7 @@ export async function fetchPairwiseInboxV2(supabase, contacts, afterInboxSeq = "
       created_at: row.created_at,
       payload: Object.freeze({
         v: row.payload.v,
+        ...(row.payload.rotation !== undefined ? { rotation: row.payload.rotation } : {}),
         data: row.payload.data,
         ...(permissionCiphertext ? { push_permission_ciphertext: permissionCiphertext } : {})
       }),
