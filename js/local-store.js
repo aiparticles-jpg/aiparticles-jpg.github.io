@@ -396,12 +396,6 @@ export async function updatePairwiseContactRotation(contactSurrogate, patch) {
       throw new TypeError("Invalid pending Pairwise rotation header.");
     }
   }
-  if (Object.prototype.hasOwnProperty.call(patch, "last_outgoing_rotation_created_at") &&
-      patch.last_outgoing_rotation_created_at !== null &&
-      (typeof patch.last_outgoing_rotation_created_at !== "string" ||
-       !Number.isFinite(Date.parse(patch.last_outgoing_rotation_created_at)))) {
-    throw new TypeError("Invalid server timestamp for the last outgoing Pairwise rotation.");
-  }
   const tx = await openTransaction("pairwise_contacts", "readwrite");
   const done = transactionDone(tx);
   const store = tx.objectStore("pairwise_contacts");
