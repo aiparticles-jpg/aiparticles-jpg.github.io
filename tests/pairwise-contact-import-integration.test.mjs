@@ -432,10 +432,10 @@ test("actual app save helper persists the invitation fingerprint even when redem
     "unchecked option must leave the existing profile name unchanged");
   assert.equal(ui.persistedProfileName, null,
     "unchecked option must not call profile persistence");
-  assert.deepEqual(ui.linkMessage.body, {
+  assert.equal(JSON.stringify(ui.linkMessage.body), JSON.stringify({
     invitation_id: "D".repeat(43),
     display_name: "Имя без сохранения"
-  }, "unchecked option must not suppress sending the responder name to the peer");
+  }), "unchecked option must not suppress sending the responder name to the peer");
 });
 
 
