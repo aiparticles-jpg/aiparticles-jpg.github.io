@@ -10,6 +10,9 @@ on:
       - "js/pairwise-sharedworker-inbox-v2.mjs"
       - "js/pairwise-identity-client.mjs"
       - "js/pairwise-invitation-flow-v2.mjs"
+      - "js/pairwise-rotation-keys-v2.mjs"
+      - "js/pairwise-key-state-v2.mjs"
+      - "js/pairwise-rotation-envelope-v2.mjs"
       - "js/local-store.js"
       - "supabase/functions/redeem-pairwise-invitation/**"
       - "supabase/schema.sql"
@@ -60,3 +63,4 @@ jobs:
             sleep 1
           done
           VOICELINK_BASE_URL=http://127.0.0.1:4173/ node tests/contact-import-ui.browser.mjs
+          VOICELINK_BASE_URL=http://127.0.0.1:4173/ node tests/pairwise-local-store-browser.mjs
