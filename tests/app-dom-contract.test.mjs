@@ -116,3 +116,18 @@ test("active app boots and routes contacts exclusively through pairwise v2", asy
   assert.match(notificationRouter, /if\(!isPairwiseUiPeer\(senderId\)\)return false/);
 
 });
+
+
+test("each diagnostic journal has an independent contact-style text search", async () => {
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+
+  for (const id of ["debug-log-search", "sw-debug-log-search"]) assert.match(html, new RegExp('id="' + id + '"'));
+  for (const id of ["debug-log-search-clear", "sw-debug-log-search-clear"]) assert.match(html, new RegExp('id="' + id + '"'));
+  assert.match(html, /class="contacts-search diagnostic-log-search"/);
+  assert.match(app, /const diagnosticLogSources=new WeakMap\(\)/);
+  assert.match(app, /function renderDiagnosticLog\(element,searchInput,clearButton\)/);
+  assert.match(app, /toLocaleLowerCase\("ru"\)/);
+  assert.match(app, /els\.debugLogSearch\.addEventListener\("input"/);
+  assert.match(app, /els\.swDebugLogSearch\.addEventListener\("input"/);
+});
