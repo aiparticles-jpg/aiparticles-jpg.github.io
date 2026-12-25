@@ -89,6 +89,7 @@ try {
       drainStatus: drain[0]?.status,
       senderSeq,
       hasRotation: typeof envelope?.rotation === "string",
+      invitationId: invitation.invitation_id,
       messageType: message.type,
       messageBody: message.body,
       creatorPrivateKeyPersisted: creatorInvitation.creator_private_key?.type === "private",
@@ -105,7 +106,7 @@ try {
   assert.ok(Number(result.senderSeq) >= 0);
   assert.equal(result.hasRotation, true);
   assert.equal(result.messageType, "PAIRWISE_CONTACT_LINKED");
-  assert.deepEqual(result.messageBody, { invitation_id: result.messageBody.invitation_id });
+  assert.deepEqual(result.messageBody, { invitation_id: result.invitationId });
   assert.equal(result.creatorPrivateKeyPersisted, true);
   assert.equal(result.rotationTimestampPersisted, true);
   assert.equal(result.rotationFinalized, true);
