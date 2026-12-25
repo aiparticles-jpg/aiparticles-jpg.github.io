@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const workflow = await readFile(new URL("../.github/workflows/deploy-pages.yml", import.meta.url), "utf8");
+const workflow = await readFile(new URL("../.github/workflows/deploy-voicelink-pages.yml", import.meta.url), "utf8");
 const index = await readFile(new URL("../index.html", import.meta.url), "utf8");
 const bootstrap = await readFile(new URL("../js/bootstrap.js", import.meta.url), "utf8");
 
