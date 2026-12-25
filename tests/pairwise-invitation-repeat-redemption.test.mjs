@@ -25,7 +25,7 @@ test("an invitation for an existing pair is rejected before decryption and redem
   const supabase = mockSupabase({ previewSurrogate: alias(1) });
   await assert.rejects(resolveRedeemedPairwiseContact(supabase, await invitation("N".repeat(43)), "Имя", []),
     /pairwise_contact_already_exists/);
-  assert.equal(supabase.calls.length, 0);
+  assert.equal(supabase.calls.length, 1);
   assert.equal(supabase.calls[0].preview, true);
 });
 
@@ -34,7 +34,7 @@ test("an invitation whose secret is already a local contact secret is rejected",
   await assert.rejects(resolveRedeemedPairwiseContact(supabase, await invitation(id), "Имя", [
     { contact_surrogate: alias(2), shared_secret: id, local_is_canonical_a: true }
   ]), /pairwise_contact_already_exists/);
-  assert.equal(supabase.calls.length, 1);
+  assert.equal(supabase.calls.length, 0);
 });
 
 test("a new invitation creates a new pair and retains the first-message rotation bootstrap", async () => {
