@@ -177,7 +177,7 @@ try{
       created_at:"2026-12-25T10:40:00.000Z"},error:null};
   }};
   let retryRotationFirst, retryRotationSecond, retryRotationTimestampAfterReject,
-      retryRotationTimestampAfterAck, retryRotationMessage, retryRotationSecretAfterAck;
+      retryRotationTimestampAfterAck, retryRotationMessage, retryRotationSecretAfterAck, retryRotationFinalSecretMatches;
   try {
     await client.queueAndSubmitPairwiseMessageV2(
       retryRotationSupabase,retryRotationContact,"text",
@@ -209,6 +209,7 @@ try{
       senderSeq:rebuiltSenderSeq,envelope:rebuiltEnvelope
     });
     retryRotationSecretAfterAck=rebuiltSecret;
+    retryRotationFinalSecretMatches=rebuiltSecret===afterAcceptedRotation.current_outgoing_secret;
   } finally {
     Date.now=realDateNow;
   }
@@ -282,7 +283,7 @@ try{
       firstEnvelope:retryRotationEnvelopes[0],secondEnvelope:retryRotationEnvelopes[1],
       timestampAfterReject:retryRotationTimestampAfterReject,timestampAfterAck:retryRotationTimestampAfterAck,
       timestampAdvanced:retryRotationTimestampAfterAck>retryRotationTimestampAfterReject,
-      finalSecretMatches:retryRotationSecretAfterAck===(await store.getPairwiseContact(retryRotationContact.contact_surrogate)).current_outgoing_secret,
+      finalSecretMatches:retryRotationFinalSecretMatches,
       message:retryRotationMessage},
     rotationLifecycle:{queued:rotationQueued.queued,firstStatus:rotationFirst[0]?.status,secondStatus:rotationSecond[0]?.status,
       firstEnvelope:rotationSubmissions[0]?.args.p_payload,secondEnvelope:rotationSubmissions[1]?.args.p_payload,
