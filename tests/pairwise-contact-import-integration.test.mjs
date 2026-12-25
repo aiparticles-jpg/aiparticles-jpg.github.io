@@ -390,8 +390,11 @@ test("actual app save helper persists the invitation fingerprint even when redem
     refreshContactOptions: async () => {},
     els: {
       contactPackage: { value: "" }, contactName: { value: "" },
+      saveResponseDisplayName: { checked: true },
+      profileDisplayName: { value: "" },
       contactList: { querySelectorAll: () => [] }
     },
+    persistProfileDisplayName: () => { ui.persistedProfileName = context.els.profileDisplayName.value; },
     updatePasteContactButton: () => {},
     closeAddContactScreen: () => {},
     clearError: () => {},
@@ -412,6 +415,9 @@ test("actual app save helper persists the invitation fingerprint even when redem
   assert.equal(JSON.stringify(ui.savedRecord.invitation_hashes), JSON.stringify([createHash("sha256").update("C".repeat(43)).digest("hex")]));
   assert.equal(JSON.stringify(ui.savedRecord).includes("C".repeat(43)), false);
   assert.equal(ui.savedRecord.local_is_canonical_a, true);
+  assert.equal(context.els.profileDisplayName.value, "Профильное имя");
+  assert.equal(ui.persistedProfileName, "Профильное имя",
+    "checked invitation-name option must persist the same value into the local profile");
   assert.equal(ui.linkMessage.type, "PAIRWISE_CONTACT_LINKED");
   assert.equal(JSON.stringify(ui.linkMessage.body), JSON.stringify({ invitation_id: "C".repeat(43), display_name: "Профильное имя" }));
   assert.equal(Object.keys(ui.linkMessage.body).length, 2);
