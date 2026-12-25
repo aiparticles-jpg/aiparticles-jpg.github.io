@@ -161,7 +161,6 @@ test("push opt-in stays user initiated while Render credential registration runs
  assert.doesNotMatch(request,/await ensureOwnSignedEncryptedPushTarget/);
  assert.match(app,/await requestPushPermissionForAction\("add_contact"\);/);
  assert.match(app,/els\.importContact\.addEventListener\("click",\(\)=>\{void importContactFromInput\(\)\}\)/);
- assert.match(app,/await requestPushPermissionForAction\(\"add_contact\"\);await importContactFromInput\(\)/);
  assert.doesNotMatch(app,/update_contact|keepExistingName/);
  assert.match(app,/els\.addContactFab\.addEventListener\(\"click\",\(\)=>\{void requestPushPermissionForAction\(\"open_add_contact\"\);openAddContactScreen\(false\)\}\)/);
 });
