@@ -20,7 +20,8 @@ test("pre-answer outgoing cancellation uses the pairwise call protocol", async (
 
   assert.match(app, /const type=pairwiseCall\.role==="outgoing"&&!state\.peerPresent\?"call_cancel"/);
   assert.match(app, /pairwiseCall\.transport\?\.sendControl\(type,/);
-  assert.match(app, /if\(type!=="call_cancel"\)[\s\S]*?const pushEvent=type==="call_reject"\?"call_ignored":"call_ended"/);
+  assert.doesNotMatch(app, /const pushEvent=type==="call_reject"\?"call_ignored":"call_ended"/);
+  assert.doesNotMatch(app, /sendPairwisePush\(pairwiseCall\.contact/);
   assert.match(app, /message\.messageType==="call_cancel"[\s\S]*?queuePairwiseCallPush\(contact,"call_cancelled",message\.callId/);
   assert.doesNotMatch(app, /state\.secure|cancelCall\(\)/);
 });
