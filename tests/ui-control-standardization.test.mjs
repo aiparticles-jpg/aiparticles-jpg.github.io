@@ -14,3 +14,10 @@ test("interactive controls use the same explicit font metrics across browsers", 
   assert.match(css, /input\[type="checkbox"\]\s*\{[^}]*appearance:\s*none\s*;[^}]*width:\s*18px\s*;[^}]*height:\s*18px/s,
     "custom checkbox dimensions and appearance must remain stable");
 });
+
+
+test("disabled Add contact button remains legible and visually distinct", async () => {
+  const css = await readFile(new URL("../css/style.css", import.meta.url), "utf8");
+  assert.match(css, /#add-contact-screen\s+#import-contact\.button-primary:disabled\s*\{[^}]*color:\s*#c4cfdd\s*;[^}]*background:\s*#26364d\s*;[^}]*border:\s*1px solid[^;]*;[^}]*opacity:\s*1\s*;/s,
+    "disabled Add contact must use explicit readable colors and must not wash out the whole button");
+});
