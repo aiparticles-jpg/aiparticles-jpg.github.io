@@ -1,6 +1,6 @@
 import { WebRtcAudio } from "./webrtc.js?v=47";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
-import { initializeLocalStore, saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, getLocalPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=73";
+import { initializeLocalStore, saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, getPairwiseCallState, getLocalPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=73";
 import { createPairwiseInvitation, inspectPairwiseInvitation, hashPairwiseInvitationId } from "./pairwise-identity-client.mjs?v=23";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=4";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=17";
@@ -11,7 +11,7 @@ import { collectKeyInventory, fingerprintKeyMaterial } from "./key-diagnostics.m
 import { createPairwiseCallSignalingTransport } from "./pairwise-call-signaling-v2.mjs?v=2";
 import { normalizePairwiseContactName, resolvePairwiseContactNameState, choosePairwiseContactDisplayName, hasPairwiseContactNameConflict } from "./pairwise-contact-name-domain.mjs?v=3";
 import { acquirePairwiseCallTabLock } from "./pairwise-call-lock-v2.mjs?v=3";
-import { createPairwiseOutgoingCallState, isRestorableIncomingCallState } from "./pairwise-call-domain-v2.mjs?v=3";
+import { createPairwiseOutgoingCallState, expirePairwiseCallState, isRestorableIncomingCallState } from "./pairwise-call-domain-v2.mjs?v=4";
 
 const $=id=>document.getElementById(id);
 const els={
@@ -697,17 +697,25 @@ async function rejectIncoming(){
  const call=state.pairwiseCall;
  try{await call.transport?.sendControl("call_reject","user_rejected");}
  catch(error){showError("Не удалось отправить отказ: "+(error.message||String(error)));return;}
+ try{await finalizePairwiseCallState(call.contact.contact_surrogate,call.callId,"ended","user_rejected");}
+ catch(error){debug("[pairwise call] Не удалось сохранить локальный отказ: "+(error.message||String(error)));}
  clearIncomingAttemptTimer();clearIncomingUi();stopRinging();await releasePairwiseCallOwnership();
  setStatus("Вызов отклонён","Отказ отправлен через защищённый pairwise Inbox.","idle");closeCallScreen();
 }
 async function dismissIncoming(timedOut=false){
  if(!state.incomingCall||state.pairwiseCall?.role!=="incoming")return;
+ const call=state.pairwiseCall;
+ try{await finalizePairwiseCallState(call.contact.contact_surrogate,call.callId,timedOut?"expired":"ended",timedOut?"incoming_offer_expired":"incoming_dismissed");}
+ catch(error){debug("[pairwise call] Не удалось сохранить завершение входящего вызова: "+(error.message||String(error)));}
  clearIncomingAttemptTimer();clearIncomingUi();stopRinging();await releasePairwiseCallOwnership();
  setStatus(timedOut?"Вызов пропущен":"Вызов скрыт",timedOut?"Время ожидания истекло.":"Вызов скрыт без уведомления вызывающего.","idle");
  closeCallScreen();
 }
 async function finishNoAnswer(){
  if(!state.outgoingCall||!state.pairwiseCall)return;
+ const call=state.pairwiseCall;
+ try{await finalizePairwiseCallState(call.contact.contact_surrogate,call.callId,"expired","outgoing_offer_expired");}
+ catch(error){debug("[pairwise call] Не удалось сохранить истечение исходящего вызова: "+(error.message||String(error)));}
  await hangup({notifyPeer:false,reason:"pairwise-no-answer"});
  setStatus("Нет ответа","Время ожидания pairwise-вызова истекло.","idle");
 }
@@ -935,14 +943,13 @@ async function hangup({notifyPeer=true,remote=false,failure=false,reason="unknow
  const pairwiseHadPeer=state.peerPresent,pairwiseWasOutgoing=state.outgoingCall,pairwiseWasIncoming=state.incomingCall;
  if(pairwiseCall&&(notifyPeer||failure)&&!remote){
   const type=pairwiseCall.role==="outgoing"&&!state.peerPresent?"call_cancel":pairwiseCall.role==="incoming"&&!state.peerPresent?"call_reject":"call_hangup";
-  try{
-   await pairwiseCall.transport?.sendControl(type,reason==="unknown"?"user_ended":reason);
-   if(type!=="call_cancel"){
-    const pushEvent=type==="call_reject"?"call_ignored":"call_ended";
-    void sendPairwisePush(pairwiseCall.contact,pushEvent,pairwiseCall.callId,Date.now()+120_000)
-     .catch(error=>debug("[pairwise push] Не удалось отправить "+pushEvent+": "+(error.message||String(error))));
-   }
-  }catch(error){debug("[pairwise call] Не удалось отправить "+type+": "+(error.message||String(error)));}
+  try{await pairwiseCall.transport?.sendControl(type,reason==="unknown"?"user_ended":reason);}
+  catch(error){debug("[pairwise call] Не удалось отправить "+type+": "+(error.message||String(error)));}
+ }
+ if(pairwiseCall){
+  const terminalStatus=reason==="pairwise-no-answer"?"expired":"ended";
+  try{await finalizePairwiseCallState(pairwiseCall.contact.contact_surrogate,pairwiseCall.callId,terminalStatus,reason);}
+  catch(error){debug("[pairwise call] Не удалось сохранить терминальное состояние: "+(error.message||String(error)));}
  }
  debug("[call-end] source="+reason+"; notifyPeer="+notifyPeer+"; remote="+remote+"; failure="+failure+"; peerPresent="+state.peerPresent+"; pcState="+(state.webrtc?.pc?.connectionState||"none")+"; accepted="+(!state.hangingUp)); if(state.hangingUp)return;
  clearIncomingAttemptTimer();
@@ -2206,6 +2213,25 @@ async function publishPairwiseTypedMessageInWorker(contact,messageType,body,dedu
   }catch(error){clearTimeout(timeout);sharedInboxPublishRequests.delete(requestId);reject(error);}
  });
 }
+async function finalizePairwiseCallState(contactSurrogate,callId,status,reason=""){
+ if(!contactSurrogate||!callId||!["ended","expired"].includes(status))return null;
+ if(sharedInboxTransportActive&&sharedInboxPort){
+  const requestId="pairwise-call-finalize-"+(++sharedInboxDecryptRequestCounter);
+  return new Promise((resolve,reject)=>{
+   const timeout=setTimeout(()=>{sharedInboxPublishRequests.delete(requestId);reject(new Error("SharedWorker не подтвердил завершение состояния звонка."));},8000);
+   sharedInboxPublishRequests.set(requestId,{resolve,reject,timeout});
+   try{sharedInboxPort.postMessage({type:"FINALIZE_PAIRWISE_CALL_STATE",requestId,contactSurrogate,callId,status,reason,localUserId:state.supabaseUserId});}
+   catch(error){clearTimeout(timeout);sharedInboxPublishRequests.delete(requestId);reject(error);}
+  });
+ }
+ const current=await getPairwiseCallState(contactSurrogate);
+ if(!current||current.call_id!==callId||["ended","expired"].includes(current.status))return {contactSurrogate,callId,state:current,changed:false};
+ const now=Date.now();
+ const next=Object.freeze({...current,status,updated_at:now,
+  ...(status==="expired"?{expired_at:now}:{ended_at:now,end_reason:String(reason||"local_end").slice(0,120)})});
+ await setPairwiseCallState(contactSurrogate,next);
+ return {contactSurrogate,callId,state:next,changed:true};
+}
 async function requestPairwiseCallStateFromWorker(contactSurrogate){
  if(!sharedInboxTransportActive||!sharedInboxPort)return null;
  const requestId="pairwise-call-state-"+(++sharedInboxDecryptRequestCounter);
@@ -2324,6 +2350,10 @@ async function startPairwiseCall(contact,peerId,answering=false){
   publish:async(type,body)=>{
    if(type==="call_offer"){
     call.callState=createPairwiseOutgoingCallState({callId:call.callId,description:body.description,video:body.video,now:Date.now()});
+    await setPairwiseCallState(contact.contact_surrogate,call.callState);
+   }else if(type==="call_answer"&&call.callState?.call_id===call.callId){
+    call.callState=Object.freeze({...call.callState,status:"connecting",expires_at:body.expires_at,
+     local_description:body.description,updated_at:Date.now()});
     await setPairwiseCallState(contact.contact_surrogate,call.callState);
    }
    return publishPairwiseTypedMessageInWorker(contact,type,body);
