@@ -33,3 +33,11 @@ This standard applies to native interactive controls used by the application: `b
 - No application redesign or global typography redesign.
 - No change to the established font-size scale or control heights.
 - No database, protocol, IndexedDB, or backend changes.
+
+## Implementation
+
+- Added an explicit `DM Sans` typography baseline to `button`, `input`, `select`, and `textarea`, including normal kerning and disabled synthetic font generation.
+- Preserved existing component-specific font sizes, heights, padding, custom select styling, and 18px checkbox styling.
+- Preserved the intentional monospace face for invitation payload and diagnostic textareas.
+- Added `tests/ui-control-standardization.test.mjs` to protect the shared typography baseline and the existing select/checkbox sizing rules.
+- The stylesheet contract test checks source-level invariants. It does not claim that computed geometry has been measured in both browser engines.
