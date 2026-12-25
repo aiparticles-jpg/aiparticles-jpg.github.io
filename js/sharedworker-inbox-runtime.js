@@ -200,7 +200,7 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
       if (keyTransition) {
         const updated = applyPairwiseIncomingKeyTransition(stored, keyTransition);
         keyStatePatch = {
-          shared_secret: updated.shared_secret,
+          current_outgoing_secret: updated.current_outgoing_secret,
           current_outgoing_secret: updated.current_outgoing_secret,
           peer_proposed_keys: updated.peer_proposed_keys,
           own_rsa_private_keys: updated.own_rsa_private_keys,
@@ -362,7 +362,7 @@ async function retryPairwiseOutboxes() {
   const contacts = await getLocalPairwiseContacts();
   const eligible = contacts.filter(contact => contact &&
     typeof contact.contact_surrogate === "string" &&
-    typeof contact.shared_secret === "string" &&
+    typeof contact.current_outgoing_secret === "string" &&
     typeof contact.local_is_canonical_a === "boolean");
   const keys = new Set();
   const drains = [];
@@ -625,7 +625,7 @@ function handlePortMessage(port, message) {
   } else if (data.type === "DELETE_PAIRWISE_CONTACT") {
     const contactSurrogate = String(data.contactSurrogate || "");
     const localUserId = String(data.localUserId || "").toLowerCase();
-    const sharedSecret = data.sharedSecret == null ? null : String(data.sharedSecret);
+    const symmetricKey = data.symmetricKey == null ? null : String(data.symmetricKey);
     const ownInvitationUrlToClear = data.ownInvitationUrlToClear == null ? null : String(data.ownInvitationUrlToClear);
     if (!/^[0-9a-f]{16}$/.test(contactSurrogate)) {
       send(port, "PAIRWISE_CONTACT_DELETE_RESULT", {
@@ -643,7 +643,7 @@ function handlePortMessage(port, message) {
     }
     deletingPairwiseSurrogates.add(contactSurrogate);
     Promise.resolve().then(() => enqueue(async () => {
-      await deletePairwiseContact(contactSurrogate, sharedSecret, ownInvitationUrlToClear);
+      await deletePairwiseContact(contactSurrogate, symmetricKey, ownInvitationUrlToClear);
       deletedPairwiseSurrogates.add(contactSurrogate);
       deletingPairwiseSurrogates.delete(contactSurrogate);
       outboxDefinitiveBlocked.delete(contactSurrogate);
