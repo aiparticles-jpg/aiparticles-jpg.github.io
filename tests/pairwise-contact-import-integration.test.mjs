@@ -252,6 +252,7 @@ test("failed local contact persistence never sends PAIRWISE_CONTACT_LINKED", asy
   let sent = false;
   const context = {
     contact: { contact_surrogate: "a".repeat(16) },
+    hashPairwiseInvitationId: async invitationId => createHash("sha256").update(invitationId).digest("hex"),
     savePairwiseContact: async () => { throw new Error("local_save_failed"); },
     debug: () => {},
     publishPairwiseTypedMessageInWorker: async () => { sent = true; }

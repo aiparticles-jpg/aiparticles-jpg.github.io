@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { webcrypto } from "node:crypto";
 import { resolveRedeemedPairwiseContact } from "../js/pairwise-invitation-flow-v2.mjs";
+import { hashPairwiseInvitationId } from "../js/pairwise-identity-client.mjs";
 import { createPairwiseRsaKeyPair, encryptPairwiseInvitationPayload } from "../js/pairwise-rotation-keys-v2.mjs";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
@@ -29,10 +30,10 @@ test("an invitation for an existing pair is rejected before decryption and redem
   assert.equal(supabase.calls[0].preview, true);
 });
 
-test("an invitation whose secret is already a local contact secret is rejected", async () => {
+test("an invitation matching a local fingerprint is rejected even after key rotation", async () => {
   const id = "O".repeat(43), supabase = mockSupabase();
   await assert.rejects(resolveRedeemedPairwiseContact(supabase, await invitation(id), "Имя", [
-    { contact_surrogate: alias(2), shared_secret: id, local_is_canonical_a: true }
+    { contact_surrogate: alias(2), shared_secret: "rotated-key", invitation_hash: await hashPairwiseInvitationId(id), local_is_canonical_a: true }
   ]), /pairwise_contact_already_exists/);
   assert.equal(supabase.calls.length, 0);
 });
