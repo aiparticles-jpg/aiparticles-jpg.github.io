@@ -2169,7 +2169,39 @@ async function uploadAccumulatedDiagnostics(){
   debug("ОШИБКА отправки диагностики в Supabase: "+message);
  }
 }
-function openDiagnosticScreen(){diagnosticReturnFocus=document.activeElement;els.diagnosticScreen.classList.remove("hidden");document.body.classList.add("contact-screen-open");resetDiagnosticLogAutoFollow();els.diagnosticScreenBack.focus();refreshCameraDevices();void uploadAccumulatedDiagnostics();}
+async function recordTypographyDiagnostics(){
+ try{
+  await Promise.all([
+   document.fonts.load('400 14px "DM Sans"'),
+   document.fonts.load('700 16px "DM Sans"'),
+   document.fonts.load('700 20px "Manrope"')
+  ]);
+  await document.fonts.ready;
+  const selectors=["body",".brand",".contact-edit-screen-title",".button","#import-contact","#contact-name",".contact-list-name"];
+  const elements=selectors.map(selector=>{
+   const el=document.querySelector(selector);
+   if(!el)return {selector,missing:true};
+   const style=getComputedStyle(el),rect=el.getBoundingClientRect();
+   const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d");
+   ctx.font=style.font;
+   const text=(el.innerText||el.textContent||"").trim().slice(0,48);
+   return {
+    selector,text,fontFamily:style.fontFamily,font:style.font,fontSize:style.fontSize,
+    fontWeight:style.fontWeight,lineHeight:style.lineHeight,letterSpacing:style.letterSpacing,
+    width:+rect.width.toFixed(2),height:+rect.height.toFixed(2),
+    textWidth:+ctx.measureText(text).width.toFixed(2)
+   };
+  });
+  const faces=Array.from(document.fonts).map(face=>({family:face.family,weight:face.weight,status:face.status}));
+  debug("[typography] "+JSON.stringify({
+   browser:getBrowserDiagnosticName(),userAgent:navigator.userAgent,
+   viewport:{width:innerWidth,height:innerHeight,devicePixelRatio},
+   fonts:{status:document.fonts.status,dmSans400:document.fonts.check('400 14px "DM Sans"'),dmSans700:document.fonts.check('700 16px "DM Sans"'),manrope700:document.fonts.check('700 20px "Manrope"'),faces},
+   elements
+  }));
+ }catch(error){debug("[typography] measurement failed: "+String(error?.message||error));}
+}
+function openDiagnosticScreen(){diagnosticReturnFocus=document.activeElement;els.diagnosticScreen.classList.remove("hidden");document.body.classList.add("contact-screen-open");resetDiagnosticLogAutoFollow();els.diagnosticScreenBack.focus();refreshCameraDevices();void recordTypographyDiagnostics();void uploadAccumulatedDiagnostics();}
 function closeDiagnosticScreen(){els.diagnosticScreen.classList.add("hidden");syncContactScreenOpenClass();if(diagnosticReturnFocus?.isConnected&&!diagnosticReturnFocus.classList.contains("hidden"))diagnosticReturnFocus.focus();else els.brandAbout.focus();diagnosticReturnFocus=null;}
 window.addEventListener("focus",()=>{if(!els.profileScreen.classList.contains("hidden"))updateInvitePushHint();});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&!els.profileScreen.classList.contains("hidden"))updateInvitePushHint();});
