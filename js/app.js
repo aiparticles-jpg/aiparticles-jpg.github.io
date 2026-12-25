@@ -129,7 +129,7 @@ function startAppVersionWatcher(){
 
 let diagnosticReportStartedPerf=null;
 const diagnosticLogAutoFollow={main:true,serviceWorker:true};
-const MAX_DIAGNOSTIC_LOG_LINES=200;
+const MAX_DIAGNOSTIC_LOG_LINES=5000;
 const diagnosticLogSources=new WeakMap();
 function renderDiagnosticLog(element,searchInput,clearButton){
  if(!element)return;
@@ -1961,8 +1961,8 @@ async function uploadAccumulatedDiagnostics(){
  const status=els.diagnosticUploadStatus;
  if(status)status.textContent="Отправляем накопленные диагностические журналы в Supabase…";
  const capturedAt=new Date().toISOString();
- const appLog=String(els.debugLog?.textContent||"").replace(/\b[A-Za-z0-9_-]{43}\b/g,"[redacted-invitation-token]").slice(-60000);
- const serviceWorkerLog=String(els.swDebugLog?.textContent||"").replace(/\b[A-Za-z0-9_-]{43}\b/g,"[redacted-invitation-token]").slice(-60000);
+ const appLog=String(els.debugLog?.textContent||"").replace(/\b[A-Za-z0-9_-]{43}\b/g,"[redacted-invitation-token]");
+ const serviceWorkerLog=String(els.swDebugLog?.textContent||"").replace(/\b[A-Za-z0-9_-]{43}\b/g,"[redacted-invitation-token]");
  const appVersion=document.getElementById("app-version")?.textContent?.trim()||null;
  const metadata={
   browser:getBrowserDiagnosticName(),
@@ -2035,14 +2035,13 @@ els.debugMode.addEventListener("change",()=>{
  try{localStorage.setItem("vl.debugMode.v1",els.debugMode.checked?"1":"0")}catch{}
  applyDebugMode();
  if(els.debugMode.checked){
-  diagnosticReportStartedPerf=null;
-  els.debugLogSearch.value="";els.swDebugLogSearch.value="";
-  setDiagnosticLogText(els.debugLog,"",els.debugLogSearch,els.debugLogSearchClear);
-  setDiagnosticLogText(els.swDebugLog,"Записей пока нет.",els.swDebugLogSearch,els.swDebugLogSearchClear);
   requestAnimationFrame(()=>{
    const requestLog=worker=>{try{worker?.postMessage({type:"VL_GET_SW_LOG"})}catch{}};
    requestLog(navigator.serviceWorker?.controller);
    navigator.serviceWorker?.getRegistration().then(reg=>requestLog(reg?.active)).catch(()=>{});
+  });
+  debug("Режим диагностики включён; предыдущие записи сохранены.");
+ }
   });
   debug("Режим диагностики включён.");
  }else{
