@@ -125,13 +125,13 @@ test("actual app import function refuses an invitation matching an existing loca
   assert.equal(ui.status, "pairwise_contact_already_exists");
 });
 
-test("actual app import function supports keep-existing-name action", async () => {
+test("actual app refuses the keep-name update path for an existing pair", async () => {
   const existing = { contact_surrogate: "existing-surrogate", display_name: "Дамир", local_is_canonical_a: true, shared_secret: "own-invite" };
   const { context, ui } = makeImportContext({ contacts: [existing], redeemedContact: null, invitation: { invitation_id: "own-invite" }, name: "Новое имя" });
   await runInContext(importSource, context, "importContactFromInput({keepExistingName:true})");
-  assert.equal(ui.saved.length, 1);
-  assert.equal(ui.saved[0].displayName, "Дамир");
+  assert.equal(ui.saved.length, 0);
   assert.equal(ui.redemptionCalls, 0);
+  assert.equal(ui.status, "pairwise_contact_already_exists");
 });
 
 test("actual app import function redeems and saves a new contact when its name is free", async () => {
@@ -146,6 +146,16 @@ test("actual app import function redeems and saves a new contact when its name i
 });
 
 
+
+test("actual app rejects a pair that appears locally between redemption and persistence", async () => {
+  const redeemed = { contact_surrogate: "racing-surrogate", local_is_canonical_a: true, shared_secret: "N".repeat(43) };
+  const existing = { contact_surrogate: "racing-surrogate", local_is_canonical_a: true, shared_secret: "O".repeat(43) };
+  const { context, ui } = makeImportContext({ contacts: [], latestContacts: [existing], redeemedContact: redeemed });
+  await runInContext(importSource, context, "importContactFromInput()");
+  assert.equal(ui.redemptionCalls, 1);
+  assert.equal(ui.saved.length, 0);
+  assert.equal(ui.status, "pairwise_contact_already_exists");
+});
 
 test("actual app refuses to save an existing pair when its local E2EE secret is missing", async () => {
   const redeemed = {
