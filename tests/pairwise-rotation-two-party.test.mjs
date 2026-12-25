@@ -219,6 +219,8 @@ test("two-party Pairwise v2 rotation survives simultaneous rotations and safely 
   ]);
   assert.equal(creatorOrdinaryMessage.body.text, "creator ordinary after rotation");
   assert.equal(redeemerOrdinaryMessage.body.text, "redeemer ordinary after rotation");
-  assert.equal(creatorOrdinaryMessage.__pairwise_key_transition, undefined);
-  assert.equal(redeemerOrdinaryMessage.__pairwise_key_transition, undefined);
+  assert.equal(creatorOrdinaryMessage.__pairwise_key_transition.rotation, false);
+  assert.equal(creatorOrdinaryMessage.__pairwise_key_transition.authenticatedSecret, creator.current_outgoing_secret);
+  assert.equal(redeemerOrdinaryMessage.__pairwise_key_transition.rotation, false);
+  assert.equal(redeemerOrdinaryMessage.__pairwise_key_transition.authenticatedSecret, redeemer.current_outgoing_secret);
 });
