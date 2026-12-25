@@ -40,7 +40,7 @@ export function normalizePairwiseKeyState(contact) {
   if (!validSecret(outgoing)) throw new TypeError("Invalid Pairwise current outgoing key.");
   return Object.freeze({
     peer_proposed_keys: peerProposed,
-    active_outgoing_secret: outgoing,
+    current_outgoing_secret: outgoing,
     own_rsa_private_keys: rsaKeyList(contact),
     peer_rsa_public_key: contact.peer_rsa_public_key || null
   });
@@ -81,7 +81,7 @@ export function applyPairwiseIncomingKeyTransition(contact, transition) {
       throw new TypeError("Invalid authenticated Pairwise rotation transition.");
     }
     if (peer.includes(transition.newSecret) ||
-        state.active_outgoing_secret === transition.newSecret) {
+        state.current_outgoing_secret === transition.newSecret) {
       throw new Error("pairwise_rotation_key_reuse");
     }
     // A rotation message is the sender's first message under its new key.
@@ -94,7 +94,7 @@ export function applyPairwiseIncomingKeyTransition(contact, transition) {
 
   return Object.freeze({
     ...contact,
-    current_outgoing_secret: state.active_outgoing_secret,
+    current_outgoing_secret: state.current_outgoing_secret,
     peer_proposed_keys: peer,
     own_rsa_private_keys: ownRsa,
     own_rsa_public_key: ownRsa.length ? ownRsa[ownRsa.length - 1].public_key : contact.own_rsa_public_key,
@@ -114,7 +114,7 @@ export function applyPairwiseOutgoingKeyTransition(contact, transition) {
     throw new TypeError("Invalid prepared Pairwise outgoing rotation.");
   }
   if (state.peer_proposed_keys.includes(transition.newSecret) ||
-      state.active_outgoing_secret === transition.newSecret) {
+      state.current_outgoing_secret === transition.newSecret) {
     throw new Error("pairwise_rotation_key_reuse");
   }
   const ownRsa = state.own_rsa_private_keys.concat([{
