@@ -48,7 +48,7 @@ try {
     let submitted = null;
     const transport = {
       rpc: async (name, args) => {
-        assert.equal(name, "submit_pairwise_message_v1");
+        if (name !== "submit_pairwise_message_v1") throw new Error("Unexpected RPC: " + name);
         submitted = args;
         return { data: {
           message_id: "integration-message-1", inbox_seq: "1",
