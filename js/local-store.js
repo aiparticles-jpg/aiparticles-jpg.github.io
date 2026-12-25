@@ -199,6 +199,32 @@ function validPairwisePrivateKey(value) {
     Array.isArray(value.usages) && value.usages.includes("decrypt");
 }
 
+function validatePairwisePrivateKey(value) {
+  if (!value || value.type !== "private" || value.algorithm?.name !== "RSA-OAEP" ||
+      !value.usages?.includes("decrypt")) {
+    throw new TypeError("Invalid local Pairwise RSA private key.");
+  }
+  return value;
+}
+function validatePairwiseKeyQueue(value, label) {
+  if (!Array.isArray(value) || value.some(secret => typeof secret !== "string" || !PAIRWISE_SECRET_RE.test(secret)) ||
+      new Set(value).size !== value.length) {
+    throw new TypeError("Invalid Pairwise " + label + " key queue.");
+  }
+  return value.slice();
+}
+function validatePairwiseRsaPrivateKeys(value) {
+  if (!Array.isArray(value) || value.some(item =>
+    !item || typeof item.public_key !== "string" || !PAIRWISE_RSA_PUBLIC_RE.test(item.public_key) ||
+    !item.private_key || item.private_key.type !== "private" ||
+    item.private_key.algorithm?.name !== "RSA-OAEP" ||
+    !item.private_key.usages?.includes("decrypt"))) {
+    throw new TypeError("Invalid retained Pairwise RSA private-key list.");
+  }
+  return value.slice();
+}
+
+
 
 export async function savePairwiseContact(contact) {
   if (!contact || typeof contact !== "object" || Array.isArray(contact)) throw new TypeError("A pairwise contact object is required.");
@@ -303,6 +329,209 @@ export async function savePairwiseContact(contact) {
   await done;
   return record;
 }
+
+export async function updatePairwiseContactRotation(contactSurrogate, patch) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  const allowed = new Set([
+    "shared_secret", "current_outgoing_secret", "peer_proposed_keys",
+    "own_rsa_public_key", "own_rsa_private_key", "own_rsa_private_keys", "peer_rsa_public_key",
+    "last_outgoing_rotation_created_at", "pending_rotation_header", "pending_rotation_secret",
+    "pending_outgoing_secret", "pending_outgoing_rsa_public_key", "pending_outgoing_rsa_private_key"
+  ]);
+  if (!patch || typeof patch !== "object" || Array.isArray(patch) ||
+      Object.keys(patch).length === 0 || Object.keys(patch).some(key => !allowed.has(key))) {
+    throw new TypeError("Invalid Pairwise key state update.");
+  }
+  for (const key of ["shared_secret", "current_outgoing_secret", "pending_rotation_secret", "pending_outgoing_secret"]) {
+    if (Object.prototype.hasOwnProperty.call(patch, key) &&
+        patch[key] !== null && (typeof patch[key] !== "string" || !PAIRWISE_SECRET_RE.test(patch[key]))) {
+      throw new TypeError("Pairwise key state must contain a 256-bit Base64URL secret.");
+    }
+  }
+  for (const key of ["peer_proposed_keys"]) {
+    if (Object.prototype.hasOwnProperty.call(patch, key) && patch[key] !== null) {
+      validatePairwiseKeyQueue(patch[key], key);
+    }
+  }
+  for (const key of ["own_rsa_public_key", "peer_rsa_public_key", "pending_outgoing_rsa_public_key"]) {
+    if (Object.prototype.hasOwnProperty.call(patch, key) && patch[key] !== null &&
+        (typeof patch[key] !== "string" || !PAIRWISE_RSA_PUBLIC_RE.test(patch[key]))) {
+      throw new TypeError("Invalid Pairwise RSA public key.");
+    }
+  }
+  for (const key of ["own_rsa_private_key", "pending_outgoing_rsa_private_key"]) {
+    if (Object.prototype.hasOwnProperty.call(patch, key) && patch[key] !== null) {
+      validatePairwisePrivateKey(patch[key]);
+    }
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, "own_rsa_private_keys") && patch.own_rsa_private_keys !== null) {
+    validatePairwiseRsaPrivateKeys(patch.own_rsa_private_keys);
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, "pending_rotation_header") && patch.pending_rotation_header !== null) {
+    const header = patch.pending_rotation_header;
+    if (!header || typeof header !== "object" || Array.isArray(header) ||
+        Object.keys(header).sort().join(",") !== "new_public_key,wrapped_symmetric_key" ||
+        !PAIRWISE_RSA_PUBLIC_RE.test(header.new_public_key) ||
+        typeof header.wrapped_symmetric_key !== "string" || !/^[A-Za-z0-9_-]{300,800}$/.test(header.wrapped_symmetric_key)) {
+      throw new TypeError("Invalid pending Pairwise rotation header.");
+    }
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, "last_outgoing_rotation_created_at") &&
+      patch.last_outgoing_rotation_created_at !== null &&
+      (typeof patch.last_outgoing_rotation_created_at !== "string" ||
+       !Number.isFinite(Date.parse(patch.last_outgoing_rotation_created_at)))) {
+    throw new TypeError("Invalid server timestamp for the last outgoing Pairwise rotation.");
+  }
+  const tx = await openTransaction("pairwise_contacts", "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_contacts");
+  const existing = await requestValue(store.get(contact));
+  if (!existing) {
+    tx.abort();
+    try { await done; } catch {}
+    throw new Error("Pairwise contact disappeared during key rotation.");
+  }
+  const updated = {
+    ...existing,
+    updated_at: new Date().toISOString(),
+    key_state_revision: Number.isSafeInteger(existing.key_state_revision) ? existing.key_state_revision + 1 : 1
+  };
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === null) delete updated[key];
+    else updated[key] = value;
+  }
+  store.put(updated);
+  await done;
+  return updated;
+}
+
+
+/**
+ * Atomically commit an authenticated Inbox message's peer-key transition,
+ * per-contact inner sequence, and pending-row deletion. A retry can therefore
+ * never observe pruned keys while the corresponding Inbox row is still pending.
+ */
+export async function commitPairwiseInboxProcessing({
+  contactSurrogate, innerSequence, inboxSequence, keyStatePatch = {}, expectedKeyStateRevision
+}) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  const innerSeq = validatePairwiseSequence(innerSequence, false);
+  const inboxSeq = validatePairwiseSequence(inboxSequence, true);
+  if (!keyStatePatch || typeof keyStatePatch !== "object" || Array.isArray(keyStatePatch)) {
+    throw new TypeError("Invalid authenticated Pairwise key-state patch.");
+  }
+  const allowed = new Set([
+    "shared_secret", "current_outgoing_secret", "peer_proposed_keys",
+    "own_rsa_public_key", "own_rsa_private_key", "own_rsa_private_keys", "peer_rsa_public_key"
+  ]);
+  if (Object.keys(keyStatePatch).some(key => !allowed.has(key))) {
+    throw new TypeError("Authenticated Pairwise key-state patch contains unsupported fields.");
+  }
+  for (const key of ["shared_secret", "current_outgoing_secret"]) {
+    if (Object.prototype.hasOwnProperty.call(keyStatePatch, key) &&
+        keyStatePatch[key] !== null &&
+        (typeof keyStatePatch[key] !== "string" || !PAIRWISE_SECRET_RE.test(keyStatePatch[key]))) {
+      throw new TypeError("Invalid authenticated Pairwise symmetric key.");
+    }
+  }
+  for (const key of ["peer_proposed_keys"]) {
+    if (Object.prototype.hasOwnProperty.call(keyStatePatch, key)) {
+      validatePairwiseKeyQueue(keyStatePatch[key], key);
+    }
+  }
+  for (const key of ["own_rsa_public_key", "peer_rsa_public_key"]) {
+    if (Object.prototype.hasOwnProperty.call(keyStatePatch, key) &&
+        keyStatePatch[key] !== null &&
+        (typeof keyStatePatch[key] !== "string" || !PAIRWISE_RSA_PUBLIC_RE.test(keyStatePatch[key]))) {
+      throw new TypeError("Invalid authenticated Pairwise RSA public key.");
+    }
+  }
+  if (Object.prototype.hasOwnProperty.call(keyStatePatch, "own_rsa_private_key") &&
+      keyStatePatch.own_rsa_private_key !== null) {
+    validatePairwisePrivateKey(keyStatePatch.own_rsa_private_key);
+  }
+  if (Object.prototype.hasOwnProperty.call(keyStatePatch, "own_rsa_private_keys")) {
+    validatePairwiseRsaPrivateKeys(keyStatePatch.own_rsa_private_keys);
+  }
+
+  const tx = await openTransaction(
+    ["pairwise_contacts", "pairwise_sequence", "pairwise_inbox_pending"], "readwrite"
+  );
+  const done = transactionDone(tx);
+  const contactStore = tx.objectStore("pairwise_contacts");
+  const sequenceStore = tx.objectStore("pairwise_sequence");
+  const pendingStore = tx.objectStore("pairwise_inbox_pending");
+  const [contactRecord, sequenceRecord, pendingRecord] = await Promise.all([
+    requestValue(contactStore.get(contact)),
+    requestValue(sequenceStore.get(contact)),
+    requestValue(pendingStore.get(inboxSeq))
+  ]);
+  if (!contactRecord) {
+    tx.abort();
+    try { await done; } catch {}
+    throw new Error("Pairwise contact disappeared before Inbox commit.");
+  }
+  const actualKeyStateRevision = Number.isSafeInteger(contactRecord.key_state_revision)
+    ? contactRecord.key_state_revision : 0;
+  if (expectedKeyStateRevision !== undefined &&
+      actualKeyStateRevision !== expectedKeyStateRevision) {
+    tx.abort();
+    try { await done; } catch {}
+    throw new Error("pairwise_contact_state_changed");
+  }
+  if (!pendingRecord) {
+    tx.abort();
+    try { await done; } catch {}
+    return Object.freeze({ alreadyCommitted: true, advanced: false });
+  }
+  if (pendingRecord.sender_surrogate !== contact) {
+    tx.abort();
+    try { await done; } catch {}
+    throw new Error("pairwise_pending_contact_mismatch");
+  }
+
+  const updatedContact = {
+    ...contactRecord,
+    updated_at: new Date().toISOString(),
+    key_state_revision: Number.isSafeInteger(contactRecord.key_state_revision)
+      ? contactRecord.key_state_revision + 1 : 1
+  };
+  for (const [key, value] of Object.entries(keyStatePatch)) {
+    if (value === null) delete updatedContact[key];
+    else updatedContact[key] = value;
+  }
+
+  const state = sequenceRecord || {
+    contact_surrogate: contact, outgoing: "0", incoming: "0", handled_out_of_order: []
+  };
+  let incoming = BigInt(validatePairwiseSequence(state.incoming ?? "0"));
+  const value = BigInt(innerSeq);
+  let advanced = false;
+  const handled = new Set((Array.isArray(state.handled_out_of_order) ? state.handled_out_of_order : [])
+    .map(item => validatePairwiseSequence(item, false)));
+  if (value > incoming) {
+    if (value > incoming + 1n) {
+      handled.add(innerSeq);
+    } else {
+      incoming = value;
+      while (handled.has((incoming + 1n).toString())) {
+        handled.delete((incoming + 1n).toString());
+        incoming += 1n;
+      }
+      advanced = true;
+    }
+  }
+  state.incoming = incoming.toString();
+  state.handled_out_of_order = [...handled].sort((a, b) => BigInt(a) < BigInt(b) ? -1 : BigInt(a) > BigInt(b) ? 1 : 0);
+  state.updated_at = Date.now();
+
+  contactStore.put(updatedContact);
+  sequenceStore.put(state);
+  pendingStore.delete(inboxSeq);
+  await done;
+  return Object.freeze({ alreadyCommitted: false, advanced, deleted: true });
+}
+
 
 export async function getPairwiseContact(contactSurrogate) {
   if (typeof contactSurrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(contactSurrogate)) return null;
