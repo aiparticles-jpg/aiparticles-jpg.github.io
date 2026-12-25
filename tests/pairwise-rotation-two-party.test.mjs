@@ -33,7 +33,6 @@ function makeContact({ role, outgoing, inbound, ownKeys, peerPublicKey }) {
     contact_surrogate: CONTACT,
     local_is_canonical_a: role,
     current_outgoing_secret: outgoing,
-    current_outgoing_secret: outgoing,
     peer_proposed_keys: [inbound],
     own_rsa_private_keys: ownKeys,
     own_rsa_public_key: latest.public_key,
@@ -43,7 +42,7 @@ function makeContact({ role, outgoing, inbound, ownKeys, peerPublicKey }) {
 }
 
 async function prepareRotation(sender, senderSeq, innerSeq, text) {
-  const previousSecret = sender.current_outgoing_secret || sender.current_outgoing_secret;
+  const previousSecret = sender.current_outgoing_secret;
   const material = await createPairwiseRotationMaterial(sender.peer_rsa_public_key);
   const envelope = await encryptPairwiseRotationEnvelopeV2({
     symmetricKey: material.symmetricKey,
