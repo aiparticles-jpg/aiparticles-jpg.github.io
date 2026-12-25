@@ -1233,6 +1233,9 @@ function renderContactList(contacts){
 async function refreshContactOptions(selectUserId=""){
  const pairwiseContacts=await getLocalPairwiseContacts();
  let contacts=pairwiseContacts.filter(contact=>typeof contact.current_outgoing_secret==="string"&&typeof contact.local_is_canonical_a==="boolean").map(contact=>({user_id:pairwiseUiPeerId(contact.contact_surrogate),name:contact.display_name||"Контакт",pairwise:true,contact_surrogate:contact.contact_surrogate,last_interaction_at:contact.last_interaction_at||contact.updated_at||contact.created_at||null}));
+ if(contacts.length&&els.statusTitle.textContent==="Контакт удалён"){
+  setStatus("Локальная идентичность готова","Выберите pairwise-контакт для звонка.","idle");
+ }
  const callOverlayOpen=!els.callScreen.classList.contains("hidden");
  const previousPeer=els.peer.value;
  const previousEditName=els.editContactName.value;
