@@ -246,7 +246,7 @@ export async function savePairwiseContact(contact, { generateDisplayNameIfEmpty 
     "peer_proposed_keys", "own_rsa_public_key", "own_rsa_private_key",
     "own_rsa_private_keys", "peer_rsa_public_key", "pending_rotation_secret", "pending_rotation_header",
     "pending_outgoing_secret", "pending_outgoing_rsa_public_key", "pending_outgoing_rsa_private_key",
-    "outgoing_rotation_required", "outgoing_key_created_at", "invitation_hash"
+    "outgoing_rotation_required", "outgoing_key_created_at", "invitation_hashes"
   ]);
   if (Object.keys(contact).some(key => !allowedKeys.has(key)) ||
       typeof contact.contact_surrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(contact.contact_surrogate)) {
@@ -266,9 +266,11 @@ export async function savePairwiseContact(contact, { generateDisplayNameIfEmpty 
       (typeof contact.current_outgoing_secret !== "string" || !PAIRWISE_SECRET_RE.test(contact.current_outgoing_secret))) {
     throw new TypeError("Pairwise outgoing key must be a 256-bit Base64URL value.");
   }
-  if (contact.invitation_hash !== undefined && contact.invitation_hash !== null &&
-      (typeof contact.invitation_hash !== "string" || !/^[0-9a-f]{64}$/.test(contact.invitation_hash))) {
-    throw new TypeError("Pairwise invitation fingerprint must be a SHA-256 hex digest.");
+  if (contact.invitation_hashes !== undefined &&
+      (!Array.isArray(contact.invitation_hashes) ||
+       contact.invitation_hashes.some(hash => typeof hash !== "string" || !/^[0-9a-f]{64}$/.test(hash)) ||
+       new Set(contact.invitation_hashes).size !== contact.invitation_hashes.length)) {
+    throw new TypeError("Pairwise invitation fingerprints must be unique SHA-256 hex digests.");
   }
 
   if (contact.local_is_canonical_a !== undefined && typeof contact.local_is_canonical_a !== "boolean") {
@@ -382,9 +384,8 @@ export async function savePairwiseContact(contact, { generateDisplayNameIfEmpty 
   if (displayName) record.display_name = displayName;
   if (permission) record.permission_ciphertext = permission;
   if (outgoingKey) record.current_outgoing_secret = outgoingKey;
-  if (Object.prototype.hasOwnProperty.call(contact, "invitation_hash")) {
-    if (contact.invitation_hash === null) delete record.invitation_hash;
-    else record.invitation_hash = contact.invitation_hash;
+  if (Object.prototype.hasOwnProperty.call(contact, "invitation_hashes")) {
+    record.invitation_hashes = [...new Set([...(existing?.invitation_hashes || []), ...contact.invitation_hashes])];
   }
   if (canonicalRole !== undefined) record.local_is_canonical_a = canonicalRole;
   for (const key of ["current_outgoing_secret", "peer_proposed_keys", "own_rsa_public_key",
@@ -496,6 +497,7 @@ export async function commitPairwiseInboxProcessing({
       (typeof invitationIdToDelete !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(invitationIdToDelete))) {
     throw new TypeError("Invalid Pairwise invitation ID for atomic cleanup.");
   }
+  const invitationHashToAdd = invitationIdToDelete === null ? null : await hashStoredInvitationId(invitationIdToDelete);
   if (!keyStatePatch || typeof keyStatePatch !== "object" || Array.isArray(keyStatePatch)) {
     throw new TypeError("Invalid authenticated Pairwise key-state patch.");
   }
@@ -576,6 +578,9 @@ export async function commitPairwiseInboxProcessing({
     key_state_revision: Number.isSafeInteger(contactRecord.key_state_revision)
       ? contactRecord.key_state_revision + 1 : 1
   };
+  if (invitationHashToAdd !== null) {
+    updatedContact.invitation_hashes = [...new Set([...(contactRecord.invitation_hashes || []), invitationHashToAdd])];
+  }
   for (const [key, value] of Object.entries(keyStatePatch)) {
     if (value === null) delete updatedContact[key];
     else updatedContact[key] = value;
@@ -702,9 +707,10 @@ export async function deletePairwiseContact(contactSurrogate, ownInvitationUrlTo
   }
   const contactSnapshot = await getPairwiseContact(contactSurrogate);
   let invitationIdToDelete = null;
-  if (typeof contactSnapshot?.invitation_hash === "string") {
-    for (const invitation of await listIssuedPairwiseInvitations()) {
-      if (await hashStoredInvitationId(invitation.invitation_id) === contactSnapshot.invitation_hash) {
+  if (Array.isArray(contactSnapshot?.invitation_hashes) && contactSnapshot.invitation_hashes.length) {
+    const issued = await listIssuedPairwiseInvitations();
+    for (const invitation of issued) {
+      if (contactSnapshot.invitation_hashes.includes(await hashStoredInvitationId(invitation.invitation_id))) {
         invitationIdToDelete = invitation.invitation_id;
         break;
       }
