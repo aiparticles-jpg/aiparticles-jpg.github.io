@@ -15,6 +15,11 @@ function extractFunction(name, nextName) {
 }
 
 const refreshSource = extractFunction("refreshContactNameState", "saveImportedPairwiseContact");
+const validateStart = app.indexOf("async function validateContactInvitation(");
+const validateEnd = app.indexOf("let contactInvitationSyntaxError", validateStart);
+assert.notEqual(validateStart, -1);
+assert.notEqual(validateEnd, -1);
+const validateSource = app.slice(validateStart, validateEnd).trim();
 const saveSource = extractFunction("saveImportedPairwiseContact", "importContactFromInput");
 const importSource = extractFunction("importContactFromInput", "stopQrScan");
 
@@ -109,6 +114,58 @@ test("actual app refreshContactNameState fails closed when contact lookup throws
   assert.equal(ui.error, true);
 });
 
+function makeValidateContext({ existingContact = null } = {}) {
+  const ui = { opened: [], focused: false, statuses: [] };
+  const classList = { add() {}, remove() {}, toggle() {} };
+  const context = {
+    contactInvitationLookupRevision: 1,
+    lastValidatedContactInvitationId: null,
+    currentPairwiseInvitation: null,
+    matchingPairwiseContact: null,
+    pairwiseNameConflict: false,
+    pendingRedeemedPairwiseContact: null,
+    contactInvitationSyntaxError: "",
+    els: {
+      contactInvitationDetails: { classList },
+      firstContactWelcome: { classList },
+      contactInvitationEntry: { classList },
+      qrStatus: {},
+      contactPackage: { value: "https://example.test/#contact=valid" },
+      contactName: { value: "", focus: () => { ui.focused = true; } }
+    },
+    decodePairwiseInvitationInput: () => ({ invitation_id: "valid", display_name: "Контакт" }),
+    updateImportContactButton: () => {},
+    clearInlineStatus: () => {},
+    setInlineStatus: (_el, message) => ui.statuses.push(message),
+    formatPairwiseContactError: (_error, fallback) => fallback,
+    updateResponseDisplayNameSection: () => {},
+    refreshContactNameState: async () => { context.matchingPairwiseContact = existingContact; },
+    openExistingPairwiseContact: async (contact, revision, invitation) => {
+      ui.opened.push(contact);
+      assert.equal(revision, 1);
+      assert.equal(invitation, context.currentPairwiseInvitation);
+      return true;
+    }
+  };
+  return { context, ui };
+}
+
+test("validating a URL for an existing local contact opens its card immediately", async () => {
+  const existing = { contact_surrogate: "existing-surrogate" };
+  const { context, ui } = makeValidateContext({ existingContact: existing });
+  await runInContext(validateSource, context, 'validateContactInvitation(els.contactPackage.value, "Ручной ввод")');
+  assert.equal(ui.opened.length, 1);
+  assert.equal(ui.opened[0], existing);
+  assert.equal(ui.focused, false, "existing contacts must not enter the new-contact name step");
+});
+
+test("validating a new invitation keeps the add-contact name step open", async () => {
+  const { context, ui } = makeValidateContext();
+  await runInContext(validateSource, context, 'validateContactInvitation(els.contactPackage.value, "Ручной ввод")');
+  assert.equal(ui.opened.length, 0);
+  assert.equal(ui.focused, true, "new invitations continue to the display-name field");
+});
+
 function makeImportContext({ contacts, latestContacts = contacts, redeemedContact, conflict = false, previewSurrogate = null, invitation = { invitation_id: "new-invite" }, name = "Новый контакт" }) {
   const ui = { saved: [], status: "", error: false, buttonUpdates: 0, redemptionCalls: 0 };
   const context = {
@@ -137,6 +194,13 @@ function makeImportContext({ contacts, latestContacts = contacts, redeemedContac
     refreshContactOptions: async peerId => { ui.refreshedPeer = peerId; },
     closeAddContactScreen: () => { ui.closedAdd = true; },
     openContactScreen: item => { ui.openedPeer = item.dataset.peer; },
+    openExistingPairwiseContact: async contact => {
+      const peerId = "pairwise:" + contact.contact_surrogate;
+      await context.refreshContactOptions(peerId);
+      context.closeAddContactScreen();
+      context.openContactScreen({ dataset: { peer: peerId } });
+      return true;
+    },
     clearError: () => {},
     debug: () => {},
     hasPairwiseContactNameConflict: (...args) => { ui.nameConflictArgs = args; return conflict; },
