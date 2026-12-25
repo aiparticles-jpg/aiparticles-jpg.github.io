@@ -26,7 +26,7 @@ This standard applies to native interactive controls used by the application: `b
 - A CSS contract test must assert that all four control families receive the explicit DM Sans font family and normalized font-rendering properties.
 - The test must also protect existing per-control sizing rules and custom select/checkbox treatment from accidental removal.
 - Run the full Node test suite and JavaScript syntax checks.
-- Use the same mobile viewport for Chromium and Firefox when browser automation is available. Measure controls inside an explicitly visible fixture (never remove hidden classes globally and assume hidden screens have valid geometry). Compare computed font family, font size, line height, weight, letter spacing, padding, border, radius, and rendered width/height for representative buttons, text inputs, selects, textareas, and checkboxes. Treat any zero-sized target as a fixture error, not as a browser difference.
+- Use the same mobile viewport for Chromium and Firefox. Open the Add Contact screen through its actual visible Add Contact action; do not unhide screens or controls by editing classes/styles in the test. Measure the four controls actually visible in the initial screen state: back button, Paste button, invitation textarea, and disabled primary action. Compare computed font family, font size, line height, weight, letter spacing, padding, border components, radius, and rendered width/height. Hidden response-name inputs and the internal peer selector are not part of this visible-state measurement. If additional UI states are covered, reach them through their real user flows. Treat any zero-sized target as a fixture error, not as a browser difference.
 - A CSS contract test is not a substitute for a measured cross-browser run. Record browser availability and any unperformed comparison honestly.
 
 ## Non-goals
@@ -41,4 +41,4 @@ This standard applies to native interactive controls used by the application: `b
 - Preserved existing component-specific font sizes, heights, padding, custom select styling, and 18px checkbox styling.
 - Preserved the intentional monospace face for invitation payload and diagnostic textareas.
 - Added `tests/ui-control-standardization.test.mjs` to protect the shared typography baseline and the existing select/checkbox sizing rules.
-- The stylesheet contract test checks source-level invariants. It does not claim that computed geometry has been measured in both browser engines.
+- The stylesheet contract test checks source-level invariants. The Playwright measurement checks actual visible Add Contact controls in Chromium and Firefox; it is not a claim that every control on every screen has been measured.
