@@ -426,11 +426,16 @@ export async function updatePairwiseContactRotation(contactSurrogate, patch) {
  * never observe pruned keys while the corresponding Inbox row is still pending.
  */
 export async function commitPairwiseInboxProcessing({
-  contactSurrogate, innerSequence, inboxSequence, keyStatePatch = {}, expectedKeyStateRevision
+  contactSurrogate, innerSequence, inboxSequence, keyStatePatch = {}, expectedKeyStateRevision,
+  invitationIdToDelete = null
 }) {
   const contact = validatePairwiseSurrogate(contactSurrogate);
   const innerSeq = validatePairwiseSequence(innerSequence, false);
   const inboxSeq = validatePairwiseSequence(inboxSequence, true);
+  if (invitationIdToDelete !== null &&
+      (typeof invitationIdToDelete !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(invitationIdToDelete))) {
+    throw new TypeError("Invalid Pairwise invitation ID for atomic cleanup.");
+  }
   if (!keyStatePatch || typeof keyStatePatch !== "object" || Array.isArray(keyStatePatch)) {
     throw new TypeError("Invalid authenticated Pairwise key-state patch.");
   }
@@ -469,12 +474,13 @@ export async function commitPairwiseInboxProcessing({
   }
 
   const tx = await openTransaction(
-    ["pairwise_contacts", "pairwise_sequence", "pairwise_inbox_pending"], "readwrite"
+    ["pairwise_contacts", "pairwise_sequence", "pairwise_inbox_pending", "invitations"], "readwrite"
   );
   const done = transactionDone(tx);
   const contactStore = tx.objectStore("pairwise_contacts");
   const sequenceStore = tx.objectStore("pairwise_sequence");
   const pendingStore = tx.objectStore("pairwise_inbox_pending");
+  const invitationStore = tx.objectStore("invitations");
   const [contactRecord, sequenceRecord, pendingRecord] = await Promise.all([
     requestValue(contactStore.get(contact)),
     requestValue(sequenceStore.get(contact)),
@@ -542,8 +548,12 @@ export async function commitPairwiseInboxProcessing({
   contactStore.put(updatedContact);
   sequenceStore.put(state);
   pendingStore.delete(inboxSeq);
+  if (invitationIdToDelete !== null) invitationStore.delete("pairwise:" + invitationIdToDelete);
   await done;
-  return Object.freeze({ alreadyCommitted: false, advanced, deleted: true });
+  return Object.freeze({
+    alreadyCommitted: false, advanced, deleted: true,
+    invitationDeleted: invitationIdToDelete !== null
+  });
 }
 
 
