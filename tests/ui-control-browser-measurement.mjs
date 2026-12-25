@@ -37,7 +37,7 @@ async function measure(name, browserType) {
     await page.goto(baseURL, { waitUntil: "networkidle", timeout: 30000 }).catch(async () => {
       await page.goto(baseURL, { waitUntil: "domcontentloaded", timeout: 30000 });
     });
-    await page.evaluate(() => document.fonts?.ready);
+    await page.evaluate(async () => {\n      document.querySelectorAll(".hidden").forEach(el => el.classList.remove("hidden"));\n      if (document.fonts?.ready) await document.fonts.ready;\n    });
     const result = await page.evaluate(({ selectors }) => {
       const describe = selector => {
         const el = document.querySelector(selector);
@@ -95,7 +95,7 @@ const byBrowser = Object.fromEntries(results.map(item => [item.browser, item.con
 for (const key of Object.keys(selectors)) {
   if (!byBrowser.Chromium[key] || !byBrowser.Firefox[key]) continue;
   const a = byBrowser.Chromium[key], b = byBrowser.Firefox[key];
-  assert.equal(a.fontFamily, b.fontFamily, `${key}: font-family differs`);
+  assert.equal(a.fontFamily.replaceAll(String.fromCharCode(34), ""), b.fontFamily.replaceAll(String.fromCharCode(34), ""), `${key}: font-family differs`);
   assert.equal(a.fontSize, b.fontSize, `${key}: font-size differs`);
   assert.equal(a.lineHeight, b.lineHeight, `${key}: line-height differs`);
   assert.equal(a.rect.width, b.rect.width, `${key}: width differs`);
