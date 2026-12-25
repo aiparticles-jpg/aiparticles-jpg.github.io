@@ -838,6 +838,7 @@ try {
   const repeatInvitationUrl = await createFreshInvitation(
     userB.page, "CI User A повторное приглашение", invitationUrlAfterDelete
   );
+  await userA.page.locator("#contact-screen-back").click();
   await userA.page.locator("#add-contact-fab").click();
   await userA.page.locator("#contact-package").fill(repeatInvitationUrl);
   await userA.page.locator("#contact-screen").waitFor({ state: "visible", timeout: 15000 });
