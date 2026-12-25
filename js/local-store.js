@@ -278,8 +278,8 @@ export async function savePairwiseContact(contact, { generateDisplayNameIfEmpty 
   if (contact.outgoing_rotation_required !== undefined && typeof contact.outgoing_rotation_required !== "boolean") {
     throw new TypeError("Pairwise outgoing rotation flag must be boolean.");
   }
-  if (contact.current_outgoing_secret_created_at !== undefined && contact.current_outgoing_secret_created_at !== null &&
-      (!Number.isSafeInteger(contact.current_outgoing_secret_created_at) || contact.current_outgoing_secret_created_at < 0)) {
+  if (contact.outgoing_key_created_at !== undefined && contact.outgoing_key_created_at !== null &&
+      (!Number.isSafeInteger(contact.outgoing_key_created_at) || contact.outgoing_key_created_at < 0)) {
     throw new TypeError("Pairwise outgoing key creation time must be a non-negative Unix timestamp in milliseconds.");
   }
   for (const key of ["current_outgoing_secret", "pending_rotation_secret", "pending_outgoing_secret"]) {
@@ -688,7 +688,8 @@ export async function markPairwisePushBootstrapSent(contactSurrogate) {
   const tx = await openTransaction("pairwise_contacts", "readwrite");
   const done = transactionDone(tx);
   const store = tx.objectStore("pairwise_contacts");
-  const existing = await requestValue(store.get(contact));
+  const rawExisting = await requestValue(store.get(contact));
+  const existing = normalizeStoredPairwiseContact(rawExisting);
   if (!existing) { tx.abort(); try { await done; } catch {} return null; }
   const updated = { ...existing, push_bootstrap_sent_at: new Date().toISOString(), updated_at: new Date().toISOString() };
   store.put(updated);
