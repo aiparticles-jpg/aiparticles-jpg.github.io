@@ -10,6 +10,14 @@ function validExpiry(value, now, maxAge) {
   const expiresAt = Number(value);
   return Number.isSafeInteger(expiresAt) && expiresAt > now && expiresAt <= now + maxAge;
 }
+
+/** Mark an active persisted call expired once its protocol deadline has passed. */
+export function expirePairwiseCallState(state, now = Date.now()) {
+  if (!state || typeof state !== "object" || ["ended", "expired"].includes(state.status)) return state;
+  const expiresAt = Number(state.expires_at);
+  if (!Number.isSafeInteger(expiresAt) || expiresAt > now) return state;
+  return Object.freeze({ ...state, status: "expired", expired_at: now, updated_at: now });
+}
 function validDescription(value, expectedType) {
   return !!value && typeof value === "object" && !Array.isArray(value) &&
     value.type === expectedType && typeof value.sdp === "string" &&
@@ -68,7 +76,8 @@ export function reducePairwiseCallSignal({ state = null, type, body, direction =
     throw new TypeError("Pairwise call role and direction are required.");
   }
   const valid = validatePairwiseCallMessage(type, body, now);
-  const current = state && typeof state === "object" ? state : null;
+  const stored = state && typeof state === "object" ? state : null;
+  const current = expirePairwiseCallState(stored, now);
   if (type === "call_offer") {
     if (direction !== "incoming") return { action: "ignore", state: current, reason: "offer_must_be_incoming" };
     if (current?.call_id === valid.call_id) return { action: "duplicate", state: current };
@@ -87,12 +96,18 @@ export function reducePairwiseCallSignal({ state = null, type, body, direction =
       })
     };
   }
+  if (current !== stored) {
+    return { action: "ignore", state: current, reason: "call_state_expired" };
+  }
   if (!current || current.call_id !== valid.call_id || ["ended", "expired"].includes(current.status)) {
     return { action: "ignore", state: current, reason: "no_matching_active_call" };
   }
   if (type === "call_answer") {
     if (direction !== "incoming" || current.status !== "outgoing_ringing") return { action: "ignore", state: current, reason: "unexpected_answer" };
-    return { action: "answer", state: Object.freeze({ ...current, status: "connecting", remote_description: valid.description, updated_at: now }) };
+    return { action: "answer", state: Object.freeze({
+      ...current, status: "connecting", expires_at: valid.expires_at,
+      remote_description: valid.description, updated_at: now
+    }) };
   }
   if (type === "call_ice") {
     if (current.status === "incoming_ringing" || current.status === "outgoing_ringing" || current.status === "connecting" || current.status === "connected") {
