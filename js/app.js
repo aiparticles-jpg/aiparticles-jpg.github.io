@@ -1,6 +1,6 @@
 import { WebRtcAudio } from "./webrtc.js?v=49";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
-import { initializeLocalStore, saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, getPairwiseCallState, getLocalPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=81";
+import { initializeLocalStore, saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, getPairwiseCallState, getLocalPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=82";
 import { createPairwiseInvitation, inspectPairwiseInvitation } from "./pairwise-identity-client.mjs?v=24";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=4";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=21";
@@ -9,7 +9,7 @@ import { registerOwnSignedEncryptedPushTarget, getCachedOwnSignedEncryptedPushTa
 import { getSupabaseIdentity, getSupabaseClient, submitSupabaseDiagnosticSnapshot } from "./supabase-client.js?v=22";
 import { collectKeyInventory, fingerprintKeyMaterial } from "./key-diagnostics.mjs?v=3";
 import { createPairwiseCallSignalingTransport } from "./pairwise-call-signaling-v2.mjs?v=2";
-import { normalizePairwiseContactName, resolvePairwiseContactNameState, choosePairwiseContactDisplayName, hasPairwiseContactNameConflict } from "./pairwise-contact-name-domain.mjs?v=3";
+import { normalizePairwiseContactName, resolvePairwiseContactNameState, choosePairwiseContactDisplayName, hasPairwiseContactNameConflict } from "./pairwise-contact-name-domain.mjs?v=4";
 import { acquirePairwiseCallTabLock } from "./pairwise-call-lock-v2.mjs?v=3";
 import { createPairwiseOutgoingCallState, isRestorableIncomingCallState } from "./pairwise-call-domain-v2.mjs?v=4";
 import { createDiagnosticEventQueue, DIAGNOSTIC_EVENT_QUEUE_LIMIT } from "./diagnostic-event-queue.mjs?v=1";
@@ -1638,7 +1638,7 @@ function updateImportContactButton(){
  if(label)label.textContent=matchingPairwiseContact?"Обновить контакт":"Добавить";
  const keepNameButton=$("update-contact-keep-name");
  if(keepNameButton){
-  const different=!!matchingPairwiseContact&&normalizeContactName(name)!==normalizeContactName(matchingPairwiseContact.display_name||"");
+  const different=!!matchingPairwiseContact&&!!name&&normalizeContactName(name)!==normalizeContactName(matchingPairwiseContact.display_name||"");
   keepNameButton.classList.toggle("hidden",!different);
   keepNameButton.disabled=importingContact||!hasInvitation||!name;
  }
