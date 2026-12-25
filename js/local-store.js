@@ -246,7 +246,7 @@ export async function savePairwiseContact(contact) {
     "contact_surrogate", "display_name", "permission_ciphertext", "shared_secret", "local_is_canonical_a",
     "current_outgoing_secret", "peer_proposed_keys", "own_rsa_public_key", "own_rsa_private_key",
     "own_rsa_private_keys", "peer_rsa_public_key", "pending_rotation_secret", "pending_rotation_header",
-    "pending_outgoing_secret", "pending_outgoing_rsa_public_key", "pending_outgoing_rsa_private_key"
+    "pending_outgoing_secret", "pending_outgoing_rsa_public_key", "pending_outgoing_rsa_private_key", "outgoing_rotation_required"
   ]);
   if (Object.keys(contact).some(key => !allowedKeys.has(key)) ||
       typeof contact.contact_surrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(contact.contact_surrogate)) {
@@ -269,6 +269,9 @@ export async function savePairwiseContact(contact) {
 
   if (contact.local_is_canonical_a !== undefined && typeof contact.local_is_canonical_a !== "boolean") {
     throw new TypeError("Pairwise canonical role must be boolean.");
+  }
+  if (contact.outgoing_rotation_required !== undefined && typeof contact.outgoing_rotation_required !== "boolean") {
+    throw new TypeError("Pairwise outgoing rotation flag must be boolean.");
   }
   for (const key of ["current_outgoing_secret", "pending_rotation_secret", "pending_outgoing_secret"]) {
     if (contact[key] !== undefined && contact[key] !== null &&
@@ -349,12 +352,15 @@ export async function updatePairwiseContactRotation(contactSurrogate, patch) {
   const allowed = new Set([
     "shared_secret", "current_outgoing_secret", "peer_proposed_keys",
     "own_rsa_public_key", "own_rsa_private_key", "own_rsa_private_keys", "peer_rsa_public_key",
-    "last_outgoing_rotation_created_at", "pending_rotation_header", "pending_rotation_secret",
-    "pending_outgoing_secret", "pending_outgoing_rsa_public_key", "pending_outgoing_rsa_private_key"
+    "outgoing_rotation_required", "pending_rotation_header", "pending_rotation_secret",
+    "pending_outgoing_secret", "pending_outgoing_rsa_public_key", "pending_outgoing_rsa_private_key", "outgoing_rotation_required"
   ]);
   if (!patch || typeof patch !== "object" || Array.isArray(patch) ||
       Object.keys(patch).length === 0 || Object.keys(patch).some(key => !allowed.has(key))) {
     throw new TypeError("Invalid Pairwise key state update.");
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, "outgoing_rotation_required") && typeof patch.outgoing_rotation_required !== "boolean") {
+    throw new TypeError("Invalid Pairwise outgoing rotation flag.");
   }
   for (const key of ["shared_secret", "current_outgoing_secret", "pending_rotation_secret", "pending_outgoing_secret"]) {
     if (Object.prototype.hasOwnProperty.call(patch, key) &&
