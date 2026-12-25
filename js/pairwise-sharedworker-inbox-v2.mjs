@@ -114,10 +114,20 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
     } else if (message.type === "PAIRWISE_CONTACT_LINKED") {
       diagnostic("contact_linked_received", { inbox_seq: inboxSeq, sender_seq: senderSeq, contact_surrogate: contact.contact_surrogate });
       if (deps.isContactBlocked?.(contact.contact_surrogate)) return false;
-      const keys = Object.keys(message.body).sort();
-      if (keys.length !== 1 || keys[0] !== "invitation_id" ||
-          typeof message.body.invitation_id !== "string" ||
-          !/^[A-Za-z0-9_-]{43}$/.test(message.body.invitation_id) ||
+      const body = message.body;
+      const keys = body && typeof body === "object" && !Array.isArray(body)
+        ? Object.keys(body).sort() : [];
+      const hasDisplayName = keys.length === 2 && keys[0] === "display_name" &&
+        keys[1] === "invitation_id";
+      const validDisplayName = !hasDisplayName ||
+        (typeof body.display_name === "string" && body.display_name.length <= 40 &&
+          body.display_name.trim() === body.display_name &&
+          !/[\\u0000-\\u001f\\u007f]/.test(body.display_name));
+      if ((keys.length !== 1 && !hasDisplayName) ||
+          (keys.length === 1 && keys[0] !== "invitation_id") ||
+          typeof body.invitation_id !== "string" ||
+          !/^[A-Za-z0-9_-]{43}$/.test(body.invitation_id) ||
+          !validDisplayName ||
           typeof deps.handleContactLinked !== "function" ||
           await deps.handleContactLinked({ contact, row, message }) !== true) {
         await quarantine("invalid_pairwise_contact_linked");
