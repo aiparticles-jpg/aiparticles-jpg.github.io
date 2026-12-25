@@ -88,7 +88,7 @@ async function deliver(receiver, envelope, senderSeq) {
 
 async function prepareOrdinary(sender, senderSeq, innerSeq, text) {
   return encryptPairwiseRotationEnvelopeV2({
-    symmetricKey: sender.current_outgoing_secret || sender.current_outgoing_secret,
+    symmetricKey: sender.current_outgoing_secret,
     localIsCanonicalA: sender.local_is_canonical_a,
     senderSeq: String(senderSeq),
     message: {
