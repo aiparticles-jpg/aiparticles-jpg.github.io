@@ -1635,15 +1635,9 @@ function updateImportContactButton(){
  const hasInvitation=!!els.contactPackage.value.trim();
  els.importContact.disabled=importingContact||!hasInvitation||pairwiseNameConflict;
  const label=els.importContact.querySelector("span");
- if(label)label.textContent=matchingPairwiseContact?"Обновить контакт":"Добавить";
- const keepNameButton=$("update-contact-keep-name");
- if(keepNameButton){
-  const different=!!matchingPairwiseContact&&!!name&&normalizeContactName(name)!==normalizeContactName(matchingPairwiseContact.display_name||"");
-  keepNameButton.classList.toggle("hidden",!different);
-  keepNameButton.disabled=importingContact||!hasInvitation||!name;
- }
- const heading=$("add-contact-screen-title");
- if(heading)heading.textContent=matchingPairwiseContact?"Обновить контакт":"Добавить контакт";
+ if(label)label.textContent="Добавить";
+
+ if(heading)heading.textContent="Добавить контакт";
 }
 async function refreshContactNameState(){
  const revision=++contactNameLookupRevision;
@@ -1903,7 +1897,6 @@ els.contactPackage.addEventListener("paste",()=>{setTimeout(()=>validateContactI
 els.pasteContact.addEventListener("click",pasteContactInvitation);
 updatePasteContactButton();
 els.contactName.addEventListener("input",()=>{void refreshContactNameState()});
-$("update-contact-keep-name").addEventListener("click",()=>{void (async()=>{await requestPushPermissionForAction("update_contact");await importContactFromInput({keepExistingName:true})})()});
 let responseDisplayNameWasPresent=false;
 function updateSaveResponseDisplayNameOption(){const hasName=!!els.responseDisplayName.value.trim();els.saveResponseDisplayNameLabel.classList.toggle("hidden",!hasName);els.saveResponseDisplayName.disabled=!hasName;if(hasName&&!responseDisplayNameWasPresent)els.saveResponseDisplayName.checked=true;if(!hasName)els.saveResponseDisplayName.checked=false;responseDisplayNameWasPresent=hasName;}
  els.responseDisplayName.addEventListener("input",updateSaveResponseDisplayNameOption);
