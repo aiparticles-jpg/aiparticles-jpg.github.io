@@ -3,7 +3,7 @@ import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
 import { initializeLocalStore, saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, getPairwiseCallState, getLocalPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=82";
 import { createPairwiseInvitation, inspectPairwiseInvitation } from "./pairwise-identity-client.mjs?v=24";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=4";
-import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=21";
+import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=22";
 import { loginOneSignalUser, getOneSignalPushDiagnostics, getOneSignalSubscriptionId, prepareOneSignalPushSubscription, enableOneSignalPush } from "./onesignal.js?v=13";
 import { registerOwnSignedEncryptedPushTarget, getCachedOwnSignedEncryptedPushTarget } from "./signed-encrypted-push-target-client.mjs?v=3";
 import { getSupabaseIdentity, getSupabaseClient, submitSupabaseDiagnosticSnapshot } from "./supabase-client.js?v=22";
@@ -1660,11 +1660,11 @@ async function refreshContactNameState(){
   if(matches.length>1)throw Error("duplicate_local_pairwise_contact");
   const state=resolvePairwiseContactNameState({invitation,contacts,name,targetSurrogate});
   if(revision!==contactNameLookupRevision||invitation!==currentPairwiseInvitation)return;
-  matchingPairwiseContact=state.existingContact;
-  pairwiseNameConflict=state.nameConflict;
-  if(state.existingContact){
-   const currentName=state.existingContact.display_name||"Контакт";
-   setContactNameStatus("Этот контакт уже существует под именем «"+currentName+"».");
+  const pairAlreadyExists=!!targetSurrogate||!!state.existingContact;
+  matchingPairwiseContact=null;
+  pairwiseNameConflict=pairAlreadyExists||state.nameConflict;
+  if(pairAlreadyExists){
+   setContactNameStatus("Этот контакт у вас уже существует.",true);
   }else if(state.nameConflict){
    setContactNameStatus("Контакт с таким именем уже существует.",true);
   }else{
@@ -1714,11 +1714,7 @@ async function importContactFromInput({keepExistingName=false}={}){
   const name=els.contactName.value.trim();
   const contacts=await getLocalPairwiseContacts();
   const existing=contacts.find(contact=>contact?.shared_secret===invitation.invitation_id)||null;
-  if(existing){
-   const displayName=choosePairwiseContactDisplayName({requestedName:name,existingContact:existing,keepExistingName});
-   await saveImportedPairwiseContact(existing,displayName,invitation.invitation_id);
-   return;
-  }
+  if(existing)throw Error("pairwise_contact_already_exists");
   let contact=pendingRedeemedPairwiseContact;
   if(!contact){
    contact=await resolveRedeemedPairwiseContact(getSupabaseClient(),invitation,name,contacts);
@@ -1729,18 +1725,8 @@ async function importContactFromInput({keepExistingName=false}={}){
   const localMatches=latestContacts.filter(item=>item?.contact_surrogate===contact.contact_surrogate);
   if(localMatches.length>1)throw Error("duplicate_local_pairwise_contact");
   const latestExisting=localMatches[0]||null;
-  if(latestExisting){
-   if(latestExisting.local_is_canonical_a!==contact.local_is_canonical_a||
-     typeof latestExisting.shared_secret!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(latestExisting.shared_secret))
-    throw Error("existing_pairwise_contact_credentials_mismatch");
-   contact={
-    ...contact,
-    shared_secret:latestExisting.shared_secret,
-    local_is_canonical_a:latestExisting.local_is_canonical_a,
-    ...((contact.permission_ciphertext||latestExisting.permission_ciphertext)
-      ?{permission_ciphertext:contact.permission_ciphertext||latestExisting.permission_ciphertext}:{})
-   };
-  }else if(typeof contact.shared_secret!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(contact.shared_secret)){
+  if(latestExisting)throw Error("pairwise_contact_already_exists");
+  if(typeof contact.shared_secret!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(contact.shared_secret)){
    throw Error("existing_pairwise_contact_not_found_locally");
   }
   const duplicate=hasPairwiseContactNameConflict(latestContacts,name,contact.contact_surrogate);
@@ -1855,6 +1841,7 @@ function formatPairwiseContactError(error,fallback){
   invalid_invitation_link:"Ссылка-приглашение имеет неверный формат. Проверьте её или попросите собеседника отправить новую.",
   invalid_invitation_payload:"Не удалось прочитать данные приглашения. Попросите собеседника отправить ссылку заново.",
   duplicate_local_pairwise_contact:"Этот контакт уже сохранён несколько раз. Обновите страницу и повторите попытку.",
+  pairwise_contact_already_exists:"Этот контакт у вас уже существует.",
   pairwise_existing_contact_local_state_missing:"Приглашение уже использовано, но локальные данные контакта отсутствуют. Попросите собеседника создать новую ссылку.",
   existing_pairwise_contact_credentials_mismatch:"Не удалось подтвердить ключи уже сохранённого контакта.",
   pairwise_invitation_preview_changed:"Состояние приглашения изменилось. Проверьте ссылку и повторите попытку.",

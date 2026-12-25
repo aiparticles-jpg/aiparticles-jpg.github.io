@@ -51,19 +51,14 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
     : parsePairwiseInvitationPackage(invitationInput);
   if (!Array.isArray(localContacts)) fail("invalid_local_pairwise_contacts");
 
-  // Inspect before consuming the one-time invitation. This lets an existing
-  // local pair keep its established directional keys when a fresh invite is re-issued.
+  // An invitation may create a pair only once. Existing pairs are rejected.
   const previewSurrogate = await inspectPairwiseInvitation(supabase, invitation);
   if (previewSurrogate !== null && !SURROGATE_RE.test(previewSurrogate)) {
     fail("invalid_pairwise_invitation_preview");
   }
-  const localMatches = previewSurrogate
-    ? localContacts.filter(contact => contact?.contact_surrogate === previewSurrogate)
-    : [];
-  if (localMatches.length > 1) fail("duplicate_local_pairwise_contact");
-  const existing = localMatches[0] || null;
-  if (previewSurrogate && !existing) {
-    fail("pairwise_existing_contact_local_state_missing");
+  if (previewSurrogate !== null) fail("pairwise_contact_already_exists");
+  if (localContacts.some(contact => contact?.shared_secret === invitation.invitation_id)) {
+    fail("pairwise_contact_already_exists");
   }
 
   // The public key is carried only inside an authenticated encrypted payload
@@ -79,29 +74,8 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
       typeof redemption.pair_created !== "boolean") {
     fail("invalid_resolved_pairwise_contact");
   }
-  if (previewSurrogate && redemption.contact_surrogate !== previewSurrogate) {
-    fail("pairwise_invitation_preview_changed");
-  }
-
-  if (existing) {
-    if (existing.local_is_canonical_a !== redemption.local_is_canonical_a ||
-        typeof existing.shared_secret !== "string" ||
-        !/^[A-Za-z0-9_-]{43}$/.test(existing.shared_secret)) {
-      fail("existing_pairwise_contact_credentials_mismatch");
-    }
-    const permissionCiphertext = redemption.permission_ciphertext || existing.permission_ciphertext;
-    return Object.freeze({
-      ...existing,
-      contact_surrogate: redemption.contact_surrogate,
-      local_is_canonical_a: existing.local_is_canonical_a,
-      shared_secret: existing.shared_secret,
-      ...(permissionCiphertext ? { permission_ciphertext: permissionCiphertext } : {}),
-      ...(typeof displayName === "string" && displayName ? { display_name: displayName } : {})
-    });
-  }
-
   if (!redemption.pair_created || !creatorPublicKey) {
-    fail("pairwise_existing_contact_local_state_missing");
+    fail("pairwise_contact_already_exists");
   }
   const bootstrap = invitation.invitation_id;
   return Object.freeze({
