@@ -30,6 +30,21 @@ test("an invitation for an existing pair requires its local contact and is redee
   assert.equal(supabase.calls[0].preview, true);
 });
 
+test("an invitation preview resolving to a local pair is redeemed and returned as an association", async () => {
+  const id = "P".repeat(43);
+  const contact = { contact_surrogate: alias(3), invitation_hashes: [] };
+  const supabase = mockSupabase({
+    previewSurrogate: alias(3),
+    redemption: { data: { ok: true, contact_surrogate: alias(3), local_is_canonical_a: true, pair_created: false }, error: null }
+  });
+  const result = await resolveRedeemedPairwiseContact(supabase, await invitation(id), "Ignored name", [contact]);
+  assert.equal(result.contact_surrogate, alias(3));
+  assert.equal(result.invitation_hash, await hashPairwiseInvitationId(id));
+  assert.equal(result.pair_created, false);
+  assert.equal(supabase.calls.length, 2);
+  assert.equal(supabase.calls[1].preview, undefined);
+});
+
 test("an invitation matching a local fingerprint is rejected even after key rotation", async () => {
   const id = "O".repeat(43), supabase = mockSupabase();
   await assert.rejects(resolveRedeemedPairwiseContact(supabase, await invitation(id), "Имя", [
@@ -51,7 +66,7 @@ test("a new invitation creates a new pair and retains the first-message rotation
 });
 
 test("the atomic redemption race resolves to the existing local contact or reports missing local state", async () => {
-  const supabase = mockSupabase({ redemption: { data: { ok: false, error: "pairwise_contact_already_exists" }, error: null } });
+  const supabase = mockSupabase({ redemption: { data: { ok: true, contact_surrogate: alias(2), local_is_canonical_a: true, pair_created: false }, error: null } });
   await assert.rejects(resolveRedeemedPairwiseContact(supabase, await invitation("R".repeat(43)), "Имя", []),
     /pairwise_existing_contact_local_state_missing/);
   assert.equal(supabase.calls.length, 2);
