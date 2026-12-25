@@ -77,3 +77,15 @@ Append future run IDs, commit SHAs, pass/fail summaries, screenshot artifact IDs
 - IndexedDB v6-to-v7 upgrade/isolation browser test also passed in this run. Two temporary anonymous Auth users were deleted during cleanup.
 - Artifact `17873903849` contains the Playwright screenshots and diagnostics for this successful run.
 - This is desktop Chromium running mobile emulation (360×800 viewport, touch enabled, device scale factor 2), not a physical Android-device test.
+
+## 2026-12-26 — invitation response name profile-save checkbox
+
+- Reproduced the defect in the production flow: the checkbox #save-response-display-name was enabled and auto-checked when a response name was entered, but saveImportedPairwiseContact() never read its checked state and never updated #profile-display-name / vl.profileDisplayName.v1. The responder name was already sent to the peer in the encrypted PAIRWISE_CONTACT_LINKED body.
+- Added regression test checked invitation-name option persists the response name into the local profile in tests/app-dom-contract.test.mjs.
+- RED: run 51853132173 on pre-fix commit f4f47d2194f5dcae7463bdbb4bed7800f35939ae failed at the new assertion: “the opt-in checkbox must gate profile persistence”. This confirms the regression test detects the original defect.
+- Fix: commit 4aec64c9c66fbba530c97f21d9a578fc0f7f097e now persists the entered response name through the existing persistProfileDisplayName() only when the checkbox is checked, after local contact persistence succeeds. It does not alter the encrypted peer-link message.
+- Existing-profile behavior: because the response-name section is hidden when the profile already has a name, redemption now uses getProfileDisplayName() when the response field is empty. This ensures a previously saved profile name is still sent to the peer. The two-user E2E helper was updated to exercise this path.
+- GREEN: contact-import workflow run 51853396722 on commit 8e217d9c7882b3a172bca8f48a248142bbfb73b8 passed all 221 Node tests, JavaScript syntax checks, Chromium contact-import UI scenarios, IndexedDB/Outbox browser checks.
+- GREEN: two-user E2E run 51853348610 on app commit f3be059ceb7edfcb624231a85792135d4d3686bb passed the IndexedDB isolation test and the full two-user invitation/deletion/re-invitation/chat/WebRTC/audio/hangup scenario. Artifact 17874728640 contains screenshots and diagnostics. Chromium mobile emulation only (360×800, touch, scale factor 2), not a physical Android test.
+- Pages deployment for the app change succeeded in run 51853332566. The subsequent test-only commits do not trigger another Pages deployment.
+- Follow-up: the integration test also checks that an unchecked option leaves the existing profile name untouched while still sending the entered response name to the peer.
