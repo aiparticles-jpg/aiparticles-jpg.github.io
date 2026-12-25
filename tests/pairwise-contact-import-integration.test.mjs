@@ -38,6 +38,7 @@ function makeRefreshContext({ contacts, state, invitation = { invitation_id: "in
     getLocalPairwiseContacts: async () => contacts,
     hashPairwiseInvitationId: async id => createHash("sha256").update(id).digest("hex"),
     inspectPairwiseInvitation: async () => previewSurrogate,
+    decryptPairwiseInvitationPayload: async () => ({ creator_public_key: "unmatched-creator-public-key" }),
     getSupabaseClient: () => ({}),
     resolvePairwiseContactNameState: ({ targetSurrogate }) => {
       if (state instanceof Error) throw state;
@@ -103,6 +104,56 @@ test("actual app refresh resolves an existing pair by server preview when invita
   assert.equal(context.pairwiseNameConflict, false);
   assert.equal(ui.status, "");
   assert.equal(ui.error, false);
+});
+
+test("actual app refresh matches an existing contact by the invitation creator key when its fingerprint is absent", async () => {
+  const invitation = {
+    invitation_id: "same-invitation-without-local-fingerprint",
+    invitation_payload_ciphertext: "encrypted-payload"
+  };
+  const contact = {
+    contact_surrogate: "legacy-existing-surrogate",
+    display_name: "Дамир",
+    peer_rsa_public_key: "same-creator-public-key"
+  };
+  const { context, ui } = makeRefreshContext({
+    contacts: [contact],
+    state: { existingContact: null, nameConflict: true },
+    invitation
+  });
+  context.decryptPairwiseInvitationPayload = async (id, ciphertext) => {
+    assert.equal(id, invitation.invitation_id);
+    assert.equal(ciphertext, invitation.invitation_payload_ciphertext);
+    return { creator_public_key: "same-creator-public-key" };
+  };
+  await runInContext(refreshSource, context, "refreshContactNameState()");
+  assert.equal(context.matchingPairwiseContact, contact);
+  assert.equal(context.pairwiseNameConflict, false);
+  assert.equal(ui.status, "");
+  assert.equal(ui.error, false);
+  assert.ok(ui.debug.some(line => line.includes("match=invitation_creator_key")));
+});
+
+test("actual app refresh matches the creator key retained on the inviter side after RSA rotation", async () => {
+  const invitation = {
+    invitation_id: "same-issued-invitation",
+    invitation_payload_ciphertext: "encrypted-payload"
+  };
+  const contact = {
+    contact_surrogate: "rotated-creator-side-contact",
+    display_name: "Дамир",
+    own_rsa_public_key: "newer-public-key",
+    own_rsa_private_keys: [{ public_key: "original-invitation-public-key", private_key: {} }]
+  };
+  const { context } = makeRefreshContext({
+    contacts: [contact],
+    state: { existingContact: null, nameConflict: false },
+    invitation
+  });
+  context.decryptPairwiseInvitationPayload = async () => ({ creator_public_key: "original-invitation-public-key" });
+  await runInContext(refreshSource, context, "refreshContactNameState()");
+  assert.equal(context.matchingPairwiseContact, contact);
+  assert.equal(context.pairwiseNameConflict, false);
 });
 
 test("actual app refreshContactNameState fails closed when contact lookup throws", async () => {
