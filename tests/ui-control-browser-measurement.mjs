@@ -25,8 +25,9 @@ async function measure(name, browserType) {
       const screen = document.querySelector("#add-contact-screen");
       screen.classList.remove("hidden");
       Object.assign(screen.style, { display: "block", position: "relative", inset: "auto", height: "auto", minHeight: "0", overflow: "visible" });
-      screen.querySelectorAll(".hidden").forEach(el => el.classList.remove("hidden"));
+      document.querySelector("#contact-invitation-details").classList.remove("hidden");
       const responseSection = document.querySelector("#response-display-name-section");
+      responseSection.classList.remove("hidden");
       responseSection.style.display = "block";
       const checkboxLabel = document.querySelector("#save-response-display-name-label");
       checkboxLabel.classList.remove("hidden");
