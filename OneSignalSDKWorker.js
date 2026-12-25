@@ -23,9 +23,10 @@ async function vlIsDiagnosticEnabled(){
 async function vlSetDiagnosticEnabled(enabled){
  const db=await vlOpenLogDb();
  try{await new Promise((resolve,reject)=>{
-  const tx=db.transaction("settings","readwrite");
+  const tx=db.transaction(enabled?["settings"]:["settings","logs"],"readwrite");
   tx.objectStore("settings").put(!!enabled,"enabled");
-  tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error("Diagnostics setting write failed"));
+  if(!enabled)tx.objectStore("logs").clear();
+  tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error("Diagnostic setting write failed"));
  })}finally{db.close()}
 }
 async function vlWriteLog(stage,details={}){
