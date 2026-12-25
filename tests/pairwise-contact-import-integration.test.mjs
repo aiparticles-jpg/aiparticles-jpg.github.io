@@ -245,6 +245,8 @@ function makeImportContext({ contacts, latestContacts = contacts, redeemedContac
     choosePairwiseContactDisplayName: ({ requestedName, existingContact, keepExistingName }) =>
       keepExistingName ? existingContact.display_name : requestedName,
     resolveRedeemedPairwiseContact: async (...args) => { ui.redemptionCalls++; ui.resolutionLocalContacts = args[3]; return redeemedContact; },
+    redeemExistingPairwiseInvitation: async (_supabase, invitation, contact) => { ui.redemptionCalls++; return { contact_surrogate: contact.contact_surrogate, invitation_hash: createHash("sha256").update(invitation.invitation_id).digest("hex") }; },
+    appendPairwiseInvitationHash: async (surrogate, hash) => { ui.appendedFingerprint = { surrogate, hash }; return { ...contacts[0], invitation_hashes: [...(contacts[0].invitation_hashes || []), hash] }; },
     getSupabaseClient: () => ({}),
     inspectPairwiseInvitation: async () => previewSurrogate,
     requestPushPermissionForAction: async action => { ui.pushActions = [...(ui.pushActions || []), action]; },
@@ -284,7 +286,7 @@ test("actual app import function refuses an invitation matching an existing loca
   assert.deepEqual(ui.pushActions || [], []);
 });
 
-test("actual app opens a server-resolved existing pair without redemption or push prompt", async () => {
+test("actual app redeems a new invitation for an existing pair and stores only its local fingerprint", async () => {
   const existing = { contact_surrogate: "abcdef0123456789", display_name: "Дамир", current_outgoing_secret: "R".repeat(43), local_is_canonical_a: true };
   const { context, ui } = makeImportContext({
     contacts: [existing],
@@ -293,8 +295,10 @@ test("actual app opens a server-resolved existing pair without redemption or pus
     invitation: { invitation_id: "new-invitation-id" }
   });
   await runInContext(importSource, context, "importContactFromInput()");
-  assert.equal(ui.redemptionCalls, 0);
+  assert.equal(ui.redemptionCalls, 1);
   assert.equal(ui.saved.length, 0);
+  assert.equal(ui.appendedFingerprint.surrogate, "abcdef0123456789");
+  assert.equal(ui.appendedFingerprint.hash, createHash("sha256").update("new-invitation-id").digest("hex"));
   assert.equal(ui.openedPeer, "pairwise:abcdef0123456789");
   assert.equal(ui.closedAdd, true);
   assert.deepEqual(ui.pushActions || [], []);
@@ -392,7 +396,7 @@ test("actual app save helper persists the invitation fingerprint even when redem
   );
   assert.equal(ui.savedRecord.permission_ciphertext, "encrypted-permission");
   assert.equal(ui.savedRecord.current_outgoing_secret, "B".repeat(43));
-  assert.equal(ui.savedRecord.invitation_hashes, [createHash("sha256").update("C".repeat(43)).digest("hex")]);
+  assert.deepEqual(ui.savedRecord.invitation_hashes, [createHash("sha256").update("C".repeat(43)).digest("hex")]);
   assert.equal(JSON.stringify(ui.savedRecord).includes("C".repeat(43)), false);
   assert.equal(ui.savedRecord.local_is_canonical_a, true);
   assert.equal(ui.linkMessage.type, "PAIRWISE_CONTACT_LINKED");
