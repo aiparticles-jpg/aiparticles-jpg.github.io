@@ -69,7 +69,7 @@ const supabase = {
 const redeemed = await resolveRedeemedPairwiseContact(supabase, url, "Local Damir");
 assert.equal(redeemed.contact_surrogate, surrogate);
 assert.equal(redeemed.local_is_canonical_a, false);
-assert.equal(redeemed.shared_secret, invitation.invitation_id);
+assert.equal(redeemed.current_outgoing_secret, invitation.invitation_id);
 assert.equal(redeemed.current_outgoing_secret, invitation.invitation_id);
 assert.deepEqual(redeemed.peer_proposed_keys, [invitation.invitation_id]);
 assert.equal(redeemed.pending_rotation_secret, undefined);
@@ -97,7 +97,7 @@ const repeatInvitationHash = await hashPairwiseInvitationId(repeatInvitation.inv
 const existing = {
   contact_surrogate: surrogate,
   local_is_canonical_a: true,
-  shared_secret: "B".repeat(43),
+  current_outgoing_secret: "B".repeat(43),
   invitation_hash: repeatInvitationHash,
   own_rsa_public_key: "existing-public-key-marker"
 };
@@ -112,7 +112,7 @@ await assert.rejects(resolveRedeemedPairwiseContact(
 assert.equal(existingCalls.length, 0, "a locally known invitation fingerprint must reject the repeat before any server request");
 
 const rotatedInvitationHash = repeatInvitationHash;
-const rotatedExisting = { ...existing, shared_secret: "C".repeat(43), invitation_hash: rotatedInvitationHash };
+const rotatedExisting = { ...existing, current_outgoing_secret: "C".repeat(43), invitation_hash: rotatedInvitationHash };
 const consumedInviteCalls = [];
 await assert.rejects(resolveRedeemedPairwiseContact({
   functions: { invoke: async (...args) => { consumedInviteCalls.push(args); throw new Error("invitation_invalid_or_already_used"); } }
