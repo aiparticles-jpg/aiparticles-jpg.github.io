@@ -99,6 +99,10 @@ jobs:
           if bootstrap_count != 2:
               raise SystemExit("Expected both dynamic app.js imports in js/bootstrap.js")
           bootstrap_path.write_text(bootstrap, encoding="utf-8")
+          Path("version.json").write_text(
+              __import__("json").dumps({"version": version, "commit": cache_version}, separators=(",", ":")) + chr(10),
+              encoding="utf-8",
+          )
 
           print(f"Application version: {version}")
           print(f"JavaScript cache key: {cache_version}")
