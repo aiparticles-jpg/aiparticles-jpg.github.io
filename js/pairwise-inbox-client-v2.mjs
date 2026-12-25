@@ -204,7 +204,7 @@ async function preparePairwiseOutboxEnvelope(contact, queued) {
       if (shouldRotate) {
         const previousOutgoing = hasPendingRotation
           ? stored.pending_rotation_secret
-          : (stored.current_outgoing_secret || stored.current_outgoing_secret);
+          : stored.current_outgoing_secret;
         let rotationBase = stored;
         if (hasPendingRotation) {
           // The pending RSA key was never sent (we are still in preparing).
@@ -215,7 +215,6 @@ async function preparePairwiseOutboxEnvelope(contact, queued) {
           const latestPriorKey = priorKeys.at(-1) || null;
           rotationBase = {
             ...stored,
-            current_outgoing_secret: previousOutgoing,
             current_outgoing_secret: previousOutgoing,
             own_rsa_private_keys: priorKeys,
             own_rsa_public_key: latestPriorKey?.public_key || null,
@@ -230,7 +229,6 @@ async function preparePairwiseOutboxEnvelope(contact, queued) {
           newPrivateKey: generated.newPrivateKey
         });
         await updatePairwiseContactRotation(contactId, {
-          current_outgoing_secret: transitioned.current_outgoing_secret,
           current_outgoing_secret: transitioned.current_outgoing_secret,
           own_rsa_public_key: transitioned.own_rsa_public_key,
           own_rsa_private_key: transitioned.own_rsa_private_key,
@@ -262,7 +260,7 @@ async function preparePairwiseOutboxEnvelope(contact, queued) {
       message,
       senderSeq: decimal(queued.sender_seq, "sender sequence", true),
       rotationHeader: rotating ? stored.pending_rotation_header : null,
-      rotationSecret: rotating ? stored.pending_rotation_secret : null
+      previousSymmetricKey: rotating ? stored.pending_rotation_secret : null
     });
     return savePairwiseOutboxEnvelope(queued.id, envelope);
   });
