@@ -12,7 +12,7 @@ import {
 import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=32";
 import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=25";
 import { decryptPairwiseEnvelopeV2 } from "./pairwise-envelope-v2.mjs?v=3";
-import { reducePairwiseCallSignal } from "./pairwise-call-domain-v2.mjs?v=2";
+import { reducePairwiseCallSignal } from "./pairwise-call-domain-v2.mjs?v=3";
 
 const INSTANCE_ID = crypto.randomUUID();
 const SUPABASE_URL = "https://lcmccpecmtnqknthtijl.supabase.co";
@@ -196,10 +196,10 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
     broadcast("PAIRWISE_PUSH_PERMISSION_UPDATED", { contactSurrogate: contact.contact_surrogate });
   },
   handleCallMessage: async ({ contact, row, message }) => {
-    const createdAt = Date.parse(row.created_at);
-    const now = Number.isFinite(createdAt) ? createdAt : Date.now();
+    const now = Date.now();
+    const storedState = await getPairwiseCallState(contact.contact_surrogate);
     const transition = reducePairwiseCallSignal({
-      state: await getPairwiseCallState(contact.contact_surrogate),
+      state: storedState,
       type: message.type,
       body: message.body,
       direction: "incoming",
@@ -208,11 +208,11 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
     });
     broadcast("WORKER_DEBUG", { message: "[Pairwise call reducer] type=" + message.type +
       "; call_id=" + String(message.body.call_id) +
-      "; current_call_id=" + String((await getPairwiseCallState(contact.contact_surrogate))?.call_id || "none") +
+      "; current_call_id=" + String(storedState?.call_id || "none") +
       "; action=" + transition.action +
       "; reason=" + String(transition.reason || "none") +
-      "; current_status=" + String((await getPairwiseCallState(contact.contact_surrogate))?.status || "none") + "." });
-    if (transition.state && !["ignore", "duplicate", "duplicate_ice", "busy"].includes(transition.action)) {
+      "; current_status=" + String(storedState?.status || "none") + "." });
+    if (transition.state && transition.state !== storedState) {
       await setPairwiseCallState(contact.contact_surrogate, transition.state);
     }
     if (!["ignore", "duplicate", "duplicate_ice", "busy"].includes(transition.action)) {
@@ -547,6 +547,7 @@ const PAIRWISE_CLIENT_REQUESTS = new Set([
   "AUTH_UNAVAILABLE",
   "STATUS",
   "GET_PAIRWISE_CALL_STATE",
+  "FINALIZE_PAIRWISE_CALL_STATE",
   "PUBLISH_PAIRWISE_OUTBOUND_MESSAGE",
   "PAIRWISE_PUSH_TARGET_RESULT",
   "BEGIN_DELETE_PAIRWISE_CONTACT",
@@ -754,6 +755,39 @@ function handlePortMessage(port, message) {
       }
       return { contactSurrogate, state: await getPairwiseCallState(contactSurrogate) };
     }).then(result => {
+      send(port, "PAIRWISE_CALL_STATE_RESULT", { requestId: data.requestId, ok: true, result });
+    }).catch(error => {
+      send(port, "PAIRWISE_CALL_STATE_RESULT", {
+        requestId: data.requestId, ok: false,
+        error: { name: String(error?.name || "Error"), message: String(error?.message || error).slice(0, 240) }
+      });
+    });
+  } else if (data.type === "FINALIZE_PAIRWISE_CALL_STATE") {
+    const contactSurrogate = String(data.contactSurrogate || "");
+    const callId = String(data.callId || "");
+    const status = String(data.status || "");
+    Promise.resolve().then(() => enqueue(async () => {
+      if (!connectedPorts.has(port) || !userId || userId !== String(data.localUserId || "").toLowerCase()) {
+        throw new Error("SharedWorker Supabase session is not ready for pairwise call-state finalization.");
+      }
+      if (!/^[0-9a-f]{16}$/.test(contactSurrogate) ||
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(callId) ||
+          !["ended", "expired"].includes(status)) {
+        throw new TypeError("Invalid pairwise call-state finalization request.");
+      }
+      const current = await getPairwiseCallState(contactSurrogate);
+      if (!current || current.call_id !== callId || ["ended", "expired"].includes(current.status)) {
+        return { contactSurrogate, callId, state: current, changed: false };
+      }
+      const now = Date.now();
+      const next = Object.freeze({
+        ...current, status, updated_at: now,
+        ...(status === "expired" ? { expired_at: now } : { ended_at: now, end_reason: String(data.reason || "local_end").slice(0, 120) })
+      });
+      await setPairwiseCallState(contactSurrogate, next);
+      broadcast("WORKER_DEBUG", { message: "[Pairwise call state] finalized; call_id=" + callId + "; status=" + status + "." });
+      return { contactSurrogate, callId, state: next, changed: true };
+    })).then(result => {
       send(port, "PAIRWISE_CALL_STATE_RESULT", { requestId: data.requestId, ok: true, result });
     }).catch(error => {
       send(port, "PAIRWISE_CALL_STATE_RESULT", {
