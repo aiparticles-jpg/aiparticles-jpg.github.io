@@ -1764,12 +1764,18 @@ async function importContactFromInput(){
    await openExistingPairwiseContact(refreshed||existingByPair);
    return;
   }
-  await requestPushPermissionForAction("add_contact");
   let contact=pendingRedeemedPairwiseContact;
   if(!contact){
    contact=await resolveRedeemedPairwiseContact(getSupabaseClient(),invitation,name,contacts);
    pendingRedeemedPairwiseContact=contact;
-   await saveIssuedPairwiseInvitation(invitation.invitation_id);
+  }
+  if(contact.pair_created!==false){
+   await requestPushPermissionForAction("add_contact");
+   if(!pendingRedeemedPairwiseContact.invitation_saved_locally){
+    await saveIssuedPairwiseInvitation(invitation.invitation_id);
+    pendingRedeemedPairwiseContact={...contact,invitation_saved_locally:true};
+    contact=pendingRedeemedPairwiseContact;
+   }
   }
   const latestContacts=await getLocalPairwiseContacts();
   const localMatches=latestContacts.filter(item=>item?.contact_surrogate===contact.contact_surrogate);
