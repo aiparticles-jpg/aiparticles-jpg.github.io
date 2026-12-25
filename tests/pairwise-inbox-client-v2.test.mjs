@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { webcrypto } from "node:crypto";
 import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2 } from "../js/pairwise-inbox-client-v2.mjs";
 import { encryptPairwiseRotationEnvelopeV2 } from "../js/pairwise-rotation-envelope-v2.mjs";
@@ -103,4 +104,12 @@ test("durable Outbox stores and reuses sender_seq separately from the encrypted 
   assert.match(source, /seq: queued\.sequence/);
   assert.doesNotMatch(source, /decimal\(queued\.sequence, "sender sequence"/);
   assert.equal(typeof client.submitPairwiseOutboxMessageV2, "function");
+});
+
+test("submit Edge Function transports authenticated rotation envelopes without interpreting them", async () => {
+  const source = await readFile(new URL("../supabase/functions/submit-pairwise-message/index.ts", import.meta.url), "utf8");
+  assert.match(source, /payloadKeys==="data,v"\|\|payloadKeys==="data,rotation,v"/);
+  assert.match(source, /typeof body\.payload\.rotation!=="string"/);
+  assert.match(source, /p_payload:payload/);
+  assert.doesNotMatch(source, /decryptPairwiseRotation|unwrapPairwiseRotationKey/);
 });
