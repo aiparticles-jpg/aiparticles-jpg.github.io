@@ -111,7 +111,7 @@ The invitation flow has two distinct server operations: a non-consuming preview 
 
 #### Local display-name allocation
 
-When B saves a new contact with an empty display-name field, the browser allocates the next **«Без имени N»** number from the persistent `generated_contact_name_counter` record in the existing IndexedDB `pairwise_meta` store. This counter is independent of the contact list and is never decremented or reset when a contact is deleted.
+When either participant saves a new contact with an empty display-name field, the browser allocates the next **«Без имени N»** number from the same persistent `generated_contact_name_counter` record in the existing IndexedDB `pairwise_meta` store. This applies both when B redeems A's invitation through the Add Contact screen and when A automatically creates the contact after receiving the authenticated `PAIRWISE_CONTACT_LINKED` message. A's SharedWorker passes the same `generateDisplayNameIfEmpty` option to the same `savePairwiseContact` persistence function; there is no second counter or separate naming algorithm. If the invitation contains A's explicitly entered local contact name, that name is preserved and no automatic number is allocated. This counter is independent of the contact list and is never decremented or reset when a contact is deleted.
 
 Allocation, collision checks, counter advancement, and contact persistence occur in the same IndexedDB read-write transaction covering `pairwise_contacts` and `pairwise_meta`. IndexedDB serializes competing read-write transactions, including saves from different tabs, so two simultaneous creations cannot receive the same number.
 
