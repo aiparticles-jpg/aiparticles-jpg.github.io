@@ -17,8 +17,8 @@ function openDatabase() {
 
     request.onupgradeneeded = () => {
       const db = request.result;
-      for (const name of [...db.objectStoreNames]) db.deleteObjectStore(name);
-
+      // This block creates the initial Pairwise v2 schema for a new database only.
+      // Existing databases are not transformed or imported here.
       db.createObjectStore("meta", { keyPath: "key" });
       db.createObjectStore("invitations", { keyPath: "id" });
       const contacts = db.createObjectStore("pairwise_contacts", { keyPath: "contact_surrogate" });
