@@ -48,7 +48,6 @@ Deno.serve(async req=>{
  const {data:rows,error}=await admin.rpc("redeem_pairwise_invitation_for_service_v2",{p_invitation_hash:invitationHash,p_redeemer_id:user.id});
  const row=Array.isArray(rows)?rows[0]:rows;
  if(error){
-  if(error.message==="pairwise_contact_already_exists")return json({ok:false,error:"pairwise_contact_already_exists"});
   return json({ok:false,error:"invitation_invalid_or_already_used"},409);
  }
  if(!row||!surrogate.test(row.contact_surrogate)||!surrogate.test(row.redeemer_surrogate_for_owner)||row.owner_id!==prepared.owner_id||
