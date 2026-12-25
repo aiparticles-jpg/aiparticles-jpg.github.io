@@ -25,7 +25,7 @@ test("an invitation for an existing pair is rejected before decryption and redem
   const supabase = mockSupabase({ previewSurrogate: alias(1) });
   await assert.rejects(resolveRedeemedPairwiseContact(supabase, await invitation("N".repeat(43)), "Имя", []),
     /pairwise_contact_already_exists/);
-  assert.equal(supabase.calls.length, 1);
+  assert.equal(supabase.calls.length, 0);
   assert.equal(supabase.calls[0].preview, true);
 });
 
