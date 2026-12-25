@@ -113,8 +113,10 @@ async function resolveUnlinkedPairwiseContact(row) {
     "; inbox_seq=" + String(row.inbox_seq) + "." });
   if (!candidates.length) return null;
   const matches = [];
+  const failureStages = [];
   for (const invitation of candidates) {
     for (const localIsCanonicalA of [false, true]) {
+      let stage = "rotation-header";
       try {
         const header = await decryptPairwiseRotationHeaderV2({
           sharedSecret: invitation.invitation_id,
@@ -122,27 +124,36 @@ async function resolveUnlinkedPairwiseContact(row) {
           senderSeq: String(row.sender_seq),
           envelope: row.payload
         });
+        stage = "rsa-key-unwrap";
         const nextSecret = await unwrapPairwiseRotationKey(
           invitation.creator_private_key, header.wrapped_symmetric_key
         );
+        stage = "rotation-body";
         const message = await decryptPairwiseRotationBodyV2({
           sharedSecret: nextSecret,
           localIsCanonicalA,
           senderSeq: String(row.sender_seq),
           envelope: row.payload
         });
+        stage = "link-message-validation";
         const keys = Object.keys(message.body || {}).sort();
         if (message.type === "PAIRWISE_CONTACT_LINKED" &&
             keys.length === 1 && keys[0] === "invitation_id" &&
             message.body.invitation_id === invitation.invitation_id) {
           matches.push({ invitation, localIsCanonicalA, header });
+        } else {
+          failureStages.push(stage + ":message_mismatch");
         }
-      } catch {}
+      } catch (error) {
+        const name = String(error?.name || "Error").replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 32);
+        failureStages.push(stage + ":" + (name || "Error"));
+      }
     }
   }
   if (!matches.length) {
-    broadcast("WORKER_DEBUG", { message: "[Pairwise link] не удалось аутентифицировать первое rotation-приглашение; проверено вариантов=" +
-      (candidates.length * 2) + "; inbox_seq=" + String(row.inbox_seq) + "." });
+    broadcast("WORKER_DEBUG", { message: "[Pairwise link] первое rotation-приглашение не прошло проверку; checked=" +
+      (candidates.length * 2) + "; failures=" + failureStages.join(",") +
+      "; sender_seq=" + String(row.sender_seq) + "; inbox_seq=" + String(row.inbox_seq) + "." });
     return null;
   }
   if (matches.length !== 1) throw new Error("ambiguous_pairwise_contact_linked_secret");
