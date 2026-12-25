@@ -41,8 +41,9 @@ test("preview and redemption accept the hash; redemption consumes it atomically"
     assert.doesNotMatch(fn, /p_invitation_id|convert_to\(p_invitation_id/);
   }
   assert.match(redeem, /for update/);
-  assert.match(redeem, /pairwise_contact_already_exists/);
-  assert.ok(redeem.indexOf("pairwise_contact_already_exists") < redeem.indexOf("delete from private.pairwise_invitation_bindings"));
+  assert.match(redeem, /if not found then/);
+  assert.match(redeem, /v_pair_created := true/);
+  assert.doesNotMatch(redeem, /pairwise_contact_already_exists/);
   assert.match(redeem, /delete from private\.pairwise_invitation_bindings/);
   assert.match(redeem, /gen_random_bytes\(8\)/);
   assert.match(redeem, /redeemer_surrogate_for_owner/);
