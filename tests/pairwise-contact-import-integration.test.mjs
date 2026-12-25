@@ -31,6 +31,7 @@ function makeRefreshContext({ contacts, state, invitation = { invitation_id: "in
     pairwiseNameConflict: false,
     els: { contactName: { value: name } },
     getLocalPairwiseContacts: async () => contacts,
+    hashPairwiseInvitationId: async id => createHash("sha256").update(id).digest("hex"),
     inspectPairwiseInvitation: async () => previewSurrogate,
     getSupabaseClient: () => ({}),
     resolvePairwiseContactNameState: ({ targetSurrogate }) => {
@@ -97,6 +98,7 @@ function makeImportContext({ contacts, latestContacts = contacts, redeemedContac
     els: { contactName: { value: name }, contactPackage: { value: "https://example.test/#contact=payload" }, qrStatus: {} },
     getCurrentSignalingIdentity: async () => ({}),
     decodePairwiseInvitationInput: () => invitation,
+    hashPairwiseInvitationId: async id => createHash("sha256").update(id).digest("hex"),
     saveIssuedPairwiseInvitation: async id => { ui.savedInvitations = [...(ui.savedInvitations || []), id]; },
     getLocalPairwiseContacts: async () => {
       ui.listCalls = (ui.listCalls || 0) + 1;
@@ -275,9 +277,9 @@ test("issued invitation local contact name is stored and applied when the peer l
   assert.match(resolver, /decryptPairwiseRotationHeaderV2/);
   assert.match(resolver, /display_name: match\.invitation\.local_contact_name/);
   assert.match(runtime, /invitationIdToDelete: message\.type === "PAIRWISE_CONTACT_LINKED"/);
-  assert.match(runtime, /local-store\.js\?v=83/);
+  assert.match(runtime, /local-store\\.js\\?v=84/);
   assert.match(app, /sharedworker-inbox-runtime\.js\?v=140/);
-  assert.match(app, /pairwise-invitation-flow-v2\.mjs\?v=22/);
+  assert.match(app, /pairwise-invitation-flow-v2\\.mjs\\?v=23/);
 });
 
 test("actual app import accepts an empty name and defers its generated name to local save", async () => {
