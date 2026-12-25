@@ -1349,7 +1349,7 @@ textarea {
 /* Disabled Add contact action: keep the control legible without implying it is active. */
 #add-contact-screen #import-contact.button-primary:disabled {
   color: #c4cfdd;
-  background-color: #26364d !important;
+  background: #26364d;
   border: 1px solid rgba(185,207,235,.28);
   box-shadow: none;
   opacity: 1;
