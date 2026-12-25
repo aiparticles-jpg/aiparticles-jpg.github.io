@@ -253,6 +253,11 @@ function makeImportContext({ contacts, latestContacts = contacts, redeemedContac
     appendPairwiseInvitationHash: async (surrogate, hash) => { ui.appendedFingerprint = { surrogate, hash }; return { ...contacts[0], invitation_hashes: [...(contacts[0].invitation_hashes || []), hash] }; },
     getSupabaseClient: () => ({}),
     inspectPairwiseInvitation: async () => previewSurrogate,
+    appendPairwiseInvitationHash: async (surrogate, hash) => {
+      ui.appendedFingerprint = { surrogate, hash };
+      const existing = latestContacts.find(item => item.contact_surrogate === surrogate);
+      return { ...existing, invitation_hashes: [...(existing?.invitation_hashes || []), hash] };
+    },
     requestPushPermissionForAction: async action => { ui.pushActions = [...(ui.pushActions || []), action]; },
     pairwiseUiPeerId: surrogate => "pairwise:" + surrogate,
     refreshContactOptions: async peerId => { ui.refreshedPeer = peerId; },
