@@ -7,6 +7,7 @@ on:
       - "index.html"
       - "js/app.js"
       - "js/sharedworker-inbox-runtime.js"
+      - "js/pairwise-inbox-client-v2.mjs"
       - "js/pairwise-sharedworker-inbox-v2.mjs"
       - "js/pairwise-identity-client.mjs"
       - "js/pairwise-invitation-flow-v2.mjs"
@@ -15,6 +16,7 @@ on:
       - "js/pairwise-rotation-envelope-v2.mjs"
       - "js/local-store.js"
       - "supabase/functions/redeem-pairwise-invitation/**"
+      - "supabase/functions/submit-pairwise-message/**"
       - "supabase/schema.sql"
       - "js/pairwise-contact-name-domain.mjs"
       - "js/bootstrap.js"
@@ -46,6 +48,10 @@ jobs:
         run: |
           node --check js/app.js
           node --check js/sharedworker-inbox-runtime.js
+          node --check js/pairwise-inbox-client-v2.mjs
+          node --check js/pairwise-rotation-envelope-v2.mjs
+          node --check js/pairwise-rotation-keys-v2.mjs
+          node --check js/pairwise-key-state-v2.mjs
           node --check js/pairwise-sharedworker-inbox-v2.mjs
           node --check js/local-store.js
           node --check js/pairwise-contact-name-domain.mjs
