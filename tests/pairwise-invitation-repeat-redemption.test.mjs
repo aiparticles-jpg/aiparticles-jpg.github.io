@@ -50,7 +50,7 @@ test("a new invitation creates a new pair and retains the first-message rotation
 });
 
 test("the atomic redemption race is surfaced as an existing-pair rejection", async () => {
-  const supabase = mockSupabase({ redemption: { data: null, error: { message: "pairwise_contact_already_exists" } } });
+  const supabase = mockSupabase({ redemption: { data: { ok: false, error: "pairwise_contact_already_exists" }, error: null } });
   await assert.rejects(resolveRedeemedPairwiseContact(supabase, await invitation("R".repeat(43)), "Имя", []),
     /pairwise_contact_already_exists/);
   assert.equal(supabase.calls.length, 2);
