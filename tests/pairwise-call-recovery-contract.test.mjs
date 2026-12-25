@@ -20,6 +20,7 @@ test("incoming call UI is restored from the latest SharedWorker call state on ac
   assert.match(app, /reconcileIncomingPairwiseCall\("visibilitychange"\)/);
   assert.match(app, /reconcileIncomingPairwiseCall\("pageshow"\)/);
   assert.match(app, /reconcileIncomingPairwiseCall\("focus"\)/);
+  assert.match(app, /notificationEvent==="incoming_call"&&document\.visibilityState==="visible"[\s\S]*?reconcileIncomingPairwiseCall\("notification-click"\)/);
 });
 
 test("call cancellation push silently closes only the matching incoming-call notification", () => {
