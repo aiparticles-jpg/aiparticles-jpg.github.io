@@ -1709,7 +1709,7 @@ async function openExistingPairwiseContact(contact,expectedRevision=null,expecte
  debug("Открыта карточка уже существующего Pairwise v2 контакта: "+contact.contact_surrogate.slice(0,12)+"…");
  return true;
 }
-async function saveImportedPairwiseContact(contact,displayName,invitationId){
+async function saveImportedPairwiseContact(contact,displayName,invitationId,responseDisplayName=""){
  const invitationHash=await hashPairwiseInvitationId(invitationId);
  if(Array.isArray(contact.invitation_hashes)&&!contact.invitation_hashes.includes(invitationHash))
   throw Error("pairwise_invitation_fingerprint_mismatch");
@@ -1727,7 +1727,7 @@ async function saveImportedPairwiseContact(contact,displayName,invitationId){
  debug("[pairwise contact link] saving local contact; surrogate="+contact.contact_surrogate+"; displayNamePresent="+!!displayName+"; displayNameLength="+String(displayName||"").length+".");
  const savedContact=await savePairwiseContact(record,{generateDisplayNameIfEmpty:true});
  debug("[pairwise contact link] local save verified; displayNamePresent="+(typeof savedContact.display_name==="string"&&!!savedContact.display_name.trim())+"; displayNameLength="+String(savedContact.display_name||"").length+"; matchesRequested="+(savedContact.display_name===displayName)+".");
- const linkResult=await publishPairwiseTypedMessageInWorker(savedContact,"PAIRWISE_CONTACT_LINKED",{invitation_id:invitationId},"pairwise-contact-linked:"+invitationId);
+ const linkBody={invitation_id:invitationId};\n if(responseDisplayName)linkBody.display_name=responseDisplayName;\n const linkResult=await publishPairwiseTypedMessageInWorker(savedContact,"PAIRWISE_CONTACT_LINKED",linkBody,"pairwise-contact-linked:"+invitationId);
  debug("[pairwise contact link] encrypted link message acknowledged; surrogate="+contact.contact_surrogate+"; resultPresent="+!!linkResult+".");
  const peerId=pairwiseUiPeerId(contact.contact_surrogate);
  await refreshContactOptions(peerId);
@@ -1795,7 +1795,7 @@ async function importContactFromInput(){
    updateImportContactButton();
    return;
   }
-  await saveImportedPairwiseContact(contact,name,invitation.invitation_id);
+  const responseDisplayName=String(els.responseDisplayName.value||"").trim().slice(0,40);\n  await saveImportedPairwiseContact(contact,name,invitation.invitation_id,responseDisplayName);
  }catch(error){
   const raw=String(error?.message||error);
   if(raw==="invitation_invalid_or_already_used"){
