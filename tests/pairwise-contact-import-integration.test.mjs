@@ -423,6 +423,19 @@ test("actual app save helper persists the invitation fingerprint even when redem
   assert.equal(JSON.stringify(ui.linkMessage.body), JSON.stringify({ invitation_id: "C".repeat(43), display_name: "Профильное имя" }));
   assert.equal(Object.keys(ui.linkMessage.body).length, 2);
   assert.equal(ui.linkMessage.dedupeKey, "pairwise-contact-linked:" + "C".repeat(43));
+
+  context.els.saveResponseDisplayName.checked = false;
+  context.els.profileDisplayName.value = "Старое имя профиля";
+  ui.persistedProfileName = null;
+  await runInContext(saveSource, context, 'saveImportedPairwiseContact(contact, "Другой контакт", "D".repeat(43), "Имя без сохранения")');
+  assert.equal(context.els.profileDisplayName.value, "Старое имя профиля",
+    "unchecked option must leave the existing profile name unchanged");
+  assert.equal(ui.persistedProfileName, null,
+    "unchecked option must not call profile persistence");
+  assert.deepEqual(ui.linkMessage.body, {
+    invitation_id: "D".repeat(43),
+    display_name: "Имя без сохранения"
+  }, "unchecked option must not suppress sending the responder name to the peer");
 });
 
 
