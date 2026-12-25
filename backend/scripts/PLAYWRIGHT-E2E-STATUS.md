@@ -38,3 +38,13 @@ For every newly discovered defect:
 - `2211f82c52fdbbe7883e90a65ca945d0c97654f2` — assert repeated invitation reuses existing pair without duplicates.
 
 Append future run IDs, commit SHAs, pass/fail summaries, screenshot artifact IDs, and root-cause notes here after each run. Keep secrets, invite URLs, tokens, and user identifiers out of this file.
+
+## 2026-12-26 follow-up
+
+- The reverse-invitation flow was executed in two independent Chromium contexts against the real Supabase project. A created an invitation, left the invitation screen, returned to home; B created a separate invitation; A redeemed B's invitation while on home. Both IndexedDB contact records appeared and B stored A's public name `Имя A для B`.
+- The first follow-up run then failed in the test harness because it tried to click A's contact-list item even though the redemption flow had already opened A's contact card. The screenshots confirm the UI was already on the contact card. The harness now checks whether the contact card is visible before clicking the list item.
+- The previous run also exposed a stale back-navigation click in the harness; that was removed. These were test-navigation defects, not observed failures of contact creation.
+- Screenshots from run `51850612313` (artifact `17873564018`) were downloaded and visually inspected: A's home screen after backing out, A's redemption form with the public-name field populated, A's opened contact card, and B's home list showing the received contact named `Имя A для B`.
+- Run `51850612313` still failed at the contact-card click described above. The corrected rerun is `51850836265`, commit `7ec57522c2a2926f92e70e8a57a9e57d6acffc07`; it was queued when this note was written. Do not mark the full scenario green until this run completes and its screenshots are inspected.
+- Pages publishing was consolidated into `.github/workflows/deploy-voicelink-pages.yml`, named **VoiceLink Pages — deploy on app changes**. The old manual-only `deploy-pages.yml` and the old recovery workflow were deleted. The new workflow has no manual dispatch; it pushes only on changes to published app files (plus changes to its own workflow file). Version counting is restricted to commits touching published app paths. Successful deployment: run `51850665174`, generated version `2026.12.25-1390`, cache key `cef70e2e77af`.
+- The docs/test-only commit `7ec57522c2a2926f92e70e8a57a9e57d6acffc07` did not trigger a Pages deployment; it triggered only the E2E and syntax workflows.
