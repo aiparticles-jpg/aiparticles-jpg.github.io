@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { webcrypto } from "node:crypto";
 import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2 } from "../js/pairwise-inbox-client-v2.mjs";
-import { encryptPairwiseRotationEnvelopeV2 } from "../js/pairwise-rotation-envelope-v2.mjs";
+import { encryptPairwiseRotationEnvelopeV2, extractPairwiseCryptoEnvelopeV2 } from "../js/pairwise-rotation-envelope-v2.mjs";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 const secret = "A".repeat(43);
@@ -32,6 +32,7 @@ test("pairwise Inbox fetch persists raw envelopes and defers decryption from tra
   assert.equal(inbox[0].sender_seq, "9876543");
   assert.deepEqual(inbox[0].payload, { ...envelope, push_permission_ciphertext: "v2.x." + "A".repeat(86) });
   assert.equal(inbox[0].push_permission_ciphertext, "v2.x." + "A".repeat(86));
+  assert.deepEqual(extractPairwiseCryptoEnvelopeV2(inbox[0].payload), envelope);
   assert.equal(inbox[0].message, undefined);
   assert.deepEqual(await decryptPairwiseInboxRowV2(contact, inbox[0]), message);
   assert.doesNotMatch(JSON.stringify(inbox[0]), /A to B|m-a1/);
