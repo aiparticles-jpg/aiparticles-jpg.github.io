@@ -245,7 +245,7 @@ async function dumpFailure(pages, pageErrors, rtpSnapshots) {
                 display_name: item.display_name,
                 local_is_canonical_a: item.local_is_canonical_a,
                 invitation_key_hash: item.invitation_key_hash,
-                shared_secret_present: typeof item.shared_secret === "string",
+                current_outgoing_secret_present: typeof item.current_outgoing_secret === "string",
                 permission_ciphertext_present: typeof item.permission_ciphertext === "string",
                 last_interaction_at: item.last_interaction_at || null
               }));
