@@ -137,6 +137,7 @@ function makeValidateContext({ existingContact = null } = {}) {
     updateImportContactButton: () => {},
     clearInlineStatus: () => {},
     setInlineStatus: (_el, message) => ui.statuses.push(message),
+    setContactNameStatus: (_message, _error = false) => {},
     formatPairwiseContactError: (_error, fallback) => fallback,
     updateResponseDisplayNameSection: () => {},
     refreshContactNameState: async () => { context.matchingPairwiseContact = existingContact; },
