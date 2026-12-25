@@ -285,7 +285,6 @@ begin
     )
     returning * into v_pair;
     v_pair_created := true;
-  end if;
   v_actual_redeemer_surrogate := case
     when v_owner = v_pair.user_a then v_pair.user_b_surrogate_for_a
     else v_pair.user_a_surrogate_for_b
