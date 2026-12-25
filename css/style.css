@@ -1326,3 +1326,21 @@ html, body, .shell{
 .diagnostic-screen-content .service-status-note{display:block;margin:2px 0 0;color:var(--muted);font-size:10px;line-height:1.4}
 .diagnostic-screen-content .microphone-devices-panel{margin-top:4px}
 .diagnostic-screen-content .camera-devices-list{margin-top:6px}
+
+
+/* Explicit typography baseline for native controls in Chromium and Firefox. */
+button,
+input,
+select,
+textarea {
+  font-family: 'DM Sans', sans-serif;
+  font-kerning: normal;
+  font-synthesis: none;
+}
+
+/* Payload editors intentionally use a monospace face for readable codes/logs. */
+.contact-tools textarea,
+.invite-tools textarea,
+.invite-generator textarea {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
