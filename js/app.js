@@ -422,7 +422,7 @@ function updateCallVideoStage(){
   remoteTracks:remoteTracks.map(track=>({id:track.id,readyState:track.readyState,muted:track.muted,enabled:track.enabled})),
   videoTransceiverCount:videoTransceivers.length,videoTransceivers,
   decision:{remoteActive,stageVisible,remoteElementVisible:remoteActive,placeholderVisible:!remoteActive,localElementVisible:localActive},
-  element:{readyState:els.remoteVideo.readyState,paused:els.remoteVideo.paused,videoWidth:els.remoteVideo.videoWidth,videoHeight:els.remoteVideo.videoHeight,currentTime:Number(els.remoteVideo.currentTime.toFixed(2)),totalVideoFrames:quality?.totalVideoFrames??null,srcObjectPresent:!!remoteStream}
+  element:{readyState:els.remoteVideo.readyState,paused:els.remoteVideo.paused,videoWidth:els.remoteVideo.videoWidth,videoHeight:els.remoteVideo.videoHeight,srcObjectPresent:!!remoteStream}
  };
  const signature=JSON.stringify(videoState);
  if(signature!==lastCallVideoStageDiagnosticSignature){lastCallVideoStageDiagnosticSignature=signature;debug("[video-stage] decision changed: "+signature);}
