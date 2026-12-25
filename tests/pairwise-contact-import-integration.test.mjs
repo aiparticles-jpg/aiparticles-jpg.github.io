@@ -488,3 +488,15 @@ test("actual app import accepts an empty name and defers its generated name to l
   assert.equal(ui.saved.length, 1);
   assert.equal(ui.saved[0].displayName, "");
 });
+
+
+test("actual app import forwards the responder's public display name separately from the local contact label", async () => {
+  const newContact = { contact_surrogate: "new-surrogate", local_is_canonical_a: false, current_outgoing_secret: "N".repeat(43) };
+  const { context, ui } = makeImportContext({ contacts: [], redeemedContact: newContact, name: "Как я назову собеседника" });
+  context.els.responseDisplayName = { value: "Имя для собеседника" };
+  context.saveImportedPairwiseContact = async (...args) => { ui.saveArgs = args; };
+  await runInContext(importSource, context, "importContactFromInput()");
+  assert.equal(ui.saveArgs?.[3], "Имя для собеседника",
+    "the response display name must reach the link-message builder independently of the local contact label");
+  assert.equal(ui.saveArgs?.[1], "Как я назову собеседника");
+});
