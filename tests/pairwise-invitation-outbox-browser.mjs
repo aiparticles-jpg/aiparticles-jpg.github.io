@@ -69,6 +69,12 @@ try {
       .find(item => item.invitation_id === invitation.invitation_id);
     const envelope = submitted?.p_payload;
     const senderSeq = String(submitted?.p_sender_seq);
+    const receivedRotationHeader = await rotation.decryptPairwiseRotationHeaderV2({
+      sharedSecret: invitation.invitation_id,
+      localIsCanonicalA: true,
+      senderSeq,
+      envelope
+    });
     const serverPermissionCiphertext = "v2.x." + "A".repeat(86);
     const inboxRows = await client.fetchPairwiseInboxV2({
       rpc: async (name, args) => {
@@ -106,16 +112,15 @@ try {
       transportPermissionPreserved: inboxRows[0].push_permission_ciphertext === serverPermissionCiphertext,
       contactResolved: resolvedContact.contact_surrogate === saved.contact_surrogate,
       resolvedRole: resolvedContact.local_is_canonical_a,
-      peerRotationKeyPresent: typeof resolvedContact.peer_rsa_public_key === "string" &&
-        resolvedContact.peer_rsa_public_key !== creatorInvitation.creator_public_key,
+      peerRotationKeyPresent: resolvedContact.peer_rsa_public_key === receivedRotationHeader.new_public_key,
       resolverDiagnosticsCount: resolverDiagnostics.length,
       invitationId: invitation.invitation_id,
       messageType: message.type,
       messageBody: message.body,
       creatorPrivateKeyPersisted: creatorInvitation.creator_private_key?.type === "private",
-      rotationTimestampPersisted: Number.isSafeInteger(finalContact.shared_secret_created_at),
-      rotationFinalized: finalContact.outgoing_rotation_required === false &&
-        !finalContact.pending_rotation_header
+      creatorOutgoingRotationStillRequired: finalContact.outgoing_rotation_required === true &&
+        !finalContact.pending_rotation_header &&
+        finalContact.shared_secret_created_at == null
     };
   });
 
@@ -134,8 +139,7 @@ try {
   assert.equal(result.messageType, "PAIRWISE_CONTACT_LINKED");
   assert.deepEqual(result.messageBody, { invitation_id: result.invitationId });
   assert.equal(result.creatorPrivateKeyPersisted, true);
-  assert.equal(result.rotationTimestampPersisted, true);
-  assert.equal(result.rotationFinalized, true);
+  assert.equal(result.creatorOutgoingRotationStillRequired, true);
   console.log("PASS: invitation redemption -> IndexedDB -> real Outbox preparation -> production unknown-sender resolver -> production Inbox decrypt");
 } finally {
   await browser.close();
