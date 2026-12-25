@@ -115,7 +115,7 @@ try {
       resolverDiagnosticsCount: resolverDiagnostics.length,
       invitationId: invitation.invitation_id,
       messageType: message.type,
-      messageBody: message.body,
+      messageBody: message.body,\n      resolvedDisplayName: finalContact.display_name,
       creatorPrivateKeyPersisted: creatorInvitation.creator_private_key?.type === "private",
       creatorOutgoingRotationStillRequired: finalContact.outgoing_rotation_required === true &&
         !finalContact.pending_rotation_header &&
@@ -138,7 +138,7 @@ try {
   assert.equal(result.peerRotationKeyPresent, true);
   assert.ok(result.resolverDiagnosticsCount >= 2);
   assert.equal(result.messageType, "PAIRWISE_CONTACT_LINKED");
-  assert.deepEqual(result.messageBody, { invitation_id: result.invitationId });
+  assert.deepEqual(result.messageBody, { invitation_id: result.invitationId, display_name: "Имя для собеседника" });\n  assert.equal(result.resolvedDisplayName, "Имя для собеседника");
   assert.equal(result.creatorPrivateKeyPersisted, true);
   assert.equal(result.creatorOutgoingRotationStillRequired, true);
   assert.equal(result.creatorInvitationFingerprintStored, true);
