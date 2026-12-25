@@ -1929,6 +1929,7 @@ async function validateContactInvitation(value,source="Ссылка-пригла
   if(revision!==contactInvitationLookupRevision||invitation!==els.contactPackage.value)return false;
   updateResponseDisplayNameSection();await refreshContactNameState();
   if(revision!==contactInvitationLookupRevision||invitation!==els.contactPackage.value)return false;
+  debug("[contact invitation] validation complete; localExisting="+!!matchingPairwiseContact+"; next="+(matchingPairwiseContact?"open_existing_card":"show_name_entry")+".");
   if(matchingPairwiseContact){
    const opened=await openExistingPairwiseContact(matchingPairwiseContact,revision,contact);
    if(!opened)return false;
