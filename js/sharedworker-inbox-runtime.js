@@ -9,7 +9,7 @@ import {
   listIssuedPairwiseInvitations, savePairwiseContact, deletePairwiseContact,
   deleteIssuedPairwiseInvitation, getPairwiseContact, commitPairwiseInboxProcessing,
   listPairwiseContactDeletionOperations, listPairwiseOutboxMessages
-} from "./local-store.js?v=75";
+} from "./local-store.js?v=76";
 import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=33";
 import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=26";
 import {
