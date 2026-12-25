@@ -275,3 +275,8 @@ The recipient Inbox counter is global across a user's contacts and is retained; 
 ### SharedWorker call-state response contract
 
 - GET_PAIRWISE_CALL_STATE replies with a result envelope containing both contactSurrogate and state. The page must validate and restore result.state, not the envelope itself. The app's activation reconciliation explicitly unwraps this field before checking direction, status, call_id, and expires_at.
+
+## Planned follow-ups
+
+- **Firefox video-transceiver investigation:** determine why an incoming-call negotiation in Firefox diagnostics showed two video transceiver entries (`mid=pending` and `mid=1`) while Chrome showed one. Trace transceiver creation, `setRemoteDescription()`, and transceiver binding to establish whether this is an accidental duplicate/extra transceiver or has another legitimate cause. Check the relationship to available camera devices, but do not assume that multiple cameras should create multiple WebRTC transceivers. Confirm the cause before changing call setup or video-stage behavior.
+- **Browser-level latency verification:** verify on Firefox and Chrome that unrelated UI actions remain responsive while Render is unavailable; the implementation changes are already covered by regression tests.
