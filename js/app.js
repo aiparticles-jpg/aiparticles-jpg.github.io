@@ -756,6 +756,7 @@ let remoteAudioDiagnosticTimer=null;
 let lastCallVideoStageDiagnosticSignature=null;
 let remoteVideoFrameWatchStream=null;
 let remoteVideoFrameLastSize=null;
+let remoteVideoFrameWatchStartedAt=0;
 function stopRemoteAudioDiagnostics(){
  if(remoteAudioDiagnosticTimer!==null){clearInterval(remoteAudioDiagnosticTimer);remoteAudioDiagnosticTimer=null}
 }
@@ -771,7 +772,7 @@ function logRemoteAudioPlayback(){
   "; track="+(track?("readyState="+track.readyState+",enabled="+track.enabled+",muted="+track.muted):"none")+
   "; error="+(audio.error?.code||"none"));}
 function watchRemoteVideoFrames(stream){
- remoteVideoFrameWatchStream=stream;remoteVideoFrameLastSize=null;
+ remoteVideoFrameWatchStream=stream;remoteVideoFrameLastSize=null;remoteVideoFrameWatchStartedAt=performance.now();
  const video=els.remoteVideo;
  if(typeof video.requestVideoFrameCallback!=="function"){debug("[video-frame] requestVideoFrameCallback unavailable; use video element events and getStats counters.");return;}
  const observeFrame=(now,metadata)=>{
@@ -780,7 +781,7 @@ function watchRemoteVideoFrames(stream){
   if(remoteVideoFrameLastSize!==size){
    debug("[video-frame] "+(remoteVideoFrameLastSize===null?"first presented frame":"frame dimensions changed")+
     "; size="+size+"; mediaTime="+(Number.isFinite(metadata?.mediaTime)?metadata.mediaTime.toFixed(3):"n/a")+
-    "; presentedFrames="+(Number.isFinite(metadata?.presentedFrames)?metadata.presentedFrames:"n/a")+"; elapsed="+Math.round(now)+"ms.");
+    "; presentedFrames="+(Number.isFinite(metadata?.presentedFrames)?metadata.presentedFrames:"n/a")+"; elapsed="+Math.round(now-remoteVideoFrameWatchStartedAt)+"ms.");
    remoteVideoFrameLastSize=size;
   }
   video.requestVideoFrameCallback(observeFrame);
@@ -1029,7 +1030,7 @@ async function hangup({notifyPeer=true,remote=false,failure=false,reason="unknow
  stopOutgoingCall();stopRemoteAudioDiagnostics();clearIncomingUi();stopRinging();
  if(state.disconnectTimer){clearTimeout(state.disconnectTimer);state.disconnectTimer=null}
  if(state.webrtc){await state.webrtc.close({stopTracks:true});state.webrtc=null}
- els.audio.srcObject=null;els.remoteVideo.srcObject=null;remoteVideoFrameWatchStream=null;remoteVideoFrameLastSize=null;els.localVideo.srcObject=null;updateCallVideoStage();try{if(typeof els.audio.setSinkId==="function")await els.audio.setSinkId("");}catch(error){debug("Не удалось вернуть аудиовыход по умолчанию: "+error.message)}state.speakerOutputId=null;els.pilot.disabled=false;els.transport.textContent="Не выбран";
+ els.audio.srcObject=null;els.remoteVideo.srcObject=null;remoteVideoFrameWatchStream=null;remoteVideoFrameLastSize=null;remoteVideoFrameWatchStartedAt=0;els.localVideo.srcObject=null;updateCallVideoStage();try{if(typeof els.audio.setSinkId==="function")await els.audio.setSinkId("");}catch(error){debug("Не удалось вернуть аудиовыход по умолчанию: "+error.message)}state.speakerOutputId=null;els.pilot.disabled=false;els.transport.textContent="Не выбран";
  state.callStarted=false;state.peerPresent=false;state.answeringCall=false;state.hangingUp=false;
  if(pairwiseCall){
   const outcome=failure?"Неудачный звонок":(!pairwiseHadPeer&&pairwiseWasOutgoing?"Нет ответа":(!pairwiseHadPeer&&pairwiseWasIncoming?"Отклонённый вызов":"Звонок завершён"));
