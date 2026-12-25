@@ -1232,7 +1232,7 @@ function renderContactList(contacts){
 }
 async function refreshContactOptions(selectUserId=""){
  const pairwiseContacts=await getLocalPairwiseContacts();
- let contacts=pairwiseContacts.filter(contact=>typeof contact.shared_secret==="string"&&typeof contact.local_is_canonical_a==="boolean").map(contact=>({user_id:pairwiseUiPeerId(contact.contact_surrogate),name:contact.display_name||"Контакт",pairwise:true,contact_surrogate:contact.contact_surrogate,last_interaction_at:contact.last_interaction_at||contact.updated_at||contact.created_at||null}));
+ let contacts=pairwiseContacts.filter(contact=>typeof contact.current_outgoing_secret==="string"&&typeof contact.local_is_canonical_a==="boolean").map(contact=>({user_id:pairwiseUiPeerId(contact.contact_surrogate),name:contact.display_name||"Контакт",pairwise:true,contact_surrogate:contact.contact_surrogate,last_interaction_at:contact.last_interaction_at||contact.updated_at||contact.created_at||null}));
  const callOverlayOpen=!els.callScreen.classList.contains("hidden");
  const previousPeer=els.peer.value;
  const previousEditName=els.editContactName.value;
@@ -1547,7 +1547,7 @@ async function saveSelectedContactName(){
     contact_surrogate:contact.contact_surrogate,
     display_name:name,
     permission_ciphertext:contact.permission_ciphertext,
-    shared_secret:contact.shared_secret,
+    current_outgoing_secret:contact.current_outgoing_secret,
     local_is_canonical_a:contact.local_is_canonical_a,
    });
   }
@@ -1587,10 +1587,10 @@ async function deleteSelectedContact(){
  let ownInvitationUrlToClear=null;
  try{
   const contact=await getPairwiseContact(contactSurrogate);
-  if(typeof contact?.shared_secret==="string"){
+  if(typeof contact?.current_outgoing_secret==="string"){
    try{
     const ownInvitationUrl=await getMyInvitation();
-    if(ownInvitationUrl&&decodePairwiseInvitationInput(ownInvitationUrl).invitation_id===contact.shared_secret)
+    if(ownInvitationUrl&&decodePairwiseInvitationInput(ownInvitationUrl).invitation_id===contact.current_outgoing_secret)
      ownInvitationUrlToClear=ownInvitationUrl;
    }catch{}
   }
@@ -1598,7 +1598,7 @@ async function deleteSelectedContact(){
    workerBlocked=true;
    await setPairwiseContactDeletionPhase("BEGIN_DELETE_PAIRWISE_CONTACT",contactSurrogate);
   }
-  await deletePairwiseContactInWorker(contactSurrogate,contact?.shared_secret||null,ownInvitationUrlToClear);
+  await deletePairwiseContactInWorker(contactSurrogate,contact?.current_outgoing_secret||null,ownInvitationUrlToClear);
   localDeleted=true;
   workerBlocked=false;
   await refreshContactOptions();
@@ -1684,7 +1684,7 @@ async function saveImportedPairwiseContact(contact,displayName,invitationId){
  const record={contact_surrogate:contact.contact_surrogate,display_name:displayName,
   invitation_hash:invitationHash};
  for(const key of [
-  "permission_ciphertext","shared_secret","local_is_canonical_a","current_outgoing_secret",
+  "permission_ciphertext","current_outgoing_secret","local_is_canonical_a","current_outgoing_secret",
   "peer_proposed_keys","own_rsa_public_key","own_rsa_private_key","own_rsa_private_keys",
   "peer_rsa_public_key","pending_rotation_secret","pending_rotation_header",
   "pending_outgoing_secret","pending_outgoing_rsa_public_key","pending_outgoing_rsa_private_key","outgoing_rotation_required",
@@ -1731,7 +1731,7 @@ async function importContactFromInput(){
   if(localMatches.length>1)throw Error("duplicate_local_pairwise_contact");
   const latestExisting=localMatches[0]||null;
   if(latestExisting)throw Error("pairwise_contact_already_exists");
-  if(typeof contact.shared_secret!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(contact.shared_secret)){
+  if(typeof contact.current_outgoing_secret!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(contact.current_outgoing_secret)){
    throw Error("existing_pairwise_contact_not_found_locally");
   }
   const duplicate=hasPairwiseContactNameConflict(latestContacts,name,contact.contact_surrogate);
@@ -2248,7 +2248,7 @@ function isPairwiseUiPeer(peerId){return typeof peerId==="string"&&/^pairwise:[0
 async function resolvePairwiseUiContact(peerKey){
  if(!isPairwiseUiPeer(peerKey))return null;
  const contact=await getPairwiseContact(peerKey.slice("pairwise:".length));
- if(!contact||typeof contact.shared_secret!=="string"||typeof contact.local_is_canonical_a!=="boolean")return null;
+ if(!contact||typeof contact.current_outgoing_secret!=="string"||typeof contact.local_is_canonical_a!=="boolean")return null;
  return contact;
 }
 const pairwiseCallPushQueues=new Map();
@@ -2290,9 +2290,9 @@ async function setPairwiseContactDeletionPhase(type,contactSurrogate){
   catch(error){clearTimeout(timeout);sharedInboxPublishRequests.delete(requestId);reject(error);}
  });
 }
-async function deletePairwiseContactInWorker(contactSurrogate,sharedSecret=null,ownInvitationUrlToClear=null){
+async function deletePairwiseContactInWorker(contactSurrogate,symmetricKey=null,ownInvitationUrlToClear=null){
  if(!sharedInboxTransportActive||!sharedInboxPort){
-  const deleted=await deletePairwiseContact(contactSurrogate,sharedSecret,ownInvitationUrlToClear);
+  const deleted=await deletePairwiseContact(contactSurrogate,symmetricKey,ownInvitationUrlToClear);
   void startSupabaseInbox().catch(error=>debug("[pairwise deletion] Не удалось запустить синхронизацию Outbox: "+(error.message||String(error))));
   return deleted;
  }
@@ -2300,7 +2300,7 @@ async function deletePairwiseContactInWorker(contactSurrogate,sharedSecret=null,
  return new Promise((resolve,reject)=>{
   const timeout=setTimeout(()=>{sharedInboxPublishRequests.delete(requestId);reject(new Error("SharedWorker не подтвердил удаление контакта."));},30000);
   sharedInboxPublishRequests.set(requestId,{resolve,reject,timeout});
-  try{sharedInboxPort.postMessage({type:"DELETE_PAIRWISE_CONTACT",requestId,contactSurrogate,sharedSecret,ownInvitationUrlToClear,localUserId:state.supabaseUserId});}
+  try{sharedInboxPort.postMessage({type:"DELETE_PAIRWISE_CONTACT",requestId,contactSurrogate,symmetricKey,ownInvitationUrlToClear,localUserId:state.supabaseUserId});}
   catch(error){clearTimeout(timeout);sharedInboxPublishRequests.delete(requestId);reject(error);}
  });
 }
@@ -2347,7 +2347,7 @@ async function requestPairwiseCallStateFromWorker(contactSurrogate){
 }
 async function findPairwiseUiPeerForSurrogate(contactSurrogate){
  const contact=await getPairwiseContact(contactSurrogate);
- return contact?.shared_secret&&typeof contact.local_is_canonical_a==="boolean"?pairwiseUiPeerId(contactSurrogate):"";
+ return contact?.current_outgoing_secret&&typeof contact.local_is_canonical_a==="boolean"?pairwiseUiPeerId(contactSurrogate):"";
 }
 async function releasePairwiseCallOwnership(){
  const call=state.pairwiseCall;
