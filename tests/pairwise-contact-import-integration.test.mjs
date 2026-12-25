@@ -109,6 +109,7 @@ function makeImportContext({ contacts, latestContacts = contacts, redeemedContac
     saveImportedPairwiseContact: async (contact, displayName) => { ui.saved.push({ contact, displayName }); },
     setContactNameStatus: (message, error = false) => { ui.status = message; ui.error = error; },
     updateImportContactButton: () => { ui.buttonUpdates++; },
+    formatPairwiseContactError: (error, fallback) => error?.message === "existing_pairwise_contact_not_found_locally" ? fallback : (error?.message || fallback),
     setInlineStatus: (_element, message, error = false) => { ui.status = message; ui.error = error; }
   };
   return { context, ui };
@@ -234,7 +235,7 @@ test("actual app refuses to save an existing pair when its local E2EE secret is 
   });
   await runInContext(importSource, context, "importContactFromInput()");
   assert.equal(ui.saved.length, 0);
-  assert.match(ui.status, /existing_pairwise_contact_not_found_locally/);
+  assert.equal(ui.status, "Не удалось добавить или обновить контакт. Повторите попытку.");
 });
 
 test("actual app import function refuses a name occupied after redemption and keeps the redeemed result pending", async () => {
@@ -315,7 +316,7 @@ test("contact import screen exposes the agreed controls and wires real input/but
   assert.ok(app.includes('els.contactName.addEventListener("input",()=>{void refreshContactNameState()});'));
   assert.ok(app.includes('els.importContact.addEventListener("click",()=>{void (async()=>{await requestPushPermissionForAction("add_contact");await importContactFromInput()})()});'));
   assert.ok(app.includes('$("update-contact-keep-name").addEventListener("click",()=>{void (async()=>{await requestPushPermissionForAction("update_contact");await importContactFromInput({keepExistingName:true})})()});'));
-  assert.ok(app.includes("els.importContact.disabled=importingContact||!hasInvitation||!name||pairwiseNameConflict"));
+  assert.ok(app.includes("els.importContact.disabled=importingContact||!hasInvitation||pairwiseNameConflict"));
   assert.ok(app.includes('keepNameButton.classList.toggle("hidden",!different)'));
 });
 
@@ -352,4 +353,13 @@ test("issued invitation local contact name is stored and applied when the peer l
   assert.match(runtime, /local-store\.js\?v=81/);
   assert.match(app, /sharedworker-inbox-runtime\.js\?v=139/);
   assert.match(app, /pairwise-invitation-flow-v2\.mjs\?v=21/);
+});
+
+test("actual app import accepts an empty name and defers its generated name to local save", async () => {
+  const newContact = { contact_surrogate: "new-surrogate", local_is_canonical_a: false, shared_secret: "N".repeat(43) };
+  const { context, ui } = makeImportContext({ contacts: [], redeemedContact: newContact, name: "" });
+  await runInContext(importSource, context, "importContactFromInput()");
+  assert.equal(ui.redemptionCalls, 1);
+  assert.equal(ui.saved.length, 1);
+  assert.equal(ui.saved[0].displayName, "");
 });
