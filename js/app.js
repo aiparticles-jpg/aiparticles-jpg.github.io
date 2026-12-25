@@ -1711,18 +1711,18 @@ async function saveImportedPairwiseContact(contact,displayName,invitationId){
  if(item)openContactScreen(item,false,{returnTo:"main"});
  else debug("Pairwise-контакт сохранён, но карточку не удалось открыть автоматически.");
 }
-async function openExistingPairwiseContact(contact){
- if(!contact||typeof contact.contact_surrogate!=="string")throw Error("invalid_existing_pairwise_contact");
- const peerId=pairwiseUiPeerId(contact.contact_surrogate);
- await refreshContactOptions(peerId);
- const item=Array.from(els.contactList.querySelectorAll(".contact-list-item[data-peer]")).find(node=>node.dataset.peer===peerId);
- if(!item)throw Error("pairwise_existing_contact_local_state_missing");
- closeAddContactScreen();
- openContactScreen(item,false,{returnTo:"main"});
- clearError();
- debug("Открыта карточка уже существующего Pairwise v2 контакта: "+contact.contact_surrogate.slice(0,12)+"…");
-}
 async function importContactFromInput(){
+ const openExistingPairwiseContact=async contact=>{
+  if(!contact||typeof contact.contact_surrogate!=="string")throw Error("invalid_existing_pairwise_contact");
+  const peerId=pairwiseUiPeerId(contact.contact_surrogate);
+  await refreshContactOptions(peerId);
+  const item=Array.from(els.contactList.querySelectorAll(".contact-list-item[data-peer]")).find(node=>node.dataset.peer===peerId);
+  if(!item)throw Error("pairwise_existing_contact_local_state_missing");
+  closeAddContactScreen();
+  openContactScreen(item,false,{returnTo:"main"});
+  clearError();
+  debug("Открыта карточка уже существующего Pairwise v2 контакта: "+contact.contact_surrogate.slice(0,12)+"…");
+ };
  if(importingContact)return;
  importingContact=true;updateImportContactButton();
  try{
