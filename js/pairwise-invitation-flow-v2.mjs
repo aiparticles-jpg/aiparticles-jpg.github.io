@@ -131,6 +131,7 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
     pending_outgoing_secret: rotation.sharedSecret,
     pending_outgoing_rsa_public_key: rotation.newPublicKey,
     pending_outgoing_rsa_private_key: rotation.newPrivateKey,
+    outgoing_rotation_required: true,
     ...(redemption.permission_ciphertext ? { permission_ciphertext: redemption.permission_ciphertext } : {}),
     ...(typeof displayName === "string" && displayName ? { display_name: displayName } : {})
   });
