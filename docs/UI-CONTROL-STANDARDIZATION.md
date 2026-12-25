@@ -30,6 +30,18 @@ This standard applies to native interactive controls used by the application: `b
 - Use the same mobile viewport for Chromium and Firefox. Wait for the application boot marker, then open the Add Contact screen through its actual visible Add Contact action, then enter a syntactically valid invitation through the real textarea input event so the name-entry section appears through application logic. The test stubs only the remote invitation-preview response as a new/unredeemed invitation; it does not force visibility by editing screen or control classes. Explicitly load `700 13px DM Sans`, then wait for `document.fonts.ready` and record the loaded font faces before measuring so a temporary fallback-font flash or a failed webfont request is not mistaken for stable browser geometry. Reveal the optional response-name checkbox by entering a name in its real input. Measure the visible back button, Paste button, invitation textarea, contact-name input, response-name input, checkbox, and disabled primary action. The primary action's disabled property is set explicitly after the real form flow to measure its disabled appearance; wait for the 150ms CSS background transition to finish before sampling the computed disabled colors. Compare computed font family, font size, line height, weight, letter spacing, padding, border components, radius, and rendered width/height. Allow at most 0.05 CSS px for subpixel geometry rounding; explicitly assert that Paste and QR action buttons have equal widths. The internal peer selector remains excluded because it is not user-visible. The initial Paste/QR row must be measured with both actions visible when the browser supports QR scanning; their widths must be equal regardless of the label's intrinsic text width. Treat any zero-sized target as a fixture error, not as a browser difference.
 - A CSS contract test is not a substitute for a measured cross-browser run. Record browser availability and any unperformed comparison honestly.
 
+## Latest verified measurements
+
+Verified 2026-12-26 with Playwright against Chromium and Firefox using a 360×800 CSS-pixel viewport and device scale factor 2. DM Sans loaded successfully in both engines.
+
+- Paste and QR buttons: each measured 159.50px wide in both browsers. Height was 57.19px in Chromium and 57.20px in Firefox (0.01px difference).
+- Both action buttons occupy equal columns; the different intrinsic Cyrillic text widths do not change the layout.
+- Disabled Add button in both browsers: 328×64px, 14px bold text, 12px 15px padding, 1px border, 11px radius, foreground rgb(196, 207, 221), background rgb(38, 54, 77), opacity 1.
+- Text inputs, invitation textarea, response-name input, checkbox, and back button passed the cross-engine typography and geometry assertions.
+- Cross-browser measurement workflow run 51860471976: passed. Full repository tests and contact-import browser scenarios run 51860620368: passed. Browser/module syntax and Edge Function type checks run 51860620431: passed. GitHub Pages deploy for the disabled-background CSS change run 51860457119: passed.
+
+These results establish parity for the measured Add Contact controls at this mobile viewport; they do not claim that every screen, viewport, operating-system font configuration, or browser version has been exhaustively measured.
+
 ## Non-goals
 
 - No application redesign or global typography redesign.
