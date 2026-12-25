@@ -45,7 +45,8 @@ test("expired outgoing state is persisted as expired and no longer blocks a new 
   assert.equal(expired.call_id, id);
   assert.equal(expirePairwiseCallState(expired, outgoing.expires_at + 1), expired);
   const next = reducePairwiseCallSignal({
-    state: outgoing, type: "call_offer", body: offer(other),
+    state: outgoing, type: "call_offer",
+    body: { ...offer(other), expires_at: outgoing.expires_at + 45_000 },
     localIsCanonicalA: true, now: outgoing.expires_at
   });
   assert.equal(next.action, "ring");
