@@ -39,7 +39,7 @@ This standard applies to native interactive controls used by the application: `b
 ## Implementation
 
 - Added an explicit `DM Sans` typography baseline to `button`, `input`, `select`, and `textarea`, including normal kerning and disabled synthetic font generation.
-- Preserved existing component-specific font sizes, heights, padding, custom select styling, and 18px checkbox styling.
+- Preserved existing component-specific font sizes, input padding, custom select styling, and 18px checkbox styling. The mobile Paste/QR buttons are allowed to grow vertically when the QR label wraps.
 - Preserved the intentional monospace face for invitation payload and diagnostic textareas.
 - Added `tests/ui-control-standardization.test.mjs` to protect the shared typography baseline and the existing select/checkbox sizing rules.
 - The stylesheet contract test checks source-level invariants. The Playwright measurement checks actual visible Add Contact controls in Chromium and Firefox; it is not a claim that every control on every screen has been measured.
