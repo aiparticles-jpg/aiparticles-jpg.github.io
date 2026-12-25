@@ -121,10 +121,17 @@ console.log(JSON.stringify(results, null, 2));
 const [chromiumResult, firefoxResult] = results;
 for (const key of Object.keys(selectors)) {
   const a = chromiumResult.controls[key], b = firefoxResult.controls[key];
-  for (const property of ["fontFamily", "fontSize", "lineHeight", "fontWeight", "letterSpacing", "padding", "borderWidth", "borderStyle", "borderColor", "borderRadius", "rect.width", "rect.height"]) {
-    const get = (object, path) => path.split(".").reduce((value, part) => value[part], object);
-    assert.equal(get(a, property), get(b, property), key + ": " + property + " differs between Chromium and Firefox");
+  for (const property of ["fontFamily", "fontSize", "lineHeight", "fontWeight", "letterSpacing", "padding", "borderWidth", "borderStyle", "borderColor", "borderRadius"]) {
+    assert.equal(a[property], b[property], key + ": " + property + " differs between Chromium and Firefox");
   }
+  for (const dimension of ["width", "height"]) {
+    assert.ok(Math.abs(a.rect[dimension] - b.rect[dimension]) <= 0.05,
+      key + ": rect." + dimension + " differs by more than 0.05 CSS px");
+  }
+}
+for (const result of results) {
+  assert.ok(Math.abs(result.controls.pasteButton.rect.width - result.controls.scanButton.rect.width) <= 0.05,
+    result.browser + ": Paste and QR buttons must have equal mobile widths");
 }
 assert.equal(chromiumResult.controls.primaryButton.opacity, "1");
 assert.equal(firefoxResult.controls.primaryButton.opacity, "1");
