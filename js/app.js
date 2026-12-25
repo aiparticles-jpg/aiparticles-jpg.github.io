@@ -6,7 +6,7 @@ import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=4";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact } from "./pairwise-invitation-flow-v2.mjs?v=17";
 import { loginOneSignalUser, getOneSignalPushDiagnostics, getOneSignalSubscriptionId, prepareOneSignalPushSubscription, enableOneSignalPush } from "./onesignal.js?v=13";
 import { registerOwnSignedEncryptedPushTarget, getCachedOwnSignedEncryptedPushTarget } from "./signed-encrypted-push-target-client.mjs?v=3";
-import { getSupabaseIdentity, getSupabaseClient, submitSupabaseDiagnosticSnapshot } from "./supabase-client.js?v=21";
+import { getSupabaseIdentity, getSupabaseClient, submitSupabaseDiagnosticSnapshot } from "./supabase-client.js?v=22";
 import { collectKeyInventory, fingerprintKeyMaterial } from "./key-diagnostics.mjs?v=3";
 import { createPairwiseCallSignalingTransport } from "./pairwise-call-signaling-v2.mjs?v=2";
 import { normalizePairwiseContactName, resolvePairwiseContactNameState, choosePairwiseContactDisplayName, hasPairwiseContactNameConflict } from "./pairwise-contact-name-domain.mjs?v=3";
@@ -1993,8 +1993,8 @@ async function uploadAccumulatedDiagnostics(){
   const result=await submitSupabaseDiagnosticSnapshot({
    captured_at:capturedAt,app_version:appVersion,metadata,app_log_entries:appLogEntries,service_worker_log_entries:serviceWorkerLogEntries
   });
-  if(status)status.textContent="Диагностика отправлена в Supabase. Запись: "+result.id+".";
-  debug("Диагностическая сессия отправлена в Supabase; id="+result.id+"; app_log="+appLog.length+" символов; service_worker_log="+serviceWorkerLog.length+" символов.");
+  if(status)status.textContent="Диагностика отправлена в Supabase: "+result.chunk_count+" чанков; записи "+result.ids.join(", ")+ ".";
+  debug("Диагностика отправлена в Supabase; chunks="+result.chunk_count+"; records="+result.ids.join(", ")+"; app_log="+appLog.length+" символов; service_worker_log="+serviceWorkerLog.length+" символов.");
  }catch(error){
   const message=String(error?.message||error);
   if(status)status.textContent="Не удалось отправить диагностику в Supabase: "+message;
