@@ -309,7 +309,7 @@ The rotation must obey the active Pairwise v2 durable Outbox contract:
 1. A real message is enqueued through the existing per-contact Outbox. Rotation material and that message's ciphertext become one durable send operation; no independent rotation network request is created.
 2. Before the Outbox item crosses the immutable `sending` boundary, its prepared envelope and the key-transition metadata needed to retry it must be persisted.
 3. Once an item is `sending`, retries reuse the exact same envelope, `sender_seq`, and persisted push target. An ambiguous result must never trigger re-encryption or key regeneration.
-4. The local outgoing key transition and pending-rotation bookkeeping must be crash-safe relative to the durable Outbox item. The feature-branch implementation must be audited against the current `pending → preparing → sending → acknowledged/deleted` lifecycle before integration.
+4. The local outgoing key transition and pending-rotation bookkeeping are persisted before the prepared envelope and before the `preparing → sending` boundary. The implementation reuses a still-fresh pending key after a deterministic rejection and replaces an unsent candidate if the local rotation interval has elapsed.
 5. On acknowledgement, pending rotation bookkeeping can be finalized and superseded key material retired only when no retry or inbound processing can still require it.
 6. On receive, applying the authenticated inbound-key transition, advancing the inner sender sequence, and removing the pending Inbox row must remain one atomic local transaction (or the existing equivalent transaction boundary).
 
@@ -317,9 +317,9 @@ The creator's invitation private key is moved into the newly authenticated conta
 
 ### Port implementation status
 
-The first integration pass uses `outgoing_rotation_required` to mark the invitation-derived bootstrap key as stale. It causes rotation to be prepared with the first real outgoing message and is cleared only after the server acknowledges that Outbox item. This is only the bootstrap rotation step. The periodic 24-hour schedule is not yet implemented; it must be based on the agreed local `shared_secret_created_at` semantics and must not use server acknowledgement time as a substitute.
+The Outbox message-preparation function now evaluates both bootstrap and periodic rotation. The invitation-derived bootstrap key is marked stale by `outgoing_rotation_required`; the first real outgoing message rotates it. Each generated outgoing key records `shared_secret_created_at` immediately, and subsequent real outgoing messages rotate when the local 24-hour interval has elapsed. The timestamp is never set from acknowledgement time. A definitive rejection returns the item to preparation and re-evaluates the interval; an ambiguous send remains immutable.
 
-In the `pairwise-rotation-port` branch, the pure cryptographic/key-state modules, encrypted invitation bootstrap, durable outgoing rotation integration, and atomic incoming transition have been ported into the current `main` architecture. The automated run currently passes all 209 Node tests plus the Chromium UI and IndexedDB browser scenarios. This is not yet a two-device end-to-end acceptance test. Periodic timing, safe retirement of old RSA material, and the full end-to-end matrix remain outstanding. Nothing from this branch has been merged into or deployed from `main`.
+In the `pairwise-rotation-port` branch, the pure cryptographic/key-state modules, encrypted invitation bootstrap, durable outgoing rotation integration, periodic 24-hour timing, and atomic incoming transition have been ported into the current `main` architecture. The existing automated suite previously passed 209 Node tests plus Chromium UI and IndexedDB browser scenarios; the added timing/re-preparation coverage still needs a fresh workflow run. This is not yet a two-device end-to-end acceptance test. Safe retirement of old RSA material and the full end-to-end matrix remain outstanding. Nothing from this branch has been merged into or deployed from `main`.
 
 ### Invitation payload integration
 
@@ -337,7 +337,7 @@ Do not restore the old UUID-era rotation protocol or its `rotation_request` / re
 2. **Invitation bootstrap:** add the creator public key to the encrypted invitation payload and persist the creator private key locally. Verify create, preview, redemption, and existing-pair/update behavior end to end.
 3. **Durable outgoing rotation:** integrate preparation with the current SharedWorker-owned Outbox. Persist the rotation header, new outgoing key, and exact envelope consistently with the current Outbox state machine; prove ambiguous retry reuses identical ciphertext and sequence.
 4. **Incoming rotation:** integrate peer-key unwrapping and inbound queue advancement with current Inbox processing. Keep the key transition, inner sequence advancement, and Inbox-row completion atomic.
-5. **Retirement and timing:** implement 24-hour per-direction timing and safe retirement of obsolete RSA/symmetric material. Verify recovery after reload, multiple tabs, sleep, and interrupted sends.
+5. **Retirement and recovery:** verify safe retirement of obsolete RSA/symmetric material and recovery after reload, multiple tabs, sleep, and interrupted sends. The local 24-hour outgoing-key timing is implemented and covered by browser-level re-preparation tests; it still needs the full two-device acceptance matrix.
 6. **End-to-end verification:** test both directions, first post-redemption message, simultaneous independent rotations, retries, offline/reconnect, duplicate delivery, contact deletion, and browser reload. Only after all required checks pass may the implementation be considered for merge/deployment.
 
 No database schema, SQL function, RPC, Edge Function, or server protocol change is implied by this architecture section. Any such change requires a separate explicit review and agreement.
