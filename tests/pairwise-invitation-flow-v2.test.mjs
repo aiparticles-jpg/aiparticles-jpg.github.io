@@ -93,10 +93,12 @@ assert.equal(JSON.stringify(calls[1].args.body).includes(invitation.invitation_i
 assert.equal(JSON.stringify(redeemed).includes("user_id"), false);
 
 const { invitation: repeatInvitation } = await createInvite();
+const repeatInvitationHash = await hashPairwiseInvitationId(repeatInvitation.invitation_id);
 const existing = {
   contact_surrogate: surrogate,
   local_is_canonical_a: true,
   shared_secret: "B".repeat(43),
+  invitation_hash: repeatInvitationHash,
   own_rsa_public_key: "existing-public-key-marker"
 };
 const existingCalls = [];
@@ -107,9 +109,9 @@ const existingSupabase = { functions: { invoke: async (name, args) => {
 await assert.rejects(resolveRedeemedPairwiseContact(
   existingSupabase, repeatInvitation, "Renamed", [existing]
 ), /pairwise_contact_already_exists/);
-assert.equal(existingCalls.length, 1, "an existing pair must be rejected during preview, before redemption");
+assert.equal(existingCalls.length, 0, "a locally known invitation fingerprint must reject the repeat before any server request");
 
-const rotatedInvitationHash = await hashPairwiseInvitationId(repeatInvitation.invitation_id);
+const rotatedInvitationHash = repeatInvitationHash;
 const rotatedExisting = { ...existing, shared_secret: "C".repeat(43), invitation_hash: rotatedInvitationHash };
 const consumedInviteCalls = [];
 await assert.rejects(resolveRedeemedPairwiseContact({
