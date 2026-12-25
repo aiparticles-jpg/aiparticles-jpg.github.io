@@ -58,12 +58,21 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
     Array.isArray(contact?.invitation_hashes) && contact.invitation_hashes.includes(invitationHash)
   )) fail("pairwise_contact_already_exists");
 
-  // An invitation may create a pair only once. Existing pairs are rejected.
+  // Preview identifies an existing server pair without consuming the invitation.
   const previewSurrogate = await inspectPairwiseInvitation(supabase, invitation);
   if (previewSurrogate !== null && !SURROGATE_RE.test(previewSurrogate)) {
     fail("invalid_pairwise_invitation_preview");
   }
-  if (previewSurrogate !== null) fail("pairwise_contact_already_exists");
+  if (previewSurrogate !== null) {
+    const existing = localContacts.find(contact => contact?.contact_surrogate === previewSurrogate);
+    if (!existing) fail("pairwise_existing_contact_local_state_missing");
+    const association = await redeemExistingPairwiseInvitation(supabase, invitation, existing);
+    return Object.freeze({
+      contact_surrogate: association.contact_surrogate,
+      invitation_hash: association.invitation_hash,
+      pair_created: false
+    });
+  }
 
   // The public key is carried only inside an authenticated encrypted payload
   // in the invitation fragment. Supabase receives neither key nor plaintext payload.
@@ -78,9 +87,16 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
       typeof redemption.pair_created !== "boolean") {
     fail("invalid_resolved_pairwise_contact");
   }
-  if (!redemption.pair_created || !creatorPublicKey) {
-    fail("pairwise_contact_already_exists");
+  if (!redemption.pair_created) {
+    const existing = localContacts.find(contact => contact?.contact_surrogate === redemption.contact_surrogate);
+    if (!existing) fail("pairwise_existing_contact_local_state_missing");
+    return Object.freeze({
+      contact_surrogate: existing.contact_surrogate,
+      invitation_hash: invitationHash,
+      pair_created: false
+    });
   }
+  if (!creatorPublicKey) fail("invalid_resolved_pairwise_contact");
   const bootstrap = invitation.invitation_id;
   return Object.freeze({
     contact_surrogate: redemption.contact_surrogate,
