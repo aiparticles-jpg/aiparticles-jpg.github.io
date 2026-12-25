@@ -35,6 +35,7 @@ async function measure(name, browserType) {
     await page.locator("#add-contact-fab").waitFor({ state: "visible", timeout: 20000 });
     await page.locator("#add-contact-fab").click();
     await page.locator("#add-contact-screen").waitFor({ state: "visible", timeout: 10000 });
+    await page.evaluate(() => document.fonts.ready);
 
     const readControls = async requested => page.evaluate(requested => Object.fromEntries(Object.entries(requested).map(([key, selector]) => {
       const el = document.querySelector(selector);
