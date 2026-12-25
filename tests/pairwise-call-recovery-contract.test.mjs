@@ -16,6 +16,8 @@ test("incoming call UI is restored from the latest SharedWorker call state on ac
   assert.match(app, /pairwiseOutboxNotificationQueue=pairwiseOutboxNotificationQueue\.then\(async\(\)=>/);
   assert.match(app, /async function requestPairwiseCallStateFromWorker\(contactSurrogate\)/);
   assert.match(app, /async function reconcileIncomingPairwiseCall\(reason\)/);
+  assert.match(app, /const callState=callStateResult\?\.state\|\|null/);
+  assert.match(app, /isRestorableIncomingCallState\(callState,Date\.now\(\)\)/);
   assert.match(app, /isRestorableIncomingCallState\(callState,Date\.now\(\)\)/);
   assert.match(app, /reconcileIncomingPairwiseCall\("visibilitychange"\)/);
   assert.match(app, /reconcileIncomingPairwiseCall\("pageshow"\)/);
