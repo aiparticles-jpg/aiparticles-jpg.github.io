@@ -1,10 +1,10 @@
--- Transactional integration test for random 64-bit aliases and repeat invitation reuse.
+-- Transactional integration test for random 64-bit aliases and rejection of repeat invitations.
 -- All test writes are rolled back by the sentinel exception below.
 do $test$
 declare
  v_owner uuid; v_redeemer uuid; v_token text; v_second_token text;
  v_hash bytea; v_second_hash bytea; v_payload jsonb; v_prepared jsonb;
- v_result record; v_second_result record; v_preview text; v_count bigint;
+ v_result record; v_preview text; v_count bigint;
 begin
  begin
   select a.id,b.id into v_owner,v_redeemer from auth.users a cross join auth.users b
@@ -37,15 +37,21 @@ begin
   insert into private.pairwise_invitation_bindings(token_hash,owner_id,invitation_payload)
    values(v_second_hash,v_owner,jsonb_build_object('test_marker','repeat'));
   select count(*) into v_count from private.pairwise_contacts where user_a=least(v_owner,v_redeemer) and user_b=greatest(v_owner,v_redeemer);
-  select * into v_second_result from public.redeem_pairwise_invitation_for_service_v2(v_second_token,v_redeemer);
-  if v_second_result.contact_surrogate<>v_result.contact_surrogate or
-     v_second_result.redeemer_surrogate_for_owner<>v_result.redeemer_surrogate_for_owner then
-    raise exception 'repeat_invitation_changed_aliases';
+  v_preview:=public.inspect_pairwise_invitation_for_service_v1(v_second_token,v_redeemer);
+  if v_preview is distinct from v_result.contact_surrogate then raise exception 'existing_pair_preview_missing_or_wrong'; end if;
+  begin
+   perform * from public.redeem_pairwise_invitation_for_service_v2(v_second_token,v_redeemer);
+   raise exception 'repeat_redemption_should_have_failed';
+  exception when sqlstate 'P0001' then
+   if sqlerrm<>'pairwise_contact_already_exists' then raise; end if;
+  end;
+  if not exists(select 1 from private.pairwise_invitation_bindings where token_hash=v_second_hash) then
+   raise exception 'rejected_invitation_was_consumed';
   end if;
-  if (select invitation_key_hash from private.pairwise_contacts where user_a=least(v_owner,v_redeemer)
-    and user_b=greatest(v_owner,v_redeemer))<>encode(v_hash,'hex') then raise exception 'repeat_invitation_changed_original_secret_hash'; end if;
   if (select count(*) from private.pairwise_contacts where user_a=least(v_owner,v_redeemer)
-    and user_b=greatest(v_owner,v_redeemer))<>v_count then raise exception 'repeat_invitation_created_duplicate'; end if;
+    and user_b=greatest(v_owner,v_redeemer))<>v_count then raise exception 'repeat_redemption_changed_pair_count'; end if;
+  if (select invitation_key_hash from private.pairwise_contacts where user_a=least(v_owner,v_redeemer)
+    and user_b=greatest(v_owner,v_redeemer))<>encode(v_hash,'hex') then raise exception 'repeat_redemption_changed_original_secret_hash'; end if;
   raise exception 'pairwise_random_surrogate_test_rollback';
  exception when sqlstate 'P0001' then
   if sqlerrm<>'pairwise_random_surrogate_test_rollback' then raise; end if;
