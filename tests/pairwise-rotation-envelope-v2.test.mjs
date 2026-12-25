@@ -24,17 +24,17 @@ const message = { type: "text", seq: "17", body: { message_id: "m-17", text: "he
 
 test("ordinary Pairwise v2 envelope authenticates sender_seq and direction", async () => {
   const envelope = await encryptPairwiseRotationEnvelopeV2({
-    sharedSecret: bootstrap, localIsCanonicalA: true, message, senderSeq: "987"
+    symmetricKey: bootstrap, localIsCanonicalA: true, message, senderSeq: "987"
   });
   assert.deepEqual(Object.keys(envelope).sort(), ["data", "v"]);
   assert.deepEqual(await decryptPairwiseRotationBodyV2({
-    sharedSecret: bootstrap, localIsCanonicalA: false, senderSeq: "987", envelope
+    symmetricKey: bootstrap, localIsCanonicalA: false, senderSeq: "987", envelope
   }), message);
   await assert.rejects(decryptPairwiseRotationBodyV2({
-    sharedSecret: bootstrap, localIsCanonicalA: false, senderSeq: "988", envelope
+    symmetricKey: bootstrap, localIsCanonicalA: false, senderSeq: "988", envelope
   }));
   await assert.rejects(decryptPairwiseRotationBodyV2({
-    sharedSecret: bootstrap, localIsCanonicalA: true, senderSeq: "987", envelope
+    symmetricKey: bootstrap, localIsCanonicalA: true, senderSeq: "987", envelope
   }));
 });
 
@@ -47,8 +47,8 @@ test("rotation header uses prior key while body uses new key", async () => {
     new_public_key: material.newPublicKey
   };
   const envelope = await encryptPairwiseRotationEnvelopeV2({
-    sharedSecret: material.sharedSecret,
-    rotationSecret: bootstrap,
+    symmetricKey: material.symmetricKey,
+    previousSymmetricKey: bootstrap,
     rotationHeader,
     localIsCanonicalA: true,
     senderSeq: "1001",
@@ -57,22 +57,22 @@ test("rotation header uses prior key while body uses new key", async () => {
   validatePairwiseRotationEnvelopeV2(envelope);
   assert.deepEqual(Object.keys(envelope).sort(), ["data", "rotation", "v"]);
   const openedHeader = await decryptPairwiseRotationHeaderV2({
-    sharedSecret: bootstrap, localIsCanonicalA: false, senderSeq: "1001", envelope
+    symmetricKey: bootstrap, localIsCanonicalA: false, senderSeq: "1001", envelope
   });
   assert.deepEqual(openedHeader, rotationHeader);
   const unwrapped = await unwrapPairwiseRotationKey(recipientRsa.privateKey, openedHeader.wrapped_symmetric_key);
-  assert.equal(unwrapped, material.sharedSecret);
+  assert.equal(unwrapped, material.symmetricKey);
   assert.deepEqual(await decryptPairwiseRotationBodyV2({
-    sharedSecret: unwrapped, localIsCanonicalA: false, senderSeq: "1001", envelope
+    symmetricKey: unwrapped, localIsCanonicalA: false, senderSeq: "1001", envelope
   }), message);
   await assert.rejects(decryptPairwiseRotationBodyV2({
-    sharedSecret: bootstrap, localIsCanonicalA: false, senderSeq: "1001", envelope
+    symmetricKey: bootstrap, localIsCanonicalA: false, senderSeq: "1001", envelope
   }));
   await assert.rejects(decryptPairwiseRotationHeaderV2({
-    sharedSecret: material.sharedSecret, localIsCanonicalA: false, senderSeq: "1001", envelope
+    symmetricKey: material.symmetricKey, localIsCanonicalA: false, senderSeq: "1001", envelope
   }));
   await assert.rejects(decryptPairwiseRotationBodyV2({
-    sharedSecret: unwrapped, localIsCanonicalA: false, senderSeq: "1002", envelope
+    symmetricKey: unwrapped, localIsCanonicalA: false, senderSeq: "1002", envelope
   }));
   assert.ok(senderRsa.privateKey);
 });
@@ -81,8 +81,8 @@ test("a rotation cannot reuse the currently active symmetric key", async () => {
   const recipient = await createPairwiseRsaKeyPair();
   const material = await createPairwiseRotationMaterial(recipient.publicKey);
   await assert.rejects(encryptPairwiseRotationEnvelopeV2({
-    sharedSecret: bootstrap,
-    rotationSecret: bootstrap,
+    symmetricKey: bootstrap,
+    previousSymmetricKey: bootstrap,
     rotationHeader: {
       wrapped_symmetric_key: material.wrappedSymmetricKey,
       new_public_key: material.newPublicKey
@@ -98,15 +98,15 @@ test("body is cryptographically bound to the exact rotation frame", async () => 
   const material = await createPairwiseRotationMaterial(recipient.publicKey);
   const header = { wrapped_symmetric_key: material.wrappedSymmetricKey, new_public_key: material.newPublicKey };
   const a = await encryptPairwiseRotationEnvelopeV2({
-    sharedSecret: material.sharedSecret, rotationSecret: bootstrap, rotationHeader: header,
+    symmetricKey: material.symmetricKey, previousSymmetricKey: bootstrap, rotationHeader: header,
     localIsCanonicalA: true, senderSeq: "200", message
   });
   const b = await encryptPairwiseRotationEnvelopeV2({
-    sharedSecret: material.sharedSecret, rotationSecret: bootstrap, rotationHeader: header,
+    symmetricKey: material.symmetricKey, previousSymmetricKey: bootstrap, rotationHeader: header,
     localIsCanonicalA: true, senderSeq: "201", message
   });
   await assert.rejects(decryptPairwiseRotationBodyV2({
-    sharedSecret: material.sharedSecret, localIsCanonicalA: false, senderSeq: "200",
+    symmetricKey: material.symmetricKey, localIsCanonicalA: false, senderSeq: "200",
     envelope: { ...a, rotation: b.rotation }
   }));
 });
@@ -131,11 +131,11 @@ test("the complete invitation payload is encrypted and authenticated as one obje
 test("envelope and rotation header reject extra or malformed fields", async () => {
   assert.throws(() => validatePairwiseRotationEnvelopeV2({ v: 2, data: "A".repeat(40), extra: true }));
   await assert.rejects(encryptPairwiseRotationEnvelopeV2({
-    sharedSecret: bootstrap, localIsCanonicalA: true, message, senderSeq: "1",
-    rotationHeader: { wrapped_key: "x", public_key: "y" }, rotationSecret: bootstrap
+    symmetricKey: bootstrap, localIsCanonicalA: true, message, senderSeq: "1",
+    rotationHeader: { wrapped_key: "x", public_key: "y" }, previousSymmetricKey: bootstrap
   }));
   await assert.rejects(encryptPairwiseRotationEnvelopeV2({
-    sharedSecret: bootstrap, localIsCanonicalA: true, message, senderSeq: "9223372036854775808"
+    symmetricKey: bootstrap, localIsCanonicalA: true, message, senderSeq: "9223372036854775808"
   }));
 });
 
