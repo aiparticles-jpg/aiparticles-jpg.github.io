@@ -90,7 +90,7 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
     // first real message is prepared. Outbox creates and advertises the fresh
     // directional key in that message; redemption itself does not pre-generate
     // a candidate that preparation would immediately replace.
-    shared_secret: bootstrap,
+    current_outgoing_secret: bootstrap,
     current_outgoing_secret: bootstrap,
     peer_proposed_keys: [bootstrap],
     peer_rsa_public_key: creatorPublicKey,
