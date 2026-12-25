@@ -6,7 +6,8 @@ import {
   acceptPairwiseInboxTransportRow, listPairwiseInboxPending, deletePairwiseInboxPending,
   addPairwiseConversationEvent, updatePairwiseConversationDeliveryStatus,
   savePairwiseInboxQuarantine, getPairwiseCallState, setPairwiseCallState, savePairwisePushPermission,
-  listIssuedPairwiseInvitations, savePairwiseContact, deletePairwiseContact,\n  deleteIssuedPairwiseInvitation, getPairwiseContact, commitPairwiseInboxProcessing,
+  listIssuedPairwiseInvitations, savePairwiseContact, deletePairwiseContact,
+  deleteIssuedPairwiseInvitation, getPairwiseContact, commitPairwiseInboxProcessing,
   listPairwiseContactDeletionOperations, listPairwiseOutboxMessages
 } from "./local-store.js?v=75";
 import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=33";
@@ -257,25 +258,56 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
   onConversationUpdated: (contactSurrogate, kind) => broadcast("PAIRWISE_CONVERSATION_UPDATED", { contactSurrogate, kind }),
   onDiagnostic: event => broadcast("WORKER_DEBUG", { message: "[Pairwise trace] " + event.event + " " + JSON.stringify(Object.fromEntries(Object.entries(event).filter(([key]) => key !== "event"))) }),
   resolveUnknownContact: resolveUnlinkedPairwiseContact,
-  handleContactLinked: async ({ message, row }) => {
-    broadcast("WORKER_DEBUG", { message: "[Pairwise link] invitation validation started; inbox_seq=" + String(row?.inbox_seq) + "." });
+  handleContactLinked: async ({ message }) => {
     const issued = await listIssuedPairwiseInvitations();
-    const invitationHash = message?.body?.invitation_hash;
-    let valid = false;
-    if (typeof invitationHash === "string" && /^[0-9a-f]{64}$/.test(invitationHash)) {
-      for (const item of issued) {
-        const invitationId = item?.invitation_id;
-        if (typeof invitationId === "string" && /^[A-Za-z0-9_-]{43}$/.test(invitationId) &&
-            await hashPairwiseInvitationId(invitationId) === invitationHash) {
-          valid = true;
-          break;
+    return issued.some(item => item?.invitation_id === message?.body?.invitation_id);
+  },
+  commitAuthenticatedMessage: async ({ contact, message, keyTransition, innerSeq, inboxSeq }) => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const stored = await getPairwiseContact(contact.contact_surrogate);
+      if (!stored) throw new Error("Pairwise contact disappeared before Inbox commit.");
+      const revision = Number.isSafeInteger(stored.key_state_revision) ? stored.key_state_revision : 0;
+      let keyStatePatch = {};
+      if (keyTransition) {
+        const updated = applyPairwiseIncomingKeyTransition(stored, keyTransition);
+        keyStatePatch = {
+          shared_secret: updated.shared_secret,
+          current_outgoing_secret: updated.current_outgoing_secret,
+          peer_proposed_keys: updated.peer_proposed_keys,
+          own_rsa_private_keys: updated.own_rsa_private_keys,
+          own_rsa_public_key: updated.own_rsa_public_key ?? null,
+          own_rsa_private_key: updated.own_rsa_private_key ?? null,
+          peer_rsa_public_key: updated.peer_rsa_public_key ?? null
+        };
+      }
+      try {
+        await commitPairwiseInboxProcessing({
+          contactSurrogate: contact.contact_surrogate,
+          innerSequence: innerSeq,
+          inboxSequence: inboxSeq,
+          keyStatePatch,
+          expectedKeyStateRevision: revision
+        });
+        if (keyTransition) {
+          broadcast("WORKER_DEBUG", { message: "[Pairwise key state] atomically committed authenticated " +
+            (keyTransition.rotation ? "peer rotation" : "message key") +
+            "; contact=" + contact.contact_surrogate.slice(0, 8) + "." });
         }
+        return;
+      } catch (error) {
+        if (String(error?.message || error) !== "pairwise_contact_state_changed" || attempt === 2) throw error;
       }
     }
-    broadcast("WORKER_DEBUG", { message: "[Pairwise link] invitation validation completed; valid=" + String(valid) + "." });
-    return valid;
   },
-  onContactLinked: contactSurrogate => broadcast("PAIRWISE_CONTACT_LINKED", { contactSurrogate })
+  onContactLinked: async ({ contact, invitationId }) => {
+    try {
+      await deleteIssuedPairwiseInvitation(invitationId);
+    } catch (error) {
+      broadcast("WORKER_DEBUG", { message: "[Pairwise link] invitation cleanup failed: " +
+        String(error?.message || error).slice(0, 160) + "." });
+    }
+    broadcast("PAIRWISE_CONTACT_LINKED", { contactSurrogate: contact.contact_surrogate });
+  }
 });
 let pushTargetRequestCounter = 0;
 function requestPairwisePushTarget(preferredPort = null) {
