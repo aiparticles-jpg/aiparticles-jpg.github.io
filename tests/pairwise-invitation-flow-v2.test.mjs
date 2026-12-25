@@ -5,7 +5,7 @@ import {
   encodePairwiseInvitationUrl,
   resolveRedeemedPairwiseContact
 } from "../js/pairwise-invitation-flow-v2.mjs";
-import { createPairwiseInvitation } from "../js/pairwise-identity-client.mjs";
+import { createPairwiseInvitation, hashPairwiseInvitationId } from "../js/pairwise-identity-client.mjs";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 
@@ -108,6 +108,15 @@ await assert.rejects(resolveRedeemedPairwiseContact(
   existingSupabase, repeatInvitation, "Renamed", [existing]
 ), /pairwise_contact_already_exists/);
 assert.equal(existingCalls.length, 1, "an existing pair must be rejected during preview, before redemption");
+
+const rotatedInvitationHash = await hashPairwiseInvitationId(repeatInvitation.invitation_id);
+const rotatedExisting = { ...existing, shared_secret: "C".repeat(43), invitation_hash: rotatedInvitationHash };
+const consumedInviteCalls = [];
+await assert.rejects(resolveRedeemedPairwiseContact({
+  functions: { invoke: async (...args) => { consumedInviteCalls.push(args); throw new Error("invitation_invalid_or_already_used"); } }
+}, repeatInvitation, "Renamed", [rotatedExisting]), /pairwise_contact_already_exists/);
+assert.equal(consumedInviteCalls.length, 0,
+  "a contact must still match its original invitation after its bootstrap secret has rotated");
 
 const payloadParts = invitation.invitation_payload_ciphertext.split(".");
 payloadParts[2] = (payloadParts[2][0] === "A" ? "B" : "A") + payloadParts[2].slice(1);
