@@ -7,7 +7,7 @@ import {
   addPairwiseConversationEvent, updatePairwiseConversationDeliveryStatus,
   savePairwiseInboxQuarantine, getPairwiseCallState, setPairwiseCallState, savePairwisePushPermission,
   listIssuedPairwiseInvitations, savePairwiseContact, deletePairwiseContact,
-  deleteIssuedPairwiseInvitation, getPairwiseContact, commitPairwiseInboxProcessing,
+  getPairwiseContact, commitPairwiseInboxProcessing,
   listPairwiseContactDeletionOperations, listPairwiseOutboxMessages
 } from "./local-store.js?v=76";
 import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=33";
@@ -288,7 +288,9 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
           innerSequence: innerSeq,
           inboxSequence: inboxSeq,
           keyStatePatch,
-          expectedKeyStateRevision: revision
+          expectedKeyStateRevision: revision,
+          invitationIdToDelete: message.type === "PAIRWISE_CONTACT_LINKED"
+            ? message.body?.invitation_id ?? null : null
         });
         if (keyTransition) {
           broadcast("WORKER_DEBUG", { message: "[Pairwise key state] atomically committed authenticated " +
@@ -301,13 +303,7 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
       }
     }
   },
-  onContactLinked: async ({ contact, invitationId }) => {
-    try {
-      await deleteIssuedPairwiseInvitation(invitationId);
-    } catch (error) {
-      broadcast("WORKER_DEBUG", { message: "[Pairwise link] invitation cleanup failed: " +
-        String(error?.message || error).slice(0, 160) + "." });
-    }
+  onContactLinked: async ({ contact }) => {
     broadcast("PAIRWISE_CONTACT_LINKED", { contactSurrogate: contact.contact_surrogate });
   }
 });
