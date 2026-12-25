@@ -115,7 +115,8 @@ try {
       resolverDiagnosticsCount: resolverDiagnostics.length,
       invitationId: invitation.invitation_id,
       messageType: message.type,
-      messageBody: message.body,\n      resolvedDisplayName: finalContact.display_name,\n      resolvedDisplayName: finalContact.display_name,
+      messageBody: message.body,
+      resolvedDisplayName: finalContact.display_name,
       creatorPrivateKeyPersisted: creatorInvitation.creator_private_key?.type === "private",
       creatorOutgoingRotationStillRequired: finalContact.outgoing_rotation_required === true &&
         !finalContact.pending_rotation_header &&
