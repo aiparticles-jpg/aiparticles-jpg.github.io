@@ -15,7 +15,6 @@ async function measure(name, browserType) {
   try {
     const context = await browser.newContext({
       viewport, screen: viewport, deviceScaleFactor: 2, hasTouch: true,
-      isMobile: true
     });
     const page = await context.newPage();
     await page.addInitScript(() => {
@@ -48,7 +47,6 @@ async function measure(name, browserType) {
       }];
     })), selectors);
     assert.equal(controls.primaryButton.opacity, "1", name + ": disabled Add button must remain legible");
-    await page.screenshot({ path: `artifacts/add-contact-${name.toLowerCase()}.png`, fullPage: true });
     await context.close();
     return { browser: name, viewport, deviceScaleFactor: 2, controls };
   } finally { await browser.close(); }
