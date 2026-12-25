@@ -3,7 +3,10 @@ import { mkdir } from "node:fs/promises";
 import { chromium, firefox } from "playwright";
 
 const baseURL = process.env.VOICELINK_BASE_URL || "http://127.0.0.1:4173/";
-const viewport = { width: 360, height: 800 };
+const viewport = {
+  width: Number(process.env.VIEWPORT_WIDTH || 360),
+  height: Number(process.env.VIEWPORT_HEIGHT || 800)
+};
 const screenshotDir = process.env.SCREENSHOT_DIR || "artifacts/ui-control";
 await mkdir(screenshotDir, { recursive: true });
 const initialSelectors = {
