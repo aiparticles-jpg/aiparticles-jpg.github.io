@@ -56,7 +56,7 @@ async function measure(name, browserType) {
       return [key, {
         selector, fontFamily: cs.fontFamily.replaceAll('"', ""), fontSize: cs.fontSize,
         lineHeight: cs.lineHeight, fontWeight: cs.fontWeight, letterSpacing: cs.letterSpacing,
-        padding: cs.padding, border: cs.border, borderRadius: cs.borderRadius,
+        padding: cs.padding, borderWidth: cs.borderTopWidth, borderStyle: cs.borderTopStyle, borderColor: cs.borderTopColor, borderRadius: cs.borderRadius,
         color: cs.color, backgroundColor: cs.backgroundColor, opacity: cs.opacity,
         appearance: cs.appearance,
         rect: { width: +r.width.toFixed(2), height: +r.height.toFixed(2) }
@@ -75,7 +75,7 @@ console.log(JSON.stringify(results, null, 2));
 const [chromiumResult, firefoxResult] = results;
 for (const key of Object.keys(selectors)) {
   const a = chromiumResult.controls[key], b = firefoxResult.controls[key];
-  for (const property of ["fontFamily", "fontSize", "lineHeight", "fontWeight", "letterSpacing", "padding", "border", "borderRadius", "rect.width", "rect.height"]) {
+  for (const property of ["fontFamily", "fontSize", "lineHeight", "fontWeight", "letterSpacing", "padding", "borderWidth", "borderStyle", "borderColor", "borderRadius", "rect.width", "rect.height"]) {
     const get = (object, path) => path.split(".").reduce((value, part) => value[part], object);
     assert.equal(get(a, property), get(b, property), key + ": " + property + " differs between Chromium and Firefox");
   }
