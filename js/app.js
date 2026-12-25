@@ -2209,6 +2209,7 @@ async function releasePairwiseCallOwnership(){
 }
 async function handlePairwiseCallEvent(message){
  if(message?.protocolVersion!==2||!message.contactSurrogate||!message.callId)return;
+ debug("[pairwise call event] action="+message.action+"; event_call_id="+message.callId+"; active_call_id="+String(state.pairwiseCall?.callId||"none")+"; active_role="+String(state.pairwiseCall?.role||"none")+"; status="+String(state.pairwiseCall?.callState?.status||"none")+".");
  if(message.action==="ring"&&!isRestorableIncomingCallState(message.state,Date.now()))return;
  if(["ring","answer","reject","cancel","hangup"].includes(message.action)){
   await touchPairwiseContactActivity(message.contactSurrogate);
