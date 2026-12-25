@@ -19,16 +19,10 @@ try{
  const waitClosed=()=>page.waitForFunction(()=>document.getElementById("add-contact-screen").classList.contains("hidden"));
  // 1. Same identity + same name.
  await setup({contacts:[existing],invitationId:"existing-invite",name:"Дамир"});
- let s=await state();assert.equal(s.label,"Обновить контакт");assert.equal(s.disabled,false);assert.equal(s.keepVisible,false);
- await page.locator("#import-contact").click();await waitClosed();s=await state();
- assert.equal(s.contacts.length,1);assert.equal(s.contacts[0].display_name,"Дамир");assert.equal(s.contacts[0].shared_secret,"existing-invite");assert.equal(s.contacts[0].permission_ciphertext,"encrypted-permission");assert.equal(s.contacts[0].push_bootstrap_sent_at,"already-sent");assert.equal(s.redemptionCalls,0);
- // 2a. Same identity + new name.
+ let s=await state();assert.equal(s.label,"Добавить");assert.equal(s.disabled,true);assert.equal(s.keepVisible,false);assert.equal(s.status,"Этот контакт у вас уже существует.");assert.equal(s.warning,true);assert.equal(s.redemptionCalls,0);assert.equal(s.saveCalls,0);
+ // Existing pair remains blocked even if the user edits the proposed name.
  await setup({contacts:[existing],invitationId:"existing-invite",name:"Новое имя"});
- s=await state();assert.equal(s.keepVisible,true);assert.equal(s.label,"Обновить контакт");
- await page.locator("#import-contact").click();await waitClosed();s=await state();assert.equal(s.contacts.length,1);assert.equal(s.contacts[0].display_name,"Новое имя");
- // 2b. Keep old name.
- await setup({contacts:[existing],invitationId:"existing-invite",name:"Другое имя"});
- await page.locator("#update-contact-keep-name").click();await waitClosed();s=await state();assert.equal(s.contacts.length,1);assert.equal(s.contacts[0].display_name,"Дамир");
+ s=await state();assert.equal(s.disabled,true);assert.equal(s.keepVisible,false);assert.equal(s.status,"Этот контакт у вас уже существует.");assert.equal(s.redemptionCalls,0);assert.equal(s.saveCalls,0);
  // 3. New identity + free name.
  await setup({contacts:[other],name:"",redeemedContact:redeemed});
  s=await state();assert.equal(s.statusHidden,true);assert.equal(s.label,"Добавить");assert.equal(s.disabled,false);
