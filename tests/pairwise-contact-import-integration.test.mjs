@@ -59,6 +59,27 @@ test("actual app refreshContactNameState handles an existing contact without Ref
   assert.equal(ui.error, true);
 });
 
+test("actual app refresh recognizes a contact by its invitation fingerprint after key rotation", async () => {
+  const invitation = { invitation_id: "stable-invitation-for-rotated-contact" };
+  const invitationHash = createHash("sha256").update(invitation.invitation_id).digest("hex");
+  const contact = {
+    contact_surrogate: "rotated-existing-surrogate",
+    display_name: "Дамир",
+    shared_secret: "R".repeat(43),
+    invitation_hash: invitationHash
+  };
+  const { context, ui } = makeRefreshContext({
+    contacts: [contact],
+    state: { existingContact: null, nameConflict: false },
+    invitation
+  });
+  await runInContext(refreshSource, context, "refreshContactNameState()");
+  assert.equal(context.pairwiseNameConflict, true);
+  assert.equal(ui.status, "Этот контакт у вас уже существует.");
+  assert.equal(ui.error, true);
+  assert.equal(ui.debug.length, 0, "a local fingerprint match must not fall through to a failed server preview");
+});
+
 test("actual app refresh resolves an existing pair by server preview when invitation ID changed", async () => {
   const contact = {
     contact_surrogate: "stable-existing-surrogate",
