@@ -58,7 +58,7 @@ export async function createPairwiseRotationMaterial(peerPublicKey) {
     const wrapped = new Uint8Array(await crypto.subtle.encrypt({ name: "RSA-OAEP" }, peerKey, raw));
     const own = await createPairwiseRsaKeyPair();
     return Object.freeze({
-      sharedSecret: encode64url(raw),
+      symmetricKey: encode64url(raw),
       wrappedSymmetricKey: encode64url(wrapped),
       newPublicKey: own.publicKey,
       newPrivateKey: own.privateKey
