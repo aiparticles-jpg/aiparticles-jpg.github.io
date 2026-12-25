@@ -18,8 +18,8 @@ export function validatePairwiseContactLinkedMessage(message, invitationId) {
   const keys = Object.keys(body).sort();
   if (body.invitation_id !== invitationId ||
       (keys.length !== 1 && keys.length !== 2) ||
-      keys[0] !== "invitation_id" ||
-      (keys.length === 2 && keys[1] !== "display_name")) {
+      (keys.length === 1 && keys[0] !== "invitation_id") ||
+      (keys.length === 2 && !(keys[0] === "display_name" && keys[1] === "invitation_id"))) {
     throw new Error("invalid_pairwise_contact_link_message");
   }
   if (Object.prototype.hasOwnProperty.call(body, "display_name")) {
