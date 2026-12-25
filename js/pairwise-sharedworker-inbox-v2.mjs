@@ -122,7 +122,7 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
       const validDisplayName = !hasDisplayName ||
         (typeof body.display_name === "string" && body.display_name.length <= 40 &&
           body.display_name.trim() === body.display_name &&
-          !/[\\u0000-\\u001f\\u007f]/.test(body.display_name));
+          !/[\u0000-\u001f\u007f]/.test(body.display_name));
       if ((keys.length !== 1 && !hasDisplayName) ||
           (keys.length === 1 && keys[0] !== "invitation_id") ||
           typeof body.invitation_id !== "string" ||
