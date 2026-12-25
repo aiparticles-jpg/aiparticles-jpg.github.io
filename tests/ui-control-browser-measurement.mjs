@@ -37,7 +37,10 @@ async function measure(name, browserType) {
     await page.goto(baseURL, { waitUntil: "networkidle", timeout: 30000 }).catch(async () => {
       await page.goto(baseURL, { waitUntil: "domcontentloaded", timeout: 30000 });
     });
-    await page.evaluate(async () => {\n      document.querySelectorAll(".hidden").forEach(el => el.classList.remove("hidden"));\n      if (document.fonts?.ready) await document.fonts.ready;\n    });
+    await page.evaluate(async () => {
+      document.querySelectorAll(".hidden").forEach(el => el.classList.remove("hidden"));
+      if (document.fonts?.ready) await document.fonts.ready;
+    });
     const result = await page.evaluate(({ selectors }) => {
       const describe = selector => {
         const el = document.querySelector(selector);
