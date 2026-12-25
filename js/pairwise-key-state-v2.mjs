@@ -32,12 +32,12 @@ function rsaKeyList(contact) {
  * The outgoing key is never selected from peer-proposed keys.
  */
 export function normalizePairwiseKeyState(contact) {
-  if (!contact || typeof contact !== "object" || !validSecret(contact.shared_secret)) {
+  if (!contact || typeof contact !== "object" || !validSecret(contact.current_outgoing_secret)) {
     throw new TypeError("A Pairwise active outgoing secret is required.");
   }
-  const peerProposed = queue(contact.peer_proposed_keys, "peer-proposed", [contact.shared_secret]);
+  const peerProposed = queue(contact.peer_proposed_keys, "peer-proposed", [contact.current_outgoing_secret]);
   const outgoing = contact.current_outgoing_secret === undefined
-    ? contact.shared_secret : contact.current_outgoing_secret;
+    ? contact.current_outgoing_secret : contact.current_outgoing_secret;
   if (!validSecret(outgoing)) throw new TypeError("Invalid Pairwise active outgoing secret.");
   return Object.freeze({
     peer_proposed_keys: peerProposed,
@@ -95,7 +95,7 @@ export function applyPairwiseIncomingKeyTransition(contact, transition) {
 
   return Object.freeze({
     ...contact,
-    shared_secret: state.active_outgoing_secret,
+    current_outgoing_secret: state.active_outgoing_secret,
     current_outgoing_secret: state.active_outgoing_secret,
     peer_proposed_keys: peer,
     own_rsa_private_keys: ownRsa,
@@ -125,7 +125,7 @@ export function applyPairwiseOutgoingKeyTransition(contact, transition) {
   }]);
   return Object.freeze({
     ...contact,
-    shared_secret: transition.newSecret,
+    current_outgoing_secret: transition.newSecret,
     current_outgoing_secret: transition.newSecret,
     peer_proposed_keys: state.peer_proposed_keys,
     own_rsa_private_keys: ownRsa,
