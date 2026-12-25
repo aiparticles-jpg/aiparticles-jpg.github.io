@@ -305,6 +305,12 @@ The rotation must obey the active Pairwise v2 durable Outbox contract:
 5. On acknowledgement, pending rotation bookkeeping can be finalized and superseded key material retired only when no retry or inbound processing can still require it.
 6. On receive, applying the authenticated inbound-key transition, advancing the inner sender sequence, and removing the pending Inbox row must remain one atomic local transaction (or the existing equivalent transaction boundary).
 
+The creator's invitation private key is moved into the newly authenticated contact's local key history. Deleting the one-time invitation record is part of the same IndexedDB transaction as the inbound-key transition, inner-sequence advancement, and Inbox pending-row removal; a failed transaction must leave both the invitation record and Inbox row available for retry.
+
+### Port implementation status
+
+The first integration pass uses `outgoing_rotation_required` to mark the invitation-derived bootstrap key as stale. It causes rotation to be prepared with the first real outgoing message and is cleared only after the server acknowledges that Outbox item. This is only the bootstrap rotation step. The periodic 24-hour schedule is not yet implemented; it must be based on the agreed local `shared_secret_created_at` semantics and must not use server acknowledgement time as a substitute.
+
 ### Invitation payload integration
 
 The versioned invitation package carries an authenticated encrypted payload ciphertext in the URL fragment alongside the 256-bit invitation secret. That ciphertext contains the creator's RSA public key and is encrypted locally with key material derived from the invitation secret (AES-GCM with domain-separated HKDF and authenticated context). The public key itself is never placed in plaintext in the URL, sent to Supabase, or stored in a database field. Supabase receives only the invitation-secret hash and the existing optional signed/encrypted push-target bootstrap; no new RPC, SQL function, schema object, or Edge Function is required for this key exchange. The creator's RSA private key is stored only in the local IndexedDB invitation record. The redeemer authenticates and decrypts the URL payload before consuming the one-time invitation, then generates its own RSA pair and first directional symmetric key locally. Invitation package version is bumped so old packages without the encrypted payload are rejected rather than silently treated as the new protocol.
