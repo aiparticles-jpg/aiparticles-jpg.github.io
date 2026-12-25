@@ -152,7 +152,7 @@ test("actual app refresh matches the creator key retained on the inviter side af
   };
   const { context } = makeRefreshContext({
     contacts: [contact],
-    state: { existingContact: null, nameConflict: false },
+    state: { existingContact: null, nameConflict: true },
     invitation
   });
   context.decryptPairwiseInvitationPayload = async () => ({ creator_public_key: "original-invitation-public-key" });
@@ -179,6 +179,7 @@ function makeValidateContext({ existingContact = null } = {}) {
     currentPairwiseInvitation: null,
     allContacts: [],
     invitationHashAlreadyKnown: !!existingContact,
+    contactInvitationLookupError: null,
     matchingPairwiseContact: null,
     pairwiseNameConflict: false,
     pendingRedeemedPairwiseContact: null,
@@ -402,7 +403,7 @@ test("actual app save helper persists the invitation fingerprint even when redem
   );
   assert.equal(ui.savedRecord.permission_ciphertext, "encrypted-permission");
   assert.equal(ui.savedRecord.current_outgoing_secret, "B".repeat(43));
-  assert.deepEqual(ui.savedRecord.invitation_hashes, [createHash("sha256").update("C".repeat(43)).digest("hex")]);
+  assert.equal(JSON.stringify(ui.savedRecord.invitation_hashes), JSON.stringify([createHash("sha256").update("C".repeat(43)).digest("hex")]));
   assert.equal(JSON.stringify(ui.savedRecord).includes("C".repeat(43)), false);
   assert.equal(ui.savedRecord.local_is_canonical_a, true);
   assert.equal(ui.linkMessage.type, "PAIRWISE_CONTACT_LINKED");
