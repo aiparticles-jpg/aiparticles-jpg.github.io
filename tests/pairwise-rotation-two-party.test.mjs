@@ -32,7 +32,7 @@ function makeContact({ role, outgoing, inbound, ownKeys, peerPublicKey }) {
   return {
     contact_surrogate: CONTACT,
     local_is_canonical_a: role,
-    shared_secret: outgoing,
+    current_outgoing_secret: outgoing,
     current_outgoing_secret: outgoing,
     peer_proposed_keys: [inbound],
     own_rsa_private_keys: ownKeys,
@@ -43,11 +43,11 @@ function makeContact({ role, outgoing, inbound, ownKeys, peerPublicKey }) {
 }
 
 async function prepareRotation(sender, senderSeq, innerSeq, text) {
-  const previousSecret = sender.current_outgoing_secret || sender.shared_secret;
+  const previousSecret = sender.current_outgoing_secret || sender.current_outgoing_secret;
   const material = await createPairwiseRotationMaterial(sender.peer_rsa_public_key);
   const envelope = await encryptPairwiseRotationEnvelopeV2({
-    sharedSecret: material.sharedSecret,
-    rotationSecret: previousSecret,
+    symmetricKey: material.symmetricKey,
+    previousSymmetricKey: previousSecret,
     rotationHeader: {
       wrapped_symmetric_key: material.wrappedSymmetricKey,
       new_public_key: material.newPublicKey
@@ -62,7 +62,7 @@ async function prepareRotation(sender, senderSeq, innerSeq, text) {
   });
   return {
     sender: applyPairwiseOutgoingKeyTransition(sender, {
-      newSecret: material.sharedSecret,
+      newSecret: material.symmetricKey,
       newPublicKey: material.newPublicKey,
       newPrivateKey: material.newPrivateKey
     }),
@@ -89,7 +89,7 @@ async function deliver(receiver, envelope, senderSeq) {
 
 async function prepareOrdinary(sender, senderSeq, innerSeq, text) {
   return encryptPairwiseRotationEnvelopeV2({
-    sharedSecret: sender.current_outgoing_secret || sender.shared_secret,
+    symmetricKey: sender.current_outgoing_secret || sender.current_outgoing_secret,
     localIsCanonicalA: sender.local_is_canonical_a,
     senderSeq: String(senderSeq),
     message: {
@@ -115,8 +115,8 @@ test("two-party Pairwise v2 rotation survives simultaneous rotations and safely 
   // and publishes its first RSA public key to the invitation creator.
   const redeemerBootstrap = await createPairwiseRotationMaterial(creatorIdentity.publicKey);
   const redeemerFirstEnvelope = await encryptPairwiseRotationEnvelopeV2({
-    sharedSecret: redeemerBootstrap.sharedSecret,
-    rotationSecret: invitationSecret,
+    symmetricKey: redeemerBootstrap.symmetricKey,
+    previousSymmetricKey: invitationSecret,
     rotationHeader: {
       wrapped_symmetric_key: redeemerBootstrap.wrappedSymmetricKey,
       new_public_key: redeemerBootstrap.newPublicKey
@@ -145,11 +145,11 @@ test("two-party Pairwise v2 rotation survives simultaneous rotations and safely 
   });
   creator = applyPairwiseIncomingKeyTransition(creator, bootstrapMessage.__pairwise_key_transition);
   assert.equal(creator.peer_rsa_public_key, redeemerBootstrap.newPublicKey);
-  assert.deepEqual(creator.peer_proposed_keys, [redeemerBootstrap.sharedSecret]);
+  assert.deepEqual(creator.peer_proposed_keys, [redeemerBootstrap.symmetricKey]);
 
   let redeemer = makeContact({
     role: false,
-    outgoing: redeemerBootstrap.sharedSecret,
+    outgoing: redeemerBootstrap.symmetricKey,
     inbound: invitationSecret,
     ownKeys: [{ public_key: redeemerBootstrap.newPublicKey, private_key: redeemerBootstrap.newPrivateKey }],
     peerPublicKey: creatorIdentity.publicKey
