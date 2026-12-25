@@ -158,24 +158,30 @@ try{
     rotationContact.contact_surrogate,"30","0"
   );
   const beforeAtomicCommit=await store.getPairwiseContact(rotationContact.contact_surrogate);
+  const linkedInvitationId="I".repeat(43);
+  await store.saveIssuedPairwiseInvitation(linkedInvitationId,"Linked contact");
   let revisionConflict=false;
   try {
     await store.commitPairwiseInboxProcessing({
       contactSurrogate:rotationContact.contact_surrogate,innerSequence:"1",inboxSequence:"30",
       keyStatePatch:{peer_proposed_keys:["B".repeat(43)]},
-      expectedKeyStateRevision:beforeAtomicCommit.key_state_revision+1
+      expectedKeyStateRevision:beforeAtomicCommit.key_state_revision+1,
+      invitationIdToDelete:linkedInvitationId
     });
   } catch(error) { revisionConflict=error?.message==="pairwise_contact_state_changed"; }
   const pendingAfterConflict=await store.listPairwiseInboxPending(rotationContact.contact_surrogate);
   const sequenceAfterConflict=await store.getPairwiseSequenceState(rotationContact.contact_surrogate);
+  const invitationAfterConflict=(await store.listIssuedPairwiseInvitations()).some(item=>item.invitation_id===linkedInvitationId);
   const committedIncoming=await store.commitPairwiseInboxProcessing({
     contactSurrogate:rotationContact.contact_surrogate,innerSequence:"1",inboxSequence:"30",
     keyStatePatch:{peer_proposed_keys:["B".repeat(43)]},
-    expectedKeyStateRevision:beforeAtomicCommit.key_state_revision
+    expectedKeyStateRevision:beforeAtomicCommit.key_state_revision,
+    invitationIdToDelete:linkedInvitationId
   });
   const pendingAfterCommit=await store.listPairwiseInboxPending(rotationContact.contact_surrogate);
   const sequenceAfterCommit=await store.getPairwiseSequenceState(rotationContact.contact_surrogate);
   const contactAfterCommit=await store.getPairwiseContact(rotationContact.contact_surrogate);
+  const invitationAfterCommit=(await store.listIssuedPairwiseInvitations()).some(item=>item.invitation_id===linkedInvitationId);
   await store.saveIssuedPairwiseInvitation(secret,"Имя контакта");
   await store.saveIssuedPairwiseInvitation(secret);
   const invitationsWithContact=await store.listIssuedPairwiseInvitations();
@@ -212,6 +218,7 @@ try{
       outgoingRotationFinalized:!rotationContactAfterAck.pending_rotation_header&&!!rotationContactAfterAck.last_outgoing_rotation_created_at,
       inboundAccepted:acceptedIncoming,revisionConflict,pendingAfterConflict:pendingAfterConflict.length,
       incomingAfterConflict:sequenceAfterConflict.incoming,commitDeleted:committedIncoming.deleted,
+      invitationDeleted:committedIncoming.invitationDeleted,invitationAfterConflict,invitationAfterCommit,
       pendingAfterCommit:pendingAfterCommit.length,incomingAfterCommit:sequenceAfterCommit.incoming,
       peerQueueAfterCommit:contactAfterCommit.peer_proposed_keys},
     ownInvitationAfter,deletedSecond,ownInvitationAfterMismatch,
@@ -285,6 +292,9 @@ try{
  assert.equal(result.rotationLifecycle.pendingAfterConflict,1);
  assert.equal(result.rotationLifecycle.incomingAfterConflict,"0");
  assert.equal(result.rotationLifecycle.commitDeleted,true);
+ assert.equal(result.rotationLifecycle.invitationDeleted,true);
+ assert.equal(result.rotationLifecycle.invitationAfterConflict,true,"a failed atomic commit must not delete the invitation key");
+ assert.equal(result.rotationLifecycle.invitationAfterCommit,false,"the successful Inbox commit must delete the invitation key atomically");
  assert.equal(result.rotationLifecycle.pendingAfterCommit,0);
  assert.equal(result.rotationLifecycle.incomingAfterCommit,"1");
  assert.deepEqual(result.rotationLifecycle.peerQueueAfterCommit,["B".repeat(43)]);
