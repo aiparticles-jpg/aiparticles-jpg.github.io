@@ -13,24 +13,24 @@ import {
   addPairwiseConversationEvent,
   updatePairwiseConversationDeliveryStatus,
   markPairwisePushBootstrapSent
-} from "./local-store.js?v=81";
+} from "./local-store.js?v=85";
 import {
   encryptPairwiseRotationEnvelopeV2,
   decryptPairwiseRotationHeaderV2,
   decryptPairwiseRotationBodyV2,
   validatePairwiseRotationEnvelopeV2,
   extractPairwiseCryptoEnvelopeV2
-} from "./pairwise-rotation-envelope-v2.mjs?v=2";
+} from "./pairwise-rotation-envelope-v2.mjs?v=3";
 import {
   createPairwiseRotationMaterial,
   unwrapPairwiseRotationKey
-} from "./pairwise-rotation-keys-v2.mjs?v=1";
+} from "./pairwise-rotation-keys-v2.mjs?v=2";
 import {
   normalizePairwiseKeyState,
   getPairwiseDecryptionCandidates,
   applyPairwiseIncomingKeyTransition,
   applyPairwiseOutgoingKeyTransition
-} from "./pairwise-key-state-v2.mjs?v=1";
+} from "./pairwise-key-state-v2.mjs?v=2";
 import { fingerprintKeyMaterial, fingerprintPairwiseDerivedKey } from "./key-diagnostics.mjs?v=3";
 
 const SURROGATE_RE = /^[0-9a-f]{16}$/;
