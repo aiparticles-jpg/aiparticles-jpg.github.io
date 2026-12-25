@@ -208,7 +208,7 @@ try{
   const retryRotationPeer=await rotationKeys.createPairwiseRsaKeyPair();
   const retryRotationContact=await store.savePairwiseContact({
     contact_surrogate:"1234567890abcdef",display_name:"Rotation reprepare test",
-    current_outgoing_secret:retryRotationSecret,current_outgoing_secret:retryRotationSecret,
+    current_outgoing_secret:retryRotationSecret,
     peer_proposed_keys:[retryRotationSecret],local_is_canonical_a:true,
     own_rsa_public_key:retryRotationLocal.publicKey,own_rsa_private_key:retryRotationLocal.privateKey,
     own_rsa_private_keys:[{public_key:retryRotationLocal.publicKey,private_key:retryRotationLocal.privateKey}],
