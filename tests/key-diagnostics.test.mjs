@@ -44,5 +44,6 @@ test("inventory includes only pairwise contacts and issued pairwise invitations"
   assert.equal(inventory.filter(item => item.status === "missing").length, 1);
   assert.ok(inventory.every(item => !Object.hasOwn(item, "secret")));
   assert.ok(inventory.every(item => ["pairwise_contacts", "issued_invitations"].includes(item.source)));
+  assert.ok(inventory.some(item => item.slot === "current_outgoing_secret" && item.fingerprint));
   assert.ok(inventory.some(item => item.slot === "pairwise_invitation_id" && item.fingerprint));
 });
