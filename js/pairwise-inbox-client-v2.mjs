@@ -13,7 +13,7 @@ import {
   addPairwiseConversationEvent,
   updatePairwiseConversationDeliveryStatus,
   markPairwisePushBootstrapSent
-} from "./local-store.js?v=77";
+} from "./local-store.js?v=78";
 import {
   encryptPairwiseRotationEnvelopeV2,
   decryptPairwiseRotationHeaderV2,
