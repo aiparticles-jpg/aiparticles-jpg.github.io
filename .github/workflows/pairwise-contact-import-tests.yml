@@ -22,6 +22,26 @@ on:
       - "js/bootstrap.js"
       - "tests/**"
       - ".github/workflows/pairwise-contact-import-tests.yml"
+  pull_request:
+    paths:
+      - "index.html"
+      - "js/app.js"
+      - "js/sharedworker-inbox-runtime.js"
+      - "js/pairwise-inbox-client-v2.mjs"
+      - "js/pairwise-sharedworker-inbox-v2.mjs"
+      - "js/pairwise-identity-client.mjs"
+      - "js/pairwise-invitation-flow-v2.mjs"
+      - "js/pairwise-rotation-keys-v2.mjs"
+      - "js/pairwise-key-state-v2.mjs"
+      - "js/pairwise-rotation-envelope-v2.mjs"
+      - "js/local-store.js"
+      - "supabase/functions/redeem-pairwise-invitation/**"
+      - "supabase/functions/submit-pairwise-message/**"
+      - "supabase/schema.sql"
+      - "js/pairwise-contact-name-domain.mjs"
+      - "js/bootstrap.js"
+      - "tests/**"
+      - ".github/workflows/pairwise-contact-import-tests.yml"
   workflow_dispatch:
 
 permissions:
