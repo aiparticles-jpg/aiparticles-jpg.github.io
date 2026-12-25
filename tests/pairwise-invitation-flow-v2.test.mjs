@@ -139,9 +139,9 @@ await assert.rejects(resolveRedeemedPairwiseContact(
 ), /pairwise_existing_contact_local_state_missing/);
 assert.equal(missingExistingCalls, 1, "missing local state must be detected before consuming the invite");
 
-const tampered = { ...invitation, invitation_payload_ciphertext:
-  invitation.invitation_payload_ciphertext.slice(0, -1) +
-  (invitation.invitation_payload_ciphertext.endsWith("A") ? "B" : "A") };
+const payloadParts = invitation.invitation_payload_ciphertext.split(".");
+payloadParts[2] = (payloadParts[2][0] === "A" ? "B" : "A") + payloadParts[2].slice(1);
+const tampered = { ...invitation, invitation_payload_ciphertext: payloadParts.join(".") };
 let tamperedRedeemCalls = 0;
 await assert.rejects(resolveRedeemedPairwiseContact({
   functions: { invoke: async (name, args) => {
