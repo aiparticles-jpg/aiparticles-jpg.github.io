@@ -1,6 +1,6 @@
 name: Pairwise contact import regression tests
 # Runs domain, app-function integration, and Chromium UI interaction coverage.
-# Includes blank-name creation and atomic IndexedDB suffix assignment.
+# Exercises blank-name creation and concurrent atomic IndexedDB suffix assignment.
 
 on:
   push:
