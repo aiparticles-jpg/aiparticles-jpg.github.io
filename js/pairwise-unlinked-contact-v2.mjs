@@ -47,7 +47,7 @@ export async function resolveUnlinkedPairwiseContactV2(row, {
       let stage = "rotation-header";
       try {
         const header = await decryptPairwiseRotationHeaderV2({
-          sharedSecret: invitation.invitation_id,
+          symmetricKey: invitation.invitation_id,
           localIsCanonicalA,
           senderSeq: String(row.sender_seq),
           envelope
@@ -58,7 +58,7 @@ export async function resolveUnlinkedPairwiseContactV2(row, {
         );
         stage = "rotation-body";
         const message = await decryptPairwiseRotationBodyV2({
-          sharedSecret: nextSecret,
+          symmetricKey: nextSecret,
           localIsCanonicalA,
           senderSeq: String(row.sender_seq),
           envelope
@@ -95,7 +95,6 @@ export async function resolveUnlinkedPairwiseContactV2(row, {
     invitation_hash: invitationHash,
     ...(typeof match.invitation.local_contact_name === "string" && match.invitation.local_contact_name
       ? { display_name: match.invitation.local_contact_name } : {}),
-    shared_secret: bootstrap,
     current_outgoing_secret: bootstrap,
     local_is_canonical_a: match.localIsCanonicalA,
     peer_proposed_keys: [bootstrap],
