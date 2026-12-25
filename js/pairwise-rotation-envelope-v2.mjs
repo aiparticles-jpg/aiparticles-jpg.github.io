@@ -188,6 +188,27 @@ export async function decryptPairwiseRotationBodyV2({ sharedSecret, localIsCanon
   return validateMessage(JSON.parse(decoder.decode(plaintext)));
 }
 
+/** Remove transport metadata before strict cryptographic envelope validation. */
+export function extractPairwiseCryptoEnvelopeV2(payload) {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    throw new TypeError("Malformed pairwise Inbox transport payload.");
+  }
+  const allowed = new Set(["v", "data", "rotation", "push_permission_ciphertext"]);
+  if (Object.keys(payload).some(key => !allowed.has(key)) ||
+      payload.v !== 2 || typeof payload.data !== "string" ||
+      (payload.rotation !== undefined && typeof payload.rotation !== "string") ||
+      (payload.push_permission_ciphertext !== undefined &&
+       typeof payload.push_permission_ciphertext !== "string")) {
+    throw new TypeError("Malformed pairwise Inbox transport payload.");
+  }
+  const envelope = {
+    v: payload.v,
+    ...(payload.rotation !== undefined ? { rotation: payload.rotation } : {}),
+    data: payload.data
+  };
+  return validatePairwiseRotationEnvelopeV2(envelope);
+}
+
 export function validatePairwiseRotationEnvelopeV2(envelope) {
   if (!envelope || typeof envelope !== "object" || Array.isArray(envelope) ||
       envelope.v !== 2 || typeof envelope.data !== "string" ||
