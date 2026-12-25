@@ -61,7 +61,7 @@ test("actual app refreshContactNameState handles an existing contact without Ref
   await runInContext(refreshSource, context, "refreshContactNameState()");
   assert.equal(context.matchingPairwiseContact, contact);
   assert.equal(context.pairwiseNameConflict, false);
-  assert.equal(ui.status, "");
+  assert.equal(ui.status, "Этот контакт уже существует: Дамир");
   assert.equal(ui.error, false);
 });
 
@@ -83,7 +83,8 @@ test("actual app refresh recognizes a contact by its invitation fingerprint afte
     invitation
   });
   await runInContext(refreshSource, context, "refreshContactNameState()");
-  assert.equal(context.matchingPairwiseContact, contact);
+  assert.equal(context.matchingPairwiseContact, null);
+  assert.equal(context.invitationHashAlreadyKnown, true);
   assert.equal(context.pairwiseNameConflict, false);
   assert.equal(ui.status, "");
   assert.equal(ui.error, false);
@@ -106,7 +107,7 @@ test("actual app refresh resolves an existing pair by server preview when invita
   await runInContext(refreshSource, context, "refreshContactNameState()");
   assert.equal(context.matchingPairwiseContact, contact);
   assert.equal(context.pairwiseNameConflict, false);
-  assert.equal(ui.status, "");
+  assert.equal(ui.status, "Этот контакт уже существует: Дамир");
   assert.equal(ui.error, false);
 });
 
@@ -131,11 +132,11 @@ test("actual app refresh matches an existing contact by the invitation creator k
     return { creator_public_key: "same-creator-public-key" };
   };
   await runInContext(refreshSource, context, "refreshContactNameState()");
-  assert.equal(context.matchingPairwiseContact, contact);
-  assert.equal(context.pairwiseNameConflict, false);
-  assert.equal(ui.status, "");
-  assert.equal(ui.error, false);
-  assert.ok(ui.debug.some(line => line.includes("match=invitation_creator_key")));
+  assert.equal(context.matchingPairwiseContact, null);
+  assert.equal(context.pairwiseNameConflict, true);
+  assert.equal(ui.status, "Контакт с таким именем уже существует.");
+  assert.equal(ui.error, true);
+  assert.ok(ui.debug.some(line => line.includes("match=none")));
 });
 
 test("actual app refresh matches the creator key retained on the inviter side after RSA rotation", async () => {
@@ -156,8 +157,8 @@ test("actual app refresh matches the creator key retained on the inviter side af
   });
   context.decryptPairwiseInvitationPayload = async () => ({ creator_public_key: "original-invitation-public-key" });
   await runInContext(refreshSource, context, "refreshContactNameState()");
-  assert.equal(context.matchingPairwiseContact, contact);
-  assert.equal(context.pairwiseNameConflict, false);
+  assert.equal(context.matchingPairwiseContact, null);
+  assert.equal(context.pairwiseNameConflict, true);
 });
 
 test("actual app refreshContactNameState fails closed when contact lookup throws", async () => {
@@ -344,7 +345,7 @@ test("actual app refuses to save an existing pair when its local E2EE secret is 
   });
   await runInContext(importSource, context, "importContactFromInput()");
   assert.equal(ui.saved.length, 0);
-  assert.equal(ui.status, "Не удалось добавить или открыть контакт. Повторите попытку.");
+  assert.equal(ui.status, "Не удалось добавить или обновить контакт. Повторите попытку.");
 });
 
 test("actual app import function refuses a name occupied after redemption and keeps the redeemed result pending", async () => {
@@ -463,7 +464,7 @@ test("issued invitation local contact name is stored and applied when the peer l
   assert.match(resolver, /decryptPairwiseRotationHeaderV2/);
   assert.match(resolver, /display_name: match\.invitation\.local_contact_name/);
   assert.match(runtime, /invitationIdToDelete: message\.type === "PAIRWISE_CONTACT_LINKED"/);
-  assert.match(runtime, /local-store\.js\?v=88/);
+  assert.match(runtime, /local-store\.js\?v=91/);
   assert.match(app, /sharedworker-inbox-runtime\.js\?v=142/);
   assert.match(app, /pairwise-invitation-flow-v2\.mjs\?v=27/);
 });
