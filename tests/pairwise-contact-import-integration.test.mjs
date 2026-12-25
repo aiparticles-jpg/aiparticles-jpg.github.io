@@ -304,7 +304,7 @@ test("issued invitation local contact name is stored and applied when the peer l
   assert.match(resolver, /decryptPairwiseRotationHeaderV2/);
   assert.match(resolver, /display_name: match\.invitation\.local_contact_name/);
   assert.match(runtime, /invitationIdToDelete: message\.type === "PAIRWISE_CONTACT_LINKED"/);
-  assert.match(runtime, /local-store\.js\?v=86/);
+  assert.match(runtime, /local-store\.js\?v=88/);
   assert.match(app, /sharedworker-inbox-runtime\.js\?v=141/);
   assert.match(app, /pairwise-invitation-flow-v2\.mjs\?v=24/);
 });
