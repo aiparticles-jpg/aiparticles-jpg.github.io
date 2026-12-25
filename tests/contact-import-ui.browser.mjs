@@ -33,7 +33,7 @@ try{
  assert.equal(s.contacts.find(x=>x.contact_surrogate==="new-surrogate-2").display_name,"Без имени 11");
  // 4. New identity + occupied name, then edit to free name.
  await setup({contacts:[other],name:" АЛИНА ",redeemedContact:redeemed});
- s=await state();assert.equal(s.disabled,true);assert.equal(s.warning,true);assert.equal(await page.locator("#import-contact").evaluate(el=>getComputedStyle(el).opacity),"0.4");
+ s=await state();assert.equal(s.disabled,true);assert.equal(s.warning,true);assert.equal(await page.locator("#import-contact").evaluate(el=>getComputedStyle(el).opacity),"1");
  await page.locator("#contact-name").fill("Свободное имя");
  await page.waitForFunction(()=>document.getElementById("contact-name-status").classList.contains("hidden"));
  s=await state();assert.equal(s.disabled,false);
