@@ -33,7 +33,7 @@ test("an invitation for an existing pair is rejected before decryption and redem
 test("an invitation matching a local fingerprint is rejected even after key rotation", async () => {
   const id = "O".repeat(43), supabase = mockSupabase();
   await assert.rejects(resolveRedeemedPairwiseContact(supabase, await invitation(id), "Имя", [
-    { contact_surrogate: alias(2), shared_secret: "rotated-key", invitation_hash: await hashPairwiseInvitationId(id), local_is_canonical_a: true }
+    { contact_surrogate: alias(2), current_outgoing_secret: "rotated-key", invitation_hash: await hashPairwiseInvitationId(id), local_is_canonical_a: true }
   ]), /pairwise_contact_already_exists/);
   assert.equal(supabase.calls.length, 0);
 });
@@ -42,7 +42,7 @@ test("a new invitation creates a new pair and retains the first-message rotation
   const id = "Q".repeat(43), supabase = mockSupabase();
   const result = await resolveRedeemedPairwiseContact(supabase, await invitation(id), "Новый контакт", []);
   assert.equal(result.contact_surrogate, alias(9));
-  assert.equal(result.shared_secret, id);
+  assert.equal(result.current_outgoing_secret, id);
   assert.deepEqual(result.peer_proposed_keys, [id]);
   assert.equal(result.current_outgoing_secret, id);
   assert.equal(result.outgoing_rotation_required, true);
