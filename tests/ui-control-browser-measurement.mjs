@@ -137,6 +137,34 @@ async function measure(name, browserType) {
     assert.equal(controls.primaryButton.opacity, "1", name + ": disabled Add button must remain legible");
     assert.equal(controls.primaryButton.backgroundColor, "rgb(38, 54, 77)", name + ": disabled Add button must use its dark disabled background");
     assert.equal(controls.primaryButton.color, "rgb(196, 207, 221)", name + ": disabled Add button must use its readable disabled foreground");
+    const addButtonLayout = await page.locator("#import-contact").evaluate(button => {
+      const style = getComputedStyle(button);
+      const icon = button.querySelector(".import-contact-icon");
+      const label = button.querySelector("span");
+      const buttonRect = button.getBoundingClientRect();
+      const iconRect = icon.getBoundingClientRect();
+      const labelRect = label.getBoundingClientRect();
+      return {
+        display: style.display,
+        alignItems: style.alignItems,
+        justifyContent: style.justifyContent,
+        gap: style.gap,
+        iconCenterY: iconRect.top + iconRect.height / 2,
+        labelCenterY: labelRect.top + labelRect.height / 2,
+        buttonCenterY: buttonRect.top + buttonRect.height / 2,
+        iconRight: iconRect.right,
+        labelLeft: labelRect.left
+      };
+    });
+    assert.equal(addButtonLayout.display, "flex", name + ": Add button contents must use a flex row even while disabled");
+    assert.equal(addButtonLayout.alignItems, "center", name + ": Add button icon and label must share a vertical center");
+    assert.equal(addButtonLayout.justifyContent, "center", name + ": Add button icon and label group must be centered together");
+    assert.ok(Math.abs(addButtonLayout.iconCenterY - addButtonLayout.labelCenterY) <= 1,
+      name + ": Add button icon and label must be vertically aligned");
+    assert.ok(Math.abs(addButtonLayout.iconCenterY - addButtonLayout.buttonCenterY) <= 1,
+      name + ": Add button content group must be centered vertically");
+    assert.ok(addButtonLayout.labelLeft >= addButtonLayout.iconRight,
+      name + ": Add button label must follow the icon, not overlap it");
 
     await page.screenshot({ path: `${screenshotDir}/${name.toLowerCase()}.png`, fullPage: true, animations: "disabled" });
     await context.close();
