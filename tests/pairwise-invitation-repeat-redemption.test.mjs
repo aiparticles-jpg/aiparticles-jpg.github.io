@@ -55,19 +55,20 @@ test("repeat redemption without a new subscription preserves the old push permis
   assert.equal(result.shared_secret, secret);
   assert.equal(result.permission_ciphertext, old);
 });
-test("first redemption creates independent directional key state and an authenticated rotation header", async () => {
+test("first redemption keeps the invitation secret until Outbox prepares the first directional rotation", async () => {
   const id = "Q".repeat(43), surrogate = alias(3), next = permission("F");
   const supabase = makeSupabase({ surrogate, role: false, pairCreated: true, permissionCiphertext: next });
   const result = await resolveRedeemedPairwiseContact(supabase, await invitation(id), "Новый контакт", []);
   assert.equal(result.contact_surrogate, surrogate);
   assert.equal(result.local_is_canonical_a, false);
-  assert.notEqual(result.shared_secret, id);
-  assert.match(result.shared_secret, /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(result.shared_secret, id);
   assert.deepEqual(result.peer_proposed_keys, [id]);
-  assert.equal(result.pending_rotation_secret, id);
-  assert.equal(result.current_outgoing_secret, result.shared_secret);
-  assert.equal(result.pending_outgoing_secret, result.shared_secret);
-  assert.equal(result.pending_rotation_header.new_public_key, result.own_rsa_public_key);
+  assert.equal(result.current_outgoing_secret, id);
+  assert.equal(result.peer_rsa_public_key.length > 300, true);
+  assert.equal(result.pending_rotation_secret, undefined);
+  assert.equal(result.pending_rotation_header, undefined);
+  assert.equal(result.own_rsa_private_key, undefined);
+  assert.equal(result.outgoing_rotation_required, true);
   assert.equal(result.permission_ciphertext, next);
 });
 test("repeat redemption fails closed when the local pair snapshot is stale", async () => {
