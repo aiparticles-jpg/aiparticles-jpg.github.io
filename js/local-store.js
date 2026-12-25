@@ -247,7 +247,7 @@ export async function savePairwiseContact(contact, { generateDisplayNameIfEmpty 
     "current_outgoing_secret", "peer_proposed_keys", "own_rsa_public_key", "own_rsa_private_key",
     "own_rsa_private_keys", "peer_rsa_public_key", "pending_rotation_secret", "pending_rotation_header",
     "pending_outgoing_secret", "pending_outgoing_rsa_public_key", "pending_outgoing_rsa_private_key",
-    "outgoing_rotation_required", "shared_secret_created_at"
+    "outgoing_rotation_required", "shared_secret_created_at", "invitation_hash"
   ]);
   if (Object.keys(contact).some(key => !allowedKeys.has(key)) ||
       typeof contact.contact_surrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(contact.contact_surrogate)) {
@@ -266,6 +266,10 @@ export async function savePairwiseContact(contact, { generateDisplayNameIfEmpty 
   if (contact.shared_secret !== undefined && contact.shared_secret !== null &&
       (typeof contact.shared_secret !== "string" || !PAIRWISE_SECRET_RE.test(contact.shared_secret))) {
     throw new TypeError("Pairwise shared secret must be a 256-bit Base64URL value.");
+  }
+  if (contact.invitation_hash !== undefined && contact.invitation_hash !== null &&
+      (typeof contact.invitation_hash !== "string" || !/^[0-9a-f]{64}$/.test(contact.invitation_hash))) {
+    throw new TypeError("Pairwise invitation fingerprint must be a SHA-256 hex digest.");
   }
 
   if (contact.local_is_canonical_a !== undefined && typeof contact.local_is_canonical_a !== "boolean") {
@@ -379,6 +383,10 @@ export async function savePairwiseContact(contact, { generateDisplayNameIfEmpty 
   if (displayName) record.display_name = displayName;
   if (permission) record.permission_ciphertext = permission;
   if (sharedSecret) record.shared_secret = sharedSecret;
+  if (Object.prototype.hasOwnProperty.call(contact, "invitation_hash")) {
+    if (contact.invitation_hash === null) delete record.invitation_hash;
+    else record.invitation_hash = contact.invitation_hash;
+  }
   if (canonicalRole !== undefined) record.local_is_canonical_a = canonicalRole;
   for (const key of ["current_outgoing_secret", "peer_proposed_keys", "own_rsa_public_key",
     "own_rsa_private_key", "own_rsa_private_keys", "peer_rsa_public_key", "pending_rotation_secret",
