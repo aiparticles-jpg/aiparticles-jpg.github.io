@@ -1939,7 +1939,7 @@ async function validateContactInvitation(value,source="Ссылка-пригла
   if(contactInvitationLookupError)throw contactInvitationLookupError;
   if(revision!==contactInvitationLookupRevision||invitation!==els.contactPackage.value)return false;
   debug("[contact invitation] validation complete; localExisting="+!!existingLocalContact+"; fingerprintKnown="+invitationHashAlreadyKnown+"; next="+(invitationHashAlreadyKnown?"open_existing_card":"show_name_entry")+".");
-  if(existingLocalContact&&invitationHashAlreadyKnown){
+  if(existingLocalContact){
    const opened=await openExistingPairwiseContact(existingLocalContact,revision,contact);
    if(!opened)return false;
    return true;
