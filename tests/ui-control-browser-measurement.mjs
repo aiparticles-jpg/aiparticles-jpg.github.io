@@ -19,12 +19,20 @@ async function measure(name, browserType) {
   try {
     const context = await browser.newContext({ viewport, screen: viewport, deviceScaleFactor: 2, hasTouch: true });
     const page = await context.newPage();
+    await page.route("**/js/**", route => route.abort());
     await page.goto(baseURL, { waitUntil: "domcontentloaded", timeout: 30000 });
     await page.evaluate(async () => {
       const screen = document.querySelector("#add-contact-screen");
       screen.classList.remove("hidden");
       Object.assign(screen.style, { display: "block", position: "relative", inset: "auto", height: "auto", minHeight: "0", overflow: "visible" });
       screen.querySelectorAll(".hidden").forEach(el => el.classList.remove("hidden"));
+      const responseSection = document.querySelector("#response-display-name-section");
+      responseSection.style.display = "block";
+      const checkboxLabel = document.querySelector("#save-response-display-name-label");
+      checkboxLabel.classList.remove("hidden");
+      checkboxLabel.style.display = "flex";
+      const checkbox = document.querySelector("#save-response-display-name");
+      checkbox.style.display = "inline-grid";
       const button = document.querySelector("#import-contact");
       button.disabled = true;
       const originalSelect = document.querySelector("#peer-contact");
