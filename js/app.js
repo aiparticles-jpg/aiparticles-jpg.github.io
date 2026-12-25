@@ -1680,6 +1680,20 @@ async function refreshContactNameState(){
   debug("Не удалось проверить совпадение имени контакта: "+(error.message||String(error)));
  }
 }
+async function openExistingPairwiseContact(contact,expectedRevision=null,expectedInvitation=null){
+ if(!contact||typeof contact.contact_surrogate!=="string")throw Error("invalid_existing_pairwise_contact");
+ const peerId=pairwiseUiPeerId(contact.contact_surrogate);
+ await refreshContactOptions(peerId);
+ if(expectedRevision!==null&&
+    (contactInvitationLookupRevision!==expectedRevision||currentPairwiseInvitation!==expectedInvitation))return false;
+ const item=Array.from(els.contactList.querySelectorAll(".contact-list-item[data-peer]")).find(node=>node.dataset.peer===peerId);
+ if(!item)throw Error("pairwise_existing_contact_local_state_missing");
+ closeAddContactScreen();
+ openContactScreen(item,false,{returnTo:"main"});
+ clearError();
+ debug("Открыта карточка уже существующего Pairwise v2 контакта: "+contact.contact_surrogate.slice(0,12)+"…");
+ return true;
+}
 async function saveImportedPairwiseContact(contact,displayName,invitationId){
  const invitationHash=await hashPairwiseInvitationId(invitationId);
  if(typeof contact.invitation_hash==="string"&&contact.invitation_hash!==invitationHash)
@@ -1712,17 +1726,6 @@ async function saveImportedPairwiseContact(contact,displayName,invitationId){
  else debug("Pairwise-контакт сохранён, но карточку не удалось открыть автоматически.");
 }
 async function importContactFromInput(){
- const openExistingPairwiseContact=async contact=>{
-  if(!contact||typeof contact.contact_surrogate!=="string")throw Error("invalid_existing_pairwise_contact");
-  const peerId=pairwiseUiPeerId(contact.contact_surrogate);
-  await refreshContactOptions(peerId);
-  const item=Array.from(els.contactList.querySelectorAll(".contact-list-item[data-peer]")).find(node=>node.dataset.peer===peerId);
-  if(!item)throw Error("pairwise_existing_contact_local_state_missing");
-  closeAddContactScreen();
-  openContactScreen(item,false,{returnTo:"main"});
-  clearError();
-  debug("Открыта карточка уже существующего Pairwise v2 контакта: "+contact.contact_surrogate.slice(0,12)+"…");
- };
  if(importingContact)return;
  importingContact=true;updateImportContactButton();
  try{
@@ -1924,7 +1927,14 @@ async function validateContactInvitation(value,source="Ссылка-пригла
    lastValidatedContactInvitationId=contact.invitation_id;
   }
   if(revision!==contactInvitationLookupRevision||invitation!==els.contactPackage.value)return false;
-  updateResponseDisplayNameSection();await refreshContactNameState();clearInlineStatus(els.qrStatus);els.contactName.focus();return true;
+  updateResponseDisplayNameSection();await refreshContactNameState();
+  if(revision!==contactInvitationLookupRevision||invitation!==els.contactPackage.value)return false;
+  if(matchingPairwiseContact){
+   const opened=await openExistingPairwiseContact(matchingPairwiseContact,revision,contact);
+   if(!opened)return false;
+   return true;
+  }
+  clearInlineStatus(els.qrStatus);els.contactName.focus();return true;
  }catch(error){
   if(revision!==contactInvitationLookupRevision)return false;
   if(source!=="Ссылка-приглашение")els.contactInvitationEntry.classList.remove("hidden");
