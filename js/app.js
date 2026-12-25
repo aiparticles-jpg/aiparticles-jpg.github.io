@@ -1646,7 +1646,7 @@ async function refreshContactNameState(){
  const invitation=currentPairwiseInvitation;
  const name=els.contactName.value.trim();
  if(!invitation){
-  matchingPairwiseContact=null;pairwiseNameConflict=false;setContactNameStatus("");updateImportContactButton();return;
+  matchingPairwiseContact=null;pairwiseNameConflict=false;setContactNameStatus("");updateImportContactButton();return null;
  }
  try{
   const contacts=await getLocalPairwiseContacts();
@@ -1672,8 +1672,9 @@ async function refreshContactNameState(){
    setContactNameStatus("");
   }
   updateImportContactButton();
+  return existingLocalContact;
  }catch(error){
-  if(revision!==contactNameLookupRevision)return;
+  if(revision!==contactNameLookupRevision)return null;
   matchingPairwiseContact=null;pairwiseNameConflict=true;
   setContactNameStatus("Не удалось проверить имя контакта. Повторите проверку.",true);
   updateImportContactButton();
@@ -1927,11 +1928,11 @@ async function validateContactInvitation(value,source="Ссылка-пригла
    lastValidatedContactInvitationId=contact.invitation_id;
   }
   if(revision!==contactInvitationLookupRevision||invitation!==els.contactPackage.value)return false;
-  updateResponseDisplayNameSection();await refreshContactNameState();
+  updateResponseDisplayNameSection();const existingLocalContact=await refreshContactNameState();
   if(revision!==contactInvitationLookupRevision||invitation!==els.contactPackage.value)return false;
-  debug("[contact invitation] validation complete; localExisting="+!!matchingPairwiseContact+"; next="+(matchingPairwiseContact?"open_existing_card":"show_name_entry")+".");
-  if(matchingPairwiseContact){
-   const opened=await openExistingPairwiseContact(matchingPairwiseContact,revision,contact);
+  debug("[contact invitation] validation complete; localExisting="+!!existingLocalContact+"; next="+(existingLocalContact?"open_existing_card":"show_name_entry")+".");
+  if(existingLocalContact){
+   const opened=await openExistingPairwiseContact(existingLocalContact,revision,contact);
    if(!opened)return false;
    return true;
   }
