@@ -152,6 +152,8 @@ async function resolveUnlinkedPairwiseContact(row) {
   const bootstrap = match.invitation.invitation_id;
   const saved = await savePairwiseContact({
     contact_surrogate: row.sender_surrogate,
+    ...(typeof match.invitation.local_contact_name === "string" && match.invitation.local_contact_name
+      ? { display_name: match.invitation.local_contact_name } : {}),
     shared_secret: bootstrap,
     current_outgoing_secret: bootstrap,
     local_is_canonical_a: match.localIsCanonicalA,
