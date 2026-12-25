@@ -44,7 +44,7 @@ function validateContactAddress(contact) {
 function validateContact(contact) {
   validateContactAddress(contact);
   if (typeof contact.local_is_canonical_a !== "boolean" ||
-      typeof contact.shared_secret !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(contact.shared_secret)) {
+      typeof contact.current_outgoing_secret !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(contact.current_outgoing_secret)) {
     throw new TypeError("A complete pairwise contact with shared key and canonical role is required.");
   }
   return contact;
@@ -187,10 +187,10 @@ async function preparePairwiseOutboxEnvelope(contact, queued) {
     // A contact without the peer's RSA key can still send ordinary Pairwise
     // messages. Rotation becomes possible after the authenticated link installs it.
     if (typeof stored.peer_rsa_public_key === "string") {
-      const createdAt = stored.shared_secret_created_at;
+      const createdAt = stored.outgoing_key_created_at;
       const timestampMissing = createdAt === undefined || createdAt === null;
       if (!timestampMissing && (!Number.isSafeInteger(createdAt) || createdAt < 0)) {
-        throw new Error("pairwise_shared_secret_created_at_invalid");
+        throw new Error("pairwise_outgoing_key_created_at_invalid");
       }
       const now = Date.now();
       const intervalElapsed = timestampMissing || now - createdAt >= PAIRWISE_OUTGOING_ROTATION_INTERVAL_MS;
@@ -204,7 +204,7 @@ async function preparePairwiseOutboxEnvelope(contact, queued) {
       if (shouldRotate) {
         const previousOutgoing = hasPendingRotation
           ? stored.pending_rotation_secret
-          : (stored.current_outgoing_secret || stored.shared_secret);
+          : (stored.current_outgoing_secret || stored.current_outgoing_secret);
         let rotationBase = stored;
         if (hasPendingRotation) {
           // The pending RSA key was never sent (we are still in preparing).
@@ -215,7 +215,7 @@ async function preparePairwiseOutboxEnvelope(contact, queued) {
           const latestPriorKey = priorKeys.at(-1) || null;
           rotationBase = {
             ...stored,
-            shared_secret: previousOutgoing,
+            current_outgoing_secret: previousOutgoing,
             current_outgoing_secret: previousOutgoing,
             own_rsa_private_keys: priorKeys,
             own_rsa_public_key: latestPriorKey?.public_key || null,
@@ -225,12 +225,12 @@ async function preparePairwiseOutboxEnvelope(contact, queued) {
         const generated = await createPairwiseRotationMaterial(stored.peer_rsa_public_key);
         const generatedAt = Date.now();
         const transitioned = applyPairwiseOutgoingKeyTransition(rotationBase, {
-          newSecret: generated.sharedSecret,
+          newSecret: generated.symmetricKey,
           newPublicKey: generated.newPublicKey,
           newPrivateKey: generated.newPrivateKey
         });
         await updatePairwiseContactRotation(contactId, {
-          shared_secret: transitioned.shared_secret,
+          current_outgoing_secret: transitioned.current_outgoing_secret,
           current_outgoing_secret: transitioned.current_outgoing_secret,
           own_rsa_public_key: transitioned.own_rsa_public_key,
           own_rsa_private_key: transitioned.own_rsa_private_key,
@@ -240,10 +240,10 @@ async function preparePairwiseOutboxEnvelope(contact, queued) {
             wrapped_symmetric_key: generated.wrappedSymmetricKey,
             new_public_key: generated.newPublicKey
           },
-          pending_outgoing_secret: generated.sharedSecret,
+          pending_outgoing_secret: generated.symmetricKey,
           pending_outgoing_rsa_public_key: generated.newPublicKey,
           pending_outgoing_rsa_private_key: generated.newPrivateKey,
-          shared_secret_created_at: generatedAt
+          outgoing_key_created_at: generatedAt
         });
         stored = await getPairwiseContact(contactId);
         if (!stored) throw new Error("Pairwise contact disappeared after Outbox key preparation.");
@@ -255,9 +255,9 @@ async function preparePairwiseOutboxEnvelope(contact, queued) {
       !!stored.pending_rotation_header;
     const message = { type: queued.type, seq: queued.sequence, body: queued.body };
     const envelope = await encryptPairwiseRotationEnvelopeV2({
-      sharedSecret: rotating
+      symmetricKey: rotating
         ? stored.pending_outgoing_secret
-        : (stored.current_outgoing_secret || stored.shared_secret),
+        : (stored.current_outgoing_secret || stored.current_outgoing_secret),
       localIsCanonicalA: stored.local_is_canonical_a,
       message,
       senderSeq: decimal(queued.sender_seq, "sender sequence", true),
@@ -545,7 +545,7 @@ export async function decryptPairwiseInboxRowV2(contactInput, row) {
     for (const candidate of candidates) {
       try {
         const header = await decryptPairwiseRotationHeaderV2({
-          sharedSecret: candidate.secret,
+          symmetricKey: candidate.secret,
           localIsCanonicalA: contact.local_is_canonical_a,
           senderSeq,
           envelope: payload
@@ -581,7 +581,7 @@ export async function decryptPairwiseInboxRowV2(contactInput, row) {
     let message;
     try {
       message = await decryptPairwiseRotationBodyV2({
-        sharedSecret: next.secret,
+        symmetricKey: next.secret,
         localIsCanonicalA: contact.local_is_canonical_a,
         senderSeq,
         envelope: payload
@@ -614,7 +614,7 @@ export async function decryptPairwiseInboxRowV2(contactInput, row) {
   for (const candidate of candidates) {
     try {
       const message = await decryptPairwiseRotationBodyV2({
-        sharedSecret: candidate.secret,
+        symmetricKey: candidate.secret,
         localIsCanonicalA: contact.local_is_canonical_a,
         senderSeq,
         envelope: payload
