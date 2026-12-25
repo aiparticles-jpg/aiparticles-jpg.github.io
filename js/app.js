@@ -1776,7 +1776,12 @@ async function importContactFromInput(){
   if(localMatches.length>1)throw Error("duplicate_local_pairwise_contact");
   const latestExisting=localMatches[0]||null;
   if(latestExisting){
-   await openExistingPairwiseContact(latestExisting);
+   if(contact.pair_created===false&&typeof contact.invitation_hash==="string"){
+    const refreshed=await appendPairwiseInvitationHash(latestExisting.contact_surrogate,contact.invitation_hash);
+    await openExistingPairwiseContact(refreshed||latestExisting);
+   }else{
+    await openExistingPairwiseContact(latestExisting);
+   }
    return;
   }
   if(typeof contact.current_outgoing_secret!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(contact.current_outgoing_secret)){
