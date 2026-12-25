@@ -807,6 +807,13 @@ function logRemoteVideoElementEvent(eventName){
   setRemoteVideoFramePresented(true,stream);
   scheduleRemoteVideoFrameStaleCheck(stream);
  }
+ if(typeof video.requestVideoFrameCallback!=="function"&&
+   (eventName==="loadeddata"||eventName==="playing"||eventName==="resize")&&
+   video.videoWidth>0&&video.videoHeight>0&&Number(quality?.totalVideoFrames)>0){
+  const stream=video.srcObject;
+  setRemoteVideoFramePresented(true,stream);
+  scheduleRemoteVideoFrameStaleCheck(stream);
+ }
 }
 for(const eventName of ["loadedmetadata","loadeddata","playing","waiting","stalled","pause","emptied","resize","error"]){
  els.remoteVideo.addEventListener(eventName,()=>logRemoteVideoElementEvent(eventName));
