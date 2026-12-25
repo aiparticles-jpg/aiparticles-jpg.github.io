@@ -21,14 +21,17 @@ test("pairwise Inbox fetch persists raw envelopes and defers decryption from tra
     args = values;
     return { data: [{
       message_id: "1", inbox_seq: "0", sender_surrogate: contact.contact_surrogate,
-      sender_seq: "9876543", payload: envelope, created_at: stamp
+      sender_seq: "9876543",
+      payload: { ...envelope, push_permission_ciphertext: "v2.x." + "A".repeat(86) },
+      created_at: stamp
     }], error: null };
   }};
   const inbox = await fetchPairwiseInboxV2(receiver, [contact]);
   assert.deepEqual(args, { p_after_inbox_seq: "-1", p_limit: 500 });
   assert.equal(inbox[0].inbox_seq, "0");
   assert.equal(inbox[0].sender_seq, "9876543");
-  assert.deepEqual(inbox[0].payload, envelope);
+  assert.deepEqual(inbox[0].payload, { ...envelope, push_permission_ciphertext: "v2.x." + "A".repeat(86) });
+  assert.equal(inbox[0].push_permission_ciphertext, "v2.x." + "A".repeat(86));
   assert.equal(inbox[0].message, undefined);
   assert.deepEqual(await decryptPairwiseInboxRowV2(contact, inbox[0]), message);
   assert.doesNotMatch(JSON.stringify(inbox[0]), /A to B|m-a1/);
