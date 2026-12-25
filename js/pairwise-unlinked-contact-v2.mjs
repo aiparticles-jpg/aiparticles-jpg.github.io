@@ -2,8 +2,8 @@ import {
   decryptPairwiseRotationHeaderV2,
   decryptPairwiseRotationBodyV2,
   extractPairwiseCryptoEnvelopeV2
-} from "./pairwise-rotation-envelope-v2.mjs?v=2";
-import { unwrapPairwiseRotationKey } from "./pairwise-rotation-keys-v2.mjs?v=1";
+} from "./pairwise-rotation-envelope-v2.mjs?v=3";
+import { unwrapPairwiseRotationKey } from "./pairwise-rotation-keys-v2.mjs?v=2";
 import { hashPairwiseInvitationId } from "./pairwise-identity-client.mjs?v=25";
 
 const INVITATION_ID_RE = /^[A-Za-z0-9_-]{43}$/;
