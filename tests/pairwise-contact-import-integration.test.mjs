@@ -109,7 +109,7 @@ test("actual app refreshContactNameState fails closed when contact lookup throws
   assert.equal(ui.error, true);
 });
 
-function makeImportContext({ contacts, latestContacts = contacts, redeemedContact, conflict = false, invitation = { invitation_id: "new-invite" }, name = "Новый контакт" }) {
+function makeImportContext({ contacts, latestContacts = contacts, redeemedContact, conflict = false, previewSurrogate = null, invitation = { invitation_id: "new-invite" }, name = "Новый контакт" }) {
   const ui = { saved: [], status: "", error: false, buttonUpdates: 0, redemptionCalls: 0 };
   const context = {
     importingContact: false,
@@ -131,7 +131,7 @@ function makeImportContext({ contacts, latestContacts = contacts, redeemedContac
       keepExistingName ? existingContact.display_name : requestedName,
     resolveRedeemedPairwiseContact: async (...args) => { ui.redemptionCalls++; ui.resolutionLocalContacts = args[3]; return redeemedContact; },
     getSupabaseClient: () => ({}),
-    inspectPairwiseInvitation: async () => null,
+    inspectPairwiseInvitation: async () => previewSurrogate,
     requestPushPermissionForAction: async action => { ui.pushActions = [...(ui.pushActions || []), action]; },
     pairwiseUiPeerId: surrogate => "pairwise:" + surrogate,
     refreshContactOptions: async peerId => { ui.refreshedPeer = peerId; },
@@ -158,6 +158,22 @@ test("actual app import function refuses an invitation matching an existing loca
   assert.equal(ui.saved.length, 0);
   assert.equal(ui.status, "");
   assert.equal(ui.openedPeer, "pairwise:existing-surrogate");
+  assert.equal(ui.closedAdd, true);
+  assert.deepEqual(ui.pushActions || [], []);
+});
+
+test("actual app opens a server-resolved existing pair without redemption or push prompt", async () => {
+  const existing = { contact_surrogate: "preview-existing-surrogate", display_name: "Дамир", current_outgoing_secret: "R".repeat(43), local_is_canonical_a: true };
+  const { context, ui } = makeImportContext({
+    contacts: [existing],
+    redeemedContact: null,
+    previewSurrogate: "preview-existing-surrogate",
+    invitation: { invitation_id: "new-invitation-id" }
+  });
+  await runInContext(importSource, context, "importContactFromInput()");
+  assert.equal(ui.redemptionCalls, 0);
+  assert.equal(ui.saved.length, 0);
+  assert.equal(ui.openedPeer, "pairwise:preview-existing-surrogate");
   assert.equal(ui.closedAdd, true);
   assert.deepEqual(ui.pushActions || [], []);
 });
