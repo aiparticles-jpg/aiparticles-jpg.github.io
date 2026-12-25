@@ -290,7 +290,15 @@ Pairwise v2 uses independent directional cryptographic state. Each participant o
 - Each subsequent directional rotation is likewise piggybacked on a real outgoing message. There are no standalone/empty rotation messages and no request/response rotation control messages.
 - A sender creates a fresh RSA key pair for each outgoing rotation. The receiver retains the corresponding private-key history until the peer has successfully advanced to the new public key; obsolete private keys may then be retired.
 - Incoming decryption tries only the peer-proposed inbound key queue. On successful authenticated rotation, the receiver advances that queue to the newly proposed peer key. The sender's own outgoing key is never a decryption candidate for incoming traffic.
-- Rotation timing is local to each direction. A side measures the 24-hour interval from when it learned the current peer secret (the shared_secret_created_at semantic), not from when that key later became active. A rotation is prepared only when there is a real outgoing message to send.
+- Rotation timing is local to each outgoing direction. `shared_secret_created_at` records when this side generated its current outgoing symmetric key; it is not based on when this side received the peer's key, when its key became active, or when the server acknowledged a message. The initial value is empty/null, so the first real outgoing message must rotate. After generating a fresh outgoing key, the sender records the local generation time immediately. For later messages, it rotates when the configured 24-hour interval has elapsed from that timestamp.
+
+### Outgoing message preparation and rotation timing
+
+The SharedWorker's durable Outbox owns the send lifecycle. Once the head message is in `preparing`, `preparePairwiseOutboxEnvelope()` is the message-preparation function: it loads the latest local contact key state, decides whether this real outgoing message requires a directional rotation, assembles the plaintext message from the queued `type`, `sequence`, and `body`, encrypts the message into the Pairwise v2 envelope, and persists that envelope on the same Outbox record. The rotation decision belongs to this preparation function; there is no separate rotation request or pre-send rotation operation.
+
+`shared_secret_created_at` is a local Unix timestamp in milliseconds for the generation time of this side's own current outgoing symmetric key. It is initially absent/null. A missing timestamp requires rotation on the next real outgoing message. When a new key is generated during preparation, its timestamp is persisted at generation time, alongside the pending rotation material. The interval is currently 24 hours.
+
+If a prepared message receives a definitive rejection, the Outbox returns that same head to `preparing`, discards its previous encrypted envelope and push target, and later runs `preparePairwiseOutboxEnvelope()` again. That run evaluates the current time again. A still-fresh pending rotation is reused; if its generation timestamp has reached the rotation interval, its unsent candidate is replaced using the last outgoing key the peer could actually know. Once the item crosses `preparing → sending`, its envelope and sender sequence are immutable. An ambiguous result therefore retries the exact existing envelope and never re-enters message preparation.
 
 ### Envelope and durable delivery
 
@@ -309,7 +317,7 @@ The creator's invitation private key is moved into the newly authenticated conta
 
 ### Port implementation status
 
-The first integration pass uses `outgoing_rotation_required` to mark the invitation-derived bootstrap key as stale. It causes rotation to be prepared with the first real outgoing message and is cleared only after the server acknowledges that Outbox item. This is only the bootstrap rotation step. The periodic 24-hour schedule is not yet implemented; it must be based on the agreed local `shared_secret_created_at` semantics and must not use server acknowledgement time as a substitute.
+The Outbox message-preparation function now evaluates both bootstrap and periodic rotation. The invitation-derived bootstrap key is marked stale by `outgoing_rotation_required`; the first real outgoing message rotates it. Each generated outgoing key records `shared_secret_created_at` immediately, and subsequent real outgoing messages rotate when the local 24-hour interval has elapsed. The timestamp is never set from acknowledgement time. A definitive rejection returns the item to preparation and re-evaluates the interval; an ambiguous send remains immutable.
 
 In the `pairwise-rotation-port` branch, the pure cryptographic/key-state modules, encrypted invitation bootstrap, durable outgoing rotation integration, and atomic incoming transition have been ported into the current `main` architecture. The automated run currently passes all 209 Node tests plus the Chromium UI and IndexedDB browser scenarios. This is not yet a two-device end-to-end acceptance test. Periodic timing, safe retirement of old RSA material, and the full end-to-end matrix remain outstanding. Nothing from this branch has been merged into or deployed from `main`.
 
