@@ -158,16 +158,79 @@ function classifyPairwiseSubmitError(error) {
 
 /** Rebuild the head envelope from its retained plaintext body. It remains
  * replaceable until the separate atomic transition to sending. */
+const rotationPreparationByContact = new Map();
+
+async function preparePairwiseRotationForOutgoing(contact) {
+  const contactId = contact.contact_surrogate;
+  const active = rotationPreparationByContact.get(contactId) || Promise.resolve();
+  const operation = active.then(async () => {
+    const stored = await getPairwiseContact(contactId);
+    if (!stored) throw new Error("Pairwise contact disappeared before key rotation.");
+    if (stored.pending_rotation_header) {
+      if (typeof stored.pending_rotation_secret !== "string" ||
+          typeof stored.pending_outgoing_secret !== "string" ||
+          typeof stored.pending_outgoing_rsa_public_key !== "string" ||
+          !stored.pending_outgoing_rsa_private_key) {
+        throw new Error("pairwise_pending_rotation_state_incomplete");
+      }
+      return true;
+    }
+    // Contacts without a peer RSA key can still exchange ordinary Pairwise v2
+    // envelopes; rotation becomes available once the authenticated link installs it.
+    if (typeof stored.peer_rsa_public_key !== "string") return false;
+    const lastRotation = Date.parse(stored.last_outgoing_rotation_created_at || "");
+    if (Number.isFinite(lastRotation) && Date.now() - lastRotation < 24 * 60 * 60 * 1000) return false;
+    const generated = await createPairwiseRotationMaterial(stored.peer_rsa_public_key);
+    const transitioned = applyPairwiseOutgoingKeyTransition(stored, {
+      newSecret: generated.sharedSecret,
+      newPublicKey: generated.newPublicKey,
+      newPrivateKey: generated.newPrivateKey
+    });
+    const previousOutgoing = stored.current_outgoing_secret || stored.shared_secret;
+    await updatePairwiseContactRotation(contactId, {
+      shared_secret: transitioned.shared_secret,
+      current_outgoing_secret: transitioned.current_outgoing_secret,
+      own_rsa_public_key: transitioned.own_rsa_public_key,
+      own_rsa_private_key: transitioned.own_rsa_private_key,
+      own_rsa_private_keys: transitioned.own_rsa_private_keys,
+      pending_rotation_secret: previousOutgoing,
+      pending_rotation_header: {
+        wrapped_symmetric_key: generated.wrappedSymmetricKey,
+        new_public_key: generated.newPublicKey
+      },
+      pending_outgoing_secret: generated.sharedSecret,
+      pending_outgoing_rsa_public_key: generated.newPublicKey,
+      pending_outgoing_rsa_private_key: generated.newPrivateKey
+    });
+    return true;
+  });
+  const settled = operation.finally(() => {
+    if (rotationPreparationByContact.get(contactId) === settled) {
+      rotationPreparationByContact.delete(contactId);
+    }
+  });
+  rotationPreparationByContact.set(contactId, settled);
+  return settled;
+}
+
 async function preparePairwiseOutboxEnvelope(contact, queued) {
   if (queued.status !== "preparing") return queued;
   if (!queued.body || typeof queued.body !== "object") {
     throw new Error("pairwise_outbox_preparing_body_missing");
   }
   const message = { type: queued.type, seq: queued.sequence, body: queued.body };
-  const envelope = await encryptPairwiseEnvelopeV2({
-    sharedSecret: contact.shared_secret,
+  const rotating = typeof contact.pending_rotation_secret === "string" &&
+    typeof contact.pending_outgoing_secret === "string" &&
+    !!contact.pending_rotation_header;
+  const envelope = await encryptPairwiseRotationEnvelopeV2({
+    sharedSecret: rotating
+      ? contact.pending_outgoing_secret
+      : (contact.current_outgoing_secret || contact.shared_secret),
     localIsCanonicalA: contact.local_is_canonical_a,
-    message
+    message,
+    senderSeq: decimal(queued.sender_seq, "sender sequence", true),
+    rotationHeader: rotating ? contact.pending_rotation_header : null,
+    rotationSecret: rotating ? contact.pending_rotation_secret : null
   });
   return savePairwiseOutboxEnvelope(queued.id, envelope);
 }
