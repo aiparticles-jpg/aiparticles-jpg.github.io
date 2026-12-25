@@ -269,6 +269,19 @@ export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queu
     throw error;
   }
   try {
+    if (!isContactBeingDeleted() && typeof queued.payload.rotation === "string") {
+      const latestContact = await getPairwiseContact(contact.contact_surrogate);
+      if (latestContact?.pending_rotation_header) {
+        await updatePairwiseContactRotation(contact.contact_surrogate, {
+          last_outgoing_rotation_created_at: acknowledgement.created_at,
+          pending_rotation_header: null,
+          pending_rotation_secret: null,
+          pending_outgoing_secret: null,
+          pending_outgoing_rsa_public_key: null,
+          pending_outgoing_rsa_private_key: null
+        });
+      }
+    }
     if (!isContactBeingDeleted()) {
       if (storedTarget) await markPairwisePushBootstrapSent(contact.contact_surrogate);
       if (queued.type === "text" && typeof queued.message_id === "string") {
