@@ -1626,6 +1626,7 @@ let invitationHashAlreadyKnown=false;
 let pairwiseNameConflict=false;
 let pendingRedeemedPairwiseContact=null;
 let contactNameLookupRevision=0;
+let contactInvitationLookupError=null;
 
 const normalizeContactName=normalizePairwiseContactName;
 function setContactNameStatus(message="",isWarning=false){
@@ -1644,6 +1645,7 @@ function updateImportContactButton(){
 }
 async function refreshContactNameState(){
  const revision=++contactNameLookupRevision;
+ contactInvitationLookupError=null;
  const invitation=currentPairwiseInvitation;
  const name=els.contactName.value.trim();
  if(!invitation){
@@ -1685,6 +1687,7 @@ async function refreshContactNameState(){
   return existingLocalContact;
  }catch(error){
   if(revision!==contactNameLookupRevision)return null;
+  contactInvitationLookupError=error;
   matchingPairwiseContact=null;invitationHashAlreadyKnown=false;pairwiseNameConflict=true;
   setContactNameStatus("Не удалось проверить имя контакта. Повторите проверку.",true);
   updateImportContactButton();
@@ -1894,6 +1897,7 @@ function formatPairwiseContactError(error,fallback){
  const messages={
   empty_invitation:"Вставьте ссылку-приглашение или отсканируйте QR-код.",
   invitation_requires_https:"Ссылка-приглашение должна начинаться с https://.",
+  invitation_invalid_or_already_used:"Приглашение уже недействительно. Попросите собеседника отправить новое.",
   invalid_invitation_link:"Ссылка-приглашение имеет неверный формат. Проверьте её или попросите собеседника отправить новую.",
   invalid_invitation_payload:"Не удалось прочитать данные приглашения. Попросите собеседника отправить ссылку заново.",
   duplicate_local_pairwise_contact:"Этот контакт уже сохранён несколько раз. Обновите страницу и повторите попытку.",
@@ -1926,6 +1930,7 @@ async function validateContactInvitation(value,source="Ссылка-пригла
   }
   if(revision!==contactInvitationLookupRevision||invitation!==els.contactPackage.value)return false;
   updateResponseDisplayNameSection();const existingLocalContact=await refreshContactNameState();
+  if(contactInvitationLookupError)throw contactInvitationLookupError;
   if(revision!==contactInvitationLookupRevision||invitation!==els.contactPackage.value)return false;
   debug("[contact invitation] validation complete; localExisting="+!!existingLocalContact+"; fingerprintKnown="+invitationHashAlreadyKnown+"; next="+(invitationHashAlreadyKnown?"open_existing_card":"show_name_entry")+".");
   if(existingLocalContact&&invitationHashAlreadyKnown){
