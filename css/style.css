@@ -1344,3 +1344,14 @@ textarea {
 .invite-generator textarea {
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
 }
+
+
+/* Disabled Add contact action: keep the control legible without implying it is active. */
+#add-contact-screen #import-contact.button-primary:disabled {
+  color: #c4cfdd;
+  background: #26364d;
+  border: 1px solid rgba(185,207,235,.28);
+  box-shadow: none;
+  opacity: 1;
+  cursor: not-allowed;
+}
