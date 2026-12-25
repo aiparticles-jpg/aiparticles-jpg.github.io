@@ -62,6 +62,7 @@ async function measure(name, browserType) {
         borderColor: cs.borderTopColor, borderRadius: cs.borderRadius,
         color: cs.color, backgroundColor: cs.backgroundColor, opacity: cs.opacity,
         appearance: cs.appearance,
+        inlineBackground: el.style.backgroundColor,
         rect: { x: +r.x.toFixed(2), y: +r.y.toFixed(2), width: +r.width.toFixed(2), height: +r.height.toFixed(2) }
       }];
     })), requested);
@@ -111,6 +112,8 @@ async function measure(name, browserType) {
     await page.evaluate(() => document.fonts.ready);
     Object.assign(controls, await readControls(invitationSelectors));
     assert.equal(controls.primaryButton.opacity, "1", name + ": disabled Add button must remain legible");
+    assert.equal(controls.primaryButton.backgroundColor, "rgb(38, 54, 77)", name + ": disabled Add button must use its dark disabled background");
+    assert.equal(controls.primaryButton.color, "rgb(196, 207, 221)", name + ": disabled Add button must use its readable disabled foreground");
     await context.close();
     return { browser: name, viewport, deviceScaleFactor: 2, fontDiagnostics, layoutDiagnostics, controls };
   } finally { await browser.close(); }
