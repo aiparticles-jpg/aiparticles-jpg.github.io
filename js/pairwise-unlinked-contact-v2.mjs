@@ -106,7 +106,7 @@ export async function resolveUnlinkedPairwiseContactV2(row, {
     }],
     peer_rsa_public_key: match.header.new_public_key,
     outgoing_rotation_required: true
-  });
+  }, { generateDisplayNameIfEmpty: true });
   if (isContactBlocked(senderSurrogate)) {
     await deletePairwiseContact(senderSurrogate);
     return null;
