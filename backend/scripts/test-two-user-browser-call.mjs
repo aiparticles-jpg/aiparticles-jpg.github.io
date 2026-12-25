@@ -525,6 +525,66 @@ try {
   await screenshot(userA.page, "01-invitation-created-user-a");
   console.log("PASS: User A created a one-time invitation; no contact exists before redemption.");
 
+  // Critical navigation/reverse-invitation scenario:
+  // A must be able to leave its own invitation screen, return to the home screen,
+  // and then receive a contact when B creates an invitation that A redeems.
+  await userA.page.locator("#invitation-screen-back").click();
+  await userA.page.locator("#profile-screen").waitFor({ state: "visible" });
+  await userA.page.locator("#profile-screen-back").click();
+  await userA.page.locator("#profile-screen").waitFor({ state: "hidden" });
+  await screenshot(userA.page, "01b-user-a-returned-to-home");
+  assert.equal(await readPairwiseContactSurrogate(userA.page), null,
+    "A should still have no contact before B's invitation is redeemed.");
+
+  await userB.page.locator("#profile-dock-button").click();
+  await userB.page.locator("#profile-screen").waitFor({ state: "visible" });
+  await userB.page.locator("#invite-contact-name").fill("CI User A");
+  await userB.page.locator("#create-invite").click();
+  await userB.page.waitForFunction(() => {
+    const value = document.querySelector("#invite-url")?.textContent?.trim() || "";
+    const status = document.querySelector("#invite-status")?.textContent?.trim() || "";
+    return (value.startsWith("https://") && value.includes("#contact=")) ||
+      /^(Приглашение не создано|Ошибка|Не удалось)/i.test(status);
+  }, null, { timeout: 15000 });
+  const reverseInviteUrl = (await userB.page.locator("#invite-url").textContent()).trim();
+  assert.ok(reverseInviteUrl.startsWith("https://") && reverseInviteUrl.includes("#contact="),
+    "User B reverse invitation creation failed.");
+  await screenshot(userB.page, "01c-reverse-invitation-created-user-b");
+  await userB.page.locator("#invitation-screen-back").click();
+  await userB.page.locator("#profile-screen").waitFor({ state: "visible" });
+  await userB.page.locator("#profile-screen-back").click();
+  await userB.page.locator("#profile-screen").waitFor({ state: "hidden" });
+  await screenshot(userB.page, "01d-user-b-returned-to-home");
+
+  // A redeems B's invitation while A is already back on the main screen.
+  await userA.page.locator("#add-contact-fab").click();
+  await userA.page.locator("#contact-package").fill(reverseInviteUrl);
+  await userA.page.locator("#contact-invitation-details").waitFor({ state: "visible", timeout: 10000 });
+  await userA.page.locator("#contact-name").fill("CI User B");
+  await userA.page.locator("#response-display-name-section").waitFor({ state: "visible", timeout: 10000 });
+  await userA.page.locator("#response-display-name").fill("Имя A для B");
+  await screenshot(userA.page, "01e-reverse-redemption-form-user-a");
+  await userA.page.waitForFunction(() => {
+    const button = document.querySelector("#import-contact");
+    const status = document.querySelector("#contact-name-status")?.textContent || "";
+    return button && (!button.disabled ||
+      /Не удалось проверить имя контакта|Контакт с таким именем/i.test(status));
+  }, null, { timeout: 15000 });
+  assert.equal(await userA.page.locator("#import-contact").isDisabled(), false,
+    "A could not redeem B's invitation: " +
+      (await userA.page.locator("#contact-name-status").textContent()));
+  await userA.page.locator("#import-contact").click();
+  await userA.page.waitForFunction(() =>
+    !(document.querySelector("#contact-package")?.value || ""), null, { timeout: 12000 });
+  const reverseSurrogateA = await waitForPairwiseContact(userA.page, "A after redeeming B's invitation");
+  const reverseSurrogateB = await waitForPairwiseContact(userB.page, "B after A redeemed B's invitation");
+  const reverseRecordB = await readPairwiseContactRecord(userB.page, reverseSurrogateB);
+  assert.equal(reverseRecordB?.display_name, "Имя A для B",
+    "The invitation creator B must receive A's public display name after A redeems B's invitation.");
+  await screenshot(userA.page, "01f-contact-arrived-user-a-after-reverse-redemption");
+  await screenshot(userB.page, "01g-contact-arrived-user-b-after-reverse-redemption");
+  console.log("PASS: A returned to the home screen; B's later invitation was redeemed by A and the contact appeared on B with A's public display name.");
+
   // User B imports the exact invitation through the production UI. This redeems
   // the invitation and sends the encrypted first contact_accept Inbox message.
   await userB.page.locator("#add-contact-fab").click();
