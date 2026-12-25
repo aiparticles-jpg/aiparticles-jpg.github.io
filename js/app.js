@@ -1896,7 +1896,7 @@ function formatPairwiseContactError(error,fallback){
   invalid_invitation_link:"Ссылка-приглашение имеет неверный формат. Проверьте её или попросите собеседника отправить новую.",
   invalid_invitation_payload:"Не удалось прочитать данные приглашения. Попросите собеседника отправить ссылку заново.",
   duplicate_local_pairwise_contact:"Этот контакт уже сохранён несколько раз. Обновите страницу и повторите попытку.",
-  pairwise_contact_already_exists:"Этот контакт у вас уже существует.",
+  pairwise_contact_already_exists:"Не удалось открыть контакт: его локальные данные отсутствуют.",
   pairwise_existing_contact_local_state_missing:"Приглашение уже использовано, но локальные данные контакта отсутствуют. Попросите собеседника создать новую ссылку.",
   existing_pairwise_contact_credentials_mismatch:"Не удалось подтвердить ключи уже сохранённого контакта.",
   pairwise_invitation_preview_changed:"Состояние приглашения изменилось. Проверьте ссылку и повторите попытку.",
