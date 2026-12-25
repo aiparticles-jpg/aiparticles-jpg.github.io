@@ -519,7 +519,7 @@ test("encrypted link receiver rejects malformed names and unexpected fields", ()
   for (const body of [
     { invitation_id: id, display_name: 42 },
     { invitation_id: id, display_name: " Имя" },
-    { invitation_id: id, display_name: "Имя\\nПодмена" },
+    { invitation_id: id, display_name: "Имя\nПодмена" },
     { invitation_id: id, display_name: "x".repeat(41) },
     { invitation_id: id, display_name: "Алексей", extra: true },
     { invitation_id: "wrong", display_name: "Алексей" }
