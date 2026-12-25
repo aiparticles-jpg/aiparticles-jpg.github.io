@@ -757,6 +757,7 @@ let lastCallVideoStageDiagnosticSignature=null;
 let remoteVideoFrameWatchStream=null;
 let remoteVideoFrameLastSize=null;
 let remoteVideoFrameWatchStartedAt=0;
+const remoteVideoDiagnosticTracks=new WeakSet();
 function stopRemoteAudioDiagnostics(){
  if(remoteAudioDiagnosticTimer!==null){clearInterval(remoteAudioDiagnosticTimer);remoteAudioDiagnosticTimer=null}
 }
@@ -772,6 +773,7 @@ function logRemoteAudioPlayback(){
   "; track="+(track?("readyState="+track.readyState+",enabled="+track.enabled+",muted="+track.muted):"none")+
   "; error="+(audio.error?.code||"none"));}
 function watchRemoteVideoFrames(stream){
+ if(remoteVideoFrameWatchStream===stream&&remoteVideoFrameWatchStartedAt)return;
  remoteVideoFrameWatchStream=stream;remoteVideoFrameLastSize=null;remoteVideoFrameWatchStartedAt=performance.now();
  const video=els.remoteVideo;
  if(typeof video.requestVideoFrameCallback!=="function"){debug("[video-frame] requestVideoFrameCallback unavailable; use video element events and getStats counters.");return;}
@@ -821,6 +823,8 @@ function createWebRtcInstance(diagnosticPilot=els.pilot.checked,diagnosticCamera
    els.audio.srcObject=stream;
    els.remoteVideo.srcObject=stream;
    for(const videoTrack of stream.getVideoTracks?.()||[]){
+    if(remoteVideoDiagnosticTracks.has(videoTrack))continue;
+    remoteVideoDiagnosticTracks.add(videoTrack);
     videoTrack.addEventListener("mute",()=>{debug("[video-track] mute; id="+videoTrack.id+"; readyState="+videoTrack.readyState+"; enabled="+videoTrack.enabled);updateCallVideoStage()});
     videoTrack.addEventListener("unmute",()=>{debug("[video-track] unmute; id="+videoTrack.id+"; readyState="+videoTrack.readyState+"; enabled="+videoTrack.enabled);updateCallVideoStage()});
     videoTrack.addEventListener("ended",()=>{debug("[video-track] ended; id="+videoTrack.id+"; readyState="+videoTrack.readyState);updateCallVideoStage()});
