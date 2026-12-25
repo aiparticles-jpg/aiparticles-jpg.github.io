@@ -28,7 +28,7 @@ function decode64url(value) {
 }
 function validateSecret(secret) {
   if (typeof secret !== "string" || !SECRET_RE.test(secret) || decode64url(secret).length !== 32) {
-    throw new TypeError("Pairwise shared secret must be exactly 32 bytes.");
+    throw new TypeError("Pairwise symmetric key must be exactly 32 bytes.");
   }
   return decode64url(secret);
 }
@@ -138,7 +138,7 @@ async function decryptLayer({ secret, direction, senderSeq, purpose, framed, rot
 }
 
 export async function encryptPairwiseRotationEnvelopeV2({
-  sharedSecret, localIsCanonicalA, message, senderSeq,
+  symmetricKey, localIsCanonicalA, message, senderSeq,
   rotationHeader = null, rotationSecret = null
 }) {
   requireCrypto();
@@ -148,21 +148,21 @@ export async function encryptPairwiseRotationEnvelopeV2({
   let rotation = null;
   if (rotationHeader !== null) {
     validateRotationHeader(rotationHeader);
-    if (typeof rotationSecret !== "string") throw new TypeError("The prior shared secret is required for rotation.");
-    if (rotationSecret === sharedSecret) throw new TypeError("A rotation must introduce a fresh symmetric key.");
+    if (typeof rotationSecret !== "string") throw new TypeError("The prior symmetric key is required for rotation.");
+    if (rotationSecret === symmetricKey) throw new TypeError("A rotation must introduce a fresh symmetric key.");
     rotation = await encryptLayer({
       secret: rotationSecret, direction, senderSeq, purpose: "rotation-header",
       plaintext: encoder.encode(JSON.stringify(rotationHeader))
     });
   }
   const data = await encryptLayer({
-    secret: sharedSecret, direction, senderSeq, purpose: "message-body",
+    secret: symmetricKey, direction, senderSeq, purpose: "message-body",
     plaintext: encoder.encode(JSON.stringify(valid)), rotationCiphertext: rotation
   });
   return Object.freeze({ v: 2, ...(rotation ? { rotation } : {}), data });
 }
 
-export async function decryptPairwiseRotationHeaderV2({ sharedSecret, localIsCanonicalA, senderSeq, envelope }) {
+export async function decryptPairwiseRotationHeaderV2({ symmetricKey, localIsCanonicalA, senderSeq, envelope }) {
   requireCrypto();
   const direction = directionForReceiver(localIsCanonicalA);
   validateSequence(senderSeq, "sender sequence", MAX_SENDER_SEQ);
@@ -171,18 +171,18 @@ export async function decryptPairwiseRotationHeaderV2({ sharedSecret, localIsCan
     throw new TypeError("A pairwise v2 rotation envelope is required.");
   }
   const plaintext = await decryptLayer({
-    secret: sharedSecret, direction, senderSeq, purpose: "rotation-header", framed: envelope.rotation
+    secret: symmetricKey, direction, senderSeq, purpose: "rotation-header", framed: envelope.rotation
   });
   return validateRotationHeader(JSON.parse(decoder.decode(plaintext)));
 }
 
-export async function decryptPairwiseRotationBodyV2({ sharedSecret, localIsCanonicalA, senderSeq, envelope }) {
+export async function decryptPairwiseRotationBodyV2({ symmetricKey, localIsCanonicalA, senderSeq, envelope }) {
   requireCrypto();
   const direction = directionForReceiver(localIsCanonicalA);
   validateSequence(senderSeq, "sender sequence", MAX_SENDER_SEQ);
   validatePairwiseRotationEnvelopeV2(envelope);
   const plaintext = await decryptLayer({
-    secret: sharedSecret, direction, senderSeq, purpose: "message-body",
+    secret: symmetricKey, direction, senderSeq, purpose: "message-body",
     framed: envelope.data, rotationCiphertext: envelope.rotation ?? null
   });
   return validateMessage(JSON.parse(decoder.decode(plaintext)));
