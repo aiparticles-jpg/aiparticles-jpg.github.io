@@ -674,7 +674,9 @@ export async function touchPairwiseContactActivity(contactSurrogate, timestamp =
   const tx = await openTransaction("pairwise_contacts", "readwrite");
   const done = transactionDone(tx);
   const store = tx.objectStore("pairwise_contacts");
-  const contact = await requestValue(store.get(contactSurrogate));
+  const rawContact = await requestValue(store.get(contactSurrogate));
+  const contact = normalizeStoredPairwiseContact(rawContact);
+  if (rawContact && (Object.hasOwn(rawContact, "shared_secret") || Object.hasOwn(rawContact, "shared_secret_created_at"))) store.put(contact);
   if (!contact) {
     tx.abort();
     try { await done; } catch {}
@@ -712,7 +714,8 @@ export async function savePairwisePushPermission(contactSurrogate, permissionCip
   const tx = await openTransaction("pairwise_contacts", "readwrite");
   const done = transactionDone(tx);
   const store = tx.objectStore("pairwise_contacts");
-  const existing = await requestValue(store.get(contactSurrogate));
+  const rawExisting = await requestValue(store.get(contactSurrogate));
+  const existing = normalizeStoredPairwiseContact(rawExisting);
   if (!existing) { tx.abort(); try { await done; } catch {} return null; }
   const updated = { ...existing, permission_ciphertext: permissionCiphertext, updated_at: new Date().toISOString() };
   store.put(updated);
