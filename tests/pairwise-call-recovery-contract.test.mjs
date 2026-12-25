@@ -31,7 +31,7 @@ test("expired and locally ended call states are finalized through the SharedWork
   assert.match(worker, /current\.call_id !== callId/);
   assert.match(worker, /\["ended", "expired"\]\.includes\(current\.status\)/);
   assert.match(app, /async function finalizePairwiseCallState\(/);
-  assert.match(app, /finalizePairwiseCallState\(call\.contact\.contact_surrogate,call\.callId,"expired","outgoing_offer_expired"\\)/);
+  assert.match(app, /finalizePairwiseCallState\(call\.contact\.contact_surrogate,call\.callId,"expired","outgoing_offer_expired"\)/);
   assert.match(app, /finalizePairwiseCallState\(call\.contact\.contact_surrogate,call\.callId,timedOut\?"expired":"ended"/);
   assert.doesNotMatch(app, /sendPairwisePush\(pairwiseCall\.contact,pushEvent/);
 });
