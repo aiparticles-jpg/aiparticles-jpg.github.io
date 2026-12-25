@@ -178,8 +178,10 @@ async function preparePairwiseRotationForOutgoing(contact) {
     // Contacts without a peer RSA key can still exchange ordinary Pairwise v2
     // envelopes; rotation becomes available once the authenticated link installs it.
     if (typeof stored.peer_rsa_public_key !== "string") return false;
-    const lastRotation = Date.parse(stored.last_outgoing_rotation_created_at || "");
-    if (Number.isFinite(lastRotation) && Date.now() - lastRotation < 24 * 60 * 60 * 1000) return false;
+    // The invitation-derived bootstrap key is stale immediately. Rotate
+    // once on the first real outgoing message; periodic timing is a separate
+    // protocol step and will use shared_secret_created_at, not send/ack time.
+    if (stored.outgoing_rotation_required === false) return false;
     const generated = await createPairwiseRotationMaterial(stored.peer_rsa_public_key);
     const transitioned = applyPairwiseOutgoingKeyTransition(stored, {
       newSecret: generated.sharedSecret,
@@ -273,7 +275,7 @@ export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queu
       const latestContact = await getPairwiseContact(contact.contact_surrogate);
       if (latestContact?.pending_rotation_header) {
         await updatePairwiseContactRotation(contact.contact_surrogate, {
-          last_outgoing_rotation_created_at: acknowledgement.created_at,
+          outgoing_rotation_required: false,
           pending_rotation_header: null,
           pending_rotation_secret: null,
           pending_outgoing_secret: null,
