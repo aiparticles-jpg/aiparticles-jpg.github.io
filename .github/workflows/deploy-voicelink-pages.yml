@@ -50,7 +50,7 @@ jobs:
           import sys
 
           version_date = sys.argv[1]
-app_commit = sys.argv[2]
+          app_commit = sys.argv[2]
           html = Path("index.html").read_text(encoding="utf-8")
           match = re.search(r'id="app-version"[^>]*>Версия (\d{4}\.\d{2}\.\d+)-(\d+)', html)
           if not match:
