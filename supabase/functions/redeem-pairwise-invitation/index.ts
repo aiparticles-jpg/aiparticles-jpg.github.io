@@ -48,7 +48,7 @@ Deno.serve(async req=>{
     typeof row.local_is_canonical_a!=="boolean"||typeof row.pair_created!=="boolean")
   return json({ok:false,error:"invitation_invalid_or_already_used"},409);
  let permissionCiphertext:string|null=null;
- if(encryptedPushTarget!==null){
+ if(row.pair_created&&encryptedPushTarget!==null){
   try{
    permissionCiphertext=await signPairwisePushPermission(encryptedPushTarget,row.redeemer_surrogate_for_owner,user.id);
   }catch{
