@@ -329,8 +329,9 @@ export async function savePairwiseContact(contact, { generateDisplayNameIfEmpty 
     tx.abort(); try { await done; } catch {}
     throw new Error("pairwise_contact_deletion_pending");
   }
-  const existing = await requestValue(store.get(contact.contact_surrogate));
-  const record = { ...(normalizeStoredPairwiseContact(existing) || {}), contact_surrogate: contact.contact_surrogate,
+  const rawExisting = await requestValue(store.get(contact.contact_surrogate));
+  const existing = normalizeStoredPairwiseContact(rawExisting);
+  const record = { ...(existing || {}), contact_surrogate: contact.contact_surrogate,
     created_at: existing?.created_at || new Date().toISOString(), updated_at: new Date().toISOString(),
     ...(existing?.last_interaction_at ? { last_interaction_at: existing.last_interaction_at } : {}) };
   let displayName = contact.display_name === undefined ? existing?.display_name : (contact.display_name || undefined);
