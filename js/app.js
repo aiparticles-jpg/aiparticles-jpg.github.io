@@ -2269,9 +2269,11 @@ async function reconcileIncomingPairwiseCall(reason){
   const contacts=await getLocalPairwiseContacts();
   for(const contact of contacts){
    if(document.visibilityState!=="visible"||state.connecting||state.callStarted||state.incomingCall||state.outgoingCall||state.peerPresent||state.pairwiseCall)return;
-   let callState;
-   try{callState=await requestPairwiseCallStateFromWorker(contact.contact_surrogate);}
+   let callStateResult;
+   try{callStateResult=await requestPairwiseCallStateFromWorker(contact.contact_surrogate);}
    catch(error){debug("[pairwise call] Не удалось прочитать состояние контакта "+contact.contact_surrogate.slice(0,12)+"…: "+(error.message||String(error)));continue;}
+   const callState=callStateResult?.state||null;
+   debug("[pairwise call] Состояние из SharedWorker; contact="+contact.contact_surrogate.slice(0,12)+"…; status="+String(callState?.status||"none")+"; direction="+String(callState?.direction||"none")+"; call_id="+String(callState?.call_id||"none")+".");
    if(!isRestorableIncomingCallState(callState,Date.now()))continue;
    debug("[pairwise call] Восстанавливаем актуальный входящий вызов после "+reason+"; call_id="+callState.call_id+".");
    await handlePairwiseCallEvent({
