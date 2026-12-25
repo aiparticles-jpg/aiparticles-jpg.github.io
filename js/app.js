@@ -798,9 +798,8 @@ function logRemoteVideoElementEvent(eventName){
 for(const eventName of ["loadedmetadata","loadeddata","playing","waiting","stalled","pause","emptied","resize","error"]){
  els.remoteVideo.addEventListener(eventName,()=>logRemoteVideoElementEvent(eventName));
 }
-lastCallVideoStageDiagnosticSignature=null;
 function createWebRtcInstance(diagnosticPilot=els.pilot.checked,diagnosticCamera=els.cameraPilot.checked){
- 
+ lastCallVideoStageDiagnosticSignature=null;
  const audioDiagnostics=els.debugMode.checked||diagnosticPilot||diagnosticCamera;
  return new WebRtcAudio({
   diagnosticPilot,
