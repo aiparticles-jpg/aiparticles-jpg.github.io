@@ -1,4 +1,5 @@
 const VL_SW_LOG_DB="voicelink-sw-log-v1";
+const VL_SW_MAX_LOG_EVENTS=1000;
 function vlOpenLogDb(){
  return new Promise((resolve,reject)=>{
   const request=indexedDB.open(VL_SW_LOG_DB,2);
@@ -36,7 +37,7 @@ async function vlWriteLog(stage,details={}){
    const store=tx.objectStore("logs");
    store.add({time:Date.now(),stage,details});
    const count=store.count();
-   count.onsuccess=()=>{if(count.result>200){const cursor=store.openCursor();let remove=count.result-200;cursor.onsuccess=()=>{const c=cursor.result;if(c&&remove-->0){c.delete();c.continue()}}}};
+   count.onsuccess=()=>{if(count.result>VL_SW_MAX_LOG_EVENTS){const cursor=store.openCursor();let remove=count.result-VL_SW_MAX_LOG_EVENTS;cursor.onsuccess=()=>{const c=cursor.result;if(c&&remove-->0){c.delete();c.continue()}}}};
    tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
   });
   db.close();
@@ -61,9 +62,9 @@ async function vlWriteClickLog(stage,details={}){
    store.add({time:Date.now(),stage,details});
    const count=store.count();
    count.onsuccess=()=>{
-    if(count.result>200){
+    if(count.result>VL_SW_MAX_LOG_EVENTS){
      const cursor=store.openCursor();
-     let remove=count.result-200;
+     let remove=count.result-VL_SW_MAX_LOG_EVENTS;
      cursor.onsuccess=()=>{
       const item=cursor.result;
       if(item&&remove-->0){item.delete();item.continue()}
@@ -83,7 +84,7 @@ async function vlReadLog(){
   request.onsuccess=()=>resolve(request.result||[]);request.onerror=()=>reject(request.error);
  })}finally{db.close()}
 }
-const VL_SW_BUILD="2026.12.25-1214";
+const VL_SW_BUILD="2026.12.25-diagnostic-queue-1000";
 const VL_PUSH_DB="voicelink-push-events-v1";
 const VL_APP_EVENTS=new Set([
  "incoming_call",
