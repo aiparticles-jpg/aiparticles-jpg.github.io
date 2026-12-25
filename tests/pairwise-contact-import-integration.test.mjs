@@ -287,10 +287,9 @@ test("actual app save helper forwards existing contact credentials and role to t
   assert.equal(ui.savedRecord.shared_secret, "B".repeat(43));
   assert.equal(ui.savedRecord.local_is_canonical_a, true);
   assert.equal(ui.linkMessage.type, "PAIRWISE_CONTACT_LINKED");
-  const invitationHash=createHash("sha256").update("C".repeat(43)).digest("hex");
-  assert.equal(ui.linkMessage.body.invitation_hash, invitationHash);
+  assert.deepEqual(ui.linkMessage.body, { invitation_id: "C".repeat(43) });
   assert.equal(Object.keys(ui.linkMessage.body).length, 1);
-  assert.equal(ui.linkMessage.dedupeKey, "pairwise-contact-linked:" + invitationHash);
+  assert.equal(ui.linkMessage.dedupeKey, "pairwise-contact-linked:" + "C".repeat(43));
 });
 
 
