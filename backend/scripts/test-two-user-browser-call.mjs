@@ -239,6 +239,11 @@ async function callDiagnostics(page) {
 async function dumpFailure(pages, pageErrors, rtpSnapshots) {
   for (const [label, page] of pages) {
     try {
+      await screenshot(page, "failure-" + label.toLowerCase());
+    } catch (error) {
+      console.error(label + " failure screenshot unavailable: " + error.message);
+    }
+    try {
       const details = await page.evaluate(async () => ({
         booted: document.documentElement.dataset.voicelinkBooted,
         appNotice: document.querySelector("#app-notice")?.textContent || "",
