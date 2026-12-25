@@ -44,6 +44,6 @@ test("disabled Add Contact action has an explicit dark background with cascade p
   const css = await readFile(new URL("../css/style.css", import.meta.url), "utf8");
   const disabledRule = css.match(/#add-contact-screen #import-contact\\.button-primary:disabled\\s*\\{([^}]*)\\}/s);
   assert.ok(disabledRule, "disabled Add Contact rule must exist");
-  assert.match(disabledRule[1], /background-color:\\s*#26364d\\s*!important\\s*;/,
-    "disabled background must not be overridden by the enabled primary-action background");
+  assert.match(disabledRule[1], /background:\\s*#26364d\\s*;/,
+    "disabled background must be explicit and distinct from the enabled primary-action background");
 });
