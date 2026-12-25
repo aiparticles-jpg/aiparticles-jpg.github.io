@@ -1,12 +1,13 @@
 export function normalizePairwiseContactName(value) {
   return String(value ?? "").normalize("NFC").trim().toLocaleLowerCase("ru-RU");
 }
-export function resolvePairwiseContactNameState({ invitation, contacts, name, targetSurrogate = null }) {
+export function resolvePairwiseContactNameState({ invitation, invitationHash = null, contacts, name, targetSurrogate = null }) {
   if (!invitation || typeof invitation.invitation_id !== "string" || !Array.isArray(contacts)) {
     throw new TypeError("Invitation and contacts are required.");
   }
   const existingContact = contacts.find(contact =>
     (typeof targetSurrogate === "string" && contact?.contact_surrogate === targetSurrogate) ||
+    (typeof invitationHash === "string" && contact?.invitation_hash === invitationHash) ||
     contact?.shared_secret === invitation.invitation_id
   ) || null;
   const normalizedName = normalizePairwiseContactName(name);
