@@ -11,7 +11,7 @@ import { collectKeyInventory, fingerprintKeyMaterial } from "./key-diagnostics.m
 import { createPairwiseCallSignalingTransport } from "./pairwise-call-signaling-v2.mjs?v=2";
 import { normalizePairwiseContactName, resolvePairwiseContactNameState, choosePairwiseContactDisplayName, hasPairwiseContactNameConflict } from "./pairwise-contact-name-domain.mjs?v=3";
 import { acquirePairwiseCallTabLock } from "./pairwise-call-lock-v2.mjs?v=3";
-import { createPairwiseOutgoingCallState, expirePairwiseCallState, isRestorableIncomingCallState } from "./pairwise-call-domain-v2.mjs?v=4";
+import { createPairwiseOutgoingCallState, isRestorableIncomingCallState } from "./pairwise-call-domain-v2.mjs?v=4";
 
 const $=id=>document.getElementById(id);
 const els={
@@ -1310,7 +1310,7 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=127",{
+   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=128",{
     name:"voicelink-pairwise-inbox-v2",type:"module"
    });
    sharedInboxPort=sharedInboxWorker.port;
