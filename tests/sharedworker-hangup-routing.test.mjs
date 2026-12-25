@@ -53,7 +53,7 @@ test("pairwise contact import uses stable identity, normalized names, and fail-c
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   assert.doesNotMatch(html, /Обновить, не меняя имя/);
   assert.match(app, /resolvePairwiseContactNameState\(\{invitation,invitationHash,contacts,name,targetSurrogate\}\)/);
-  assert.match(app, /if\(pairAlreadyExists\)\{/);
+  assert.match(app, /pairwiseNameConflict=\(!existingLocalContact&&pairAlreadyExists\)/);
   assert.match(app, /else if\(state\.nameConflict\)\{/);
   assert.doesNotMatch(app, /if\(existing\)\{\s*const currentName=existing\.display_name/);
   assert.doesNotMatch(app, /choosePairwiseContactDisplayName/);
@@ -61,7 +61,8 @@ test("pairwise contact import uses stable identity, normalized names, and fail-c
   assert.match(app, /pairwiseNameConflict=true;[\s\S]*?Не удалось проверить имя контакта/);
   assert.match(contactNameDomain, /normalize\("NFC"\)/);
   assert.match(contactNameDomain, /toLocaleLowerCase\("ru-RU"\)/);
-  assert.match(app, /Этот контакт у вас уже существует/);
+  assert.doesNotMatch(app, /Этот контакт у вас уже существует/);
+  assert.match(app, /openExistingPairwiseContact\(existingByPair\)/);
   assert.match(app, /Контакт с таким именем уже существует\./);
   assert.match(localStore, /record\.push_bootstrap_sent_at = existing\.push_bootstrap_sent_at/);
   assert.match(localStore, /existing\?\.last_interaction_at/);
