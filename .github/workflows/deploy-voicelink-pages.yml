@@ -43,13 +43,14 @@ jobs:
           fi
           COMMIT_TIMESTAMP=$(git show -s --format=%ct "$APP_COMMIT")
           VERSION_DATE=$(date -u -d "@${COMMIT_TIMESTAMP}" +%Y.%m.%d)
-          APP_VERSION=$(python3 - "${VERSION_DATE}" <<'PY'
+          APP_VERSION=$(python3 - "${VERSION_DATE}" "${APP_COMMIT}" <<'PY'
           from pathlib import Path
           import re
           import subprocess
           import sys
 
           version_date = sys.argv[1]
+app_commit = sys.argv[2]
           html = Path("index.html").read_text(encoding="utf-8")
           match = re.search(r'id="app-version"[^>]*>Версия (\d{4}\.\d{2}\.\d+)-(\d+)', html)
           if not match:
