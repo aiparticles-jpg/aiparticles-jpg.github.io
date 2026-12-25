@@ -33,7 +33,8 @@ async function measure(name, browserType) {
       body: JSON.stringify({ ok: true, contact_surrogate: null })
     }));
     await page.goto(baseURL, { waitUntil: "domcontentloaded", timeout: 30000 });
-    await page.locator("#add-contact-fab").waitFor({ state: "visible", timeout: 20000 });
+    await page.waitForFunction(() => document.documentElement.dataset.voicelinkBooted === "true", { timeout: 30000 });
+    await page.locator("#add-contact-fab").waitFor({ state: "visible", timeout: 10000 });
     await page.locator("#add-contact-fab").evaluate(button => button.click());
     await page.locator("#add-contact-screen").waitFor({ state: "visible", timeout: 10000 });
     const fontDiagnostics = await page.evaluate(async () => {
