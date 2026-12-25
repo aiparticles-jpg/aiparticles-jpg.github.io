@@ -1532,19 +1532,6 @@ function formatInvitationAge(timestamp){
  if(months<12)return rtf.format(-Math.max(1,Math.round(months)),"month");
  return rtf.format(-Math.max(1,Math.round(days/365.25)),"year");
 }
-let generatedContactNameNumber=null;
-let generatedContactNameInitialization=null;
-async function nextGeneratedContactName(){
- if(generatedContactNameNumber===null){
-  const contacts=await getLocalPairwiseContacts();
-  generatedContactNameNumber=contacts.reduce((max,contact)=>{
-   const match=/^Новый контакт\s+(\d+)$/i.exec(String(contact.display_name||"").trim());
-   return match?Math.max(max,Number(match[1])||0):max;
-  },0);
- }
- generatedContactNameNumber++;
- return "Новый контакт "+generatedContactNameNumber;
-}
 async function saveSelectedContactName(){
  const peer=els.peer.value;
  const name=els.editContactName.value.trim();
@@ -1646,7 +1633,7 @@ function setContactNameStatus(message="",isWarning=false){
 function updateImportContactButton(){
  const name=els.contactName.value.trim();
  const hasInvitation=!!els.contactPackage.value.trim();
- els.importContact.disabled=importingContact||!hasInvitation||!name||pairwiseNameConflict;
+ els.importContact.disabled=importingContact||!hasInvitation||pairwiseNameConflict;
  const label=els.importContact.querySelector("span");
  if(label)label.textContent=matchingPairwiseContact?"Обновить контакт":"Добавить";
  const keepNameButton=$("update-contact-keep-name");
@@ -1662,7 +1649,7 @@ async function refreshContactNameState(){
  const revision=++contactNameLookupRevision;
  const invitation=currentPairwiseInvitation;
  const name=els.contactName.value.trim();
- if(!invitation||!name){
+ if(!invitation){
   matchingPairwiseContact=null;pairwiseNameConflict=false;setContactNameStatus("");updateImportContactButton();return;
  }
  try{
@@ -1703,7 +1690,7 @@ async function saveImportedPairwiseContact(contact,displayName,invitationId){
   if(Object.prototype.hasOwnProperty.call(contact,key))record[key]=contact[key];
  }
  debug("[pairwise contact link] saving local contact; surrogate="+contact.contact_surrogate+"; displayNamePresent="+!!displayName+"; displayNameLength="+String(displayName||"").length+".");
- const savedContact=await savePairwiseContact(record);
+ const savedContact=await savePairwiseContact(record,{generateDisplayNameIfEmpty:true});
  debug("[pairwise contact link] local save verified; displayNamePresent="+(typeof savedContact.display_name==="string"&&!!savedContact.display_name.trim())+"; displayNameLength="+String(savedContact.display_name||"").length+"; matchesRequested="+(savedContact.display_name===displayName)+".");
  const linkResult=await publishPairwiseTypedMessageInWorker(savedContact,"PAIRWISE_CONTACT_LINKED",{invitation_id:invitationId},"pairwise-contact-linked:"+invitationId);
  debug("[pairwise contact link] encrypted link message acknowledged; surrogate="+contact.contact_surrogate+"; resultPresent="+!!linkResult+".");
@@ -1713,7 +1700,7 @@ async function saveImportedPairwiseContact(contact,displayName,invitationId){
  currentPairwiseInvitation=null;matchingPairwiseContact=null;pairwiseNameConflict=false;pendingRedeemedPairwiseContact=null;
  setContactNameStatus("");
  closeAddContactScreen();clearError();
- debug("Pairwise v2 контакт обновлён/добавлен: "+displayName+"; contact_surrogate="+contact.contact_surrogate.slice(0,12)+"…");
+ debug("Pairwise v2 контакт обновлён/добавлен: "+savedContact.display_name+"; contact_surrogate="+contact.contact_surrogate.slice(0,12)+"…");
  const item=Array.from(els.contactList.querySelectorAll(".contact-list-item[data-peer]")).find(node=>node.dataset.peer===peerId);
  if(item)openContactScreen(item,false,{returnTo:"main"});
  else debug("Pairwise-контакт сохранён, но карточку не удалось открыть автоматически.");
@@ -1725,7 +1712,6 @@ async function importContactFromInput({keepExistingName=false}={}){
   
   const invitation=currentPairwiseInvitation||decodePairwiseInvitationInput(els.contactPackage.value);
   const name=els.contactName.value.trim();
-  if(!name)throw Error("Укажите имя контакта.");
   const contacts=await getLocalPairwiseContacts();
   const existing=contacts.find(contact=>contact?.shared_secret===invitation.invitation_id)||null;
   if(existing){
@@ -1767,7 +1753,7 @@ async function importContactFromInput({keepExistingName=false}={}){
   }
   await saveImportedPairwiseContact(contact,name,invitation.invitation_id);
  }catch(error){
-  setInlineStatus(els.qrStatus,error.message||"Не удалось добавить или обновить pairwise-контакт.",true);
+  setInlineStatus(els.qrStatus,formatPairwiseContactError(error,"Не удалось добавить или обновить контакт. Повторите попытку."),true);
  }finally{
   importingContact=false;updateImportContactButton();
  }
@@ -1860,11 +1846,30 @@ async function startQrScan(){
  }
 }
 let contactInvitationLookupRevision=0;
+let lastValidatedContactInvitationId=null;
+function formatPairwiseContactError(error,fallback){
+ const raw=String(error?.message??error??"").trim();
+ const messages={
+  empty_invitation:"Вставьте ссылку-приглашение или отсканируйте QR-код.",
+  invitation_requires_https:"Ссылка-приглашение должна начинаться с https://.",
+  invalid_invitation_link:"Ссылка-приглашение имеет неверный формат. Проверьте её или попросите собеседника отправить новую.",
+  invalid_invitation_payload:"Не удалось прочитать данные приглашения. Попросите собеседника отправить ссылку заново.",
+  duplicate_local_pairwise_contact:"Этот контакт уже сохранён несколько раз. Обновите страницу и повторите попытку.",
+  pairwise_existing_contact_local_state_missing:"Приглашение уже использовано, но локальные данные контакта отсутствуют. Попросите собеседника создать новую ссылку.",
+  existing_pairwise_contact_credentials_mismatch:"Не удалось подтвердить ключи уже сохранённого контакта.",
+  pairwise_invitation_preview_changed:"Состояние приглашения изменилось. Проверьте ссылку и повторите попытку.",
+  invalid_resolved_pairwise_contact:"Не удалось подтвердить данные контакта. Попросите собеседника отправить новую ссылку.",
+  pairwise_contact_deletion_pending:"Удаление этого контакта ещё завершается. Повторите попытку позже."
+ };
+ if(messages[raw])return messages[raw];
+ if(/^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/i.test(raw)||/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(raw))return fallback;
+ return raw||fallback;
+}
 async function validateContactInvitation(value,source="Ссылка-приглашение"){
  const revision=++contactInvitationLookupRevision,invitation=String(value??"");
  els.contactInvitationDetails.classList.add("hidden");els.firstContactWelcome.classList.add("hidden");clearInlineStatus(els.qrStatus);
  currentPairwiseInvitation=null;matchingPairwiseContact=null;pairwiseNameConflict=false;pendingRedeemedPairwiseContact=null;setContactNameStatus("");updateImportContactButton();
- if(!invitation.trim()){els.contactInvitationEntry.classList.remove("hidden");setInlineStatus(els.qrStatus,"Вставьте ссылку-приглашение или отсканируйте QR-код.",true);return false}
+ if(!invitation.trim()){lastValidatedContactInvitationId=null;els.contactName.value="";els.contactInvitationEntry.classList.remove("hidden");setInlineStatus(els.qrStatus,"Вставьте ссылку-приглашение или отсканируйте QR-код.",true);return false}
  els.contactInvitationEntry.classList.add("hidden");
  try{
   if(source!=="Ссылка-приглашение"&&(!invitation.startsWith("https://")||/\s/.test(invitation)))throw Error("Укажите корректную HTTPS-ссылку без пробелов.");
@@ -1872,13 +1877,16 @@ async function validateContactInvitation(value,source="Ссылка-пригла
   if(revision!==contactInvitationLookupRevision||invitation!==els.contactPackage.value)return false;
   currentPairwiseInvitation=contact;
   els.contactInvitationDetails.classList.remove("hidden");els.firstContactWelcome.classList.toggle("hidden",allContacts.length!==0);
-  if(!els.contactName.value.trim())els.contactName.value=contact.display_name||await nextGeneratedContactName();
+  if(lastValidatedContactInvitationId!==contact.invitation_id){
+   els.contactName.value=contact.display_name||"";
+   lastValidatedContactInvitationId=contact.invitation_id;
+  }
   if(revision!==contactInvitationLookupRevision||invitation!==els.contactPackage.value)return false;
   updateResponseDisplayNameSection();await refreshContactNameState();clearInlineStatus(els.qrStatus);els.contactName.focus();return true;
  }catch(error){
   if(revision!==contactInvitationLookupRevision)return false;
   if(source!=="Ссылка-приглашение")els.contactInvitationEntry.classList.remove("hidden");
-  setInlineStatus(els.qrStatus,error.message||"Не удалось проверить приглашение.",true);return false;
+  setInlineStatus(els.qrStatus,formatPairwiseContactError(error,"Не удалось проверить приглашение. Проверьте ссылку и попросите собеседника отправить её заново."),true);return false;
  }
 }
 let contactInvitationSyntaxError="";
