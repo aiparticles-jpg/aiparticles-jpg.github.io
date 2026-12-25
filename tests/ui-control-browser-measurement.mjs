@@ -4,10 +4,14 @@ import { chromium, firefox } from "playwright";
 const baseURL = process.env.VOICELINK_BASE_URL || "http://127.0.0.1:4173/";
 const viewport = { width: 360, height: 800 };
 const selectors = {
-  disabledPrimaryButton: "#import-contact",
+  primaryButton: "#import-contact",
+  secondaryButton: "#paste-contact",
+  backButton: "#add-contact-screen-back",
   textInput: "#contact-name",
+  optionalTextInput: "#response-display-name",
   textarea: "#contact-package",
-  checkbox: "#save-response-display-name"
+  checkbox: "#save-response-display-name",
+  select: "#cross-browser-select-fixture"
 };
 
 async function measure(name, browserType) {
@@ -20,9 +24,19 @@ async function measure(name, browserType) {
       const screen = document.querySelector("#add-contact-screen");
       screen.classList.remove("hidden");
       Object.assign(screen.style, { display: "block", position: "relative", inset: "auto", height: "auto", minHeight: "0", overflow: "visible" });
-      document.querySelectorAll("#add-contact-screen .hidden").forEach(el => el.classList.remove("hidden"));
+      screen.querySelectorAll(".hidden").forEach(el => el.classList.remove("hidden"));
       const button = document.querySelector("#import-contact");
       button.disabled = true;
+      const originalSelect = document.querySelector("#peer-contact");
+      const fixture = document.createElement("div");
+      fixture.id = "cross-browser-select-fixture-host";
+      fixture.style.cssText = "display:block;position:relative;width:100%;max-width:328px;margin:8px 0";
+      const select = originalSelect.cloneNode(true);
+      select.id = "cross-browser-select-fixture";
+      select.className = "";
+      select.removeAttribute("tabindex");
+      fixture.append(select);
+      screen.querySelector(".add-contact-screen-content").append(fixture);
       await document.fonts.ready;
     });
     const controls = await page.evaluate(selectors => Object.fromEntries(Object.entries(selectors).map(([key, selector]) => {
@@ -57,5 +71,5 @@ for (const key of Object.keys(selectors)) {
     assert.equal(get(a, property), get(b, property), key + ": " + property + " differs between Chromium and Firefox");
   }
 }
-assert.equal(chromiumResult.controls.disabledPrimaryButton.opacity, "1");
-assert.equal(firefoxResult.controls.disabledPrimaryButton.opacity, "1");
+assert.equal(chromiumResult.controls.primaryButton.opacity, "1");
+assert.equal(firefoxResult.controls.primaryButton.opacity, "1");
