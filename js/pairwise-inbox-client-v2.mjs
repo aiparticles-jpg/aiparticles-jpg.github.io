@@ -31,7 +31,7 @@ import {
   applyPairwiseIncomingKeyTransition,
   applyPairwiseOutgoingKeyTransition
 } from "./pairwise-key-state-v2.mjs?v=2";
-import { fingerprintKeyMaterial, fingerprintPairwiseDerivedKey } from "./key-diagnostics.mjs?v=3";
+import { fingerprintKeyMaterial, fingerprintPairwiseDerivedKey } from "./key-diagnostics.mjs?v=4";
 
 const SURROGATE_RE = /^[0-9a-f]{16}$/;
 
@@ -45,7 +45,7 @@ function validateContact(contact) {
   validateContactAddress(contact);
   if (typeof contact.local_is_canonical_a !== "boolean" ||
       typeof contact.current_outgoing_secret !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(contact.current_outgoing_secret)) {
-    throw new TypeError("A complete pairwise contact with shared key and canonical role is required.");
+    throw new TypeError("A complete pairwise contact with current outgoing key and canonical role is required.");
   }
   return contact;
 }
@@ -255,7 +255,7 @@ async function preparePairwiseOutboxEnvelope(contact, queued) {
     const envelope = await encryptPairwiseRotationEnvelopeV2({
       symmetricKey: rotating
         ? stored.pending_outgoing_secret
-        : (stored.current_outgoing_secret || stored.current_outgoing_secret),
+        : stored.current_outgoing_secret,
       localIsCanonicalA: stored.local_is_canonical_a,
       message,
       senderSeq: decimal(queued.sender_seq, "sender sequence", true),
@@ -552,7 +552,7 @@ export async function decryptPairwiseInboxRowV2(contactInput, row) {
       } catch (cause) {
         lastCause = cause;
         try {
-          attempts.push(await fingerprintKeyMaterial(candidate.secret, "shared-secret"));
+          attempts.push(await fingerprintKeyMaterial(candidate.secret, "symmetric-key));
           derivedAttempts.push(await fingerprintPairwiseDerivedKey(candidate.secret, direction));
         } catch {
           attempts.push("unavailable");
@@ -601,7 +601,7 @@ export async function decryptPairwiseInboxRowV2(contactInput, row) {
     Object.defineProperty(message, "__pairwise_key_diagnostic", {
       value: Object.freeze({
         slot: "peer-proposed",
-        key_sha256: await fingerprintKeyMaterial(next.secret, "shared-secret"),
+        key_sha256: await fingerprintKeyMaterial(next.secret, "symmetric-key),
         derived_key_sha256: await fingerprintPairwiseDerivedKey(next.secret, direction)
       }),
       enumerable: false
@@ -622,7 +622,7 @@ export async function decryptPairwiseInboxRowV2(contactInput, row) {
       lastCause = cause;
       let fingerprint = "unavailable";
       let derivedFingerprint = "unavailable";
-      try { fingerprint = await fingerprintKeyMaterial(candidate.secret, "shared-secret"); } catch {}
+      try { fingerprint = await fingerprintKeyMaterial(candidate.secret, "symmetric-key); } catch {}
       try { derivedFingerprint = await fingerprintPairwiseDerivedKey(candidate.secret, direction); } catch {}
       attempts.push(fingerprint);
       derivedAttempts.push(derivedFingerprint);
@@ -639,7 +639,7 @@ export async function decryptPairwiseInboxRowV2(contactInput, row) {
   Object.defineProperty(message, "__pairwise_key_diagnostic", {
     value: Object.freeze({
       slot: candidate.locations.map(location => location.queue).join("+"),
-      key_sha256: await fingerprintKeyMaterial(candidate.secret, "shared-secret"),
+      key_sha256: await fingerprintKeyMaterial(candidate.secret, "symmetric-key),
       derived_key_sha256: await fingerprintPairwiseDerivedKey(candidate.secret, direction)
     }),
     enumerable: false
