@@ -620,6 +620,11 @@ export async function commitPairwiseInboxProcessing({
 }
 
 
+async function hashStoredInvitationId(invitationId) {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(invitationId)));
+  return Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
 function normalizeStoredPairwiseContact(record) {
   if (!record || typeof record !== "object") return record;
   const normalized = { ...record };
@@ -720,6 +725,16 @@ export async function deletePairwiseContact(contactSurrogate, ownInvitationUrlTo
       (typeof ownInvitationUrlToClear !== "string" || !ownInvitationUrlToClear.startsWith("https://"))) {
     throw new TypeError("A valid HTTPS own invitation URL is required for contact deletion.");
   }
+  const contactSnapshot = await getPairwiseContact(contactSurrogate);
+  let invitationIdToDelete = null;
+  if (typeof contactSnapshot?.invitation_hash === "string") {
+    for (const invitation of await listIssuedPairwiseInvitations()) {
+      if (await hashStoredInvitationId(invitation.invitation_id) === contactSnapshot.invitation_hash) {
+        invitationIdToDelete = invitation.invitation_id;
+        break;
+      }
+    }
+  }
   const stores = ["invitations", "meta", "pairwise_contacts", "pairwise_conversation", "pairwise_call_history",
     "pairwise_outbox", "pairwise_sequence", "pairwise_transport_sequence",
     "pairwise_inbox_pending", "pairwise_quarantine",
@@ -764,6 +779,7 @@ export async function deletePairwiseContact(contactSurrogate, ownInvitationUrlTo
     });
   }
   if (existing) contactStore.delete(contactSurrogate);
+  if (invitationIdToDelete !== null) tx.objectStore("invitations").delete("pairwise:" + invitationIdToDelete);
   if (ownInvitationUrlToClear !== null) {
     const metaStore = tx.objectStore("meta");
     const ownInvitation = await requestValue(metaStore.get("my_invitation"));
