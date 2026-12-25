@@ -3,7 +3,8 @@ import { webcrypto } from "node:crypto";
 import {
   decodePairwiseInvitationInput,
   encodePairwiseInvitationUrl,
-  resolveRedeemedPairwiseContact
+  resolveRedeemedPairwiseContact,
+  redeemExistingPairwiseInvitation
 } from "../js/pairwise-invitation-flow-v2.mjs";
 import { createPairwiseInvitation, hashPairwiseInvitationId } from "../js/pairwise-identity-client.mjs";
 
@@ -68,6 +69,7 @@ const supabase = {
 };
 const redeemed = await resolveRedeemedPairwiseContact(supabase, url, "Local Damir");
 assert.equal(redeemed.contact_surrogate, surrogate);
+assert.deepEqual(redeemed.invitation_hashes, [await hashPairwiseInvitationId(invitation.invitation_id)]);
 assert.equal(redeemed.local_is_canonical_a, false);
 assert.equal(redeemed.current_outgoing_secret, invitation.invitation_id);
 assert.equal(redeemed.current_outgoing_secret, invitation.invitation_id);
@@ -98,7 +100,7 @@ const existing = {
   contact_surrogate: surrogate,
   local_is_canonical_a: true,
   current_outgoing_secret: "B".repeat(43),
-  invitation_hash: repeatInvitationHash,
+  invitation_hashes: [repeatInvitationHash],
   own_rsa_public_key: "existing-public-key-marker"
 };
 const existingCalls = [];
@@ -111,8 +113,26 @@ await assert.rejects(resolveRedeemedPairwiseContact(
 ), /pairwise_contact_already_exists/);
 assert.equal(existingCalls.length, 0, "a locally known invitation fingerprint must reject the repeat before any server request");
 
+const freshRepeat = await createInvite();
+const freshRepeatHash = await hashPairwiseInvitationId(freshRepeat.invitation.invitation_id);
+const existingPairContact = { contact_surrogate: surrogate, invitation_hashes: [repeatInvitationHash] };
+const standardRedemptionCalls = [];
+const existingPairSupabase = { functions: { invoke: async (name, args) => {
+  standardRedemptionCalls.push({ name, args });
+  return { data: { ok: true, contact_surrogate: surrogate, local_is_canonical_a: true,
+    pair_created: false, permission_ciphertext: null }, error: null };
+} } };
+const association = await redeemExistingPairwiseInvitation(existingPairSupabase, freshRepeat.invitation, existingPairContact);
+assert.equal(association.contact_surrogate, surrogate);
+assert.equal(association.invitation_hash, freshRepeatHash);
+assert.equal(association.alreadyKnown, false);
+assert.equal(standardRedemptionCalls.length, 1);
+assert.equal(standardRedemptionCalls[0].name, "redeem-pairwise-invitation");
+assert.deepEqual(Object.keys(standardRedemptionCalls[0].args.body), ["invitation_hash"]);
+assert.equal(JSON.stringify(association).includes("permission"), false);
+
 const rotatedInvitationHash = repeatInvitationHash;
-const rotatedExisting = { ...existing, current_outgoing_secret: "C".repeat(43), invitation_hash: rotatedInvitationHash };
+const rotatedExisting = { ...existing, current_outgoing_secret: "C".repeat(43), invitation_hashes: [rotatedInvitationHash] };
 const consumedInviteCalls = [];
 await assert.rejects(resolveRedeemedPairwiseContact({
   functions: { invoke: async (...args) => { consumedInviteCalls.push(args); throw new Error("invitation_invalid_or_already_used"); } }
