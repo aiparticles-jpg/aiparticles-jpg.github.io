@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizePairwiseContactName, resolvePairwiseContactNameState, choosePairwiseContactDisplayName, hasPairwiseContactNameConflict } from "../js/pairwise-contact-name-domain.mjs";
-const own={contact_surrogate:"0123456789abcdef",display_name:"Дамир",local_is_canonical_a:true,shared_secret:"rotated-key",invitation_hashes:["own-hash"],permission_ciphertext:"cipher",push_bootstrap_sent_at:"sent"};
-const other={contact_surrogate:"fedcba9876543210",display_name:"Алина",local_is_canonical_a:false,shared_secret:"other-key",invitation_hashes:["other-hash"]};
+const own={contact_surrogate:"0123456789abcdef",display_name:"Дамир",local_is_canonical_a:true,current_outgoing_secret:"A".repeat(43),peer_proposed_keys:["B".repeat(43)],invitation_hashes:["own-hash"],permission_ciphertext:"cipher",push_bootstrap_sent_at:"sent"};
+const other={contact_surrogate:"fedcba9876543210",display_name:"Алина",local_is_canonical_a:false,current_outgoing_secret:"C".repeat(43),peer_proposed_keys:["D".repeat(43)],invitation_hashes:["other-hash"]};
 test("existing identity + same name updates the existing contact and preserves spelling",()=>{
  const s=resolvePairwiseContactNameState({invitation:{invitation_id:"different-invite"},invitationHash:"own-hash",contacts:[own,other],name:" дамир "});
  assert.equal(s.existingContact,own);assert.equal(s.nameConflict,false);

@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+
+const localStore = readFileSync(new URL("../js/local-store.js", import.meta.url), "utf8");
 import vm from "node:vm";
 
 const source = readFileSync(new URL("../OneSignalSDKWorker.js", import.meta.url), "utf8");
@@ -26,15 +28,27 @@ test("push identity validator accepts only lowercase 64-bit pairwise surrogates"
   assert.equal(pairwiseValidator(null), false);
 });
 
-test("push eligibility requires the exact pairwise surrogate and a locally stored shared secret", () => {
+test("push eligibility requires the exact pairwise surrogate and current outgoing key", () => {
   const surrogate = "a".repeat(16);
   const secret = "S".repeat(43);
-  const record = { contact_surrogate: surrogate, shared_secret: secret, display_name: "Damir" };
+  const record = { contact_surrogate: surrogate, current_outgoing_secret: secret, display_name: "Damir" };
   assert.equal(pairwiseActiveRecord(surrogate, record), true);
   assert.equal(pairwiseActiveRecord(surrogate, undefined), false);
   assert.equal(pairwiseActiveRecord(surrogate, null), false);
   assert.equal(pairwiseActiveRecord("c".repeat(16), record), false);
-  assert.equal(pairwiseActiveRecord(surrogate, { ...record, shared_secret: "bad" }), false);
+  assert.equal(pairwiseActiveRecord(surrogate, { ...record, current_outgoing_secret: "bad" }), false);
+  assert.equal(pairwiseActiveRecord(surrogate, { contact_surrogate: surrogate, shared_secret: secret }), false);
+});
+
+test("Service Worker key lookup matches the actual local contact schema", () => {
+  assert.match(localStore, /"current_outgoing_secret"/);
+  assert.match(source, /contact\.current_outgoing_secret/);
+  assert.doesNotMatch(source, /shared_secret|sharedSecret|shared secret/i);
+  const lookup = source.match(/async function vlFindActiveContact\\([\\s\\S]*?\\n\\}/)?.[0] || "";
+  assert.match(lookup, /currentOutgoingSecretIsString/);
+  assert.match(lookup, /currentOutgoingSecretLength/);
+  assert.match(lookup, /currentOutgoingSecretFormatValid/);
+  assert.match(lookup, /current_outgoing_secret_invalid/);
 });
 
 test("push sender lookup reads only the pairwise_contacts object store", () => {
@@ -43,7 +57,7 @@ test("push sender lookup reads only the pairwise_contacts object store", () => {
   assert.match(lookup, /objectStore\("pairwise_contacts"\)/);
   assert.match(lookup, /record_not_found/);
   assert.match(lookup, /record_surrogate_mismatch/);
-  assert.match(lookup, /shared_secret_invalid/);
+  assert.match(lookup, /current_outgoing_secret_invalid/);
   assert.match(lookup, /indexeddb_lookup_error/);
   assert.match(source, /contact_lookup_diagnostic/);
   assert.doesNotMatch(lookup, /objectStore\("contacts"\)|user_id|invitation_id/);

@@ -85,7 +85,7 @@ async function vlReadLog(){
   request.onsuccess=()=>resolve(request.result||[]);request.onerror=()=>reject(request.error);
  })}finally{db.close()}
 }
-const VL_SW_BUILD="2026.12.25-diagnostic-queue-1000";
+const VL_SW_BUILD="2026.12.25-current-outgoing-secret";
 const VL_PUSH_DB="voicelink-push-events-v1";
 const VL_APP_EVENTS=new Set([
  "incoming_call",
@@ -151,7 +151,7 @@ function vlParsePushData(parsed){
 }
 function vlIsActivePairwiseContactRecord(surrogate,contact){
  return vlIsPairwiseSurrogate(surrogate)&&!!contact&&contact.contact_surrogate===surrogate&&
-  typeof contact.shared_secret==="string"&&/^[A-Za-z0-9_-]{43}$/.test(contact.shared_secret);
+  typeof contact.current_outgoing_secret==="string"&&/^[A-Za-z0-9_-]{43}$/.test(contact.current_outgoing_secret);
 }
 async function vlFindActiveContact(contactSurrogate){
  const details={senderIdSuffix:typeof contactSurrogate==="string"?contactSurrogate.slice(-8):null};
@@ -180,14 +180,14 @@ async function vlFindActiveContact(contactSurrogate){
   if(!record)return {contact:null,reason:"record_not_found",details};
   details.recordSurrogateSuffix=typeof record.contact_surrogate==="string"?record.contact_surrogate.slice(-8):null;
   details.surrogateMatches=record.contact_surrogate===contactSurrogate;
-  details.sharedSecretIsString=typeof record.shared_secret==="string";
-  details.sharedSecretLength=typeof record.shared_secret==="string"?record.shared_secret.length:null;
-  details.sharedSecretFormatValid=typeof record.shared_secret==="string"&&/^[A-Za-z0-9_-]{43}$/.test(record.shared_secret);
+  details.currentOutgoingSecretIsString=typeof record.current_outgoing_secret==="string";
+  details.currentOutgoingSecretLength=typeof record.current_outgoing_secret==="string"?record.current_outgoing_secret.length:null;
+  details.currentOutgoingSecretFormatValid=typeof record.current_outgoing_secret==="string"&&/^[A-Za-z0-9_-]{43}$/.test(record.current_outgoing_secret);
   details.displayNameIsString=typeof record.display_name==="string";
   details.displayNamePresent=typeof record.display_name==="string"&&!!record.display_name.trim();
   details.displayNameLength=typeof record.display_name==="string"?record.display_name.trim().length:null;
   if(!details.surrogateMatches)return {contact:null,reason:"record_surrogate_mismatch",details};
-  if(!details.sharedSecretFormatValid)return {contact:null,reason:"shared_secret_invalid",details};
+  if(!details.currentOutgoingSecretFormatValid)return {contact:null,reason:"current_outgoing_secret_invalid",details};
   return {
    contact:{name:typeof record.display_name==="string"?record.display_name.trim():"",pairwise:true},
    reason:"active_contact",
@@ -430,7 +430,7 @@ self.addEventListener("message",event=>{
   return;
  }
  if(event.data?.type==="VL_GET_SW_STATUS"){
-  event.source?.postMessage({type:"VL_SW_STATUS",requestRole:event.data.role||"unknown",workerBuild:"2026-12-22-random-contact-alias-3",scriptURL:self.location.href,scope:self.registration.scope});
+  event.source?.postMessage({type:"VL_SW_STATUS",requestRole:event.data.role||"unknown",workerBuild:VL_SW_BUILD,scriptURL:self.location.href,scope:self.registration.scope});
   return;
  }
  if(event.data?.type==="VL_GET_SW_LOG"){event.waitUntil(vlReadLog().then(logs=>event.source?.postMessage({type:"VL_SW_LOG",logs})).catch(()=>event.source?.postMessage({type:"VL_SW_LOG",logs:[]})));return;}
