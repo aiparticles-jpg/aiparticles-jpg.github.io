@@ -276,6 +276,56 @@ The recipient Inbox counter is global across a user's contacts and is retained; 
 
 - GET_PAIRWISE_CALL_STATE replies with a result envelope containing both contactSurrogate and state. The page must validate and restore result.state, not the envelope itself. The app's activation reconciliation explicitly unwraps this field before checking direction, status, call_id, and expires_at.
 
+## Pairwise v2 directional key rotation
+
+### Target protocol
+
+Pairwise v2 uses independent directional cryptographic state. Each participant owns one active symmetric key for messages it sends and separately maintains the peer's accepted inbound key history. Receiving or accepting a peer key must never replace the local outgoing key.
+
+- The invitation-derived 256-bit secret is a bootstrap key only. It is not the long-term directional key and must be retired from active use after the first successful directional rotation.
+- At invitation creation, the creator generates an RSA-OAEP key pair. The public key is included in the invitation payload encrypted with the invitation-derived material; the private key remains local to the creator.
+- Before redeeming, the redeemer decrypts and validates the creator public key, generates a fresh random 256-bit symmetric key and a new RSA-OAEP key pair of its own.
+- The redeemer's first ordinary post-redemption message carries a rotation envelope. Its rotation header is authenticated/encrypted using the bootstrap secret and contains the new symmetric key wrapped to the creator's RSA public key, plus the redeemer's new RSA public key. The actual message body is encrypted using the redeemer's new directional symmetric key.
+- The creator unwraps the new key with its retained RSA private key and adopts it only as the peer's inbound key. The creator's own outgoing key remains unchanged until the creator sends its own rotation in an ordinary outgoing message.
+- Each subsequent directional rotation is likewise piggybacked on a real outgoing message. There are no standalone/empty rotation messages and no request/response rotation control messages.
+- A sender creates a fresh RSA key pair for each outgoing rotation. The receiver retains the corresponding private-key history until the peer has successfully advanced to the new public key; obsolete private keys may then be retired.
+- Incoming decryption tries only the peer-proposed inbound key queue. On successful authenticated rotation, the receiver advances that queue to the newly proposed peer key. The sender's own outgoing key is never a decryption candidate for incoming traffic.
+- Rotation timing is local to each direction. A side measures the 24-hour interval from when it learned the current peer secret (the shared_secret_created_at semantic), not from when that key later became active. A rotation is prepared only when there is a real outgoing message to send.
+
+### Envelope and durable delivery
+
+The envelope is version 2 and has the logical shape `{ v: 2, rotation?: encrypted_rotation_header, data: encrypted_message_body }`. The rotation header authenticates the transition from the prior peer key and carries the RSA-wrapped new symmetric key and the sender's next RSA public key. The body is encrypted under the new outgoing symmetric key.
+
+The rotation must obey the active Pairwise v2 durable Outbox contract:
+
+1. A real message is enqueued through the existing per-contact Outbox. Rotation material and that message's ciphertext become one durable send operation; no independent rotation network request is created.
+2. Before the Outbox item crosses the immutable `sending` boundary, its prepared envelope and the key-transition metadata needed to retry it must be persisted.
+3. Once an item is `sending`, retries reuse the exact same envelope, `sender_seq`, and persisted push target. An ambiguous result must never trigger re-encryption or key regeneration.
+4. The local outgoing key transition and pending-rotation bookkeeping must be crash-safe relative to the durable Outbox item. The feature-branch implementation must be audited against the current `pending → preparing → sending → acknowledged/deleted` lifecycle before integration.
+5. On acknowledgement, pending rotation bookkeeping can be finalized and superseded key material retired only when no retry or inbound processing can still require it.
+6. On receive, applying the authenticated inbound-key transition, advancing the inner sender sequence, and removing the pending Inbox row must remain one atomic local transaction (or the existing equivalent transaction boundary).
+
+### Invitation payload integration
+
+The target invitation payload must carry the creator's RSA public key inside the existing invitation-payload ciphertext. It must not put the public key in the URL fragment, plaintext database fields, or an unencrypted request. The creator's private key remains local. The redeemer's own RSA pair and first directional symmetric key are generated locally before redemption is completed.
+
+The feature-branch implementation also added an encrypted complete invitation payload (PR #193). This is a protocol change relative to the current `main` invitation flow, not a drop-in file copy. During porting, reconcile the exact creator/redeemer payload flow with the current main-branch Edge Function, local invitation storage, and redemption contract. Preserve the rule that the raw invitation secret is never sent to Supabase and never add a database function or schema object without explicit agreement.
+
+### Explicitly excluded legacy behavior
+
+Do not restore the old UUID-era rotation protocol or its `rotation_request` / response messages, `previous_secret` / `pending_secret` model, cross-direction key selection, or legacy Supabase/SharedWorker integration. Do not merge the feature branch wholesale. The implementation source is the Pairwise v2 design from PRs #191 and #193, but every component must be reconciled with the current `main` architecture.
+
+### Porting and verification sequence
+
+1. **Pure key-state and cryptographic primitives:** port and test directional key-state transitions, RSA key generation/wrapping/unwrapping, and envelope validation without changing app behavior or persisted records.
+2. **Invitation bootstrap:** add the creator public key to the encrypted invitation payload and persist the creator private key locally. Verify create, preview, redemption, and existing-pair/update behavior end to end.
+3. **Durable outgoing rotation:** integrate preparation with the current SharedWorker-owned Outbox. Persist the rotation header, new outgoing key, and exact envelope consistently with the current Outbox state machine; prove ambiguous retry reuses identical ciphertext and sequence.
+4. **Incoming rotation:** integrate peer-key unwrapping and inbound queue advancement with current Inbox processing. Keep the key transition, inner sequence advancement, and Inbox-row completion atomic.
+5. **Retirement and timing:** implement 24-hour per-direction timing and safe retirement of obsolete RSA/symmetric material. Verify recovery after reload, multiple tabs, sleep, and interrupted sends.
+6. **End-to-end verification:** test both directions, first post-redemption message, simultaneous independent rotations, retries, offline/reconnect, duplicate delivery, contact deletion, and browser reload. Only after all required checks pass may the implementation be considered for merge/deployment.
+
+No database schema, SQL function, RPC, Edge Function, or server protocol change is implied by this architecture section. Any such change requires a separate explicit review and agreement.
+
 ## Planned follow-ups
 
 - **Firefox video-transceiver investigation:** determine why an incoming-call negotiation in Firefox diagnostics showed two video transceiver entries (`mid=pending` and `mid=1`) while Chrome showed one. Trace transceiver creation, `setRemoteDescription()`, and transceiver binding to establish whether this is an accidental duplicate/extra transceiver or has another legitimate cause. Check the relationship to available camera devices, but do not assume that multiple cameras should create multiple WebRTC transceivers. Confirm the cause before changing call setup or video-stage behavior.
