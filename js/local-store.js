@@ -574,8 +574,8 @@ export async function commitPairwiseInboxProcessing({
   const updatedContact = {
     ...contactRecord,
     updated_at: new Date().toISOString(),
-    key_state_revision: Number.isSafeInteger(normalizedContactRecord.key_state_revision)
-      ? normalizedContactRecord.key_state_revision + 1 : 1
+    key_state_revision: Number.isSafeInteger(contactRecord.key_state_revision)
+      ? contactRecord.key_state_revision + 1 : 1
   };
   for (const [key, value] of Object.entries(keyStatePatch)) {
     if (value === null) delete updatedContact[key];
