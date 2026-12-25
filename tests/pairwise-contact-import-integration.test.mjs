@@ -233,6 +233,7 @@ function makeImportContext({ contacts, latestContacts = contacts, redeemedContac
   const ui = { saved: [], status: "", error: false, buttonUpdates: 0, redemptionCalls: 0 };
   const context = {
     importingContact: false,
+    getProfileDisplayName: () => "",
     pairwiseNameConflict: false,
     contact: null,
     currentPairwiseInvitation: invitation,
