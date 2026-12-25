@@ -128,10 +128,12 @@ test("64-bit random contact aliases are validated consistently across Inbox and 
  const inbox=await readFile(new URL("../js/pairwise-inbox-client-v2.mjs",import.meta.url),"utf8");
  const processor=await readFile(new URL("../js/pairwise-sharedworker-inbox-v2.mjs",import.meta.url),"utf8");
  const runtime=await readFile(new URL("../js/sharedworker-inbox-runtime.js",import.meta.url),"utf8");
+ const resolver=await readFile(new URL("../js/pairwise-unlinked-contact-v2.mjs",import.meta.url),"utf8");
  const submit=await readFile(new URL("../supabase/functions/submit-pairwise-message/index.ts",import.meta.url),"utf8");
  assert.match(inbox,/SURROGATE_RE = \/\^\[0-9a-f\]\{16\}\$\//);
  assert.match(processor,/SURROGATE_RE = \/\^\[0-9a-f\]\{16\}\$\//);
- assert.match(runtime,/!\/\^\[0-9a-f\]\{16\}\$\/\.test\(row\.sender_surrogate\)/);
+ assert.match(runtime,/resolveUnlinkedPairwiseContactV2/);
+ assert.match(resolver,/!\/\^\[0-9a-f\]\{16\}\$\/\.test\(row\.sender_surrogate\)/);
  assert.match(submit,/surrogate=\/\^\[0-9a-f\]\{16\}\$\//);
  assert.doesNotMatch(inbox,/SURROGATE_RE = \/\^\[0-9a-f\]\{64\}\$\//);
  assert.doesNotMatch(processor,/SURROGATE_RE = \/\^\[0-9a-f\]\{64\}\$\//);
