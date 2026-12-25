@@ -10,6 +10,15 @@ on:
       - "backend/**"
       - "supabase/functions/**"
       - ".github/workflows/voicelink-syntax.yml"
+  pull_request:
+    paths:
+      - "tests/**"
+      - "index.html"
+      - "OneSignalSDKWorker.js"
+      - "js/**"
+      - "backend/**"
+      - "supabase/functions/**"
+      - ".github/workflows/voicelink-syntax.yml"
   workflow_dispatch:
 
 permissions:

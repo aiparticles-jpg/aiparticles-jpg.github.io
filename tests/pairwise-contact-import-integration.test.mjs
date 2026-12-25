@@ -287,10 +287,9 @@ test("actual app save helper forwards existing contact credentials and role to t
   assert.equal(ui.savedRecord.shared_secret, "B".repeat(43));
   assert.equal(ui.savedRecord.local_is_canonical_a, true);
   assert.equal(ui.linkMessage.type, "PAIRWISE_CONTACT_LINKED");
-  const invitationHash=createHash("sha256").update("C".repeat(43)).digest("hex");
-  assert.equal(ui.linkMessage.body.invitation_hash, invitationHash);
+  assert.equal(JSON.stringify(ui.linkMessage.body), JSON.stringify({ invitation_id: "C".repeat(43) }));
   assert.equal(Object.keys(ui.linkMessage.body).length, 1);
-  assert.equal(ui.linkMessage.dedupeKey, "pairwise-contact-linked:" + invitationHash);
+  assert.equal(ui.linkMessage.dedupeKey, "pairwise-contact-linked:" + "C".repeat(43));
 });
 
 
@@ -338,11 +337,16 @@ test("issued invitation local contact name is stored and applied when the peer l
   const store = await readFile(new URL("../js/local-store.js", import.meta.url), "utf8");
   const runtime = await readFile(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
   const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
-  assert.match(store, /saveIssuedPairwiseInvitation\(invitationId, localContactName\)/);
+  assert.ok(store.includes("saveIssuedPairwiseInvitation(invitationId, localContactName, keyMaterial = null)"));
   assert.match(store, /record\.local_contact_name = localContactName/);
-  assert.match(app, /saveIssuedPairwiseInvitation\(invitationPackage\.invitation_id,inviteContactName\|\|undefined\)/);
-  assert.match(runtime, /issuedInvitation = issued\.find\(item => item\?\.invitation_id === match\.secret\)/);
-  assert.match(runtime, /display_name: localContactName/);
-  assert.match(runtime, /local-store\.js\?v=73/);
-  assert.match(app, /sharedworker-inbox-runtime\.js\?v=128/);
+  assert.ok(app.includes("saveIssuedPairwiseInvitation(invitationPackage.invitation_id,inviteContactName||undefined,invitationPackage.creator_key_material)"));
+  assert.match(app, /outgoing_rotation_required/);
+  assert.match(runtime, /const candidates = issued\.filter\(item =>/);
+  assert.match(runtime, /creator_public_key/);
+  assert.match(runtime, /creator_private_key/);
+  assert.match(runtime, /decryptPairwiseRotationHeaderV2/);
+  assert.match(runtime, /display_name: match\.invitation\.local_contact_name/);
+  assert.match(runtime, /invitationIdToDelete: message\.type === "PAIRWISE_CONTACT_LINKED"/);
+  assert.match(runtime, /local-store\.js\?v=81/);
+  assert.match(app, /sharedworker-inbox-runtime\.js\?v=136/);
 });

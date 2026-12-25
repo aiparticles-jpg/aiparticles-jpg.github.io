@@ -91,7 +91,7 @@ test("an already prepared sending message can be retried without the deleted con
   assert.match(client, /function validateContactAddress\(/);
   assert.match(client, /const contact = validateContactAddress\(contactInput\)/);
   assert.match(client, /if \(queued\.status !== "sending"\)/);
-  assert.match(client, /if \(record\.status === "pending" \|\| record\.status === "preparing"\) \{[\s\S]*?validateContact\(contact\)/);
+  assert.match(client, /if \(record\.status === "pending" \|\| record\.status === "preparing"\) \{[\s\S]*?validateContact\(sendContact\)/);
   assert.match(client, /if \(!isContactBeingDeleted\(\)\)/,
     "an in-flight send must not recreate contact-local delivery or push state after deletion starts");
   assert.match(client, /const deletionQueued = records\.some\(item => item\.operation === "delete_contact"\)/);

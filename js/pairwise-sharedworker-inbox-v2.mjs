@@ -40,6 +40,7 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
       if (!deps.isContactBlocked?.(contact.contact_surrogate)) await deps.quarantine(row, reason);
       await deps.deletePending(inboxSeq);
     };
+    let linkedInvitationId = null;
     let message = row.message;
     diagnostic("decrypt_started", { inbox_seq: inboxSeq, sender_seq: senderSeq, contact_surrogate: contact.contact_surrogate });
     if (!message && typeof deps.decryptMessage === "function") {
@@ -114,17 +115,17 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
       diagnostic("contact_linked_received", { inbox_seq: inboxSeq, sender_seq: senderSeq, contact_surrogate: contact.contact_surrogate });
       if (deps.isContactBlocked?.(contact.contact_surrogate)) return false;
       const keys = Object.keys(message.body).sort();
-      if (keys.length !== 1 || keys[0] !== "invitation_hash" ||
-          typeof message.body.invitation_hash !== "string" ||
-          !/^[0-9a-f]{64}$/.test(message.body.invitation_hash) ||
+      if (keys.length !== 1 || keys[0] !== "invitation_id" ||
+          typeof message.body.invitation_id !== "string" ||
+          !/^[A-Za-z0-9_-]{43}$/.test(message.body.invitation_id) ||
           typeof deps.handleContactLinked !== "function" ||
           await deps.handleContactLinked({ contact, row, message }) !== true) {
         await quarantine("invalid_pairwise_contact_linked");
         diagnostic("contact_linked_rejected", { inbox_seq: inboxSeq, contact_surrogate: contact.contact_surrogate });
         return false;
       }
+      linkedInvitationId = message.body.invitation_id;
       diagnostic("contact_linked_validated", { inbox_seq: inboxSeq, contact_surrogate: contact.contact_surrogate });
-      deps.onContactLinked?.(contact.contact_surrogate);
     } else if (PAIRWISE_CALL_TYPES.has(message.type) && typeof deps.handleCallMessage === "function") {
       if (deps.isContactBlocked?.(contact.contact_surrogate)) return false;
       await deps.handleCallMessage({ contact, row, message, senderSeq, inboxSeq });
@@ -134,11 +135,25 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
       return false;
     }
 
-    // Internal message.seq remains owned by the existing conversation logic.
-    // It is never compared with or substituted for the transport sender_seq.
+    // Commit the authenticated peer-key transition, inner sequence and Inbox
+    // pending-row deletion together when the durable transaction is available.
     if (deps.isContactBlocked?.(contact.contact_surrogate)) return false;
-    await deps.advanceIncomingSequence(contact.contact_surrogate, innerSeq);
-    await deps.deletePending(inboxSeq);
+    const keyTransition = message.__pairwise_key_transition || null;
+    if (typeof deps.commitAuthenticatedMessage === "function") {
+      await deps.commitAuthenticatedMessage({ contact, row, message, keyTransition, innerSeq, inboxSeq });
+    } else {
+      if (typeof deps.onAuthenticatedMessage === "function") {
+        await deps.onAuthenticatedMessage({
+          contact, row, message, keyTransition,
+          keyDiagnostic: message.__pairwise_key_diagnostic || null
+        });
+      }
+      await deps.advanceIncomingSequence(contact.contact_surrogate, innerSeq);
+      await deps.deletePending(inboxSeq);
+    }
+    if (linkedInvitationId && typeof deps.onContactLinked === "function") {
+      try { await deps.onContactLinked({ contact, row, message, invitationId: linkedInvitationId }); } catch {}
+    }
     return true;
   }
 

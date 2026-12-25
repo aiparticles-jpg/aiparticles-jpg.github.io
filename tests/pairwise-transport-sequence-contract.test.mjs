@@ -86,7 +86,7 @@ test("Outbox follows pending -> preparing -> sending and preserves plaintext unt
   assert.match(store, /record\.status !== "preparing"/);
   assert.match(store, /record\.status = "sending"/);
   assert.match(client, /markPairwiseOutboxPreparing\(sendRecord\.id\)/);
-  assert.match(client, /preparePairwiseOutboxEnvelope\(contact, sendRecord\)/);
+  assert.match(client, /preparePairwiseOutboxEnvelope\(sendContact, sendRecord\)/);
   assert.match(client, /markPairwiseOutboxSending\(\s*sendRecord\.id/);
   assert.match(client, /if \(queued\.status !== "sending"\)/);
   assert.match(client, /await markPairwiseOutboxPreparing\(record\.id\)/);
