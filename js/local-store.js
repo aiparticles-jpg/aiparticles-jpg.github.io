@@ -329,8 +329,7 @@ export async function savePairwiseContact(contact, { generateDisplayNameIfEmpty 
     tx.abort(); try { await done; } catch {}
     throw new Error("pairwise_contact_deletion_pending");
   }
-  const rawExisting = await requestValue(store.get(contact.contact_surrogate));
-  const existing = normalizeStoredPairwiseContact(rawExisting);
+  const existing = await requestValue(store.get(contact.contact_surrogate));
   const record = { ...(existing || {}), contact_surrogate: contact.contact_surrogate,
     created_at: existing?.created_at || new Date().toISOString(), updated_at: new Date().toISOString(),
     ...(existing?.last_interaction_at ? { last_interaction_at: existing.last_interaction_at } : {}) };
@@ -461,8 +460,7 @@ export async function updatePairwiseContactRotation(contactSurrogate, patch) {
   const tx = await openTransaction("pairwise_contacts", "readwrite");
   const done = transactionDone(tx);
   const store = tx.objectStore("pairwise_contacts");
-  const rawExisting = await requestValue(store.get(contact));
-  const existing = normalizeStoredPairwiseContact(rawExisting);
+  const existing = await requestValue(store.get(contact));
   if (!existing) {
     tx.abort();
     try { await done; } catch {}
@@ -554,9 +552,8 @@ export async function commitPairwiseInboxProcessing({
     try { await done; } catch {}
     throw new Error("Pairwise contact disappeared before Inbox commit.");
   }
-  const normalizedContactRecord = normalizeStoredPairwiseContact(contactRecord);
-  const actualKeyStateRevision = Number.isSafeInteger(normalizedContactRecord.key_state_revision)
-    ? normalizedContactRecord.key_state_revision : 0;
+  const actualKeyStateRevision = Number.isSafeInteger(contactRecord.key_state_revision)
+    ? contactRecord.key_state_revision : 0;
   if (expectedKeyStateRevision !== undefined &&
       actualKeyStateRevision !== expectedKeyStateRevision) {
     tx.abort();
@@ -575,7 +572,7 @@ export async function commitPairwiseInboxProcessing({
   }
 
   const updatedContact = {
-    ...normalizedContactRecord,
+    ...contactRecord,
     updated_at: new Date().toISOString(),
     key_state_revision: Number.isSafeInteger(normalizedContactRecord.key_state_revision)
       ? normalizedContactRecord.key_state_revision + 1 : 1
@@ -626,30 +623,14 @@ async function hashStoredInvitationId(invitationId) {
   return Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-function normalizeStoredPairwiseContact(record) {
-  if (!record || typeof record !== "object") return record;
-  const normalized = { ...record };
-  if (typeof normalized.current_outgoing_secret !== "string" && typeof normalized.shared_secret === "string") {
-    normalized.current_outgoing_secret = normalized.shared_secret;
-  }
-  delete normalized.shared_secret;
-  if (normalized.outgoing_key_created_at === undefined && normalized.shared_secret_created_at !== undefined) {
-    normalized.outgoing_key_created_at = normalized.shared_secret_created_at;
-  }
-  delete normalized.shared_secret_created_at;
-  return normalized;
-}
-
 export async function getPairwiseContact(contactSurrogate) {
   if (typeof contactSurrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(contactSurrogate)) return null;
   const tx = await openTransaction("pairwise_contacts", "readwrite");
   const done = transactionDone(tx);
   const store = tx.objectStore("pairwise_contacts");
   const record = await requestValue(store.get(contactSurrogate));
-  const normalized = normalizeStoredPairwiseContact(record);
-  if (record && (Object.hasOwn(record, "shared_secret") || Object.hasOwn(record, "shared_secret_created_at"))) store.put(normalized);
   await done;
-  return normalized || null;
+  return record || null;
 }
 
 export async function getLocalPairwiseContacts() {
@@ -657,13 +638,8 @@ export async function getLocalPairwiseContacts() {
   const done = transactionDone(tx);
   const store = tx.objectStore("pairwise_contacts");
   const records = await requestValue(store.getAll());
-  const normalized = records.map(record => {
-    const next = normalizeStoredPairwiseContact(record);
-    if (Object.hasOwn(record, "shared_secret") || Object.hasOwn(record, "shared_secret_created_at")) store.put(next);
-    return next;
-  });
   await done;
-  return normalized.sort((a, b) => String(a.display_name || "").localeCompare(String(b.display_name || "")));
+  return records.sort((a, b) => String(a.display_name || "").localeCompare(String(b.display_name || "")));
 }
 
 export async function touchPairwiseContactActivity(contactSurrogate, timestamp = new Date().toISOString()) {
@@ -674,9 +650,7 @@ export async function touchPairwiseContactActivity(contactSurrogate, timestamp =
   const tx = await openTransaction("pairwise_contacts", "readwrite");
   const done = transactionDone(tx);
   const store = tx.objectStore("pairwise_contacts");
-  const rawContact = await requestValue(store.get(contactSurrogate));
-  const contact = normalizeStoredPairwiseContact(rawContact);
-  if (rawContact && (Object.hasOwn(rawContact, "shared_secret") || Object.hasOwn(rawContact, "shared_secret_created_at"))) store.put(contact);
+  const contact = await requestValue(store.get(contactSurrogate));
   if (!contact) {
     tx.abort();
     try { await done; } catch {}
@@ -697,8 +671,7 @@ export async function markPairwisePushBootstrapSent(contactSurrogate) {
   const tx = await openTransaction("pairwise_contacts", "readwrite");
   const done = transactionDone(tx);
   const store = tx.objectStore("pairwise_contacts");
-  const rawExisting = await requestValue(store.get(contact));
-  const existing = normalizeStoredPairwiseContact(rawExisting);
+  const existing = await requestValue(store.get(contact));
   if (!existing) { tx.abort(); try { await done; } catch {} return null; }
   const updated = { ...existing, push_bootstrap_sent_at: new Date().toISOString(), updated_at: new Date().toISOString() };
   store.put(updated);
@@ -714,8 +687,7 @@ export async function savePairwisePushPermission(contactSurrogate, permissionCip
   const tx = await openTransaction("pairwise_contacts", "readwrite");
   const done = transactionDone(tx);
   const store = tx.objectStore("pairwise_contacts");
-  const rawExisting = await requestValue(store.get(contactSurrogate));
-  const existing = normalizeStoredPairwiseContact(rawExisting);
+  const existing = await requestValue(store.get(contactSurrogate));
   if (!existing) { tx.abort(); try { await done; } catch {} return null; }
   const updated = { ...existing, permission_ciphertext: permissionCiphertext, updated_at: new Date().toISOString() };
   store.put(updated);
