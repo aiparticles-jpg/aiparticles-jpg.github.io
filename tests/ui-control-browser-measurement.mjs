@@ -35,7 +35,15 @@ async function measure(name, browserType) {
     await page.locator("#add-contact-fab").waitFor({ state: "visible", timeout: 20000 });
     await page.locator("#add-contact-fab").click();
     await page.locator("#add-contact-screen").waitFor({ state: "visible", timeout: 10000 });
-    await page.evaluate(() => document.fonts.ready);
+    const fontDiagnostics = await page.evaluate(async () => {
+      const loaded = await document.fonts.load('700 13px "DM Sans"');
+      await document.fonts.ready;
+      return {
+        status: document.fonts.status,
+        loadedFaces: loaded.map(face => ({ family: face.family, weight: face.weight, status: face.status })),
+        availableFaces: Array.from(document.fonts, face => ({ family: face.family, weight: face.weight, status: face.status }))
+      };
+    });
 
     const readControls = async requested => page.evaluate(requested => Object.fromEntries(Object.entries(requested).map(([key, selector]) => {
       const el = document.querySelector(selector);
@@ -76,7 +84,7 @@ async function measure(name, browserType) {
     Object.assign(controls, await readControls(invitationSelectors));
     assert.equal(controls.primaryButton.opacity, "1", name + ": disabled Add button must remain legible");
     await context.close();
-    return { browser: name, viewport, deviceScaleFactor: 2, controls };
+    return { browser: name, viewport, deviceScaleFactor: 2, fontDiagnostics, controls };
   } finally { await browser.close(); }
 }
 
