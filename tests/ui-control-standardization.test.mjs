@@ -39,3 +39,11 @@ test("mobile invitation action buttons do not size from browser-specific text me
   assert.match(css, /\.contact-package-actions\s*\{width:100%\}[^}]*\.contact-package-actions \.button\s*\{[^}]*flex:1[^}]*min-width:0[^}]*white-space:normal[^}]*text-align:center[^}]*line-height:1\.2/s,
     "mobile paste and QR buttons must use equal flex columns and allow labels to wrap instead of imposing intrinsic min-content widths");
 });
+
+test("disabled Add Contact action has an explicit dark background with cascade priority", async () => {
+  const css = await readFile(new URL("../css/style.css", import.meta.url), "utf8");
+  const disabledRule = css.match(/#add-contact-screen #import-contact\\.button-primary:disabled\\s*\\{([^}]*)\\}/s);
+  assert.ok(disabledRule, "disabled Add Contact rule must exist");
+  assert.match(disabledRule[1], /background-color:\\s*#26364d\\s*!important\\s*;/,
+    "disabled background must not be overridden by the enabled primary-action background");
+});
