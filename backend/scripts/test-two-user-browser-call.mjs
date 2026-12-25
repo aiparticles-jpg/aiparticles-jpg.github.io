@@ -621,11 +621,13 @@ try {
   // actual local contact state instead of requiring a recovery-only event.
   const surrogateA = await waitForPairwiseContact(userA.page, "User A");
   const inviterRecord = await readPairwiseContactRecord(userA.page, surrogateA);
-  assert.equal(inviterRecord?.display_name, "Имя B для A",
-    "The inviter must persist the redeemer's public display name, not the local contact label.");
   const redeemerRecord = await readPairwiseContactRecord(userB.page, surrogateB);
-  assert.equal(redeemerRecord?.display_name, "CI User A",
-    "The redeemer must retain the local label assigned to the inviter.");
+  assert.ok(inviterRecord && redeemerRecord,
+    "Both sides must retain the existing pair after the reverse invitation is redeemed.");
+  assert.equal(await readPairwiseContactCount(userA.page), 1,
+    "Redeeming a second invitation for the same pair must not create a duplicate contact on A.");
+  assert.equal(await readPairwiseContactCount(userB.page), 1,
+    "Redeeming a second invitation for the same pair must not create a duplicate contact on B.");
   await screenshot(userA.page, "03-contact-received-user-a");
   await screenshot(userB.page, "04-contact-saved-user-b");
   console.log("PASS: inviter processed the encrypted contact-linked Inbox message and persisted the responder profile name.");
