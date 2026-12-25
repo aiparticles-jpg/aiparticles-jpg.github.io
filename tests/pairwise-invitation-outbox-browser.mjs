@@ -64,6 +64,7 @@ try {
     const drain = await client.retryPairwiseOutboxMessagesV2(
       transport, saved, null, null, () => true
     );
+    if (!submitted) throw new Error("Outbox did not submit the first link message: " + JSON.stringify(drain));
     const creatorInvitation = (await store.listIssuedPairwiseInvitations())
       .find(item => item.invitation_id === invitation.invitation_id);
     const envelope = submitted?.p_payload;
