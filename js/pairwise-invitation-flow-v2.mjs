@@ -55,7 +55,7 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
   // Match the stable local fingerprint before asking the server about a consumed invitation.
   const invitationHash = await hashPairwiseInvitationId(invitation.invitation_id);
   if (localContacts.some(contact =>
-    contact?.invitation_hash === invitationHash
+    Array.isArray(contact?.invitation_hashes) && contact.invitation_hashes.includes(invitationHash)
   )) fail("pairwise_contact_already_exists");
 
   // An invitation may create a pair only once. Existing pairs are rejected.
@@ -84,7 +84,7 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
   const bootstrap = invitation.invitation_id;
   return Object.freeze({
     contact_surrogate: redemption.contact_surrogate,
-    invitation_hash: invitationHash,
+    invitation_hashes: [invitationHash],
     local_is_canonical_a: redemption.local_is_canonical_a,
     // Keep the invitation bootstrap key as the only known outgoing key until the
     // first real message is prepared. Outbox creates and advertises the fresh
@@ -96,5 +96,30 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
     outgoing_rotation_required: true,
     ...(redemption.permission_ciphertext ? { permission_ciphertext: redemption.permission_ciphertext } : {}),
     ...(typeof displayName === "string" && displayName ? { display_name: displayName } : {})
+  });
+}
+export async function redeemExistingPairwiseInvitation(supabase, invitationInput, localContact) {
+  const invitation = typeof invitationInput === "string"
+    ? decodePairwiseInvitationInput(invitationInput)
+    : parsePairwiseInvitationPackage(invitationInput);
+  if (!localContact || !SURROGATE_RE.test(localContact.contact_surrogate)) {
+    fail("invalid_existing_pairwise_contact");
+  }
+  const invitationHash = await hashPairwiseInvitationId(invitation.invitation_id);
+  if (Array.isArray(localContact.invitation_hashes) &&
+      localContact.invitation_hashes.includes(invitationHash)) {
+    return Object.freeze({ contact_surrogate: localContact.contact_surrogate, invitation_hash: invitationHash, alreadyKnown: true });
+  }
+  const redemption = await redeemPairwiseInvitation(supabase, invitation);
+  if (redemption.pair_created !== false ||
+      redemption.contact_surrogate !== localContact.contact_surrogate ||
+      !SURROGATE_RE.test(redemption.contact_surrogate) ||
+      typeof redemption.local_is_canonical_a !== "boolean") {
+    fail("pairwise_existing_contact_redemption_mismatch");
+  }
+  return Object.freeze({
+    contact_surrogate: redemption.contact_surrogate,
+    invitation_hash: invitationHash,
+    alreadyKnown: false
   });
 }
