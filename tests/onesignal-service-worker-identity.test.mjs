@@ -43,7 +43,7 @@ test("push eligibility requires the exact pairwise surrogate and current outgoin
 
 test("Service Worker key lookup matches the actual local contact schema", () => {
   assert.match(localStore, /"current_outgoing_secret"/);
-  assert.match(twoUserE2E, /current_outgoing_secret_present: typeof item\\.current_outgoing_secret === "string"/);
+  assert.match(twoUserE2E, /current_outgoing_secret_present: typeof item\.current_outgoing_secret === "string"/);
   assert.doesNotMatch(twoUserE2E, /shared_secret|sharedSecret|shared secret/i);
   assert.match(source, /contact\.current_outgoing_secret/);
   assert.doesNotMatch(source, /shared_secret|sharedSecret|shared secret/i);
