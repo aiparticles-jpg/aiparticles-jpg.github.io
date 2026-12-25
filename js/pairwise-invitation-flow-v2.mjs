@@ -55,8 +55,7 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
   // Match the stable local fingerprint before asking the server about a consumed invitation.
   const invitationHash = await hashPairwiseInvitationId(invitation.invitation_id);
   if (localContacts.some(contact =>
-    contact?.invitation_hash === invitationHash ||
-    contact?.shared_secret === invitation.invitation_id
+    contact?.invitation_hash === invitationHash
   )) fail("pairwise_contact_already_exists");
 
   // An invitation may create a pair only once. Existing pairs are rejected.

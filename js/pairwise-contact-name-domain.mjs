@@ -7,8 +7,7 @@ export function resolvePairwiseContactNameState({ invitation, invitationHash = n
   }
   const existingContact = contacts.find(contact =>
     (typeof targetSurrogate === "string" && contact?.contact_surrogate === targetSurrogate) ||
-    (typeof invitationHash === "string" && contact?.invitation_hash === invitationHash) ||
-    contact?.shared_secret === invitation.invitation_id
+    (typeof invitationHash === "string" && contact?.invitation_hash === invitationHash)
   ) || null;
   const normalizedName = normalizePairwiseContactName(name);
   const nameConflict = !existingContact && !!normalizedName && contacts.some(contact =>

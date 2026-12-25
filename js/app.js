@@ -1650,7 +1650,7 @@ async function refreshContactNameState(){
   const contacts=await getLocalPairwiseContacts();
   const invitationHash=await hashPairwiseInvitationId(invitation.invitation_id);
   const localInvitationMatches=contacts.filter(contact=>
-   contact?.invitation_hash===invitationHash||contact?.shared_secret===invitation.invitation_id);
+   contact?.invitation_hash===invitationHash);
   if(localInvitationMatches.length>1)throw Error("duplicate_local_pairwise_contact");
   const targetSurrogate=localInvitationMatches.length?localInvitationMatches[0].contact_surrogate:
    await inspectPairwiseInvitation(getSupabaseClient(),invitation);
@@ -1678,8 +1678,11 @@ async function refreshContactNameState(){
  }
 }
 async function saveImportedPairwiseContact(contact,displayName,invitationId){
+ const invitationHash=await hashPairwiseInvitationId(invitationId);
+ if(typeof contact.invitation_hash==="string"&&contact.invitation_hash!==invitationHash)
+  throw Error("pairwise_invitation_fingerprint_mismatch");
  const record={contact_surrogate:contact.contact_surrogate,display_name:displayName,
-  ...(typeof contact.invitation_hash==="string"?{invitation_hash:contact.invitation_hash}:{})};
+  invitation_hash:invitationHash};
  for(const key of [
   "permission_ciphertext","shared_secret","local_is_canonical_a","current_outgoing_secret",
   "peer_proposed_keys","own_rsa_public_key","own_rsa_private_key","own_rsa_private_keys",
@@ -1715,7 +1718,7 @@ async function importContactFromInput(){
   const contacts=await getLocalPairwiseContacts();
   const invitationHash=await hashPairwiseInvitationId(invitation.invitation_id);
   const existing=contacts.find(contact=>
-   contact?.invitation_hash===invitationHash||contact?.shared_secret===invitation.invitation_id)||null;
+   contact?.invitation_hash===invitationHash)||null;
   if(existing)throw Error("pairwise_contact_already_exists");
   let contact=pendingRedeemedPairwiseContact;
   if(!contact){

@@ -200,7 +200,7 @@ test("actual app import function refuses a name occupied after redemption and ke
   assert.equal(ui.error, true);
 });
 
-test("actual app save helper forwards existing contact credentials and role to the local store", async () => {
+test("actual app save helper persists the invitation fingerprint even when redemption omitted it", async () => {
   const contact = {
     contact_surrogate: "a".repeat(16),
     permission_ciphertext: "encrypted-permission",
@@ -232,10 +232,12 @@ test("actual app save helper forwards existing contact credentials and role to t
   await runInContext(saveSource, context, 'saveImportedPairwiseContact(contact, "Новое имя", "C".repeat(43))');
   assert.deepEqual(
     Object.keys(ui.savedRecord).sort(),
-    ["contact_surrogate", "display_name", "local_is_canonical_a", "permission_ciphertext", "shared_secret"].sort()
+    ["contact_surrogate", "display_name", "invitation_hash", "local_is_canonical_a", "permission_ciphertext", "shared_secret"].sort()
   );
   assert.equal(ui.savedRecord.permission_ciphertext, "encrypted-permission");
   assert.equal(ui.savedRecord.shared_secret, "B".repeat(43));
+  assert.equal(ui.savedRecord.invitation_hash, createHash("sha256").update("C".repeat(43)).digest("hex"));
+  assert.equal(JSON.stringify(ui.savedRecord).includes("C".repeat(43)), false);
   assert.equal(ui.savedRecord.local_is_canonical_a, true);
   assert.equal(ui.linkMessage.type, "PAIRWISE_CONTACT_LINKED");
   assert.equal(JSON.stringify(ui.linkMessage.body), JSON.stringify({ invitation_id: "C".repeat(43) }));
