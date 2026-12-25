@@ -1768,15 +1768,9 @@ async function importContactFromInput(){
   if(!contact){
    contact=await resolveRedeemedPairwiseContact(getSupabaseClient(),invitation,name,contacts);
    pendingRedeemedPairwiseContact=contact;
+   if(contact.pair_created!==false)await saveIssuedPairwiseInvitation(invitation.invitation_id);
   }
-  if(contact.pair_created!==false){
-   await requestPushPermissionForAction("add_contact");
-   if(!pendingRedeemedPairwiseContact.invitation_saved_locally){
-    await saveIssuedPairwiseInvitation(invitation.invitation_id);
-    pendingRedeemedPairwiseContact={...contact,invitation_saved_locally:true};
-    contact=pendingRedeemedPairwiseContact;
-   }
-  }
+  if(contact.pair_created!==false)await requestPushPermissionForAction("add_contact");
   const latestContacts=await getLocalPairwiseContacts();
   const localMatches=latestContacts.filter(item=>item?.contact_surrogate===contact.contact_surrogate);
   if(localMatches.length>1)throw Error("duplicate_local_pairwise_contact");
