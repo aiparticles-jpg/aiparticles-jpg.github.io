@@ -1,4 +1,4 @@
-import { WebRtcAudio } from "./webrtc.js?v=47";
+import { WebRtcAudio } from "./webrtc.js?v=48";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
 import { initializeLocalStore, saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, getPairwiseCallState, getLocalPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=73";
 import { createPairwiseInvitation, inspectPairwiseInvitation, hashPairwiseInvitationId } from "./pairwise-identity-client.mjs?v=23";
@@ -395,18 +395,37 @@ async function checkServiceWorkerAvailability(){
 }
 function updateCallVideoStage(){
  const localActive=!!state.webrtc?.videoEnabled;
- const remoteTrack=els.remoteVideo.srcObject?.getVideoTracks?.().find(track=>track.readyState==="live");
+ const remoteStream=els.remoteVideo.srcObject;
+ const remoteTracks=remoteStream?.getVideoTracks?.()||[];
+ const remoteTrack=remoteTracks.find(track=>track.readyState==="live");
  // A negotiated recvonly/sendrecv video m-line creates a remote MediaStreamTrack
  // even when the peer has not enabled its camera. A muted track is only a
  // reserved receiver, not an attempt to connect video.
  const remoteActive=!!remoteTrack&&!remoteTrack.muted;
- els.callVideoStage.classList.toggle("hidden",!localActive&&!remoteActive);
+ const stageVisible=localActive||remoteActive;
+ els.callVideoStage.classList.toggle("hidden",!stageVisible);
  els.remoteVideo.classList.toggle("hidden",!remoteActive);
  els.remoteVideoPlaceholder.classList.toggle("hidden",remoteActive);
  els.localVideo.classList.toggle("hidden",!localActive);
- els.remoteVideoPlaceholder.textContent=localActive
-  ?"Ожидаем видео собеседника"
-  :"Видео собеседника выключено";
+ els.remoteVideoPlaceholder.textContent=localActive?"Ожидаем видео собеседника":"Видео собеседника выключено";
+ const transceivers=state.webrtc?.pc?.getTransceivers?.()||[];
+ const videoTransceivers=transceivers.filter(item=>item.receiver?.track?.kind==="video"||item.sender?.track?.kind==="video").map(item=>({
+  mid:item.mid??"pending",direction:item.direction,currentDirection:item.currentDirection||"pending",
+  senderTrack:item.sender?.track?{id:item.sender.track.id,readyState:item.sender.track.readyState,enabled:item.sender.track.enabled}:null,
+  receiverTrack:item.receiver?.track?{id:item.receiver.track.id,readyState:item.receiver.track.readyState,muted:item.receiver.track.muted,enabled:item.receiver.track.enabled}:null
+ }));
+ const localTracks=state.webrtc?.videoStream?.getVideoTracks?.()||[];
+ const quality=els.remoteVideo.getVideoPlaybackQuality?.();
+ const videoState={
+  localVideoEnabled:localActive,
+  localTracks:localTracks.map(track=>({id:track.id,readyState:track.readyState,enabled:track.enabled,muted:track.muted})),
+  remoteTracks:remoteTracks.map(track=>({id:track.id,readyState:track.readyState,muted:track.muted,enabled:track.enabled})),
+  videoTransceiverCount:videoTransceivers.length,videoTransceivers,
+  decision:{remoteActive,stageVisible,remoteElementVisible:remoteActive,placeholderVisible:!remoteActive,localElementVisible:localActive},
+  element:{readyState:els.remoteVideo.readyState,paused:els.remoteVideo.paused,videoWidth:els.remoteVideo.videoWidth,videoHeight:els.remoteVideo.videoHeight,currentTime:Number(els.remoteVideo.currentTime.toFixed(2)),totalVideoFrames:quality?.totalVideoFrames??null,srcObjectPresent:!!remoteStream}
+ };
+ const signature=JSON.stringify(videoState);
+ if(signature!==lastCallVideoStageDiagnosticSignature){lastCallVideoStageDiagnosticSignature=signature;debug("[video-stage] decision changed: "+signature);}
 }
 async function refreshAudioOutputCount(){
  if(state.audioOutputCheckPending||state.audioOutputCount!==null)return;
@@ -734,6 +753,9 @@ async function finishNoAnswer(){
  setStatus("Нет ответа","Время ожидания pairwise-вызова истекло.","idle");
 }
 let remoteAudioDiagnosticTimer=null;
+let lastCallVideoStageDiagnosticSignature=null;
+let remoteVideoFrameWatchStream=null;
+let remoteVideoFrameLastSize=null;
 function stopRemoteAudioDiagnostics(){
  if(remoteAudioDiagnosticTimer!==null){clearInterval(remoteAudioDiagnosticTimer);remoteAudioDiagnosticTimer=null}
 }
@@ -748,6 +770,35 @@ function logRemoteAudioPlayback(){
   "; visibility="+document.visibilityState+
   "; track="+(track?("readyState="+track.readyState+",enabled="+track.enabled+",muted="+track.muted):"none")+
   "; error="+(audio.error?.code||"none"));}
+function watchRemoteVideoFrames(stream){
+ remoteVideoFrameWatchStream=stream;remoteVideoFrameLastSize=null;
+ const video=els.remoteVideo;
+ if(typeof video.requestVideoFrameCallback!=="function"){debug("[video-frame] requestVideoFrameCallback unavailable; use video element events and getStats counters.");return;}
+ const observeFrame=(now,metadata)=>{
+  if(remoteVideoFrameWatchStream!==stream||video.srcObject!==stream)return;
+  const width=Number(metadata?.width||video.videoWidth||0),height=Number(metadata?.height||video.videoHeight||0),size=width+"x"+height;
+  if(remoteVideoFrameLastSize!==size){
+   debug("[video-frame] "+(remoteVideoFrameLastSize===null?"first presented frame":"frame dimensions changed")+
+    "; size="+size+"; mediaTime="+(Number.isFinite(metadata?.mediaTime)?metadata.mediaTime.toFixed(3):"n/a")+
+    "; presentedFrames="+(Number.isFinite(metadata?.presentedFrames)?metadata.presentedFrames:"n/a")+"; elapsed="+Math.round(now)+"ms.");
+   remoteVideoFrameLastSize=size;
+  }
+  video.requestVideoFrameCallback(observeFrame);
+ };
+ video.requestVideoFrameCallback(observeFrame);
+}
+function logRemoteVideoElementEvent(eventName){
+ const video=els.remoteVideo,quality=video.getVideoPlaybackQuality?.();
+ debug("[video-element] event="+eventName+"; readyState="+video.readyState+"; paused="+video.paused+
+  "; dimensions="+video.videoWidth+"x"+video.videoHeight+"; currentTime="+Number(video.currentTime.toFixed(2))+
+  "; totalVideoFrames="+(Number.isFinite(quality?.totalVideoFrames)?quality.totalVideoFrames:"n/a")+
+  "; droppedVideoFrames="+(Number.isFinite(quality?.droppedVideoFrames)?quality.droppedVideoFrames:"n/a")+
+  "; streamTracks="+(video.srcObject?.getVideoTracks?.().length||0));
+}
+for(const eventName of ["loadedmetadata","loadeddata","playing","waiting","stalled","pause","emptied","resize","error"]){
+ els.remoteVideo.addEventListener(eventName,()=>logRemoteVideoElementEvent(eventName));
+}
+lastCallVideoStageDiagnosticSignature=null;
 function createWebRtcInstance(diagnosticPilot=els.pilot.checked,diagnosticCamera=els.cameraPilot.checked){
  
  const audioDiagnostics=els.debugMode.checked||diagnosticPilot||diagnosticCamera;
@@ -770,11 +821,11 @@ function createWebRtcInstance(diagnosticPilot=els.pilot.checked,diagnosticCamera
    els.audio.srcObject=stream;
    els.remoteVideo.srcObject=stream;
    for(const videoTrack of stream.getVideoTracks?.()||[]){
-    videoTrack.addEventListener("mute",updateCallVideoStage);
-    videoTrack.addEventListener("unmute",updateCallVideoStage);
-    videoTrack.addEventListener("ended",updateCallVideoStage);
+    videoTrack.addEventListener("mute",()=>{debug("[video-track] mute; id="+videoTrack.id+"; readyState="+videoTrack.readyState+"; enabled="+videoTrack.enabled);updateCallVideoStage()});
+    videoTrack.addEventListener("unmute",()=>{debug("[video-track] unmute; id="+videoTrack.id+"; readyState="+videoTrack.readyState+"; enabled="+videoTrack.enabled);updateCallVideoStage()});
+    videoTrack.addEventListener("ended",()=>{debug("[video-track] ended; id="+videoTrack.id+"; readyState="+videoTrack.readyState);updateCallVideoStage()});
    }
-   els.remoteVideo.onplaying=()=>debug("WebRTC: REMOTE_VIDEO_PLAYING; readyState="+els.remoteVideo.readyState+"; videoWidth="+els.remoteVideo.videoWidth+"; videoHeight="+els.remoteVideo.videoHeight);
+   watchRemoteVideoFrames(stream);
    const videoPlay=els.remoteVideo.play();if(videoPlay?.catch)videoPlay.catch(error=>{
     debug("Не удалось включить удалённое видео: "+error.name+": "+error.message);
    });
@@ -979,7 +1030,7 @@ async function hangup({notifyPeer=true,remote=false,failure=false,reason="unknow
  stopOutgoingCall();stopRemoteAudioDiagnostics();clearIncomingUi();stopRinging();
  if(state.disconnectTimer){clearTimeout(state.disconnectTimer);state.disconnectTimer=null}
  if(state.webrtc){await state.webrtc.close({stopTracks:true});state.webrtc=null}
- els.audio.srcObject=null;els.remoteVideo.srcObject=null;els.localVideo.srcObject=null;updateCallVideoStage();try{if(typeof els.audio.setSinkId==="function")await els.audio.setSinkId("");}catch(error){debug("Не удалось вернуть аудиовыход по умолчанию: "+error.message)}state.speakerOutputId=null;els.pilot.disabled=false;els.transport.textContent="Не выбран";
+ els.audio.srcObject=null;els.remoteVideo.srcObject=null;remoteVideoFrameWatchStream=null;remoteVideoFrameLastSize=null;els.localVideo.srcObject=null;updateCallVideoStage();try{if(typeof els.audio.setSinkId==="function")await els.audio.setSinkId("");}catch(error){debug("Не удалось вернуть аудиовыход по умолчанию: "+error.message)}state.speakerOutputId=null;els.pilot.disabled=false;els.transport.textContent="Не выбран";
  state.callStarted=false;state.peerPresent=false;state.answeringCall=false;state.hangingUp=false;
  if(pairwiseCall){
   const outcome=failure?"Неудачный звонок":(!pairwiseHadPeer&&pairwiseWasOutgoing?"Нет ответа":(!pairwiseHadPeer&&pairwiseWasIncoming?"Отклонённый вызов":"Звонок завершён"));
