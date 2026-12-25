@@ -1,10 +1,10 @@
--- Transactional integration test for random 64-bit aliases and rejection of repeat invitations.
+-- Transactional integration test for random 64-bit aliases and reuse of existing pairs.
 -- All test writes are rolled back by the sentinel exception below.
 do $test$
 declare
  v_owner uuid; v_redeemer uuid; v_token text; v_second_token text;
  v_hash bytea; v_second_hash bytea; v_payload jsonb; v_prepared jsonb;
- v_result record; v_preview text; v_count bigint;
+ v_result record; v_second_result record; v_preview text; v_count bigint;
 begin
  begin
   select a.id,b.id into v_owner,v_redeemer from auth.users a cross join auth.users b
@@ -35,14 +35,15 @@ begin
   select count(*) into v_count from private.pairwise_contacts where user_a=least(v_owner,v_redeemer) and user_b=greatest(v_owner,v_redeemer);
   v_preview:=public.inspect_pairwise_invitation_for_service_v1(encode(v_second_hash,'hex'),v_redeemer);
   if v_preview is distinct from v_result.contact_surrogate then raise exception 'existing_pair_preview_missing_or_wrong'; end if;
-  begin
-   perform * from public.redeem_pairwise_invitation_for_service_v2(encode(v_second_hash,'hex'),v_redeemer);
-   raise exception 'repeat_redemption_should_have_failed';
-  exception when sqlstate 'P0001' then
-   if sqlerrm<>'pairwise_contact_already_exists' then raise; end if;
-  end;
-  if not exists(select 1 from private.pairwise_invitation_bindings where token_hash=v_second_hash) then
-   raise exception 'rejected_invitation_was_consumed';
+  select * into v_second_result
+  from public.redeem_pairwise_invitation_for_service_v2(encode(v_second_hash,'hex'),v_redeemer);
+  if v_second_result.pair_created then raise exception 'existing_pair_was_created_again'; end if;
+  if v_second_result.contact_surrogate is distinct from v_result.contact_surrogate
+     or v_second_result.redeemer_surrogate_for_owner is distinct from v_result.redeemer_surrogate_for_owner then
+   raise exception 'existing_pair_surrogate_changed';
+  end if;
+  if exists(select 1 from private.pairwise_invitation_bindings where token_hash=v_second_hash) then
+   raise exception 'repeat_invitation_not_consumed';
   end if;
   if (select count(*) from private.pairwise_contacts where user_a=least(v_owner,v_redeemer)
     and user_b=greatest(v_owner,v_redeemer))<>v_count then raise exception 'repeat_redemption_changed_pair_count'; end if;
