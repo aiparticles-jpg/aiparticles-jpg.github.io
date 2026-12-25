@@ -17,7 +17,8 @@ This standard applies to native interactive controls used by the application: `b
 3. Normalize font rendering inputs shared by controls: `font-family`, `font-kerning`, `font-synthesis`, and `letter-spacing`.
 4. Preserve the existing explicit control sizing and box model (`box-sizing: border-box`), including the 42px minimum select height, existing input padding, button dimensions, and custom 18px checkbox.
 5. Keep browser-native select and checkbox appearance disabled where VoiceLink already supplies its own visual treatment. Do not apply the custom checkbox treatment to radio buttons or other input types.
-6. Keep focus-visible, disabled, touch, and reduced-motion behavior intact.\n7. Disabled controls must remain legible and retain a recognizable boundary. Communicate the disabled state with explicit foreground, background, and border styling; do not rely on reducing opacity across the entire control when that makes its label difficult to read. The disabled appearance must remain clearly distinct from the enabled state.
+6. Keep focus-visible, disabled, touch, and reduced-motion behavior intact.
+7. Disabled controls must remain legible and retain a recognizable boundary. Communicate the disabled state with explicit foreground, background, and border styling; do not rely on reducing opacity across the entire control when that makes its label difficult to read. The disabled appearance must remain clearly distinct from the enabled state.
 8. Avoid broad resets that erase accessibility affordances, platform text zoom, or the established component-specific dimensions.
 
 ## Verification contract
