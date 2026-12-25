@@ -68,7 +68,8 @@ async function measure(name, browserType) {
     await page.locator("#contact-invitation-details").waitFor({ state: "visible", timeout: 10000 });
     await page.locator("#contact-name").waitFor({ state: "visible", timeout: 10000 });
     await page.locator("#response-display-name").fill("Проверка");
-    await page.locator("#save-response-display-name").waitFor({ state: "visible", timeout: 10000 });
+    await page.locator("#response-display-name").dispatchEvent("input");
+    await page.locator("#save-response-display-name-label").waitFor({ state: "visible", timeout: 10000 });
     // Measure the real form with its primary action in the disabled visual state.
     await page.locator("#import-contact").evaluate(button => { button.disabled = true; });
     await page.evaluate(() => document.fonts.ready);
