@@ -53,12 +53,16 @@ function diagnosticTextBytes(value) {
 function splitDiagnosticLine(line, maxBytes) {
   const parts = [];
   let part = "";
+  let partBytes = 0;
   for (const character of line) {
-    if (part && diagnosticTextBytes(part + character) > maxBytes) {
+    const characterBytes = diagnosticTextBytes(character);
+    if (part && partBytes + characterBytes > maxBytes) {
       parts.push(part);
       part = "";
+      partBytes = 0;
     }
     part += character;
+    partBytes += characterBytes;
   }
   if (part || !parts.length) parts.push(part);
   return parts;
