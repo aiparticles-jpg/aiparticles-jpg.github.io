@@ -13,7 +13,7 @@ try {
     const flow = await import("/js/pairwise-invitation-flow-v2.mjs?invitation-outbox-integration=1");
     const client = await import("/js/pairwise-inbox-client-v2.mjs?invitation-outbox-integration=2");
     const rotation = await import("/js/pairwise-rotation-envelope-v2.mjs?invitation-outbox-integration=1");
-    const keys = await import("/js/pairwise-rotation-keys-v2.mjs?invitation-outbox-integration=1");
+    const resolver = await import("/js/pairwise-unlinked-contact-v2.mjs?invitation-outbox-integration=1");
 
     const creatorSupabase = {
       auth: { getSession: async () => ({ data: { session: { access_token: "A".repeat(32) } }, error: null }) },
@@ -85,20 +85,17 @@ try {
     }, []);
     if (inboxRows.length !== 1) throw new Error("Production Inbox adapter did not return the rotation row.");
     const receivedPayloadKeys = Object.keys(inboxRows[0].payload).sort();
-    const creatorContact = {
-      contact_surrogate: saved.contact_surrogate,
-      local_is_canonical_a: true,
-      shared_secret: creatorInvitation.invitation_id,
-      current_outgoing_secret: creatorInvitation.invitation_id,
-      peer_proposed_keys: [creatorInvitation.invitation_id],
-      own_rsa_public_key: creatorInvitation.creator_public_key,
-      own_rsa_private_key: creatorInvitation.creator_private_key,
-      own_rsa_private_keys: [{
-        public_key: creatorInvitation.creator_public_key,
-        private_key: creatorInvitation.creator_private_key
-      }]
-    };
-    const message = await client.decryptPairwiseInboxRowV2(creatorContact, inboxRows[0]);
+    await store.deletePairwiseContact(saved.contact_surrogate);
+    const resolverDiagnostics = [];
+    const resolvedContact = await resolver.resolveUnlinkedPairwiseContactV2(inboxRows[0], {
+      listIssuedPairwiseInvitations: () => store.listIssuedPairwiseInvitations(),
+      savePairwiseContact: contact => store.savePairwiseContact(contact),
+      deletePairwiseContact: surrogate => store.deletePairwiseContact(surrogate),
+      isContactBlocked: () => false,
+      onDiagnostic: message => resolverDiagnostics.push(message)
+    });
+    if (!resolvedContact) throw new Error("Production unknown-sender resolver did not create the contact.");
+    const message = await client.decryptPairwiseInboxRowV2(resolvedContact, inboxRows[0]);
     const finalContact = await store.getPairwiseContact(saved.contact_surrogate);
     return {
       initialState,
@@ -107,6 +104,10 @@ try {
       hasRotation: typeof envelope?.rotation === "string",
       receivedPayloadKeys,
       transportPermissionPreserved: inboxRows[0].push_permission_ciphertext === serverPermissionCiphertext,
+      contactResolved: resolvedContact.contact_surrogate === saved.contact_surrogate,
+      resolvedRole: resolvedContact.local_is_canonical_a,
+      peerRotationKeyPresent: resolvedContact.peer_rsa_public_key === (await store.getPairwiseContact(saved.contact_surrogate)).peer_rsa_public_key,
+      resolverDiagnosticsCount: resolverDiagnostics.length,
       invitationId: invitation.invitation_id,
       messageType: message.type,
       messageBody: message.body,
@@ -125,12 +126,16 @@ try {
   assert.equal(result.hasRotation, true);
   assert.deepEqual(result.receivedPayloadKeys, ["data", "push_permission_ciphertext", "rotation", "v"]);
   assert.equal(result.transportPermissionPreserved, true);
+  assert.equal(result.contactResolved, true);
+  assert.equal(result.resolvedRole, true);
+  assert.equal(result.peerRotationKeyPresent, true);
+  assert.ok(result.resolverDiagnosticsCount >= 2);
   assert.equal(result.messageType, "PAIRWISE_CONTACT_LINKED");
   assert.deepEqual(result.messageBody, { invitation_id: result.invitationId });
   assert.equal(result.creatorPrivateKeyPersisted, true);
   assert.equal(result.rotationTimestampPersisted, true);
   assert.equal(result.rotationFinalized, true);
-  console.log("PASS: invitation redemption -> IndexedDB -> real Outbox preparation -> Supabase Inbox payload normalization -> production decrypt");
+  console.log("PASS: invitation redemption -> IndexedDB -> real Outbox preparation -> production unknown-sender resolver -> production Inbox decrypt");
 } finally {
   await browser.close();
 }
