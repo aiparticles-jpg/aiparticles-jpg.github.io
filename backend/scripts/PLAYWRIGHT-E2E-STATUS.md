@@ -65,5 +65,15 @@ Append future run IDs, commit SHAs, pass/fail summaries, screenshot artifact IDs
 - Red confirmation: run `51851744481`, commit `d1326b347b5fa971c05bc653b4e6c06e91530e36`, failed exactly at that new assertion. The observed value was `Контакт удалён` for User A even though the new contact record existed and the Inbox trace showed `PAIRWISE_CONTACT_LINKED` decrypted, validated, and processed.
 - Root cause: contact deletion sets a persistent global call/status panel label. Re-creating a contact refreshed the local contact list but did not clear this old deletion label.
 - Fix: commit `12d20eb5dc71d6d4da1fde05090df0b3f26428bd` resets the stale deletion status to “Локальная идентичность готова” when `refreshContactOptions` sees that contacts exist again. It does not clear the deletion label while the local contact list remains empty.
-- Post-fix checks: Pages deployment run `51851886767` succeeded; syntax/type-check run `51851886789` succeeded; contact-import regression workflow `51851886805` succeeded; Chromium startup smoke test `51851886837` succeeded. Two-user E2E rerun `51851886856` was still in progress at the time of this note.
+- Post-fix checks: Pages deployment run `51851886767` succeeded; syntax/type-check run `51851886789` succeeded; contact-import regression workflow `51851886805` succeeded; Chromium startup smoke test `51851886837` succeeded. Two-user E2E rerun `51851886856` subsequently completed successfully (GREEN).
 - The repeat-invitation app bug was independently reproduced by the earlier failing E2E run `51850836265` and fixed in `bc2c1aa2b14129a06962e2bc65f21fbd3b1920f2`: matching the existing local pair surrogate is sufficient; a new invitation's hash must not be required to match a previously redeemed invitation hash.
+
+
+## 2026-12-26 — post-fix E2E GREEN confirmation
+
+- Two-user E2E run `51851886856` completed with conclusion `success` on fix commit `12d20eb5dc71d6d4da1fde05090df0b3f26428bd`.
+- The job log confirms the regression assertion did not fail and the full scenario reached `ALL TWO-USER VOICELINK INVITATION, DELETION, RE-INVITATION, REPEAT-INVITATION AND CALL E2E CHECKS PASSED.` This is the GREEN counterpart to RED run `51851744481`.
+- The run explicitly passed fresh re-invitation after both deletions, repeat invitation without duplicates, persistence of exactly one restored contact per user after reload, bidirectional encrypted chat, connected RTCPeerConnections, bidirectional audio RTP, and hangup closing both connections.
+- IndexedDB v6-to-v7 upgrade/isolation browser test also passed in this run. Two temporary anonymous Auth users were deleted during cleanup.
+- Artifact `17873903849` contains the Playwright screenshots and diagnostics for this successful run.
+- This is desktop Chromium running mobile emulation (360×800 viewport, touch enabled, device scale factor 2), not a physical Android-device test.
