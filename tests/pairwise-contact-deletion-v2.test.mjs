@@ -72,7 +72,7 @@ test("deletion locks new sends, waits for the active attempt, then cleans locall
   const begin = worker.indexOf('if (phase === "begin") deletingPairwiseSurrogates.add(contactSurrogate)');
   const waitInbox = worker.indexOf("await enqueue(async () => {});", begin);
   const waitSend = worker.indexOf("if (activeOutboxDrain) await activeOutboxDrain", waitInbox);
-  const erase = worker.indexOf("await deletePairwiseContact(contactSurrogate, sharedSecret, ownInvitationUrlToClear)", waitSend);
+  const erase = worker.indexOf("await deletePairwiseContact(contactSurrogate, symmetricKey, ownInvitationUrlToClear)", waitSend);
   const finalize = worker.indexOf("deletedPairwiseSurrogates.add(contactSurrogate)", erase);
   const schedule = worker.indexOf("drainPairwiseOutboxForContact({ contact_surrogate: contactSurrogate })", finalize);
   assert.ok(begin >= 0 && waitInbox > begin && waitSend > waitInbox && erase > waitSend && finalize > erase && schedule > finalize);
