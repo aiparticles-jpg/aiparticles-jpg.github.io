@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   validatePairwiseCallMessage, createPairwiseOutgoingCallState,
-  reducePairwiseCallSignal, isRestorableIncomingCallState
+  reducePairwiseCallSignal, expirePairwiseCallState, isRestorableIncomingCallState
 } from "../js/pairwise-call-domain-v2.mjs";
 
 const now = 1_800_000_000_000;
@@ -36,6 +36,29 @@ test("accepts a valid incoming offer once and ignores duplicate delivery", () =>
   assert.equal(duplicate.state.call_id, id);
 });
 
+test("expired outgoing state is persisted as expired and no longer blocks a new incoming offer", () => {
+  const outgoing = createPairwiseOutgoingCallState({
+    callId: id, description: { type: "offer", sdp: "v=0\\r\\n" }, video: false, now
+  });
+  const expired = expirePairwiseCallState(outgoing, outgoing.expires_at);
+  assert.equal(expired.status, "expired");
+  assert.equal(expired.call_id, id);
+  assert.equal(expirePairwiseCallState(expired, outgoing.expires_at + 1), expired);
+  const next = reducePairwiseCallSignal({
+    state: outgoing, type: "call_offer", body: offer(other),
+    localIsCanonicalA: true, now: outgoing.expires_at
+  });
+  assert.equal(next.action, "ring");
+  assert.equal(next.state.call_id, other);
+  const lateSignal = reducePairwiseCallSignal({
+    state: outgoing, type: "call_cancel", body: control(id),
+    localIsCanonicalA: true, now: outgoing.expires_at
+  });
+  assert.equal(lateSignal.action, "ignore");
+  assert.equal(lateSignal.reason, "call_state_expired");
+  assert.equal(lateSignal.state.status, "expired");
+});
+
 test("canonical A keeps its outgoing call during crossed offers; canonical B yields", () => {
   const outgoing = createPairwiseOutgoingCallState({
     callId: id, description: { type: "offer", sdp: "v=0\r\n" }, video: false, now
@@ -55,6 +78,7 @@ test("answer, ICE, duplicate ICE, and hangup follow the active call", () => {
   const accepted = reducePairwiseCallSignal({ state: outgoing, type: "call_answer", body: answer(id), localIsCanonicalA: true, now });
   assert.equal(accepted.action, "answer");
   assert.equal(accepted.state.status, "connecting");
+  assert.equal(accepted.state.expires_at, answer(id).expires_at);
   const iceBody = { ...control(id), candidate: { candidate: "candidate:1", sdpMid: "0", sdpMLineIndex: 0 } };
   const ice = reducePairwiseCallSignal({ state: accepted.state, type: "call_ice", body: iceBody, localIsCanonicalA: true, now });
   assert.equal(ice.action, "ice");
