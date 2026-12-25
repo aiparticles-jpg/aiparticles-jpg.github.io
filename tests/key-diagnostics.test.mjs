@@ -31,7 +31,7 @@ test("derived Pairwise key fingerprints match by direction and differ across dir
 test("inventory includes only pairwise contacts and issued pairwise invitations", async () => {
   const inventory = await collectKeyInventory({
     pairwiseContacts: [
-      { contact_surrogate: "0123456789abcdef", shared_secret: secretA },
+      { contact_surrogate: "0123456789abcdef", current_outgoing_secret: secretA },
       { contact_surrogate: "fedcba9876543210" }
     ],
     issuedInvitations: [
