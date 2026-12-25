@@ -53,6 +53,43 @@ async function readPairwiseContactRecord(page, contactSurrogate) {
     } finally { db.close(); }
   }, contactSurrogate);
 }
+async function readPairwiseContactCount(page) {
+  return page.evaluate(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("voicelink-local-pairwise-v2");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction("pairwise_contacts", "readonly");
+        const request = tx.objectStore("pairwise_contacts").getAll();
+        request.onsuccess = () => resolve((request.result || []).filter(item =>
+          /^[0-9a-f]{16}$/i.test(String(item?.contact_surrogate || ""))).length);
+        request.onerror = () => reject(request.error);
+      });
+    } finally { db.close(); }
+  });
+}
+async function waitForContactDeletionOutboxDrain(page, label) {
+  await page.waitForFunction(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("voicelink-local-pairwise-v2");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction("pairwise_outbox", "readonly");
+        const request = tx.objectStore("pairwise_outbox").getAll();
+        request.onsuccess = () => resolve(!(request.result || []).some(item =>
+          item?.operation === "delete_contact"));
+        request.onerror = () => reject(request.error);
+      });
+    } finally { db.close(); }
+  }, null, { timeout: 20000 });
+  console.log("PASS: " + label + " completed server-side contact deletion through its Outbox.");
+}
 async function readPairwiseContactSurrogate(page) {
   return page.evaluate(async () => {
     const db = await new Promise((resolve, reject) => {
@@ -732,7 +769,112 @@ try {
   assert.equal(await readPairwiseContactRecord(userA.page, surrogateA), null);
   assert.equal(await readPairwiseContactRecord(userB.page, surrogateB), null);
   console.log("PASS: both users independently deleted their local contact records.");
-  console.log("ALL TWO-USER VOICELINK CALL E2E CHECKS PASSED.");
+  await Promise.all([
+    waitForContactDeletionOutboxDrain(userA.page, "User A"),
+    waitForContactDeletionOutboxDrain(userB.page, "User B")
+  ]);
+
+  async function createFreshInvitation(page, contactName, previousUrl) {
+    await page.locator("#profile-dock-button").click();
+    await page.locator("#profile-screen").waitFor({ state: "visible" });
+    await page.locator("#invite-contact-name").fill(contactName);
+    await page.locator("#create-invite").click();
+    await page.waitForFunction(previous => {
+      const value = document.querySelector("#invite-url")?.textContent?.trim() || "";
+      return value.startsWith("https://") && value.includes("#contact=") && value !== previous;
+    }, previousUrl, { timeout: 15000 });
+    return (await page.locator("#invite-url").textContent()).trim();
+  }
+
+  async function redeemFreshInvitation(page, invitation, localName, publicName, label) {
+    await page.locator("#add-contact-fab").click();
+    await page.locator("#contact-package").fill(invitation);
+    await page.locator("#contact-invitation-details").waitFor({ state: "visible", timeout: 10000 });
+    await page.locator("#contact-name").fill(localName);
+    await page.locator("#response-display-name-section").waitFor({ state: "visible", timeout: 10000 });
+    await page.locator("#response-display-name").fill(publicName);
+    await screenshot(page, "reinvite-form-" + label.toLowerCase());
+    await page.waitForFunction(() => {
+      const button = document.querySelector("#import-contact");
+      const status = document.querySelector("#contact-name-status")?.textContent || "";
+      return button && (!button.disabled || /Не удалось проверить имя контакта|Контакт с таким именем/i.test(status));
+    }, null, { timeout: 15000 });
+    assert.equal(await page.locator("#import-contact").isDisabled(), false,
+      label + " import button remained disabled: " + (await page.locator("#contact-name-status").textContent()));
+    await page.locator("#import-contact").click();
+    await page.waitForFunction(() => (document.querySelector("#contact-package")?.value || "").trim() === "",
+      null, { timeout: 12000 });
+  }
+
+  // Once both local contacts are deleted and both deletion Outboxes are drained,
+  // a fresh invitation must create a new pair rather than revive stale local data.
+  const invitationUrlAfterDelete = await createFreshInvitation(
+    userB.page, "CI User A после удаления", invitationUrl
+  );
+  await screenshot(userB.page, "10-fresh-invitation-after-delete-user-b");
+  await redeemFreshInvitation(
+    userA.page, invitationUrlAfterDelete,
+    "CI User B после удаления", "Имя A после удаления", "A"
+  );
+  const surrogateAAfterDelete = await waitForPairwiseContact(userA.page, "User A after re-invite");
+  const surrogateBAfterDelete = await waitForPairwiseContact(userB.page, "User B after re-invite");
+  assert.notEqual(surrogateAAfterDelete, surrogateA,
+    "A must receive a new directional surrogate after both sides deleted the old pair.");
+  assert.notEqual(surrogateBAfterDelete, surrogateB,
+    "B must receive a new directional surrogate after both sides deleted the old pair.");
+  assert.equal((await readPairwiseContactRecord(userB.page, surrogateBAfterDelete))?.display_name,
+    "Имя A после удаления",
+    "The second redemption must propagate the new responder name.");
+  assert.equal(await readPairwiseContactCount(userA.page), 1);
+  assert.equal(await readPairwiseContactCount(userB.page), 1);
+  await screenshot(userA.page, "11-contact-restored-user-a");
+  await screenshot(userB.page, "12-contact-restored-user-b");
+  console.log("PASS: a fresh invitation after both deletions created one new pair and propagated the new responder name.");
+
+  // A further invitation for an already linked pair must resolve to the
+  // existing contact instead of creating a duplicate.
+  await userB.page.locator("#invitation-screen-back").click();
+  await userB.page.locator("#profile-screen-back").click();
+  const repeatInvitationUrl = await createFreshInvitation(
+    userB.page, "CI User A повторное приглашение", invitationUrlAfterDelete
+  );
+  await userA.page.locator("#add-contact-fab").click();
+  await userA.page.locator("#contact-package").fill(repeatInvitationUrl);
+  await userA.page.locator("#contact-screen").waitFor({ state: "visible", timeout: 15000 });
+  assert.equal((await userA.page.locator("#contact-screen-name").textContent()).trim(),
+    "CI User B после удаления",
+    "A must be taken to the existing contact card for a repeat invitation.");
+  assert.equal(await readPairwiseContactCount(userA.page), 1);
+  assert.equal(await readPairwiseContactCount(userB.page), 1);
+  await screenshot(userA.page, "13-repeat-invitation-opens-existing-contact-user-a");
+  console.log("PASS: repeating an invitation for an existing pair opened its existing contact without a duplicate.");
+
+  // Finally reload both independent contexts and verify the restored pair and
+  // its public names survive a real browser restart boundary.
+  await userB.page.locator("#invitation-screen-back").click();
+  await userB.page.locator("#profile-screen-back").click();
+  await Promise.all([
+    userA.page.reload({ waitUntil: "domcontentloaded" }),
+    userB.page.reload({ waitUntil: "domcontentloaded" })
+  ]);
+  for (const [label, page] of [["User A", userA.page], ["User B", userB.page]]) {
+    await page.waitForFunction(() => document.documentElement.dataset.voicelinkBooted === "true", null, { timeout: 12000 });
+    await page.waitForFunction(() =>
+      (window.__vlSharedWorkerEvents || []).some(event => event.type === "CONNECTED"),
+      null, { timeout: 12000 });
+  }
+  await waitForPairwiseContact(userA.page, "User A after reload");
+  await waitForPairwiseContact(userB.page, "User B after reload");
+  assert.equal(await readPairwiseContactCount(userA.page), 1);
+  assert.equal(await readPairwiseContactCount(userB.page), 1);
+  assert.equal((await readPairwiseContactRecord(userA.page, surrogateAAfterDelete))?.display_name,
+    "CI User A после удаления");
+  assert.equal((await readPairwiseContactRecord(userB.page, surrogateBAfterDelete))?.display_name,
+    "Имя A после удаления");
+  await screenshot(userA.page, "14-reloaded-contact-list-user-a");
+  await screenshot(userB.page, "15-reloaded-contact-list-user-b");
+  console.log("PASS: both users retained exactly one restored contact with the expected names after reload.");
+  console.log("ALL TWO-USER VOICELINK INVITATION, DELETION, RE-INVITATION, REPEAT-INVITATION AND CALL E2E CHECKS PASSED.");
 } catch (error) {
   await dumpFailure(pages, pageErrors, rtpSnapshots);
   throw error;
