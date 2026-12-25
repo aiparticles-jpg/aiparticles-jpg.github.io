@@ -854,6 +854,9 @@ if("serviceWorker" in navigator){
    if(["incoming_call","call_answered","call_cancelled","call_ignored","call_ended"].includes(notificationEvent)){
     debug("[push] пользователь открыл уведомление о событии звонка ("+notificationEvent+"); сверяем состояние звонка без чтения Inbox.");
    }
+   if(notificationEvent==="incoming_call"&&document.visibilityState==="visible"){
+    void reconcileIncomingPairwiseCall("notification-click").catch(error=>debug("[pairwise call] Не удалось восстановить входящий вызов после клика по уведомлению: "+(error.message||String(error))));
+   }
    if(event.data.data?.event==="new_message"){
     openChatFromNotification(event.data.data.sender_id).catch(error=>debug("Не удалось открыть переписку из уведомления: "+(error.message||String(error))));
    }
