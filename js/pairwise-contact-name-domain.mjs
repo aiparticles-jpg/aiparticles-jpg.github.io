@@ -21,7 +21,9 @@ export function hasPairwiseContactNameConflict(contacts, name, excludedSurrogate
     normalizePairwiseContactName(contact?.display_name || "") === normalized);
 }
 export function choosePairwiseContactDisplayName({ requestedName, existingContact, keepExistingName = false }) {
-  const currentName = existingContact?.display_name || requestedName;
-  return keepExistingName || normalizePairwiseContactName(requestedName) === normalizePairwiseContactName(currentName)
-    ? currentName : String(requestedName ?? "").trim();
+  const requested = String(requestedName ?? "").trim();
+  const currentName = existingContact?.display_name || requested;
+  if (!requested && existingContact?.display_name) return existingContact.display_name;
+  return keepExistingName || normalizePairwiseContactName(requested) === normalizePairwiseContactName(currentName)
+    ? currentName : requested;
 }
