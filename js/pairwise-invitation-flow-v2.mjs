@@ -1,8 +1,9 @@
 import {
   parsePairwiseInvitationPackage,
+  hashPairwiseInvitationId,
   inspectPairwiseInvitation,
   redeemPairwiseInvitation
-} from "./pairwise-identity-client.mjs?v=24";
+} from "./pairwise-identity-client.mjs?v=25";
 import { decryptPairwiseInvitationPayload } from "./pairwise-rotation-keys-v2.mjs?v=1";
 
 const SURROGATE_RE = /^[0-9a-f]{16}$/;
@@ -51,15 +52,19 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
     : parsePairwiseInvitationPackage(invitationInput);
   if (!Array.isArray(localContacts)) fail("invalid_local_pairwise_contacts");
 
+  // Match the stable local fingerprint before asking the server about a consumed invitation.
+  const invitationHash = await hashPairwiseInvitationId(invitation.invitation_id);
+  if (localContacts.some(contact =>
+    contact?.invitation_hash === invitationHash ||
+    contact?.shared_secret === invitation.invitation_id
+  )) fail("pairwise_contact_already_exists");
+
   // An invitation may create a pair only once. Existing pairs are rejected.
   const previewSurrogate = await inspectPairwiseInvitation(supabase, invitation);
   if (previewSurrogate !== null && !SURROGATE_RE.test(previewSurrogate)) {
     fail("invalid_pairwise_invitation_preview");
   }
   if (previewSurrogate !== null) fail("pairwise_contact_already_exists");
-  if (localContacts.some(contact => contact?.shared_secret === invitation.invitation_id)) {
-    fail("pairwise_contact_already_exists");
-  }
 
   // The public key is carried only inside an authenticated encrypted payload
   // in the invitation fragment. Supabase receives neither key nor plaintext payload.
@@ -80,6 +85,7 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
   const bootstrap = invitation.invitation_id;
   return Object.freeze({
     contact_surrogate: redemption.contact_surrogate,
+    invitation_hash: invitationHash,
     local_is_canonical_a: redemption.local_is_canonical_a,
     // Keep the invitation secret as the only known outgoing key until the
     // first real message is prepared. Outbox creates and advertises the fresh
