@@ -552,7 +552,7 @@ export async function decryptPairwiseInboxRowV2(contactInput, row) {
       } catch (cause) {
         lastCause = cause;
         try {
-          attempts.push(await fingerprintKeyMaterial(candidate.secret, "symmetric-key));
+          attempts.push(await fingerprintKeyMaterial(candidate.secret, "symmetric-key"));
           derivedAttempts.push(await fingerprintPairwiseDerivedKey(candidate.secret, direction));
         } catch {
           attempts.push("unavailable");
@@ -601,7 +601,7 @@ export async function decryptPairwiseInboxRowV2(contactInput, row) {
     Object.defineProperty(message, "__pairwise_key_diagnostic", {
       value: Object.freeze({
         slot: "peer-proposed",
-        key_sha256: await fingerprintKeyMaterial(next.secret, "symmetric-key),
+        key_sha256: await fingerprintKeyMaterial(next.secret, "symmetric-key"),
         derived_key_sha256: await fingerprintPairwiseDerivedKey(next.secret, direction)
       }),
       enumerable: false
@@ -622,7 +622,7 @@ export async function decryptPairwiseInboxRowV2(contactInput, row) {
       lastCause = cause;
       let fingerprint = "unavailable";
       let derivedFingerprint = "unavailable";
-      try { fingerprint = await fingerprintKeyMaterial(candidate.secret, "symmetric-key); } catch {}
+      try { fingerprint = await fingerprintKeyMaterial(candidate.secret, "symmetric-key"); } catch {}
       try { derivedFingerprint = await fingerprintPairwiseDerivedKey(candidate.secret, direction); } catch {}
       attempts.push(fingerprint);
       derivedAttempts.push(derivedFingerprint);
@@ -639,7 +639,7 @@ export async function decryptPairwiseInboxRowV2(contactInput, row) {
   Object.defineProperty(message, "__pairwise_key_diagnostic", {
     value: Object.freeze({
       slot: candidate.locations.map(location => location.queue).join("+"),
-      key_sha256: await fingerprintKeyMaterial(candidate.secret, "symmetric-key),
+      key_sha256: await fingerprintKeyMaterial(candidate.secret, "symmetric-key"),
       derived_key_sha256: await fingerprintPairwiseDerivedKey(candidate.secret, direction)
     }),
     enumerable: false
