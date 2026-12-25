@@ -285,6 +285,7 @@ try{
       firstEnvelope:rotationSubmissions[0]?.args.p_payload,secondEnvelope:rotationSubmissions[1]?.args.p_payload,
       firstSenderSeq:rotationSubmissions[0]?.args.p_sender_seq,secondSenderSeq:rotationSubmissions[1]?.args.p_sender_seq,
       pendingStatus:rotationPending.status,pendingHasRotation:typeof rotationEnvelopeStored.rotation==="string",
+      sharedSecretCreatedAt:rotationContactAfterAck.shared_secret_created_at,
       openedMessage:openedRotationMessage,openedSecretMatches:openedRotationSecret===rotationContactAfterAck.current_outgoing_secret,
       outgoingRotationFinalized:!rotationContactAfterAck.pending_rotation_header&&rotationContactAfterAck.outgoing_rotation_required===false,
       inboundAccepted:acceptedIncoming,revisionConflict,pendingAfterConflict:pendingAfterConflict.length,
@@ -365,6 +366,8 @@ try{
  });
  assert.equal(result.rotationLifecycle.openedSecretMatches,true);
  assert.equal(result.rotationLifecycle.outgoingRotationFinalized,true);
+ assert.ok(Number.isSafeInteger(result.rotationLifecycle.sharedSecretCreatedAt),
+  "the outgoing key generation timestamp must be persisted before send and retained after acknowledgement");
  assert.equal(result.rotationLifecycle.firstEnvelope.rotation,result.rotationLifecycle.secondEnvelope.rotation,
   "ambiguous rotation retry must preserve the exact rotation header");
  assert.equal(result.rotationLifecycle.firstEnvelope.data,result.rotationLifecycle.secondEnvelope.data,
