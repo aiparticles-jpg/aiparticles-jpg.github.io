@@ -267,7 +267,7 @@ The recipient Inbox counter is global across a user's contacts and is retained; 
 - `.github/workflows/voicelink-syntax.yml` checks JavaScript syntax and runs the Node test suite.
 - `.github/workflows/pairwise-contact-import-tests.yml` runs the full Node suite and browser contact-import scenarios.
 - `.github/workflows/voicelink-two-user-e2e.yml` exercises two-user invitation, messaging, and call flows; the 2026-12-23 run also passed the full bidirectional audio and hangup scenario after the Realtime contact-processing assertion was corrected.
-- During development, the incremental migration files and migration runner are temporarily absent so the schema can evolve quickly. This is not the final production database lifecycle. After the first public release—when this same environment is designated as production—we will restore the migration history and the process for applying subsequent schema changes. Until then, `supabase/schema.sql` is the clean-install snapshot for a fresh project, and `supabase/verify-schema.sql` verifies the installed objects. Follow `supabase/README.md` for setup.
+- VoiceLink has no incremental database migration files, migration runner, legacy-record conversion, or automatic schema-upgrade path. The browser creates the current Pairwise v2 IndexedDB stores only when the new local database is first opened; it does not import or transform prior local databases. Supabase setup uses only the complete fresh-project snapshot in `supabase/schema.sql`; `supabase/verify-schema.sql` verifies that installation. Follow `supabase/README.md` for setup. Future schema changes must continue to follow the clean-start policy rather than introducing migrations.
 
 ## Deployment
 
