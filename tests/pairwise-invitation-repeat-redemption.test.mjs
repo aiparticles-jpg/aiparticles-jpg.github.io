@@ -22,10 +22,10 @@ function mockSupabase({ previewSurrogate = null, redemption = null } = {}) {
   } } };
 }
 
-test("an invitation for an existing pair is rejected before decryption and redemption", async () => {
+test("an invitation for an existing pair requires its local contact and is redeemed only through the existing-pair path", async () => {
   const supabase = mockSupabase({ previewSurrogate: alias(1) });
   await assert.rejects(resolveRedeemedPairwiseContact(supabase, await invitation("N".repeat(43)), "Имя", []),
-    /pairwise_contact_already_exists/);
+    /pairwise_existing_contact_local_state_missing/);
   assert.equal(supabase.calls.length, 1);
   assert.equal(supabase.calls[0].preview, true);
 });
@@ -33,7 +33,7 @@ test("an invitation for an existing pair is rejected before decryption and redem
 test("an invitation matching a local fingerprint is rejected even after key rotation", async () => {
   const id = "O".repeat(43), supabase = mockSupabase();
   await assert.rejects(resolveRedeemedPairwiseContact(supabase, await invitation(id), "Имя", [
-    { contact_surrogate: alias(2), current_outgoing_secret: "rotated-key", invitation_hash: await hashPairwiseInvitationId(id), local_is_canonical_a: true }
+    { contact_surrogate: alias(2), current_outgoing_secret: "rotated-key", invitation_hashes: [await hashPairwiseInvitationId(id)], local_is_canonical_a: true }
   ]), /pairwise_contact_already_exists/);
   assert.equal(supabase.calls.length, 0);
 });
@@ -50,10 +50,10 @@ test("a new invitation creates a new pair and retains the first-message rotation
   assert.equal(supabase.calls.length, 2);
 });
 
-test("the atomic redemption race is surfaced as an existing-pair rejection", async () => {
+test("the atomic redemption race resolves to the existing local contact or reports missing local state", async () => {
   const supabase = mockSupabase({ redemption: { data: { ok: false, error: "pairwise_contact_already_exists" }, error: null } });
   await assert.rejects(resolveRedeemedPairwiseContact(supabase, await invitation("R".repeat(43)), "Имя", []),
-    /pairwise_contact_already_exists/);
+    /pairwise_existing_contact_local_state_missing/);
   assert.equal(supabase.calls.length, 2);
   assert.equal(supabase.calls[1].preview, undefined);
 });
