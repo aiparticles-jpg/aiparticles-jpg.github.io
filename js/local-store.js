@@ -243,11 +243,11 @@ function validatePairwiseRsaPrivateKeys(value) {
 export async function savePairwiseContact(contact, { generateDisplayNameIfEmpty = false } = {}) {
   if (!contact || typeof contact !== "object" || Array.isArray(contact)) throw new TypeError("A pairwise contact object is required.");
   const allowedKeys = new Set([
-    "contact_surrogate", "display_name", "permission_ciphertext", "shared_secret", "local_is_canonical_a",
-    "current_outgoing_secret", "peer_proposed_keys", "own_rsa_public_key", "own_rsa_private_key",
+    "contact_surrogate", "display_name", "permission_ciphertext", "current_outgoing_secret", "local_is_canonical_a",
+    "peer_proposed_keys", "own_rsa_public_key", "own_rsa_private_key",
     "own_rsa_private_keys", "peer_rsa_public_key", "pending_rotation_secret", "pending_rotation_header",
     "pending_outgoing_secret", "pending_outgoing_rsa_public_key", "pending_outgoing_rsa_private_key",
-    "outgoing_rotation_required", "shared_secret_created_at", "invitation_hash"
+    "outgoing_rotation_required", "outgoing_key_created_at", "invitation_hash"
   ]);
   if (Object.keys(contact).some(key => !allowedKeys.has(key)) ||
       typeof contact.contact_surrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(contact.contact_surrogate)) {
@@ -263,9 +263,9 @@ export async function savePairwiseContact(contact, { generateDisplayNameIfEmpty 
     throw new TypeError("Encrypted directional push permission is invalid.");
   }
 
-  if (contact.shared_secret !== undefined && contact.shared_secret !== null &&
-      (typeof contact.shared_secret !== "string" || !PAIRWISE_SECRET_RE.test(contact.shared_secret))) {
-    throw new TypeError("Pairwise shared secret must be a 256-bit Base64URL value.");
+  if (contact.current_outgoing_secret !== undefined && contact.current_outgoing_secret !== null &&
+      (typeof contact.current_outgoing_secret !== "string" || !PAIRWISE_SECRET_RE.test(contact.current_outgoing_secret))) {
+    throw new TypeError("Pairwise outgoing key must be a 256-bit Base64URL value.");
   }
   if (contact.invitation_hash !== undefined && contact.invitation_hash !== null &&
       (typeof contact.invitation_hash !== "string" || !/^[0-9a-f]{64}$/.test(contact.invitation_hash))) {
@@ -278,9 +278,9 @@ export async function savePairwiseContact(contact, { generateDisplayNameIfEmpty 
   if (contact.outgoing_rotation_required !== undefined && typeof contact.outgoing_rotation_required !== "boolean") {
     throw new TypeError("Pairwise outgoing rotation flag must be boolean.");
   }
-  if (contact.shared_secret_created_at !== undefined && contact.shared_secret_created_at !== null &&
-      (!Number.isSafeInteger(contact.shared_secret_created_at) || contact.shared_secret_created_at < 0)) {
-    throw new TypeError("Pairwise shared secret creation time must be a non-negative Unix timestamp in milliseconds.");
+  if (contact.current_outgoing_secret_created_at !== undefined && contact.current_outgoing_secret_created_at !== null &&
+      (!Number.isSafeInteger(contact.current_outgoing_secret_created_at) || contact.current_outgoing_secret_created_at < 0)) {
+    throw new TypeError("Pairwise outgoing key creation time must be a non-negative Unix timestamp in milliseconds.");
   }
   for (const key of ["current_outgoing_secret", "pending_rotation_secret", "pending_outgoing_secret"]) {
     if (contact[key] !== undefined && contact[key] !== null &&
@@ -330,7 +330,7 @@ export async function savePairwiseContact(contact, { generateDisplayNameIfEmpty 
     throw new Error("pairwise_contact_deletion_pending");
   }
   const existing = await requestValue(store.get(contact.contact_surrogate));
-  const record = { ...(existing || {}), contact_surrogate: contact.contact_surrogate,
+  const record = { ...(normalizeStoredPairwiseContact(existing) || {}), contact_surrogate: contact.contact_surrogate,
     created_at: existing?.created_at || new Date().toISOString(), updated_at: new Date().toISOString(),
     ...(existing?.last_interaction_at ? { last_interaction_at: existing.last_interaction_at } : {}) };
   let displayName = contact.display_name === undefined ? existing?.display_name : (contact.display_name || undefined);
@@ -378,11 +378,11 @@ export async function savePairwiseContact(contact, { generateDisplayNameIfEmpty 
     }
   }
   const permission = contact.permission_ciphertext === undefined ? existing?.permission_ciphertext : (contact.permission_ciphertext || undefined);
-  const sharedSecret = contact.shared_secret === undefined ? existing?.shared_secret : (contact.shared_secret || undefined);
+  const outgoingKey = contact.current_outgoing_secret === undefined ? existing?.current_outgoing_secret : (contact.current_outgoing_secret || undefined);
   const canonicalRole = contact.local_is_canonical_a === undefined ? existing?.local_is_canonical_a : contact.local_is_canonical_a;
   if (displayName) record.display_name = displayName;
   if (permission) record.permission_ciphertext = permission;
-  if (sharedSecret) record.shared_secret = sharedSecret;
+  if (outgoingKey) record.current_outgoing_secret = outgoingKey;
   if (Object.prototype.hasOwnProperty.call(contact, "invitation_hash")) {
     if (contact.invitation_hash === null) delete record.invitation_hash;
     else record.invitation_hash = contact.invitation_hash;
@@ -391,7 +391,7 @@ export async function savePairwiseContact(contact, { generateDisplayNameIfEmpty 
   for (const key of ["current_outgoing_secret", "peer_proposed_keys", "own_rsa_public_key",
     "own_rsa_private_key", "own_rsa_private_keys", "peer_rsa_public_key", "pending_rotation_secret",
     "pending_rotation_header", "pending_outgoing_secret", "pending_outgoing_rsa_public_key",
-    "pending_outgoing_rsa_private_key", "outgoing_rotation_required", "shared_secret_created_at"]) {
+    "pending_outgoing_rsa_private_key", "outgoing_rotation_required", "outgoing_key_created_at"]) {
     if (Object.prototype.hasOwnProperty.call(contact, key)) {
       if (contact[key] === null) delete record[key];
       else record[key] = contact[key];
@@ -406,11 +406,11 @@ export async function savePairwiseContact(contact, { generateDisplayNameIfEmpty 
 export async function updatePairwiseContactRotation(contactSurrogate, patch) {
   const contact = validatePairwiseSurrogate(contactSurrogate);
   const allowed = new Set([
-    "shared_secret", "current_outgoing_secret", "peer_proposed_keys",
+    "current_outgoing_secret", "peer_proposed_keys",
     "own_rsa_public_key", "own_rsa_private_key", "own_rsa_private_keys", "peer_rsa_public_key",
     "outgoing_rotation_required", "pending_rotation_header", "pending_rotation_secret",
     "pending_outgoing_secret", "pending_outgoing_rsa_public_key", "pending_outgoing_rsa_private_key",
-    "shared_secret_created_at"
+    "outgoing_key_created_at"
   ]);
   if (!patch || typeof patch !== "object" || Array.isArray(patch) ||
       Object.keys(patch).length === 0 || Object.keys(patch).some(key => !allowed.has(key))) {
@@ -419,11 +419,11 @@ export async function updatePairwiseContactRotation(contactSurrogate, patch) {
   if (Object.prototype.hasOwnProperty.call(patch, "outgoing_rotation_required") && typeof patch.outgoing_rotation_required !== "boolean") {
     throw new TypeError("Invalid Pairwise outgoing rotation flag.");
   }
-  if (Object.prototype.hasOwnProperty.call(patch, "shared_secret_created_at") && patch.shared_secret_created_at !== null &&
-      (!Number.isSafeInteger(patch.shared_secret_created_at) || patch.shared_secret_created_at < 0)) {
-    throw new TypeError("Invalid Pairwise shared secret creation time.");
+  if (Object.prototype.hasOwnProperty.call(patch, "outgoing_key_created_at") && patch.outgoing_key_created_at !== null &&
+      (!Number.isSafeInteger(patch.outgoing_key_created_at) || patch.outgoing_key_created_at < 0)) {
+    throw new TypeError("Invalid Pairwise outgoing key creation time.");
   }
-  for (const key of ["shared_secret", "current_outgoing_secret", "pending_rotation_secret", "pending_outgoing_secret"]) {
+  for (const key of ["current_outgoing_secret", "pending_rotation_secret", "pending_outgoing_secret"]) {
     if (Object.prototype.hasOwnProperty.call(patch, key) &&
         patch[key] !== null && (typeof patch[key] !== "string" || !PAIRWISE_SECRET_RE.test(patch[key]))) {
       throw new TypeError("Pairwise key state must contain a 256-bit Base64URL secret.");
@@ -460,7 +460,8 @@ export async function updatePairwiseContactRotation(contactSurrogate, patch) {
   const tx = await openTransaction("pairwise_contacts", "readwrite");
   const done = transactionDone(tx);
   const store = tx.objectStore("pairwise_contacts");
-  const existing = await requestValue(store.get(contact));
+  const rawExisting = await requestValue(store.get(contact));
+  const existing = normalizeStoredPairwiseContact(rawExisting);
   if (!existing) {
     tx.abort();
     try { await done; } catch {}
@@ -501,13 +502,13 @@ export async function commitPairwiseInboxProcessing({
     throw new TypeError("Invalid authenticated Pairwise key-state patch.");
   }
   const allowed = new Set([
-    "shared_secret", "current_outgoing_secret", "peer_proposed_keys",
+    "current_outgoing_secret", "peer_proposed_keys",
     "own_rsa_public_key", "own_rsa_private_key", "own_rsa_private_keys", "peer_rsa_public_key"
   ]);
   if (Object.keys(keyStatePatch).some(key => !allowed.has(key))) {
     throw new TypeError("Authenticated Pairwise key-state patch contains unsupported fields.");
   }
-  for (const key of ["shared_secret", "current_outgoing_secret"]) {
+  for (const key of ["current_outgoing_secret"]) {
     if (Object.prototype.hasOwnProperty.call(keyStatePatch, key) &&
         keyStatePatch[key] !== null &&
         (typeof keyStatePatch[key] !== "string" || !PAIRWISE_SECRET_RE.test(keyStatePatch[key]))) {
@@ -618,21 +619,44 @@ export async function commitPairwiseInboxProcessing({
 }
 
 
+function normalizeStoredPairwiseContact(record) {
+  if (!record || typeof record !== "object") return record;
+  const normalized = { ...record };
+  if (typeof normalized.current_outgoing_secret !== "string" && typeof normalized.shared_secret === "string") {
+    normalized.current_outgoing_secret = normalized.shared_secret;
+  }
+  delete normalized.shared_secret;
+  if (normalized.outgoing_key_created_at === undefined && normalized.shared_secret_created_at !== undefined) {
+    normalized.outgoing_key_created_at = normalized.shared_secret_created_at;
+  }
+  delete normalized.shared_secret_created_at;
+  return normalized;
+}
+
 export async function getPairwiseContact(contactSurrogate) {
   if (typeof contactSurrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(contactSurrogate)) return null;
-  const tx = await openTransaction("pairwise_contacts", "readonly");
+  const tx = await openTransaction("pairwise_contacts", "readwrite");
   const done = transactionDone(tx);
-  const record = await requestValue(tx.objectStore("pairwise_contacts").get(contactSurrogate));
+  const store = tx.objectStore("pairwise_contacts");
+  const record = await requestValue(store.get(contactSurrogate));
+  const normalized = normalizeStoredPairwiseContact(record);
+  if (record && (Object.hasOwn(record, "shared_secret") || Object.hasOwn(record, "shared_secret_created_at"))) store.put(normalized);
   await done;
-  return record || null;
+  return normalized || null;
 }
 
 export async function getLocalPairwiseContacts() {
-  const tx = await openTransaction("pairwise_contacts", "readonly");
+  const tx = await openTransaction("pairwise_contacts", "readwrite");
   const done = transactionDone(tx);
-  const records = await requestValue(tx.objectStore("pairwise_contacts").getAll());
+  const store = tx.objectStore("pairwise_contacts");
+  const records = await requestValue(store.getAll());
+  const normalized = records.map(record => {
+    const next = normalizeStoredPairwiseContact(record);
+    if (Object.hasOwn(record, "shared_secret") || Object.hasOwn(record, "shared_secret_created_at")) store.put(next);
+    return next;
+  });
   await done;
-  return records.sort((a, b) => String(a.display_name || "").localeCompare(String(b.display_name || "")));
+  return normalized.sort((a, b) => String(a.display_name || "").localeCompare(String(b.display_name || "")));
 }
 
 export async function touchPairwiseContactActivity(contactSurrogate, timestamp = new Date().toISOString()) {
@@ -688,11 +712,8 @@ export async function savePairwisePushPermission(contactSurrogate, permissionCip
   return updated;
 }
 
-export async function deletePairwiseContact(contactSurrogate, sharedSecret = null, ownInvitationUrlToClear = null) {
+export async function deletePairwiseContact(contactSurrogate, ownInvitationUrlToClear = null) {
   if (typeof contactSurrogate !== "string" || !PAIRWISE_SURROGATE_RE.test(contactSurrogate)) return false;
-  if (sharedSecret !== null && (typeof sharedSecret !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(sharedSecret))) {
-    throw new TypeError("A valid Pairwise v2 shared secret is required for contact deletion.");
-  }
   if (ownInvitationUrlToClear !== null &&
       (typeof ownInvitationUrlToClear !== "string" || !ownInvitationUrlToClear.startsWith("https://"))) {
     throw new TypeError("A valid HTTPS own invitation URL is required for contact deletion.");
@@ -741,12 +762,6 @@ export async function deletePairwiseContact(contactSurrogate, sharedSecret = nul
     });
   }
   if (existing) contactStore.delete(contactSurrogate);
-  const invitationSecrets = new Set([
-    sharedSecret,
-    typeof existing?.shared_secret === "string" && /^[A-Za-z0-9_-]{43}$/.test(existing.shared_secret)
-      ? existing.shared_secret : null
-  ].filter(Boolean));
-  for (const secret of invitationSecrets) tx.objectStore("invitations").delete("pairwise:" + secret);
   if (ownInvitationUrlToClear !== null) {
     const metaStore = tx.objectStore("meta");
     const ownInvitation = await requestValue(metaStore.get("my_invitation"));
