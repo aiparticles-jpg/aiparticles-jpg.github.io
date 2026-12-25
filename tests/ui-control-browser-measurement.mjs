@@ -6,6 +6,7 @@ const viewport = { width: 360, height: 800 };
 const initialSelectors = {
   backButton: "#add-contact-screen-back",
   pasteButton: "#paste-contact",
+  scanButton: "#scan-qr",
   textarea: "#contact-package"
 };
 const invitationSelectors = {
@@ -33,7 +34,7 @@ async function measure(name, browserType) {
     }));
     await page.goto(baseURL, { waitUntil: "domcontentloaded", timeout: 30000 });
     await page.locator("#add-contact-fab").waitFor({ state: "visible", timeout: 20000 });
-    await page.locator("#add-contact-fab").click();
+    await page.locator("#add-contact-fab").evaluate(button => button.click());
     await page.locator("#add-contact-screen").waitFor({ state: "visible", timeout: 10000 });
     const fontDiagnostics = await page.evaluate(async () => {
       const loaded = await document.fonts.load('700 13px "DM Sans"');
