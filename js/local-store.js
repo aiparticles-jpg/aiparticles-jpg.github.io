@@ -239,6 +239,31 @@ function validatePairwiseRsaPrivateKeys(value) {
 
 
 
+export async function appendPairwiseInvitationHash(contactSurrogate, invitationHash) {
+  const contact = validatePairwiseSurrogate(contactSurrogate);
+  if (typeof invitationHash !== "string" || !/^[0-9a-f]{64}$/.test(invitationHash)) {
+    throw new TypeError("A SHA-256 Pairwise invitation fingerprint is required.");
+  }
+  const tx = await openTransaction(["pairwise_contacts"], "readwrite");
+  const done = transactionDone(tx);
+  const store = tx.objectStore("pairwise_contacts");
+  const existing = await requestValue(store.get(contact));
+  if (!existing) {
+    tx.abort();
+    try { await done; } catch {}
+    throw new Error("pairwise_existing_contact_local_state_missing");
+  }
+  const hashes = Array.isArray(existing.invitation_hashes) ? existing.invitation_hashes : [];
+  if (hashes.includes(invitationHash)) {
+    await done;
+    return existing;
+  }
+  const updated = { ...existing, invitation_hashes: [...hashes, invitationHash] };
+  store.put(updated);
+  await done;
+  return updated;
+}
+
 export async function savePairwiseContact(contact, { generateDisplayNameIfEmpty = false } = {}) {
   if (!contact || typeof contact !== "object" || Array.isArray(contact)) throw new TypeError("A pairwise contact object is required.");
   const allowedKeys = new Set([
