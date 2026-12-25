@@ -888,6 +888,10 @@ try {
   );
   const surrogateAAfterDelete = await waitForPairwiseContact(userA.page, "User A after re-invite");
   const surrogateBAfterDelete = await waitForPairwiseContact(userB.page, "User B after re-invite");
+  for (const [label, page] of [["User A", userA.page], ["User B", userB.page]]) {
+    assert.notEqual((await page.locator("#status-title").textContent()).trim(), "Контакт удалён",
+      label + " still displays the deleted-contact status after the pair was re-created.");
+  }
   assert.notEqual(surrogateAAfterDelete, surrogateA,
     "A must receive a new directional surrogate after both sides deleted the old pair.");
   assert.notEqual(surrogateBAfterDelete, surrogateB,
