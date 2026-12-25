@@ -2,7 +2,7 @@ import {
   parsePairwiseInvitationPackage,
   inspectPairwiseInvitation,
   redeemPairwiseInvitation
-} from "./pairwise-identity-client.mjs?v=1";
+} from "./pairwise-identity-client.mjs?v=24";
 import {
   createPairwiseRotationMaterial,
   decryptPairwiseInvitationPayload
