@@ -133,7 +133,8 @@ test("64-bit random contact aliases are validated consistently across Inbox and 
  assert.match(inbox,/SURROGATE_RE = \/\^\[0-9a-f\]\{16\}\$\//);
  assert.match(processor,/SURROGATE_RE = \/\^\[0-9a-f\]\{16\}\$\//);
  assert.match(runtime,/resolveUnlinkedPairwiseContactV2/);
- assert.match(resolver,/!\/\^\[0-9a-f\]\{16\}\$\/\.test\(row\.sender_surrogate\)/);
+ assert.match(resolver,/SURROGATE_RE = \/\^\[0-9a-f\]\{16\}\$\//);
+ assert.match(resolver,/!SURROGATE_RE\.test\(row\.sender_surrogate\)/);
  assert.match(submit,/surrogate=\/\^\[0-9a-f\]\{16\}\$\//);
  assert.doesNotMatch(inbox,/SURROGATE_RE = \/\^\[0-9a-f\]\{64\}\$\//);
  assert.doesNotMatch(processor,/SURROGATE_RE = \/\^\[0-9a-f\]\{64\}\$\//);
