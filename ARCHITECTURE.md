@@ -335,7 +335,7 @@ The creator's invitation private key is moved into the newly authenticated conta
 
 The Outbox message-preparation function now evaluates both bootstrap and periodic rotation. The invitation-derived bootstrap key is marked stale by `outgoing_rotation_required`; the first real outgoing message rotates it. Each generated outgoing key records `outgoing_key_created_at` immediately, and subsequent real outgoing messages rotate when the local 24-hour interval has elapsed. The timestamp is never set from acknowledgement time. A definitive rejection returns the item to preparation and re-evaluates the interval; an ambiguous send remains immutable.
 
-The directional rotation protocol is implemented on `main`. The local contact record uses `current_outgoing_secret` only for this participant's outgoing encryption key and `peer_proposed_keys` only for accepted inbound decryption keys. The old IndexedDB field names `shared_secret` and `shared_secret_created_at` are recognized only by a one-time local-record normalization step; they are rewritten as `current_outgoing_secret` and `outgoing_key_created_at` and removed from the stored record. No server schema or RPC change is involved. Automated two-party cryptographic, Outbox lifecycle, IndexedDB, contact-import, and browser startup checks cover the protocol; acceptance across real devices, reload, sleep, offline/reconnect, duplicate delivery, and contact deletion remains a manual integration check.
+The directional rotation protocol is implemented on `main`. The local contact record uses `current_outgoing_secret` only for this participant's outgoing encryption key and `peer_proposed_keys` only for accepted inbound decryption keys. Local storage starts from the clean Pairwise v2 schema; no compatibility path or migration from the old `shared_secret` fields exists. Automated two-party cryptographic, Outbox lifecycle, IndexedDB fresh-install, contact-import, and browser startup checks cover the protocol; acceptance across real devices, reload, sleep, offline/reconnect, duplicate delivery, and contact deletion remains a manual integration check.
 
 ### Invitation payload integration
 
@@ -350,7 +350,7 @@ Do not restore the old UUID-era rotation protocol or its `rotation_request` / re
 ### Porting and verification sequence
 
 1. **Automated protocol verification:** keep the two-party cryptographic integration, directional key-state, rotation-envelope, and durable Outbox/Inbox tests passing.
-2. **Browser integration:** keep the Chromium startup, contact-import, IndexedDB migration, Outbox retry, and SharedWorker integration scenarios passing.
+2. **Browser integration:** keep the Chromium startup, contact-import, clean IndexedDB initialization, Outbox retry, and SharedWorker integration scenarios passing.
 3. **Real-device acceptance:** verify both directions and the first post-redemption message on two actual devices, then check reload, sleep, offline/reconnect, duplicate delivery, multiple tabs, and contact deletion. These are the remaining end-to-end checks; the implementation is already on `main` and deployed.
 
 No database schema, SQL function, RPC, Edge Function, or server protocol change is implied by this architecture section. Any such change requires a separate explicit review and agreement.
