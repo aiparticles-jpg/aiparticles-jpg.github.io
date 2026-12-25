@@ -163,17 +163,17 @@ test("actual app import function refuses an invitation matching an existing loca
 });
 
 test("actual app opens a server-resolved existing pair without redemption or push prompt", async () => {
-  const existing = { contact_surrogate: "preview-existing-surrogate", display_name: "Дамир", current_outgoing_secret: "R".repeat(43), local_is_canonical_a: true };
+  const existing = { contact_surrogate: "abcdef0123456789", display_name: "Дамир", current_outgoing_secret: "R".repeat(43), local_is_canonical_a: true };
   const { context, ui } = makeImportContext({
     contacts: [existing],
     redeemedContact: null,
-    previewSurrogate: "preview-existing-surrogate",
+    previewSurrogate: "abcdef0123456789",
     invitation: { invitation_id: "new-invitation-id" }
   });
   await runInContext(importSource, context, "importContactFromInput()");
   assert.equal(ui.redemptionCalls, 0);
   assert.equal(ui.saved.length, 0);
-  assert.equal(ui.openedPeer, "pairwise:preview-existing-surrogate");
+  assert.equal(ui.openedPeer, "pairwise:abcdef0123456789");
   assert.equal(ui.closedAdd, true);
   assert.deepEqual(ui.pushActions || [], []);
 });
@@ -218,7 +218,7 @@ test("actual app refuses to save an existing pair when its local E2EE secret is 
   });
   await runInContext(importSource, context, "importContactFromInput()");
   assert.equal(ui.saved.length, 0);
-  assert.equal(ui.status, "Не удалось добавить или обновить контакт. Повторите попытку.");
+  assert.equal(ui.status, "Не удалось добавить или открыть контакт. Повторите попытку.");
 });
 
 test("actual app import function refuses a name occupied after redemption and keeps the redeemed result pending", async () => {
