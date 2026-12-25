@@ -412,7 +412,7 @@ test("unknown sender rows are retained until the encrypted contact-linked messag
     { message_id: "link-1", inbox_seq: "1", sender_surrogate: sender, sender_seq: "9000001",
       payload: { v: 2, data: "encrypted-link" }, created_at: stamp }
   ];
-  const saved = { contact_surrogate: sender, shared_secret: "A".repeat(43), local_is_canonical_a: false };
+  const saved = { contact_surrogate: sender, current_outgoing_secret: "A".repeat(43), local_is_canonical_a: false };
   let linked = null, resolved = 0;
   const f = fixture(rawRows, {
     contacts: [],
