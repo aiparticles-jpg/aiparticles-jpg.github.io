@@ -120,6 +120,7 @@ export async function saveIssuedPairwiseInvitation(invitationId, localContactNam
   const record = { ...(existing || {}), id: key, invitation_id: invitationId, kind: "pairwise", created_at: existing?.created_at || Date.now() };
   if (localContactName) record.local_contact_name = localContactName;
   if (keyMaterial) {
+    record.creator_public_key = keyMaterial.compactPublicKey;
     record.creator_private_key = keyMaterial.privateKey;
   }
   store.put(record);
