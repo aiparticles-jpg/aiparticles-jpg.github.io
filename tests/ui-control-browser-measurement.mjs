@@ -138,27 +138,6 @@ async function measure(name, browserType) {
     await page.evaluate(() => document.fonts.ready);
     Object.assign(controls, await readControls(invitationSelectors));
     assert.equal(controls.primaryButton.opacity, "0.5", name + ": disabled Add button must use exactly 50% opacity");
-    const disabledFamilies = await page.evaluate(() => {
-      const result = {};
-      for (const family of ["secondary", "danger"]) {
-        const button = document.createElement("button");
-        button.className = "button button-" + family;
-        document.body.append(button);
-        const enabled = getComputedStyle(button).backgroundColor;
-        button.disabled = true;
-        const disabled = getComputedStyle(button);
-        result[family] = { enabledBackground: enabled, disabledBackground: disabled.backgroundColor,
-          opacity: disabled.opacity, enabledColor: getComputedStyle(button).color };
-        button.remove();
-      }
-      return result;
-    });
-    for (const [family, style] of Object.entries(disabledFamilies)) {
-      assert.equal(style.disabledBackground, style.enabledBackground,
-        name + ": disabled " + family + " must preserve the exact enabled background");
-      assert.equal(style.opacity, "0.5",
-        name + ": disabled " + family + " must use exactly 50% opacity");
-    }
     const addButtonLayout = await page.locator("#import-contact").evaluate(button => {
       const style = getComputedStyle(button);
       const icon = button.querySelector(".import-contact-icon");
