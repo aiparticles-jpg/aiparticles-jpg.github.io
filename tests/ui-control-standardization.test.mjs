@@ -142,11 +142,12 @@ test("dynamic Paste and QR scanner states preserve SVG icons and update only lab
 
 test("invitation validation feedback is directly below the invitation input", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  const row = html.indexOf('class="contact-package-row"');
+  const field = html.indexOf('class="contact-package-field"');
+  const textarea = html.indexOf('id="contact-package"');
   const status = html.indexOf('id="contact-package-status"');
-  const video = html.indexOf('id="qr-video"');
-  assert.ok(row >= 0 && status > row && video > status,
-    "the dedicated validation message must follow the invitation textarea/actions and precede the QR preview");
+  const actions = html.indexOf('class="contact-package-actions"');
+  assert.ok(field >= 0 && textarea > field && status > textarea && actions > status,
+    "validation feedback must be immediately after the invitation textarea and before Paste/QR actions");
   const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
   assert.match(app, /setInlineStatus\(els\.contactPackageStatus,error,true\)/,
     "URL syntax validation must write beside the invitation field");
