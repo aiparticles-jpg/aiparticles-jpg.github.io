@@ -2014,12 +2014,6 @@ function updateMoreContactsSaveResponseDisplayNameOption(){
  if(!hasName)els.moreContactsSaveResponseDisplayName.checked=false;
  moreContactsResponseDisplayNameWasPresent=hasName;
 }
-function persistMoreContactsResponseDisplayNameIfEnabled(){
- const value=String(els.moreContactsResponseDisplayName.value||"").trim().slice(0,40);
- if(!els.moreContactsSaveResponseDisplayName.checked||!value)return;
- els.profileDisplayName.value=value;
- persistProfileDisplayName();
-}
 function updateMoreContactsResponseDisplayNameSection(){
  const profileName=getProfileDisplayName();
  els.moreContactsResponseDisplayNameSection.classList.toggle("hidden",!!profileName);
@@ -2029,11 +2023,7 @@ function updateMoreContactsResponseDisplayNameSection(){
   updateMoreContactsSaveResponseDisplayNameOption();
  }
 }
-els.moreContactsResponseDisplayName.addEventListener("input",()=>{
- updateMoreContactsSaveResponseDisplayNameOption();
- persistMoreContactsResponseDisplayNameIfEnabled();
-});
-els.moreContactsSaveResponseDisplayName.addEventListener("change",persistMoreContactsResponseDisplayNameIfEnabled);
+els.moreContactsResponseDisplayName.addEventListener("input",updateMoreContactsSaveResponseDisplayNameOption);
 els.importContact.addEventListener("click",()=>{void importContactFromInput()});
 updateImportContactButton();
 let currentInvitationShareContent="";
