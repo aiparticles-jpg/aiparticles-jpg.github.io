@@ -24,6 +24,7 @@
   --accent: #8be0c2;
   --accent-strong: #50cba2;
   --danger: #ff777e;
+  --contact-field-action-gap: 10px;
 }
 * { box-sizing: border-box; }
 body {
@@ -1538,4 +1539,25 @@ button.button-danger:not(.call-round-action):not(.invite-copy-inline):disabled,
 .call-screen-stage .contact-call-actions #camera-toggle[data-enabled="true"]::after{color:#fff!important;}
 @media(max-width:520px){
  .call-screen-stage .contact-call-actions{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;justify-items:center;align-items:start;gap:64px 0!important;}
+}
+
+
+/* Keep the field-to-primary-action distance identical on all three contact flows. */
+#contact-edit-screen #edit-contact-name {
+  margin-bottom: var(--contact-field-action-gap) !important;
+}
+#contact-edit-screen #save-contact-name {
+  margin-top: 0 !important;
+}
+#add-contact-screen .contact-name-section {
+  margin-bottom: var(--contact-field-action-gap) !important;
+}
+#add-contact-screen #import-contact {
+  margin-top: 0 !important;
+}
+#invitation-screen .invite-url-row {
+  margin-bottom: var(--contact-field-action-gap) !important;
+}
+#invitation-screen #share-invite {
+  margin-top: 0 !important;
 }
