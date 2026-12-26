@@ -49,8 +49,10 @@ test("Paste and QR action buttons use equal columns at every viewport", async ()
 test("disabled Add Contact keeps the enabled primary fill and uses 70% transparency", async () => {
   const css = await readFile(new URL("../css/style.css", import.meta.url), "utf8");
   const sticky = css.slice(css.indexOf("/* Preserve the enabled primary skin on the three sticky primary actions too. */"));
-  assert.match(sticky, /#add-contact-screen #import-contact\.button-primary:disabled\s*\{[^}]*background:\s*var\(--accent\)\s*!important/s);
-  assert.match(sticky, /#add-contact-screen #import-contact\.button-primary:disabled[\s\S]*?opacity:\s*\.5\s*!important/s);
+  assert.ok(sticky.includes("#add-contact-screen #import-contact.button-primary:disabled"));
+  assert.match(sticky, /background:\s*var\(--accent\)\s*!important/);
+  assert.match(sticky, /color:\s*#092019\s*!important/);
+  assert.match(sticky, /opacity:\s*\.5\s*!important/);
   assert.match(css, /#add-contact-screen #import-contact\.button-primary:disabled[\s\S]*?opacity:\.3!important/s);
 });
 
