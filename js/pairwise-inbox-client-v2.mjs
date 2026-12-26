@@ -262,6 +262,17 @@ async function preparePairwiseOutboxEnvelope(contact, queued) {
       rotationHeader: rotating ? stored.pending_rotation_header : null,
       previousSymmetricKey: rotating ? stored.pending_rotation_secret : null
     });
+    const outgoingSecret = rotating ? stored.pending_outgoing_secret : stored.current_outgoing_secret;
+    try {
+      const keyFingerprint = await fingerprintKeyMaterial(outgoingSecret, "symmetric-key");
+      const direction = stored.local_is_canonical_a ? "a-to-b" : "b-to-a";
+      const derivedFingerprint = await fingerprintPairwiseDerivedKey(outgoingSecret, direction);
+      console.info("[Pairwise key fingerprint] outgoing prepared " + JSON.stringify({
+        contact: contactId.slice(0, 8), direction,
+        key_sha256: keyFingerprint, derived_key_sha256: derivedFingerprint,
+        rotation: rotating, sender_seq: String(queued.sender_seq)
+      }));
+    } catch {}
     return savePairwiseOutboxEnvelope(queued.id, envelope);
   });
   const settled = operation.finally(() => {
