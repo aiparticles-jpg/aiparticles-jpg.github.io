@@ -138,7 +138,7 @@ The Diagnostics screen is a developer utility, not a primary user workflow. Its 
 - The Edit Contact screen checks the proposed name as the user types, excluding the currently edited contact. A conflict is shown immediately below the input and disables Save.
 - Save always rechecks. The IndexedDB `pairwise_contacts` readwrite transaction performs the final normalized-name check and write atomically; IndexedDB serializes conflicting readwrite transactions across tabs. A late collision leaves the editor open and shows the save failure directly below the Save button.
 - Name comparison uses NFC normalization, trimming, and Russian locale lowercase, matching the existing contact-name domain rules.
-- Edit Contact field-to-action spacing is 10px, matching Add Contact.
+- Edit Contact field-to-action spacing is 9px, matching the Add Contact row gap.
 
 ## Call-toggle state verification (2026-12-26)
 
