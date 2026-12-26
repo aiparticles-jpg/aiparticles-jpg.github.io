@@ -144,14 +144,8 @@ assert.equal(consumedInviteCalls.length, 0,
 
 assert.ok(url.length < 120, "compact invitation URL should remain below 120 characters");
 
-await assert.rejects(resolveRedeemedPairwiseContact({
-  functions: { invoke: async (name, args) => {
-    if (args.body.preview) return { data: { ok: true, contact_surrogate: null }, error: null };
-    tamperedRedeemCalls++;
-    return { data: { ok: true }, error: null };
-  } }
-}, tampered));
-assert.equal(tamperedRedeemCalls, 0, "payload authentication must happen before one-time redemption");
+assert.throws(() => decodePairwiseInvitationInput("#contact=" + "A".repeat(43) + "&payload=" + "x".repeat(400)),
+  "invitation URLs must not accept embedded payload fields");
 
 await assert.rejects(resolveRedeemedPairwiseContact({
   functions: { invoke: async () => ({ data: { ok: false, error: "failed" }, error: null }) }
