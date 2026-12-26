@@ -193,6 +193,21 @@ async function captureBrowser(name, browserType) {
           path: output + "/" + name.toLowerCase() + "-05-call-controls-on.png",
           fullPage: true, animations: "disabled"
         });
+        const onVisuals = await page.evaluate(() => Object.fromEntries(
+          ["mic-toggle","speaker-toggle","camera-toggle"].map(id => {
+            const el=document.querySelector("#"+id),cs=getComputedStyle(el);
+            return [id,{background:cs.backgroundColor,color:cs.color,captionColor:getComputedStyle(el,"::after").color}];
+          })
+        ));
+        for (const id of ["mic-toggle","speaker-toggle","camera-toggle"]) {
+          assert.notEqual(onVisuals[id].background,"rgb(34, 48, 69)",name+": "+id+" on state must be brighter than off state");
+          assert.equal(onVisuals[id].color,"rgb(255, 255, 255)",name+": "+id+" on glyph must be light");
+          assert.equal(onVisuals[id].captionColor,"rgb(255, 255, 255)",name+": "+id+" on caption must be light");
+        }
+        await page.evaluate(() => {
+          const setOff=(id)=>{const b=document.querySelector("#"+id);if(id==="mic-toggle")b.dataset.muted="true";else b.dataset.enabled="false";b.setAttribute("aria-pressed",id==="mic-toggle"?"true":"false");b.setAttribute("aria-label",(id==="mic-toggle"?"Микрофон":id==="speaker-toggle"?"Динамик":"Камера")+" выключен"+(id==="camera-toggle"?"а":""));};
+          setOff("mic-toggle");setOff("speaker-toggle");setOff("camera-toggle");
+        });
         const callVisuals = await page.evaluate(() => {
           const pseudo = selector => getComputedStyle(document.querySelector(selector), "::after");
           const speaker = document.querySelector("#speaker-toggle");
@@ -207,6 +222,9 @@ async function captureBrowser(name, browserType) {
             speaker: style(speaker),
             mic: style(mic),
             camera: style(camera),
+            micCaptionColor: pseudo("#mic-toggle").color,
+            speakerCaptionColor: pseudo("#speaker-toggle").color,
+            cameraCaptionColor: pseudo("#camera-toggle").color,
             speakerOffIconDisplay: getComputedStyle(speaker.querySelector(".speaker-off-icon")).display,
             micOffIconDisplay: getComputedStyle(mic.querySelector(".mic-off-icon")).display,
             cameraOffIconDisplay: getComputedStyle(camera.querySelector(".camera-off-icon")).display
@@ -230,6 +248,9 @@ async function captureBrowser(name, browserType) {
           name + ": microphone-off glyph must be visible");
         assert.equal(callVisuals.cameraOffIconDisplay, "block",
           name + ": camera-off glyph must be visible");
+        for (const color of [callVisuals.micCaptionColor,callVisuals.speakerCaptionColor,callVisuals.cameraCaptionColor]) {
+          assert.equal(color,"rgb(145, 162, 187)",name+": off-toggle caption must use the muted slate foreground");
+        }
       }
       if (id === "invitation-screen") {
         const inviteVisuals = await page.evaluate(() => {
