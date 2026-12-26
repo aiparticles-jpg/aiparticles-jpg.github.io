@@ -233,6 +233,28 @@ async function measure(name, browserType) {
     assert.equal(editLayout.buttonStatus,true,name+": save-time duplicate-name status must exist");
     await page.screenshot({path:`${screenshotDir}/${name.toLowerCase()}-edit-contact.png`,fullPage:true,animations:"disabled"});
 
+    // Live duplicate check: seed a real local contact, type its name in Edit
+    // Contact, and require the inline warning plus disabled Save.
+    await page.evaluate(async()=>{
+      const store=await import("./js/local-store.js?v=93");
+      await store.initializeLocalStore();
+      await store.savePairwiseContact({contact_surrogate:"00000000000000a0",display_name:"Занятое имя"});
+      const input=document.querySelector("#edit-contact-name");
+      input.value="Занятое имя";input.dispatchEvent(new Event("input",{bubbles:true}));
+    });
+    await page.waitForFunction(()=>document.querySelector("#edit-contact-name-status").textContent==="Такой контакт уже существует.");
+    const duplicateEdit=await page.evaluate(()=>({
+      message:document.querySelector("#edit-contact-name-status").textContent,
+      visible:!document.querySelector("#edit-contact-name-status").classList.contains("hidden"),
+      saveDisabled:document.querySelector("#save-contact-name").disabled
+    }));
+    assert.equal(duplicateEdit.message,"Такой контакт уже существует.");
+    assert.equal(duplicateEdit.visible,true);
+    assert.equal(duplicateEdit.saveDisabled,true);
+    await page.screenshot({path:`${screenshotDir}/${name.toLowerCase()}-edit-contact-duplicate.png`,fullPage:true,animations:"disabled"});
+    await page.locator("#edit-contact-name").fill("Свободное имя");
+    await page.waitForFunction(()=>document.querySelector("#edit-contact-name-status").classList.contains("hidden"));
+
     // Two real browser tabs race to save the same display name. Exactly one
     // IndexedDB readwrite transaction may commit; the other must see the winner.
     const secondTab=await context.newPage();
