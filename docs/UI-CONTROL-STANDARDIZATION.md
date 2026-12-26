@@ -64,7 +64,7 @@ Verified 2026-12-26 with Playwright against Chromium and Firefox using a 360×80
 
 - Paste and QR buttons: each measured 159.50px wide in both browsers. Height was 57.19px in Chromium and 57.20px in Firefox (0.01px difference).
 - Both action buttons occupy equal columns; the different intrinsic Cyrillic text widths do not change the layout.
-- Disabled Add button in both browsers: 328×64px, 14px bold text, 12px 15px padding, 1px border, 11px radius, foreground rgb(196, 207, 221), background rgb(38, 54, 77), opacity 1.
+- Historical pre-change baseline: the disabled Add button was 328×64px with opacity 1. This measurement predates the new 70%-transparency rule and must not be treated as current verification.
 - Text inputs, invitation textarea, response-name input, checkbox, and back button passed the cross-engine typography and geometry assertions.
 - Cross-browser measurement workflow run 51860471976: passed. Full repository tests and contact-import browser scenarios run 51860620368: passed. Browser/module syntax and Edge Function type checks run 51860620431: passed. GitHub Pages deploy for the disabled-background CSS change run 51860457119: passed.
 
