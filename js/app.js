@@ -1692,7 +1692,7 @@ async function refreshContactNameState(){
   if(revision!==contactNameLookupRevision)return null;
   contactInvitationLookupError=error;
   matchingPairwiseContact=null;invitationHashAlreadyKnown=false;pairwiseNameConflict=true;
-  setContactNameStatus(formatPairwiseContactError(error,"Не удалось проверить имя контакта. Повторите проверку."),true);
+  setContactNameStatus(error?.message==="cannot_redeem_own_invitation"?"Это ваше приглашение. Его может принять другой пользователь.":"Не удалось проверить имя контакта. Повторите проверку.",true);
   updateImportContactButton();
   debug("Не удалось проверить совпадение имени контакта: "+(error.message||String(error)));
   return null;
