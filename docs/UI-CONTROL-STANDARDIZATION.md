@@ -78,3 +78,5 @@ The larger text in Firefox Android was caused by Firefox's automatic font-size s
 - Call controls are divided into toggles (microphone, speaker, camera; expose aria-pressed) and one-shot actions (answer, dismiss, reject, hang up, switch camera; no toggle state).
 - The hidden internal Connect control and startup recovery Reload control use the primary action class. Startup recovery no longer defines a separate blue button skin.
 - Regression checks require both a meaningful SVG and visible label on every rectangular .button except circular call controls. The cross-browser screenshot audit also checks visible rectangular controls and equal Paste/QR widths.
+
+- Dynamic label changes must update only the dedicated label span. Paste/Clear and Scan/Stop states each have their own action-appropriate SVG, and browser tests verify both states without losing the icon.
