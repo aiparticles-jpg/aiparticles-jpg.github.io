@@ -163,36 +163,52 @@ async function measure(name, browserType) {
       name + ": Add button label must follow the icon, not overlap it");
 
     const contactActionGaps = await page.evaluate(() => {
-      // Match the ordinary Add Contact state: optional sender-name editor is closed.
-      document.querySelector("#response-display-name-section").classList.add("hidden");
-      const show = selector => {
-        const element = document.querySelector(selector);
-        if (!element) throw new Error("Missing real UI element: " + selector);
-        element.classList.remove("hidden");
-        return element;
+      const screens = ["#add-contact-screen", "#contact-edit-screen", "#invitation-screen"];
+      const showOnly = selector => {
+        for (const screen of screens) document.querySelector(screen).classList.add("hidden");
+        document.querySelector(selector).classList.remove("hidden");
       };
-      show("#contact-edit-screen");
-      show("#contact-edit-tools");
-      show("#invitation-screen");
       const gap = (fieldSelector, actionSelector) => {
-        const field = document.querySelector(fieldSelector);
-        const action = document.querySelector(actionSelector);
-        const fieldRect = field.getBoundingClientRect();
-        const actionRect = action.getBoundingClientRect();
+        const fieldRect = document.querySelector(fieldSelector).getBoundingClientRect();
+        const actionRect = document.querySelector(actionSelector).getBoundingClientRect();
         return +(actionRect.top - fieldRect.bottom).toFixed(2);
       };
-      return {
-        addContact: gap("#contact-name", "#import-contact"),
-        editContact: gap("#edit-contact-name", "#save-contact-name"),
-        invitationShare: gap("#invite-url", "#share-invite")
-      };
+      showOnly("#add-contact-screen");
+      const addContact = gap("#contact-name", "#import-contact");
+      showOnly("#contact-edit-screen");
+      document.querySelector("#contact-edit-tools").classList.remove("hidden");
+      const editContact = gap("#edit-contact-name", "#save-contact-name");
+      showOnly("#invitation-screen");
+      const invitationShare = gap("#invite-url", "#share-invite");
+      return { addContact, editContact, invitationShare };
     });
     for (const [flow, measured] of Object.entries(contactActionGaps)) {
       assert.ok(Math.abs(measured - 10) <= 0.05,
         name + ": " + flow + " field-to-action gap must be 10 CSS px, got " + measured);
     }
 
-    await page.screenshot({ path: `${screenshotDir}/${name.toLowerCase()}-add-contact.png`, fullPage: true, animations: "disabled" });
+    const captureScreen = async (screen, filename) => {
+      await page.evaluate(({ screen }) => {
+        for (const selector of ["#add-contact-screen", "#contact-edit-screen", "#invitation-screen"]) {
+          document.querySelector(selector).classList.add("hidden");
+        }
+        document.querySelector(screen).classList.remove("hidden");
+      }, { screen });
+      await page.waitForTimeout(180);
+      await page.screenshot({ path: `${screenshotDir}/${name.toLowerCase()}-${filename}.png`, fullPage: true, animations: "disabled" });
+    };
+    await captureScreen("#add-contact-screen", "add-contact");
+    await page.evaluate(() => {
+      document.querySelector("#contact-edit-tools").classList.remove("hidden");
+      document.querySelector("#edit-contact-name").value = "Иван";
+      document.querySelector("#save-contact-name").disabled = false;
+    });
+    await captureScreen("#contact-edit-screen", "edit-contact");
+    await page.evaluate(() => {
+      document.querySelector("#invite-url").textContent = "https://voicelink.example/#invite=ПРИМЕР";
+      document.querySelector("#share-invite").disabled = false;
+    });
+    await captureScreen("#invitation-screen", "invitation-share");
 
     // Two real browser tabs race to save the same display name. Exactly one
     // IndexedDB readwrite transaction may commit; the other must see the winner.
