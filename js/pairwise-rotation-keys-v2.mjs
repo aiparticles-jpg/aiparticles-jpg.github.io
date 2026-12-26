@@ -1,5 +1,6 @@
 const SECRET_RE = /^[A-Za-z0-9_-]{43}$/;
 const PUBLIC_KEY_RE = /^[A-Za-z0-9_-]{300,800}$/;
+const COMPACT_PUBLIC_KEY_RE = /^[A-Za-z0-9_-]{342}$/;
 const WRAPPED_KEY_RE = /^[A-Za-z0-9_-]{300,800}$/;
 
 function requireCrypto() {
@@ -38,21 +39,31 @@ export async function createPairwiseRsaKeyPair() {
     publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256"
   }, true, ["encrypt", "decrypt"]);
   const publicBytes = new Uint8Array(await crypto.subtle.exportKey("spki", pair.publicKey));
+  const publicJwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
+  const compactPublicKey = publicJwk.n;
+  if (!COMPACT_PUBLIC_KEY_RE.test(compactPublicKey) || decode64url(compactPublicKey).length !== 256) {
+    throw new TypeError("A 2048-bit compact RSA public key is required.");
+  }
   const privateBytes = new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey));
   try {
     const privateKey = await crypto.subtle.importKey(
       "pkcs8", privateBytes, { name: "RSA-OAEP", hash: "SHA-256" }, false, ["decrypt"]
     );
-    return Object.freeze({ publicKey: encode64url(publicBytes), privateKey });
+    return Object.freeze({ publicKey: encode64url(publicBytes), compactPublicKey, privateKey });
   } finally { privateBytes.fill(0); }
 }
 export async function createPairwiseRotationMaterial(peerPublicKey) {
   requireCrypto();
   validatePairwiseRsaPublicKey(peerPublicKey);
-  const peerKey = await crypto.subtle.importKey(
-    "spki", decode64url(peerPublicKey),
-    { name: "RSA-OAEP", hash: "SHA-256" }, false, ["encrypt"]
-  );
+  const peerKey = COMPACT_PUBLIC_KEY_RE.test(peerPublicKey)
+    ? await crypto.subtle.importKey("jwk", {
+        kty: "RSA", n: peerPublicKey, e: "AQAB",
+        alg: "RSA-OAEP-256", ext: true, key_ops: ["encrypt"]
+      }, { name: "RSA-OAEP", hash: "SHA-256" }, false, ["encrypt"])
+    : await crypto.subtle.importKey(
+        "spki", decode64url(peerPublicKey),
+        { name: "RSA-OAEP", hash: "SHA-256" }, false, ["encrypt"]
+      );
   const raw = crypto.getRandomValues(new Uint8Array(32));
   try {
     const wrapped = new Uint8Array(await crypto.subtle.encrypt({ name: "RSA-OAEP" }, peerKey, raw));
