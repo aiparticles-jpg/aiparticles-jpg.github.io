@@ -45,6 +45,17 @@ assert.throws(()=>parsePairwiseInvitationPackage({version:"2026-12-17",invitatio
 assert.throws(()=>parsePairwiseInvitationPackage({...pkg,user_id:"11111111-1111-4111-8111-111111111111"}));
 assert.throws(()=>parsePairwiseInvitationPackage({version:pkg.version,invitation_id:invitationId,push_subscription_id:"secret"}));
 const previewSurrogate=await inspectPairwiseInvitation(supabase,pkg);
+const ownInvitationClient={
+  functions:{async invoke(){
+    return {data:null,error:{
+      message:"Edge Function returned a non-2xx status code",
+      context:new Response(JSON.stringify({ok:false,error:"cannot_redeem_own_invitation"}),{
+        status:409,headers:{"Content-Type":"application/json"}
+      })
+    }};
+  }}
+};
+await assert.rejects(inspectPairwiseInvitation(ownInvitationClient,pkg),/cannot_redeem_own_invitation/);
 assert.equal(previewSurrogate,surrogate);
 assert.equal(calls[1].name,"redeem-pairwise-invitation");
 assert.deepEqual(Object.keys(calls[1].args.body).sort(),["invitation_hash","preview"]);
