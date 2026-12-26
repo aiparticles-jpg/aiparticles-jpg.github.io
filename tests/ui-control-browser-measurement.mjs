@@ -163,6 +163,8 @@ async function measure(name, browserType) {
       name + ": Add button label must follow the icon, not overlap it");
 
     const contactActionGaps = await page.evaluate(() => {
+      // Match the ordinary Add Contact state: optional sender-name editor is closed.
+      document.querySelector("#response-display-name-section").classList.add("hidden");
       const show = selector => {
         const element = document.querySelector(selector);
         if (!element) throw new Error("Missing real UI element: " + selector);
