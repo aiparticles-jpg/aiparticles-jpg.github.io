@@ -1692,7 +1692,7 @@ async function refreshContactNameState(){
   if(revision!==contactNameLookupRevision)return null;
   contactInvitationLookupError=error;
   matchingPairwiseContact=null;invitationHashAlreadyKnown=false;pairwiseNameConflict=true;
-  setContactNameStatus("Не удалось проверить имя контакта. Повторите проверку.",true);
+  setContactNameStatus(formatPairwiseContactError(error,"Не удалось проверить имя контакта. Повторите проверку."),true);
   updateImportContactButton();
   debug("Не удалось проверить совпадение имени контакта: "+(error.message||String(error)));
   return null;
@@ -1810,7 +1810,7 @@ async function importContactFromInput(){
   await saveImportedPairwiseContact(contact,name,invitation.invitation_id,responseDisplayName);
  }catch(error){
   const raw=String(error?.message||error);
-  const invitationErrors=new Set(["invitation_link_not_found","invitation_invalid_or_already_used","invalid_invitation_link","invalid_invitation_payload","invitation_requires_https","pairwise_invitation_preview_changed","pairwise_existing_contact_local_state_missing"]);
+  const invitationErrors=new Set(["invitation_link_not_found","invitation_invalid_or_already_used","cannot_redeem_own_invitation","invalid_invitation_link","invalid_invitation_payload","invitation_requires_https","pairwise_invitation_preview_changed","pairwise_existing_contact_local_state_missing"]);
   if(invitationErrors.has(raw)){
    els.contactInvitationEntry.classList.remove("hidden");
    els.contactInvitationDetails.classList.add("hidden");
@@ -1929,6 +1929,7 @@ function formatPairwiseContactError(error,fallback){
   empty_invitation:"Вставьте ссылку-приглашение или отсканируйте QR-код.",
   invitation_requires_https:"Ссылка-приглашение должна начинаться с https://.",
   invitation_invalid_or_already_used:"Приглашение уже недействительно. Попросите собеседника отправить новое.",
+  cannot_redeem_own_invitation:"Это ваше приглашение. Его может принять другой пользователь.",
   invalid_invitation_link:"Ссылка-приглашение имеет неверный формат. Проверьте её или попросите собеседника отправить новую.",
   invalid_invitation_payload:"Не удалось прочитать данные приглашения. Попросите собеседника отправить ссылку заново.",
   duplicate_local_pairwise_contact:"Этот контакт уже сохранён несколько раз. Обновите страницу и повторите попытку.",
