@@ -29,6 +29,11 @@ test("invitation creation stores only the hash and opaque payload", () => {
   assert.doesNotMatch(create, /invitation_id|gen_random_bytes/);
   assert.match(createEdge, /invitation_hash/);
   assert.doesNotMatch(createEdge, /invitation_id\s*:/);
+  assert.match(createEdge, /creator_public_key/);
+  assert.match(createEdge, /\[A-Za-z0-9_-\]\{342\}/);
+  assert.match(createEdge, />512/);
+  assert.match(create, /p_invitation_payload::text\) > 512/);
+  assert.match(schema, /pairwise_invitation_payload_size_check check \(char_length\(invitation_payload::text\) <= 512\)/);
 });
 
 test("preview and redemption accept the hash; redemption consumes it atomically", () => {
@@ -74,6 +79,8 @@ test("push permission is signed by Supabase and attached to the original submitt
   assert.match(submitEdge, /resolve_pairwise_push_permission_target_v1/);
   assert.match(submitEdge, /push_permission_ciphertext/);
   assert.match(redeemEdge, /signPairwisePushPermission/);
+  assert.match(redeemEdge, /creator_public_key:redeemedPayload\.creator_public_key/);
+  assert.match(redeemEdge, /row\.invitation_payload/);
 });
 
 test("clean-install verification lists current SQL functions and rejects retired helpers", () => {
