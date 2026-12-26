@@ -117,7 +117,7 @@ async function captureBrowser(name, browserType) {
           const field = document.querySelector(".contact-package-field");
           const textarea = document.getElementById("contact-package");
           const status = document.getElementById("contact-package-status");
-          const actions = field?.querySelector(".contact-package-actions");
+          const actions = document.querySelector(".contact-package-actions");
           return !!field && status?.parentElement === field &&
             status.previousElementSibling === textarea && !!actions &&
             !!(status.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING) &&
