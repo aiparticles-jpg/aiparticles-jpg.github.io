@@ -82,7 +82,7 @@ test("Scan QR action uses a recognizable QR finder-pattern icon", async () => {
 test("rectangular action buttons always have both an SVG icon and a visible text label", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   const buttons = [...html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/gi)].map(m => ({attrs:m[1],body:m[2]}));
-  const rectangular = buttons.filter(x => /class="[^"]*\bbutton\b/.test(x.attrs) && !/\bcall-round-action\b/.test(x.attrs) && !/\binvite-copy-inline\b/.test(x.attrs));
+  const rectangular = buttons.filter(x => { const classes = x.attrs.match(/\bclass="([^"]+)"/)?.[1].split(/\s+/) || []; return classes.includes("button") && !classes.includes("call-round-action") && !classes.includes("invite-copy-inline"); });
   assert.ok(rectangular.length >= 14, "rectangular action inventory should be complete");
   const failures = rectangular.filter(x => !/<svg\b/i.test(x.body) || !x.body.replace(/<svg[\s\S]*?<\/svg>/gi," ").replace(/<[^>]*>/g," ").replace(/&[^;]+;/g," ").trim()).map(x => x.attrs.match(/\bid="([^"]+)/)?.[1] || x.attrs);
   assert.deepEqual(failures, [], "each rectangular action needs both an SVG and visible label text");
@@ -91,7 +91,7 @@ test("rectangular action buttons always have both an SVG icon and a visible text
 test("rectangular action styles share geometry and disabled contrast", async () => {
   const css = await readFile(new URL("../css/style.css", import.meta.url), "utf8");
   assert.ok(css.includes(".button:not(.call-round-action):not(.invite-copy-inline){box-sizing:border-box;min-height:48px;width:100%;padding:12px 16px;"));
-  assert.ok(css.includes(".button-primary:not(.call-round-action){min-height:52px;"));
+  assert.ok(css.includes(".button-primary:not(.call-round-action):not(.invite-copy-inline){min-height:52px;"));
   assert.ok(css.includes(".button-primary:not(.call-round-action):disabled,.button-secondary:not(.call-round-action):disabled{"));
   assert.ok(css.includes("opacity:1;cursor:not-allowed;"));
   assert.ok(css.includes(".contact-package-actions .button:not(.call-round-action){width:auto;min-width:0;flex:1 1 0;"));
