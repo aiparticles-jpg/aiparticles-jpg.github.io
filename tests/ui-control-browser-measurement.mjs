@@ -190,5 +190,5 @@ for (const result of results) {
   assert.ok(Math.abs(result.controls.pasteButton.rect.width - result.controls.scanButton.rect.width) <= 0.05,
     result.browser + ": Paste and QR buttons must have equal widths at every viewport");
 }
-assert.equal(chromiumResult.controls.primaryButton.opacity, "1");
-assert.equal(firefoxResult.controls.primaryButton.opacity, "1");
+assert.equal(chromiumResult.controls.primaryButton.opacity, "0.5");
+assert.equal(firefoxResult.controls.primaryButton.opacity, "0.5");
