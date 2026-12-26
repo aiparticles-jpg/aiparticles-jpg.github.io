@@ -241,13 +241,22 @@ async function captureBrowser(name, browserType) {
             cameraCaptionColor: pseudo("#camera-toggle").color,
             speakerOffIconDisplay: getComputedStyle(speaker.querySelector(".speaker-off-icon")).display,
             micOffIconDisplay: getComputedStyle(mic.querySelector(".mic-off-icon")).display,
-            cameraOffIconDisplay: getComputedStyle(camera.querySelector(".camera-off-icon")).display
+            cameraOffIconDisplay: getComputedStyle(camera.querySelector(".camera-off-icon")).display,
+            visibleCallActions: ["answer-incoming","dismiss-incoming","reject-incoming","mic-toggle","speaker-toggle","camera-toggle"].map(id=>{
+              const el=document.querySelector("#"+id),r=el.getBoundingClientRect();
+              return {id,visible:!el.classList.contains("hidden"),left:r.left,right:r.right,width:r.width};
+            })
           };
         });
         assert.equal(callVisuals.dismissCaptionTop, callVisuals.answerCaptionTop,
           name + ": Hide Call caption must share the Answer caption's vertical anchor");
         assert.equal(callVisuals.dismissCaptionLineHeight, callVisuals.answerCaptionLineHeight,
           name + ": Hide Call caption must share the Answer caption's line-height");
+        for (const action of callVisuals.visibleCallActions.filter(item=>item.visible)) {
+          assert.ok(action.left>=0&&action.right<=viewport.width,name+": "+action.id+" must fit fully inside the mobile viewport");
+        }
+        assert.equal(callVisuals.visibleCallActions.filter(item=>item.visible).length,6,
+          name+": the call screenshot must show all six primary call controls");
         for (const [control, visuals] of Object.entries({
           microphone: callVisuals.mic, speaker: callVisuals.speaker, camera: callVisuals.camera
         })) {
