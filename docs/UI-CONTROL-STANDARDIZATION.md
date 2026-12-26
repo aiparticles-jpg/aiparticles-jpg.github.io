@@ -67,3 +67,14 @@ The larger text in Firefox Android was caused by Firefox's automatic font-size s
 - Standard inline action icons use a 24×24 viewBox rendered at 18×18 CSS px, a 1.8px rounded stroke, and current text color. The standard gap between icon and label is 8px. Contextual icon-only controls use 16–20px; dock navigation uses 24px; circular in-call controls use 22px.
 - Use action-specific metaphors consistently: clipboard, QR scan, save, trash, cancel, notification bell, person-plus, share, refresh, copy, edit/pencil, and phone/call.
 - Keep icon and label inside one flex row. Dynamic copy-confirmation labels update the label span without removing the icon.
+
+## Rectangular action button system (2026-12-26)
+
+- Primary, secondary, and danger rectangular actions share a common geometry: full available width by default, 48px minimum height (52px for primary), 11px radius, 12px × 16px padding, centered icon/label row, 8px icon gap, and border-box sizing. Color treatment alone communicates the action class.
+- Disabled rectangular actions retain readable foreground and a visible border; opacity is not used to wash out the entire control.
+- Paste and QR remain paired equal-width columns. Diagnostic toolbar actions remain compact and use a common minimum width.
+- TCP audio unavailable is a status indicator, not an action: it is rendered as a warning status element, not a disabled button.
+- Contact-menu Delete contact intentionally remains a danger-colored menu item. Ordinary menu rows remain neutral.
+- Call controls are divided into toggles (microphone, speaker, camera; expose aria-pressed) and one-shot actions (answer, dismiss, reject, hang up, switch camera; no toggle state).
+- The hidden internal Connect control and startup recovery Reload control use the primary action class. Startup recovery no longer defines a separate blue button skin.
+- Regression checks require both a meaningful SVG and visible label on every rectangular .button except circular call controls. The cross-browser screenshot audit also checks visible rectangular controls and equal Paste/QR widths.
