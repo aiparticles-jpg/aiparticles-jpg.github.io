@@ -1577,3 +1577,14 @@ button.button-danger:not(.call-round-action):not(.invite-copy-inline):disabled,
 @media(max-width:520px){
  .call-screen-stage .contact-call-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));justify-items:center;align-items:start;column-gap:0;row-gap:64px;}
 }
+
+/* Final call-control state contract: labels must follow the same ON/OFF foreground as their icons. */
+.call-screen-stage .contact-call-actions #mic-toggle[data-muted="true"]::after,
+.call-screen-stage .contact-call-actions #speaker-toggle[data-enabled="false"]::after,
+.call-screen-stage .contact-call-actions #camera-toggle[data-enabled="false"]::after{color:#91a2bb!important;}
+.call-screen-stage .contact-call-actions #mic-toggle[data-muted="false"]::after,
+.call-screen-stage .contact-call-actions #speaker-toggle[data-enabled="true"]::after,
+.call-screen-stage .contact-call-actions #camera-toggle[data-enabled="true"]::after{color:#fff!important;}
+@media(max-width:520px){
+ .call-screen-stage .contact-call-actions{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;justify-items:center;align-items:start;gap:64px 0!important;}
+}
