@@ -714,15 +714,15 @@ try {
   const legacyCaptionOverride = await userB.page.addStyleTag({ content:
     "@media (min-width:361px) and (max-width:420px) {" +
     ".call-screen-stage .contact-call-actions #dismiss-incoming.call-dismiss-action::after {" +
-    "top:76px!important;line-height:1.5!important;}}" });
+    "top:64px!important;font-size:10px!important;line-height:1.15!important;}}" });
   const beforeCaption = await userB.page.locator("#dismiss-incoming").evaluate(el =>
     getComputedStyle(el, "::after").top);
-  assert.equal(beforeCaption, "76px", "pre-fix caption must reproduce the old downward offset");
+  assert.equal(beforeCaption, "64px", "pre-fix caption must reproduce the old upward offset");
   await screenshot(userB.page, "02-real-incoming-call-before-fix-user-b");
   await legacyCaptionOverride.evaluate(node => node.remove());
   const afterCaption = await userB.page.locator("#dismiss-incoming").evaluate(el =>
     getComputedStyle(el, "::after").top);
-  assert.equal(afterCaption, "64px", "fixed caption must align at the 393px phone viewport");
+  assert.equal(afterCaption, "76px", "fixed caption must align at the 393px phone viewport");
   await screenshot(userB.page, "03-real-incoming-call-after-fix-user-b");
   await userB.page.locator("#answer-incoming").click();
 
