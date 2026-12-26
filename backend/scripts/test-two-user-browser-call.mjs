@@ -708,7 +708,22 @@ try {
   // The callee must receive the real durable Inbox hello before accepting.
   await userB.page.locator("#answer-incoming").waitFor({ state: "visible", timeout: 12000 });
   console.log("PASS: User B received User A's authenticated incoming-call event.");
-  await screenshot(userB.page, "02-real-incoming-call-user-b");
+  // Use the actual incoming-call UI at the compact 393px phone viewport.
+  // Reproduce the exact old cascade for the baseline, then remove only that
+  // override and capture the corrected rendering on the same live call screen.
+  const legacyCaptionOverride = await userB.page.addStyleTag({ content:
+    "@media (min-width:361px) and (max-width:420px) {" +
+    ".call-screen-stage .contact-call-actions #dismiss-incoming.call-dismiss-action::after {" +
+    "top:76px!important;line-height:1.5!important;}}" });
+  const beforeCaption = await userB.page.locator("#dismiss-incoming").evaluate(el =>
+    getComputedStyle(el, "::after").top);
+  assert.equal(beforeCaption, "76px", "pre-fix caption must reproduce the old downward offset");
+  await screenshot(userB.page, "02-real-incoming-call-before-fix-user-b");
+  await legacyCaptionOverride.evaluate(node => node.remove());
+  const afterCaption = await userB.page.locator("#dismiss-incoming").evaluate(el =>
+    getComputedStyle(el, "::after").top);
+  assert.equal(afterCaption, "64px", "fixed caption must align at the 393px phone viewport");
+  await screenshot(userB.page, "03-real-incoming-call-after-fix-user-b");
   await userB.page.locator("#answer-incoming").click();
 
   // Both pages must construct real RTCPeerConnections and exchange SDP/ICE
