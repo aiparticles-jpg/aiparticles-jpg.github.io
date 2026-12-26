@@ -199,6 +199,15 @@ test("actual app refreshContactNameState fails closed when contact lookup throws
   assert.equal(ui.error, true);
 });
 
+test("own invitation lookup shows the specific self-acceptance explanation", async () => {
+  const { context, ui } = makeRefreshContext({ contacts: [], state: new Error("cannot_redeem_own_invitation") });
+  await runInContext(refreshSource, context, "refreshContactNameState()");
+  assert.equal(context.matchingPairwiseContact, null);
+  assert.equal(context.pairwiseNameConflict, true);
+  assert.equal(ui.status, "Это ваше приглашение. Его может принять другой пользователь.");
+  assert.equal(ui.error, true);
+});
+
 function makeValidateContext({ existingContact = null } = {}) {
   const ui = { opened: [], focused: false, nameScreenShown: false, statuses: [] };
   const classList = { add() {}, remove() {}, toggle() {} };
