@@ -70,7 +70,7 @@ test("inline button icons share one size and spacing contract", async () => {
 
 test("Scan QR action uses a recognizable QR finder-pattern icon", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  const button = html.match(/<button id="scan-qr"[\\s\\S]*?<\\/button>/i)?.[0];
+  const button = html.match(/<button id="scan-qr"[\s\S]*?<\/button>/i)?.[0];
   assert.ok(button, "Scan QR button must exist");
   assert.equal((button.match(/<rect/g) || []).length >= 6, true,
     "QR icon must contain three finder-square patterns, not generic scan brackets");
