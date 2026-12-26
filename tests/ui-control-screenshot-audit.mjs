@@ -162,7 +162,7 @@ async function captureBrowser(name, browserType) {
           ]) {
             const source = screen.querySelector("#"+id);
             const row = document.createElement("div");
-            row.style.cssText = "display:flex;align-items:center;gap:8px;margin:7px 0";
+            row.style.cssText = "display:flex;align-items:center;gap:8px;margin:18px 0 12px";
             const name = document.createElement("span");
             name.textContent = offLabel.split(" ")[0];
             name.style.cssText = "width:78px;color:#aebed2;font-size:10px";
