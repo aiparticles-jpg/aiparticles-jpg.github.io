@@ -1467,3 +1467,11 @@ textarea {
 .call-screen-stage .contact-call-actions #speaker-toggle[data-enabled="false"] .speaker-off-icon {
   color: #91a2bb !important;
 }
+
+@media(max-width:360px){
+  .call-screen-stage .contact-call-actions #dismiss-incoming.call-dismiss-action::after {
+    top: 64px !important;
+    font-size: 10px !important;
+    line-height: 1.5 !important;
+  }
+}
