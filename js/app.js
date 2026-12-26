@@ -212,10 +212,11 @@ async function copyDiagnosticLog(element,button){
    if(!copied)throw Error("Копирование не поддерживается браузером.");
   }
   const label=button.querySelector(".button-label");
-  const original=label?.textContent||button.textContent;
-  if(label)label.textContent="Скопировано";else button.textContent="Скопировано";
+  if(!label)throw Error("У кнопки копирования отсутствует текстовый элемент.");
+   const original=label.textContent;
+  label.textContent="Скопировано";
   button.disabled=true;
-  window.setTimeout(()=>{if(label)label.textContent=original;else button.textContent=original;button.disabled=false},1200);
+  window.setTimeout(()=>{label.textContent=original;button.disabled=false},1200);
  }catch(error){
   debug("Не удалось скопировать журнал: "+(error.message||String(error)));
  }
@@ -458,7 +459,7 @@ function updateCallButtons(){
   state.callStarted||state.answeringCall);
 
  els.connect.classList.toggle("hidden",active); els.connect.disabled=active||state.connecting;
- els.connect.textContent=state.connecting?"Подключаемся…":state.incomingCall?"Ответить":"Подключиться";
+ const connectLabel=els.connect.querySelector(".button-label");if(connectLabel)connectLabel.textContent=state.connecting?"Подключаемся…":state.incomingCall?"Ответить":"Подключиться";
  els.hangup.classList.toggle("hidden",!active);
  els.hangup.disabled=!active||state.hangingUp;
  const dialing=!!(state.outgoingCall||(state.connecting&&!state.answeringCall&&!state.peerPresent));
@@ -1818,12 +1819,20 @@ async function importContactFromInput(){
   importingContact=false;updateImportContactButton();
  }
 }
+function updateScanQrButton(active){
+ const label=els.scanQr.querySelector(".button-label");
+ const scanIcon=els.scanQr.querySelector(".scan-qr-icon");
+ const stopIcon=els.scanQr.querySelector(".scan-qr-stop-icon");
+ if(label)label.textContent=active?"Остановить сканирование":"Сканировать QR-код";
+ if(scanIcon)scanIcon.classList.toggle("hidden",active);
+ if(stopIcon)stopIcon.classList.toggle("hidden",!active);
+}
 async function stopQrScan(){
  qrScanActive=false;
  if(qrStream){for(const track of qrStream.getTracks())track.stop();qrStream=null}
  els.qrVideo.srcObject=null;
  els.qrVideo.classList.add("hidden");
- els.scanQr.textContent="Сканировать QR-код";
+ updateScanQrButton(false);
 }
 let qrJsDecoderPromise=null;
 async function getQrJsDecoder(){
@@ -1870,7 +1879,7 @@ async function startQrScan(){
   const context=canvas.getContext("2d",{willReadFrequently:true});
   if(!context)throw Error("Не удалось подготовить изображение с камеры.");
   qrScanActive=true;
-  els.scanQr.textContent="Остановить сканирование";
+  updateScanQrButton(true);
   setInlineStatus(els.qrStatus,"Наведите камеру на QR-код контакта.");
   const scan=async()=>{
    if(!qrScanActive)return;
@@ -1976,7 +1985,16 @@ function checkContactInvitationSyntax(){
   clearInlineStatus(els.qrStatus);
  }
 }
-function updatePasteContactButton(){els.pasteContact.textContent=els.contactPackage.value.length?"Очистить":"Вставить";els.pasteContact.disabled=false;}
+function updatePasteContactButton(){
+ const hasValue=els.contactPackage.value.length>0;
+ const label=els.pasteContact.querySelector(".button-label");
+ const pasteIcon=els.pasteContact.querySelector(".paste-contact-icon");
+ const clearIcon=els.pasteContact.querySelector(".paste-contact-clear-icon");
+ if(label)label.textContent=hasValue?"Очистить":"Вставить";
+ if(pasteIcon)pasteIcon.classList.toggle("hidden",hasValue);
+ if(clearIcon)clearIcon.classList.toggle("hidden",!hasValue);
+ els.pasteContact.disabled=false;
+}
 els.contactPackage.addEventListener("input",()=>{
  contactInvitationLookupRevision++;
  updateImportContactButton();updatePasteContactButton();checkContactInvitationSyntax();
