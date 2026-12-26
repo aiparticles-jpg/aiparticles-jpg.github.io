@@ -179,9 +179,13 @@ test("incoming call hide caption shares the same vertical caption offset as answ
     "desktop caption must use the shared 76px call-action caption offset");
   const compactOverride = css.match(/@media\s*\(max-width:\s*420px\)\s*\{[\s\S]*?#dismiss-incoming\.call-dismiss-action::after\s*\{([^}]+)\}/g);
   assert.ok(compactOverride?.length, "compact incoming-call caption override must exist after the desktop rule");
-  assert.match(compactOverride.at(-1), /top:\s*76px\s*!important/);
-  assert.match(compactOverride.at(-1), /font-size:\s*11px\s*!important/,
-    "compact hide caption must use the same font size as answer/reject captions");
+  assert.match(compactOverride.at(-1), /top:\s*76px/);
+  assert.match(compactOverride.at(-1), /font-size:\s*11px/,
+    "compact hide caption must use the shared call-caption font size");
+  assert.match(css, /\.call-screen-stage \.contact-call-actions \.call-round-action::after[\s\S]*?content:attr\(aria-label\)/,
+    "all round call actions, including hide, must inherit one shared caption rule");
+  assert.doesNotMatch(css, /#dismiss-incoming\.call-dismiss-action::after/,
+    "hide-call caption must not have a dedicated per-button style");
   assert.match(compactOverride.at(-1), /line-height:\s*1\.15\s*!important/,
     "compact hide caption must share the answer/reject caption line-height");
 });
