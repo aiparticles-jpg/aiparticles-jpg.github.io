@@ -88,7 +88,7 @@ async function captureBrowser(name, browserType) {
           const share = target.querySelector("#share-invite");
           const url = target.querySelector("#invite-url");
           if (url?.textContent.trim() === "Приглашение создаётся…") {
-            assert.ok(share?.disabled, "Share must remain disabled while the invitation URL is not ready");
+            if (!share?.disabled) throw new Error("Share must remain disabled while the invitation URL is not ready");
           }
         }
       }, id);
