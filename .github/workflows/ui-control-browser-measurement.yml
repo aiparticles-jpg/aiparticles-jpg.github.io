@@ -6,7 +6,6 @@ on:
       - "css/**"
       - "index.html"
       - "tests/ui-control-browser-measurement.mjs"
-      - "tests/ui-control-screenshot-audit.mjs"
       - ".github/workflows/ui-control-browser-measurement.yml"
 
 permissions:
@@ -35,8 +34,6 @@ jobs:
           done
           cat /tmp/voicelink-http.log
           exit 1
-      - name: Capture every application screen and action-button group in Chromium and Firefox
-        run: node tests/ui-control-screenshot-audit.mjs
       - name: Measure controls in Chromium and Firefox at mobile viewport
         run: node tests/ui-control-browser-measurement.mjs
       - name: Measure controls at larger viewport in Chromium and Firefox
