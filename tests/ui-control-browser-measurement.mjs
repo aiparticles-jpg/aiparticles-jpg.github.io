@@ -170,7 +170,7 @@ async function measure(name, browserType) {
     await page.screenshot({ path: `${screenshotDir}/${name.toLowerCase()}-add-contact.png`, fullPage: true, animations: "disabled" });
 
     // Exercise both real call-toggle states in the actual call-screen DOM.
-    const callState = async enabled => page.evaluate(enabled => {
+    const callState = async enabled => page.evaluate(async enabled => {
       document.querySelector("#add-contact-screen").classList.add("hidden");
       document.querySelector("#call-screen").classList.remove("hidden");
       document.querySelector("#hangup").classList.add("hidden");
@@ -187,6 +187,7 @@ async function measure(name, browserType) {
         button.setAttribute("aria-pressed",id==="mic-toggle"?String(!enabled):String(enabled));
         button.setAttribute("aria-label",label+suffix);button.dataset.caption=label+"\n"+suffix.trim();
       }
+      await new Promise(resolve=>setTimeout(resolve,150));
       const read=id=>{
         const el=document.querySelector("#"+id),cs=getComputedStyle(el),after=getComputedStyle(el,"::after"),r=el.getBoundingClientRect();
         return {background:cs.backgroundColor,color:cs.color,captionColor:after.color,caption:el.dataset.caption,
