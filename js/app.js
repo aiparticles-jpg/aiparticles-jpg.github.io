@@ -1738,7 +1738,7 @@ async function importContactFromInput(){
  clearInlineStatus(els.importContactStatus);
  importingContact=true;updateImportContactButton();
  try{
-  const invitation=currentPairwiseInvitation||decodePairwiseInvitationInput(els.contactPackage.value);
+  const invitation=currentPairwiseInvitation||extractPairwiseInvitationFromText(els.contactPackage.value);\n  if(!invitation)throw Error("invitation_link_not_found");
   const name=els.contactName.value.trim();
   const contacts=await getLocalPairwiseContacts();
   const invitationHash=await hashPairwiseInvitationId(invitation.invitation_id);
@@ -1793,12 +1793,12 @@ async function importContactFromInput(){
   await saveImportedPairwiseContact(contact,name,invitation.invitation_id,responseDisplayName);
  }catch(error){
   const raw=String(error?.message||error);
-  const invitationErrors=new Set(["invitation_invalid_or_already_used","invalid_invitation_link","invalid_invitation_payload","invitation_requires_https","pairwise_invitation_preview_changed","pairwise_existing_contact_local_state_missing"]);
+  const invitationErrors=new Set(["invitation_link_not_found","invitation_invalid_or_already_used","invalid_invitation_link","invalid_invitation_payload","invitation_requires_https","pairwise_invitation_preview_changed","pairwise_existing_contact_local_state_missing"]);
   if(invitationErrors.has(raw)){
    els.contactInvitationEntry.classList.remove("hidden");
    els.contactInvitationDetails.classList.add("hidden");
    els.firstContactWelcome.classList.add("hidden");
-   setInlineStatus(els.contactPackageStatus,formatPairwiseContactError(error,"Приглашение недействительно. Попросите собеседника отправить новое."),true);
+   setInlineStatus(els.contactPackageStatus,raw==="invitation_link_not_found"?"Введённый текст не содержит ссылки-приглашения.":formatPairwiseContactError(error,"Приглашение недействительно. Попросите собеседника отправить новое."),true);
    els.contactPackage.focus();
   }else if(raw==="duplicate_local_pairwise_contact"||raw==="pairwise_contact_deletion_pending"){
    setContactNameStatus(formatPairwiseContactError(error,"Не удалось проверить контакт."),true);
@@ -1925,14 +1925,29 @@ function formatPairwiseContactError(error,fallback){
  if(/^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/i.test(raw)||/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(raw)||/^[A-Z]{2,}\d{2,}$/i.test(raw)||/^\d{5}$/.test(raw))return fallback;
  return raw||fallback;
 }
+function extractPairwiseInvitationFromText(value){
+ const text=String(value??"");
+ if(!text.trim())return null;
+ const candidates=[];
+ if(text.trim().startsWith("#"))candidates.push(text.trim());
+ const urlPattern=/https?:\\/\\/[^\\s<>"'`]+/gi;
+ for(const match of text.matchAll(urlPattern)){
+  const candidate=match[0].replace(/[),.!?;:\\]}»]+$/g,"");
+  if(candidate)candidates.push(candidate);
+ }
+ for(const candidate of candidates){
+  try{return decodePairwiseInvitationInput(candidate)}catch{}
+ }
+ return null;
+}
 async function validateContactInvitation(value,source="Ссылка-приглашение"){
  const revision=++contactInvitationLookupRevision,invitation=String(value??"");
  els.contactInvitationEntry.classList.remove("hidden");els.contactInvitationDetails.classList.add("hidden");els.firstContactWelcome.classList.add("hidden");clearInlineStatus(els.contactPackageStatus);clearInlineStatus(els.contactNameStatus);clearInlineStatus(els.importContactStatus);clearInlineStatus(els.qrStatus);
  currentPairwiseInvitation=null;matchingPairwiseContact=null;pairwiseNameConflict=false;pendingRedeemedPairwiseContact=null;setContactNameStatus("");updateImportContactButton();
  if(!invitation.trim()){lastValidatedContactInvitationId=null;els.contactName.value="";els.contactInvitationEntry.classList.remove("hidden");setInlineStatus(els.contactPackageStatus,"Вставьте ссылку-приглашение или отсканируйте QR-код.",true);return false}
  try{
-  if(source!=="Ссылка-приглашение"&&(!invitation.startsWith("https://")||/\s/.test(invitation)))throw Error("Укажите корректную HTTPS-ссылку без пробелов.");
-  const contact=decodePairwiseInvitationInput(invitation);
+  const contact=extractPairwiseInvitationFromText(invitation);
+  if(!contact)throw Error("invitation_link_not_found");
   if(revision!==contactInvitationLookupRevision||invitation!==els.contactPackage.value)return false;
   currentPairwiseInvitation=contact;
   if(lastValidatedContactInvitationId!==contact.invitation_id){
@@ -1962,23 +1977,6 @@ async function validateContactInvitation(value,source="Ссылка-пригла
   setInlineStatus(els.contactPackageStatus,formatPairwiseContactError(error,"Не удалось проверить приглашение. Проверьте ссылку и попросите собеседника отправить её заново."),true);return false;
  }
 }
-let contactInvitationSyntaxError="";
-function checkContactInvitationSyntax(){
- const value=els.contactPackage.value;
- let error="";
- if(/\s/.test(value))error="В ссылке не должно быть пробелов или переносов строк.";
- else if(value&&!value.startsWith("https://")&&!"https://".startsWith(value))error="Ссылка должна начинаться с https://.";
- if(error){
-  contactInvitationSyntaxError=error;
-  els.contactInvitationEntry.classList.remove("hidden");
-  els.contactInvitationDetails.classList.add("hidden");
-  els.firstContactWelcome.classList.add("hidden");
-  setInlineStatus(els.contactPackageStatus,error,true);
- }else if(contactInvitationSyntaxError){
-  contactInvitationSyntaxError="";
-  clearInlineStatus(els.contactPackageStatus);
- }
-}
 function updatePasteContactButton(){
  const hasValue=els.contactPackage.value.length>0;
  const label=els.pasteContact.querySelector(".button-label");
@@ -1992,7 +1990,7 @@ function updatePasteContactButton(){
 els.contactPackage.addEventListener("input",()=>{
  contactInvitationLookupRevision++;
  updateImportContactButton();updatePasteContactButton();checkContactInvitationSyntax();
- if(!contactInvitationSyntaxError)void validateContactInvitation(els.contactPackage.value,"Ручной ввод");
+ void validateContactInvitation(els.contactPackage.value,"Ручной ввод");
 });
 els.contactPackage.addEventListener("paste",()=>{setTimeout(()=>validateContactInvitation(els.contactPackage.value,"Вставленная ссылка"),0);});
 els.pasteContact.addEventListener("click",pasteContactInvitation);
