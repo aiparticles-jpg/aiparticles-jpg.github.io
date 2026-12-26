@@ -82,6 +82,29 @@ async function captureBrowser(name, browserType) {
         path: `${output}/${name.toLowerCase()}-${String(screens.findIndex(x => x[0] === label) + 1).padStart(2, "0")}-${label}.png`,
         fullPage: true, animations: "disabled"
       });
+      if (id === "add-contact-screen") {
+        const pasteButton = page.locator("#paste-contact");
+        await page.locator("#contact-package").fill("temporary invitation text");
+        const filledState = await pasteButton.evaluate(button => ({
+          label: button.querySelector(".button-label")?.textContent,
+          clipboardVisible: !button.querySelector(".paste-contact-icon")?.classList.contains("hidden"),
+          clearVisible: !button.querySelector(".paste-contact-clear-icon")?.classList.contains("hidden")
+        }));
+        assert.deepEqual(filledState, { label: "Очистить", clipboardVisible: false, clearVisible: true },
+          name + ": Paste button must preserve the icon while changing to Clear state");
+        await page.screenshot({
+          path: output + "/" + name.toLowerCase() + "-02-add-contact-clear-state.png",
+          fullPage: true, animations: "disabled"
+        });
+        await page.locator("#contact-package").fill("");
+        const emptyState = await pasteButton.evaluate(button => ({
+          label: button.querySelector(".button-label")?.textContent,
+          clipboardVisible: !button.querySelector(".paste-contact-icon")?.classList.contains("hidden"),
+          clearVisible: !button.querySelector(".paste-contact-clear-icon")?.classList.contains("hidden")
+        }));
+        assert.deepEqual(emptyState, { label: "Вставить", clipboardVisible: true, clearVisible: false },
+          name + ": Paste button must restore the clipboard icon when the field is empty");
+      }
     }
 
     const visibleActionAudit = await page.evaluate(() => {
