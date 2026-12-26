@@ -8,6 +8,17 @@ const SIGNED_ENCRYPTED_PUSH_TARGET_RE = /^v2\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{7
 
 function fail(message) { throw new Error(message); }
 
+async function throwFunctionInvocationError(error) {
+  let payload=null;
+  try {
+    const response=error?.context;
+    if(response&&typeof response.clone==="function")payload=await response.clone().json();
+  } catch {}
+  const code=payload?.error;
+  if(typeof code==="string"&&/^[a-z][a-z0-9_]*$/.test(code))fail(code);
+  throw error;
+}
+
 export async function hashPairwiseInvitationId(invitationId) {
   const digest = new Uint8Array(await crypto.subtle.digest(
     "SHA-256", new TextEncoder().encode(invitationId)
@@ -63,7 +74,7 @@ export async function createPairwiseInvitation(supabase, options = {}) {
     body:{invitation_hash:invitationHash,creator_public_key:creatorPublicKey,signed_encrypted_push_target:signedEncryptedPushTarget},
     headers:{Authorization:"Bearer "+session.access_token}
   });
-  if(error)throw error;
+  if(error)await throwFunctionInvocationError(error);
   if(data?.ok!==true) fail(data?.error||"invitation_creation_failed");
   const invitation = {
     version: INVITATION_VERSION,
@@ -89,7 +100,7 @@ export async function inspectPairwiseInvitation(supabase, invitationPackage) {
   const {data,error}=await supabase.functions.invoke("redeem-pairwise-invitation",{
     body:{invitation_hash:invitationHash,preview:true}
   });
-  if(error)throw error;
+  if(error)await throwFunctionInvocationError(error);
   if(data?.ok!==true||
     (data.contact_surrogate!=null&&(typeof data.contact_surrogate!=="string"||!SURROGATE_RE.test(data.contact_surrogate)))) {
     fail(data?.error||"invalid_pairwise_invitation_preview");
@@ -103,7 +114,7 @@ export async function redeemPairwiseInvitation(supabase, invitationPackage) {
   if(!INVITATION_ID_RE.test(parsed.invitation_id))fail("invalid_invitation_id");
   const invitationHash=await hashPairwiseInvitationId(parsed.invitation_id);
   const {data,error}=await supabase.functions.invoke("redeem-pairwise-invitation",{body:{invitation_hash:invitationHash}});
-  if(error)throw error;
+  if(error)await throwFunctionInvocationError(error);
   if(data?.ok!==true||!SURROGATE_RE.test(data.contact_surrogate)||
     typeof data.local_is_canonical_a!=="boolean"||typeof data.pair_created!=="boolean"||
     (data.permission_ciphertext!=null&&(typeof data.permission_ciphertext!=="string"||!PERMISSION_RE.test(data.permission_ciphertext))) ||
