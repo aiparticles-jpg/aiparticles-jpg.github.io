@@ -71,6 +71,32 @@ async function captureBrowser(name, browserType) {
           const menu = target.querySelector("#contact-screen-menu");
           if (menu) menu.open = true;
         }
+        if (targetId === "call-screen") {
+          // Render explicit, truthful off states for visual verification.
+          const speaker = target.querySelector("#speaker-toggle");
+          if (speaker) {
+            speaker.disabled = false;
+            speaker.dataset.enabled = "false";
+            speaker.dataset.caption = "Динамик\\nвыключен";
+            speaker.setAttribute("aria-pressed", "false");
+            speaker.setAttribute("aria-label", "Динамик выключен");
+          }
+          // Preserve the microphone's existing muted-state treatment; do not
+          // reuse speaker assertions for the microphone.
+          const mic = target.querySelector("#mic-toggle");
+          if (mic) {
+            mic.dataset.muted = "true";
+            mic.dataset.caption = "Микрофон\\nвыключен";
+            mic.setAttribute("aria-pressed", "true");
+            mic.setAttribute("aria-label", "Микрофон выключен");
+          }
+        }
+        if (targetId === "invitation-screen") {
+          const share = target.querySelector("#share-invite");
+          const secondary = document.querySelector("#enable-push");
+          if (share) share.disabled = true;
+          if (secondary) secondary.disabled = true;
+        }
         // Make all action buttons in this screen visible in the audit image,
         // including controls normally revealed by a live call or generated invite.
         for (const button of target.querySelectorAll("button")) button.classList.remove("hidden");
@@ -97,6 +123,59 @@ async function captureBrowser(name, browserType) {
         path: `${output}/${name.toLowerCase()}-${String(screens.findIndex(x => x[0] === label) + 1).padStart(2, "0")}-${label}.png`,
         fullPage: true, animations: "disabled"
       });
+      if (id === "call-screen") {
+        const callVisuals = await page.evaluate(() => {
+          const pseudo = selector => getComputedStyle(document.querySelector(selector), "::after");
+          const speaker = document.querySelector("#speaker-toggle");
+          const mic = document.querySelector("#mic-toggle");
+          return {
+            dismissCaptionTop: pseudo("#dismiss-incoming").top,
+            answerCaptionTop: pseudo("#answer-incoming").top,
+            dismissCaptionLineHeight: pseudo("#dismiss-incoming").lineHeight,
+            answerCaptionLineHeight: pseudo("#answer-incoming").lineHeight,
+            speakerBackground: getComputedStyle(speaker).backgroundColor,
+            speakerColor: getComputedStyle(speaker).color,
+            speakerOffIconDisplay: getComputedStyle(speaker.querySelector(".speaker-off-icon")).display,
+            micBackground: getComputedStyle(mic).backgroundColor,
+            micColor: getComputedStyle(mic).color
+          };
+        });
+        assert.equal(callVisuals.dismissCaptionTop, callVisuals.answerCaptionTop,
+          name + ": Hide Call caption must share the Answer caption's vertical anchor");
+        assert.equal(callVisuals.dismissCaptionLineHeight, callVisuals.answerCaptionLineHeight,
+          name + ": Hide Call caption must share the Answer caption's line-height");
+        assert.equal(callVisuals.speakerBackground, "rgb(38, 54, 77)",
+          name + ": speaker-off button must use the muted background");
+        assert.equal(callVisuals.speakerColor, "rgb(145, 162, 187)",
+          name + ": speaker-off button must use muted foreground");
+        assert.equal(callVisuals.speakerOffIconDisplay, "block",
+          name + ": speaker-off glyph must be visible");
+        assert.equal(callVisuals.micBackground, "rgb(38, 54, 77)",
+          name + ": microphone muted background must remain unchanged");
+        assert.equal(callVisuals.micColor, "rgb(196, 207, 221)",
+          name + ": microphone muted foreground must remain unchanged");
+      }
+      if (id === "invitation-screen") {
+        const inviteVisuals = await page.evaluate(() => {
+          const field = document.querySelector("#invite-url");
+          const share = document.querySelector("#share-invite");
+          const secondary = document.querySelector("#enable-push");
+          return {
+            gap: share.getBoundingClientRect().top - field.parentElement.getBoundingClientRect().bottom,
+            shareDisabled: share.disabled,
+            primaryDisabledBackground: getComputedStyle(share).backgroundColor,
+            secondaryDisabledBackground: getComputedStyle(secondary).backgroundColor
+          };
+        });
+        assert.ok(inviteVisuals.gap >= 9.5 && inviteVisuals.gap <= 10.5,
+          name + ": Share must have the same 10px field/action breathing room");
+        assert.equal(inviteVisuals.shareDisabled, true,
+          name + ": Share must remain disabled while invitation creation is pending");
+        assert.notEqual(inviteVisuals.primaryDisabledBackground, inviteVisuals.secondaryDisabledBackground,
+          name + ": disabled primary must remain visually distinct from disabled secondary");
+        assert.equal(inviteVisuals.primaryDisabledBackground, "rgb(40, 91, 75)",
+          name + ": disabled primary must preserve its green action-family identity");
+      }
       if (id === "add-contact-screen") {
         const pasteButton = page.locator("#paste-contact");
         await page.locator("#contact-package").fill("temporary invitation text");
