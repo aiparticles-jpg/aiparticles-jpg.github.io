@@ -1944,7 +1944,7 @@ async function validateContactInvitation(value,source="Ссылка-пригла
  const revision=++contactInvitationLookupRevision,invitation=String(value??"");
  els.contactInvitationEntry.classList.remove("hidden");els.contactInvitationDetails.classList.add("hidden");els.firstContactWelcome.classList.add("hidden");clearInlineStatus(els.contactPackageStatus);clearInlineStatus(els.contactNameStatus);clearInlineStatus(els.importContactStatus);clearInlineStatus(els.qrStatus);
  currentPairwiseInvitation=null;matchingPairwiseContact=null;pairwiseNameConflict=false;pendingRedeemedPairwiseContact=null;setContactNameStatus("");updateImportContactButton();
- if(!invitation.trim()){lastValidatedContactInvitationId=null;els.contactName.value="";els.contactInvitationEntry.classList.remove("hidden");setInlineStatus(els.contactPackageStatus,"Вставьте ссылку-приглашение или отсканируйте QR-код.",true);return false}
+ if(!invitation){lastValidatedContactInvitationId=null;els.contactName.value="";els.contactInvitationEntry.classList.remove("hidden");setInlineStatus(els.contactPackageStatus,"Вставьте ссылку-приглашение или отсканируйте QR-код.",true);return false}
  try{
   const contact=extractPairwiseInvitationFromText(invitation);
   if(!contact)throw Error("invitation_link_not_found");
@@ -1974,7 +1974,7 @@ async function validateContactInvitation(value,source="Ссылка-пригла
   els.contactInvitationDetails.classList.add("hidden");
   els.firstContactWelcome.classList.add("hidden");
   clearInlineStatus(els.contactNameStatus);
-  setInlineStatus(els.contactPackageStatus,formatPairwiseContactError(error,"Не удалось проверить приглашение. Проверьте ссылку и попросите собеседника отправить её заново."),true);return false;
+  setInlineStatus(els.contactPackageStatus,error?.message==="invitation_link_not_found"?"Введённый текст не содержит ссылки-приглашения.":formatPairwiseContactError(error,"Не удалось проверить приглашение. Проверьте ссылку и попросите собеседника отправить её заново."),true);return false;
  }
 }
 function updatePasteContactButton(){
