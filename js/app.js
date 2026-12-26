@@ -1738,7 +1738,8 @@ async function importContactFromInput(){
  clearInlineStatus(els.importContactStatus);
  importingContact=true;updateImportContactButton();
  try{
-  const invitation=currentPairwiseInvitation||extractPairwiseInvitationFromText(els.contactPackage.value);\n  if(!invitation)throw Error("invitation_link_not_found");
+  const invitation=currentPairwiseInvitation||extractPairwiseInvitationFromText(els.contactPackage.value);
+  if(!invitation)throw Error("invitation_link_not_found");
   const name=els.contactName.value.trim();
   const contacts=await getLocalPairwiseContacts();
   const invitationHash=await hashPairwiseInvitationId(invitation.invitation_id);
