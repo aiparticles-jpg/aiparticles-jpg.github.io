@@ -62,7 +62,7 @@ create table private.pairwise_invitation_bindings (
   constraint pairwise_invitation_bindings_pkey primary key (token_hash),
   constraint pairwise_invitation_bindings_token_hash_check check (octet_length(token_hash) = 32),
   constraint pairwise_invitation_payload_object_check check (jsonb_typeof(invitation_payload) = 'object'),
-  constraint pairwise_invitation_payload_size_check check (char_length(invitation_payload::text) <= 384),
+  constraint pairwise_invitation_payload_size_check check (char_length(invitation_payload::text) <= 512),
   constraint pairwise_invitation_bindings_owner_id_fkey foreign key (owner_id) references auth.users(id) on delete cascade
 );
 comment on table private.pairwise_invitation_bindings is 'Server-only one-time pairwise invitation hashes and redeemed pair bindings.';
@@ -157,7 +157,7 @@ begin
   end if;
   if p_invitation_payload is null
      or jsonb_typeof(p_invitation_payload) is distinct from 'object'
-     or char_length(p_invitation_payload::text) > 384 then
+     or char_length(p_invitation_payload::text) > 512 then
     raise exception 'invalid_invitation_payload' using errcode = '22023';
   end if;
   insert into private.pairwise_invitation_bindings (token_hash, owner_id, invitation_payload)
