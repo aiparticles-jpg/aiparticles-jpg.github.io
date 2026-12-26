@@ -390,8 +390,8 @@ try {
   async function createIndependentContext(label) {
     const context = await browser.newContext({
       ignoreHTTPSErrors: true,
-      viewport: { width: 360, height: 800 },
-      screen: { width: 360, height: 800 },
+      viewport: { width: 393, height: 852 },
+      screen: { width: 393, height: 852 },
       deviceScaleFactor: 2,
       isMobile: true,
       hasTouch: true
