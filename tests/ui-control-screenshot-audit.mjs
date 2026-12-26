@@ -157,6 +157,11 @@ async function captureBrowser(name, browserType) {
           board.id = "call-toggle-state-board";
           board.style.cssText = "position:absolute;top:118px;left:12px;right:12px;z-index:950;padding:12px;border:1px solid rgba(183,203,230,.22);border-radius:12px;background:rgba(18,29,46,.97);";
           board.innerHTML = '<strong style="display:block;margin-bottom:8px;color:#edf4ff;font-size:12px">Тогглы: выключено / включено</strong>';
+          const stage = document.createElement("div");
+          stage.className = "call-screen-stage";
+          const actions = document.createElement("div");
+          actions.className = "contact-call-actions";
+          actions.style.cssText = "display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:50px!important;width:100%;";
           for (const [id, offLabel, onLabel, stateKey, iconOff, iconOn] of [
             ["mic-toggle","Микрофон выключен","Микрофон включен","data-muted",".mic-off-icon",".mic-on-icon"],
             ["speaker-toggle","Динамик выключен","Динамик включен","data-enabled",".speaker-off-icon",".speaker-on-icon"],
@@ -164,7 +169,7 @@ async function captureBrowser(name, browserType) {
           ]) {
             const source = screen.querySelector("#"+id);
             const row = document.createElement("div");
-            row.style.cssText = "display:flex;align-items:center;gap:8px;margin:18px 0 12px";
+            row.style.cssText = "display:flex;align-items:center;gap:8px;margin:0";
             const name = document.createElement("span");
             name.textContent = offLabel.split(" ")[0];
             name.style.cssText = "width:78px;color:#aebed2;font-size:10px";
@@ -186,8 +191,10 @@ async function captureBrowser(name, browserType) {
               state.style.cssText = "color:"+(enabled?"#edf4ff":"#91a2bb")+";font-size:9px;margin-right:5px";
               row.append(state);
             }
-            board.append(row);
+            actions.append(row);
           }
+          stage.append(actions);
+          board.append(stage);
           screen.append(board);
         });
         await page.screenshot({
@@ -202,6 +209,7 @@ async function captureBrowser(name, browserType) {
             else button.dataset.enabled = String(enabled);
             button.setAttribute("aria-pressed", id === "mic-toggle" ? String(!enabled) : String(enabled));
             button.setAttribute("aria-label", (id === "mic-toggle" ? "Микрофон" : id === "speaker-toggle" ? "Динамик" : "Камера") + (enabled ? (id==="camera-toggle" ? " включена" : " включен") : (id==="camera-toggle" ? " выключена" : " выключен")));
+            button.dataset.caption = button.getAttribute("aria-label");
           };
           setOn("mic-toggle",true);setOn("speaker-toggle",true);setOn("camera-toggle",true);
         });
@@ -223,6 +231,7 @@ async function captureBrowser(name, browserType) {
         await page.evaluate(() => {
           const setOff=(id)=>{const b=document.querySelector("#"+id);if(id==="mic-toggle")b.dataset.muted="true";else b.dataset.enabled="false";b.setAttribute("aria-pressed",id==="mic-toggle"?"true":"false");b.setAttribute("aria-label",(id==="mic-toggle"?"Микрофон":id==="speaker-toggle"?"Динамик":"Камера")+" выключен"+(id==="camera-toggle"?"а":""));};
           setOff("mic-toggle");setOff("speaker-toggle");setOff("camera-toggle");
+          for(const id of ["mic-toggle","speaker-toggle","camera-toggle"]){const b=document.querySelector("#"+id);b.dataset.caption=b.getAttribute("aria-label");}
         });
         const callVisuals = await page.evaluate(() => {
           const pseudo = selector => getComputedStyle(document.querySelector(selector), "::after");
