@@ -273,6 +273,7 @@ function makeImportContext({ contacts, latestContacts = contacts, redeemedContac
       return true;
     },
     clearError: () => {},
+    clearInlineStatus: () => {},
     debug: () => {},
     hasPairwiseContactNameConflict: (...args) => { ui.nameConflictArgs = args; return conflict; },
     saveImportedPairwiseContact: async (contact, displayName) => { ui.saved.push({ contact, displayName }); },
