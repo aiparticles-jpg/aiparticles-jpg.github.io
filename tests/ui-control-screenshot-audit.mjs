@@ -82,7 +82,7 @@ async function captureBrowser(name, browserType) {
           const editName = target.querySelector("#edit-contact-name");
           if (editName) editName.value = "Тестовый контакт";
           const saveName = target.querySelector("#save-contact-name");
-          if (saveName) saveName.disabled = false;
+          if (saveName) saveName.disabled = true;
         }
         if (targetId === "invitation-screen") {
           const share = target.querySelector("#share-invite");
