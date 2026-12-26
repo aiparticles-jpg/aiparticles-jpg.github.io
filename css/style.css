@@ -1572,3 +1572,8 @@ button.button-danger:not(.call-round-action):not(.invite-copy-inline):disabled,
 .call-screen-stage .contact-call-actions .call-hangup-action:disabled{opacity:.3!important;}
 
 #mic-toggle:disabled[data-muted="true"],#speaker-toggle:disabled,#camera-toggle:disabled{opacity:.3!important;}
+
+/* Mobile call controls use a three-column grid so all six controls fit on screen. */
+@media(max-width:520px){
+ .call-screen-stage .contact-call-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));justify-items:center;align-items:start;column-gap:0;row-gap:64px;}
+}
