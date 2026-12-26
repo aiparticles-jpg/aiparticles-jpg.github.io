@@ -72,7 +72,7 @@ The larger text in Firefox Android was caused by Firefox's automatic font-size s
 
 - Primary, secondary, and danger rectangular actions share a common geometry: full available width by default, 48px minimum height (52px for primary), 11px radius, 12px × 16px padding, centered icon/label row, 8px icon gap, and border-box sizing. Color treatment alone communicates the action class.
 - Disabled rectangular actions retain readable foreground and a visible border; opacity is not used to wash out the entire control.
-- Paste and QR remain paired equal-width columns. Diagnostic toolbar actions remain compact and use a common minimum width.
+- Paste and QR remain paired equal-width columns. Diagnostic toolbar actions use a shared fixed width of 128px.
 - TCP audio unavailable is a status indicator, not an action: it is rendered as a warning status element, not a disabled button.
 - Contact-menu Delete contact intentionally remains a danger-colored menu item. Ordinary menu rows remain neutral.
 - Call controls are divided into toggles (microphone, speaker, camera; expose aria-pressed) and one-shot actions (answer, dismiss, reject, hang up, switch camera; no toggle state).
