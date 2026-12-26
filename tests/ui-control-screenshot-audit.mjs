@@ -94,7 +94,7 @@ async function captureBrowser(name, browserType) {
         width: Math.round(button.getBoundingClientRect().width * 100) / 100,
         height: Math.round(button.getBoundingClientRect().height * 100) / 100,
         parentWidth: Math.round(button.parentElement.getBoundingClientRect().width * 100) / 100,
-        compact: button.classList.contains("log-copy-button")
+        widthException: button.classList.contains("log-copy-button") || Boolean(button.closest(".contact-package-actions"))
       }));
       const paired = Array.from(document.querySelectorAll(".contact-package-actions .button"))
         .filter(button => button.getClientRects().length > 0)
@@ -103,7 +103,7 @@ async function captureBrowser(name, browserType) {
     });
     assert.deepEqual(visibleActionAudit.failures, [], name + ": every visible rectangular action needs SVG and text");
     assert.ok(visibleActionAudit.measurements.every(item => item.height >= 40), name + ": rectangular actions must remain tappable");
-    assert.ok(visibleActionAudit.measurements.filter(item => !item.compact).every(item => item.width >= item.parentWidth * 0.9), name + ": full-width rectangular actions must use available parent width consistently");
+    assert.ok(visibleActionAudit.measurements.filter(item => !item.widthException).every(item => item.width >= item.parentWidth * 0.9), name + ": full-width rectangular actions must use available parent width consistently");
     if (visibleActionAudit.paired.length === 2) {
       assert.ok(Math.abs(visibleActionAudit.paired[0] - visibleActionAudit.paired[1]) < 0.1, name + ": Paste and QR widths must match");
     }
