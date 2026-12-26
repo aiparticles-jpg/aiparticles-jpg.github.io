@@ -119,6 +119,9 @@ async function measure(name, browserType) {
       };
     });
     const controls = await readControls(initialSelectors);
+    // Capture the first Add Contact stage: the user pastes the invitation URL here,
+    // before validation reveals the contact-name form.
+    await page.screenshot({ path: `${screenshotDir}/${name.toLowerCase()}-add-contact-url-input.png`, fullPage: true, animations: "disabled" });
     // Exercise the real invitation-input flow to reveal the name fields.
     const invitationId = "A".repeat(43);
     await page.locator("#contact-package").fill("https://example.test/#contact=" + invitationId);
@@ -199,7 +202,6 @@ async function measure(name, browserType) {
       await page.waitForTimeout(180);
       await page.screenshot({ path: `${screenshotDir}/${name.toLowerCase()}-${filename}.png`, fullPage: true, animations: "disabled" });
     };
-    await captureScreen("#add-contact-screen", "add-contact");
     await page.evaluate(() => {
       document.querySelector("#contact-edit-tools").classList.remove("hidden");
       document.querySelector("#edit-contact-name").value = "Иван";
