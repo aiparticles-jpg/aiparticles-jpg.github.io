@@ -144,3 +144,17 @@ The Diagnostics screen is a developer utility, not a primary user workflow. Its 
 
 - The screenshot audit must show all six call actions and, on the same image, each of the three toggles in both off and on states.
 - Separate call-screen screenshots are also captured for all toggles off and all toggles on. Assertions cover background, foreground, icon visibility, caption color, and state labels.
+## Shared-component style invariant — no individual patches (2026-12-26)
+
+This is a mandatory architecture rule, not a visual preference.
+
+- If multiple controls belong to the same visual/behavioral family, they MUST use the same shared component class and the same shared CSS rules for every property that defines that family: geometry, typography, icon sizing/alignment, caption position, spacing, and state presentation.
+- A member of a shared family MUST NOT receive individual CSS patches to make it look like its peers. No per-element ID selectors, one-off selectors, duplicate declarations, later override blocks, or viewport-specific exceptions for a single member are allowed to compensate for a mismatch.
+- Differences that are genuinely semantic (for example, primary/secondary/danger color, or a toggle's on/off state) must be expressed through documented shared variant/state classes or attributes. They must not fork the shared geometry or typography.
+- When a new member joins a family, apply the existing shared classes and rules. Do not copy the declarations into a new selector.
+- If a real design requirement cannot be represented by the existing shared component, stop and document the requirement and proposed shared abstraction before implementing an exception. Do not silently add a local patch.
+- Refactor existing one-off rules into the shared family before calling the family standardized. Remove obsolete rules and conflicting overrides; do not leave dead or duplicate selectors behind.
+- Regression tests MUST assert the structural invariant, not only coincidentally equal computed values. For example, call-action members must share the common action and caption classes, and no per-button caption selector may exist. Where practical, browser tests must compare their rendered geometry and typography at the same viewport.
+- Review every CSS change for selector scope and cascade impact. A new individual selector for a member of an existing shared family is a regression unless the exception was explicitly approved and documented first.
+
+**Call-action application:** Answer, hide/dismiss, and reject are members of the same round one-shot call-action family. They share `.call-round-action`, the shared caption pseudo-element rule, and common responsive geometry/typography. Their action-specific differences are limited to the semantic color and icon. No `#answer-incoming`, `#dismiss-incoming`, or `#reject-incoming` caption/geometry/typography patches are permitted.
