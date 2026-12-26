@@ -928,8 +928,7 @@ body.call-screen-open .topbar{display:none!important}
 .call-screen-stage .contact-call-actions #hangup{order:0}
 .call-screen-stage .contact-call-actions .call-round-action::after,
 .call-screen-stage .contact-call-actions .call-control-action::after,
-.call-screen-stage .contact-call-actions .call-hangup-action::after,
-.call-screen-stage .contact-call-actions .call-dismiss-action::after{top:76px;font-size:11px}
+.call-screen-stage .contact-call-actions .call-hangup-action::after{top:76px;font-size:11px}
 @media(max-width:360px){
  .call-screen-stage .contact-call-actions{gap:6px!important;padding-left:0;padding-right:0}
  .call-screen-stage .contact-call-actions .call-round-action,
