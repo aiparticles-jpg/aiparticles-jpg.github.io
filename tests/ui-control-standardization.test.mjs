@@ -90,7 +90,7 @@ test("rectangular action buttons always have both an SVG icon and a visible text
 
 test("rectangular action styles share geometry and disabled contrast", async () => {
   const css = await readFile(new URL("../css/style.css", import.meta.url), "utf8");
-  assert.ok(css.includes(".button:not(.call-round-action){box-sizing:border-box;min-height:48px;width:100%;padding:12px 16px;"));
+  assert.ok(css.includes(".button:not(.call-round-action):not(.invite-copy-inline){box-sizing:border-box;min-height:48px;width:100%;padding:12px 16px;"));
   assert.ok(css.includes(".button-primary:not(.call-round-action){min-height:52px;"));
   assert.ok(css.includes(".button-primary:not(.call-round-action):disabled,.button-secondary:not(.call-round-action):disabled{"));
   assert.ok(css.includes("opacity:1;cursor:not-allowed;"));
