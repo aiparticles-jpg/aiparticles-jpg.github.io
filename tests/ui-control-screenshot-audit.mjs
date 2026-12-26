@@ -111,6 +111,7 @@ async function captureBrowser(name, browserType) {
         // Make all action buttons in this screen visible in the audit image,
         // including controls normally revealed by a live call or generated invite.
         for (const button of target.querySelectorAll("button")) button.classList.remove("hidden");
+        if (targetId === "call-screen") target.querySelector("#hangup")?.classList.add("hidden");
         const name = target.querySelector("#contact-screen-name, #call-screen-name, #contact-edit-screen-title, #contact-delete-name");
         if (name && !name.textContent.trim()) name.textContent = "Тестовый контакт";
         if (targetId === "contact-edit-screen") {
@@ -213,6 +214,7 @@ async function captureBrowser(name, browserType) {
           };
           setOn("mic-toggle",true);setOn("speaker-toggle",true);setOn("camera-toggle",true);
         });
+        await page.waitForTimeout(150);
         await page.screenshot({
           path: output + "/" + name.toLowerCase() + "-05-call-controls-on.png",
           fullPage: true, animations: "disabled"
@@ -233,6 +235,7 @@ async function captureBrowser(name, browserType) {
           setOff("mic-toggle");setOff("speaker-toggle");setOff("camera-toggle");
           for(const id of ["mic-toggle","speaker-toggle","camera-toggle"]){const b=document.querySelector("#"+id);b.dataset.caption=b.getAttribute("aria-label");}
         });
+        await page.waitForTimeout(150);
         const callVisuals = await page.evaluate(() => {
           const pseudo = selector => getComputedStyle(document.querySelector(selector), "::after");
           const speaker = document.querySelector("#speaker-toggle");
