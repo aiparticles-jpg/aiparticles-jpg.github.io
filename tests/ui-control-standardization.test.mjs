@@ -34,10 +34,14 @@ test("specialized text inputs keep the explicit DM Sans family after font inheri
   for (const rule of rules) assert.match(css, rule);
 });
 
-test("mobile invitation action buttons do not size from browser-specific text metrics", async () => {
+test("Paste and QR action buttons use equal columns at every viewport", async () => {
   const css = await readFile(new URL("../css/style.css", import.meta.url), "utf8");
-  assert.match(css, /\.contact-package-actions\s*\{width:100%\}[^}]*\.contact-package-actions \.button\s*\{[^}]*flex:1[^}]*min-width:0[^}]*white-space:normal[^}]*text-align:center[^}]*line-height:1\.2/s,
-    "mobile paste and QR buttons must use equal flex columns and allow labels to wrap instead of imposing intrinsic min-content widths");
+  assert.match(css, /\.contact-package-actions\s*\{[^}]*flex:0 0 248px[^}]*width:248px/s,
+    "the desktop Paste/QR action group must have a fixed width independent of browser text metrics");
+  assert.match(css, /\.contact-package-actions \.button\s*\{[^}]*flex:1[^}]*min-width:0[^}]*white-space:normal[^}]*text-align:center/s,
+    "Paste and QR buttons must share equal flex columns and wrap their labels");
+  assert.match(css, /@media\(max-width:520px\)\s*\{[^}]*\.contact-package-actions\s*\{width:100%/s,
+    "the equal-width action group must expand to the available width on mobile");
 });
 
 test("disabled Add Contact action has an explicit dark background", async () => {

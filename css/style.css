@@ -220,10 +220,10 @@ footer { display:flex; justify-content:space-between; gap:12px; padding:20px 3px
 #contact-invitation-entry > .hint{margin:12px 0 14px}
 .contact-package-row{display:flex;align-items:stretch;gap:9px}
 .contact-package-row textarea{flex:1;min-width:0}
-.contact-package-actions{display:flex;align-items:stretch;gap:9px;flex:0 0 auto}
-.contact-package-actions .button{margin-top:0!important;white-space:nowrap}
+.contact-package-actions{display:flex;align-items:stretch;gap:9px;flex:0 0 248px;width:248px}
+.contact-package-actions .button{flex:1;min-width:0;margin-top:0!important;white-space:normal;text-align:center;line-height:1.2}
 .contact-paste-inline{flex:0 0 auto;align-self:stretch}
-@media(max-width:520px){.contact-package-row{flex-direction:column}.contact-package-actions{width:100%}.contact-package-actions .button{flex:1;min-width:0;white-space:normal;text-align:center;line-height:1.2}}
+@media(max-width:520px){.contact-package-row{flex-direction:column}.contact-package-actions{width:100%;flex:0 0 auto}}
 
 /* Messenger-style contacts list */
 .topbar{margin-bottom:24px}

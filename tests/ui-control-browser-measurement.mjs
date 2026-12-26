@@ -189,10 +189,8 @@ for (const key of Object.keys(selectors)) {
   }
 }
 for (const result of results) {
-  if (result.layoutDiagnostics.mobileMediaQuery) {
-    assert.ok(Math.abs(result.controls.pasteButton.rect.width - result.controls.scanButton.rect.width) <= 0.05,
-      result.browser + ": Paste and QR buttons must have equal mobile widths");
-  }
+  assert.ok(Math.abs(result.controls.pasteButton.rect.width - result.controls.scanButton.rect.width) <= 0.05,
+    result.browser + ": Paste and QR buttons must have equal widths at every viewport");
 }
 assert.equal(chromiumResult.controls.primaryButton.opacity, "1");
 assert.equal(firefoxResult.controls.primaryButton.opacity, "1");
