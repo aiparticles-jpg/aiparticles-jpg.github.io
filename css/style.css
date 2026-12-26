@@ -1560,3 +1560,13 @@ button.button-danger:disabled {
 .contact-edit-tools .button{margin-top:0;}
 .contact-edit-tools .hint{margin:0 0 10px;}
 button:disabled{opacity:.3!important;}
+
+/* Final disabled-state override: 70% transparency (30% opacity) for every disabled action. */
+button.button-primary:not(.call-round-action):not(.invite-copy-inline):disabled,
+button.button-secondary:not(.call-round-action):not(.invite-copy-inline):disabled,
+button.button-danger:not(.call-round-action):not(.invite-copy-inline):disabled,
+#profile-screen #create-invite.button-primary:disabled,
+#add-contact-screen #import-contact.button-primary:disabled,
+#contact-edit-screen #save-contact-name.button-primary:disabled,
+.call-screen-stage .contact-call-actions .call-control-action:disabled,
+.call-screen-stage .contact-call-actions .call-hangup-action:disabled{opacity:.3!important;}
