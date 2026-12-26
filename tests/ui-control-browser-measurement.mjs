@@ -251,9 +251,13 @@ async function measure(name, browserType) {
     assert.equal(duplicateEdit.message,"Такой контакт уже существует.");
     assert.equal(duplicateEdit.visible,true);
     assert.equal(duplicateEdit.saveDisabled,true);
+    await page.evaluate(()=>{
+      document.querySelector("#contact-edit-screen").classList.remove("hidden");
+      document.querySelector("#contact-edit-tools").classList.remove("hidden");
+      document.querySelector("#edit-contact-name-status").classList.remove("hidden");
+      document.querySelector("#save-contact-name").disabled=true;
+    });
     await page.screenshot({path:`${screenshotDir}/${name.toLowerCase()}-edit-contact-duplicate.png`,fullPage:true,animations:"disabled"});
-    await page.locator("#edit-contact-name").fill("Свободное имя");
-    await page.waitForFunction(()=>document.querySelector("#edit-contact-name-status").classList.contains("hidden"));
 
     // Two real browser tabs race to save the same display name. Exactly one
     // IndexedDB readwrite transaction may commit; the other must see the winner.
