@@ -38,14 +38,14 @@ function runInContext(source, context, expression) {
 test("invitation text extraction finds the first valid URL inside surrounding message text", () => {
   const firstId = "A".repeat(43);
   const secondId = "B".repeat(43);
-  const input = `Привет! Вот моя ссылка: https://example.test/#contact=${firstId}. После неё текст и ещё одна https://example.test/#contact=${secondId}`;
+  const input = `Привет! Вот моя ссылка: https://example.test/#invitation=${firstId}. После неё текст и ещё одна https://example.test/#invitation=${secondId}`;
   const result = runInContext(extractSource, { decodePairwiseInvitationInput }, `extractPairwiseInvitationFromText(${JSON.stringify(input)})`);
   assert.equal(result.invitation_id, firstId);
 });
 
 test("invitation text extraction accepts http URLs and ignores surrounding text", () => {
   const invitationId = "C".repeat(43);
-  const input = `Скопируй приглашение: http://example.test/#contact=${invitationId} — спасибо!`;
+  const input = `Скопируй приглашение: http://example.test/#invitation=${invitationId} — спасибо!`;
   const result = runInContext(extractSource, { decodePairwiseInvitationInput }, `extractPairwiseInvitationFromText(${JSON.stringify(input)})`);
   assert.equal(result.invitation_id, invitationId);
 });
@@ -218,7 +218,7 @@ function makeValidateContext({ existingContact = null } = {}) {
       firstContactWelcome: { classList },
       contactInvitationEntry: { classList },
       qrStatus: {},
-      contactPackage: { value: "https://example.test/#contact=valid" },
+      contactPackage: { value: "https://example.test/#invitation=valid" },
       contactName: { value: "", focus: () => { ui.focused = true; } }
     },
     decodePairwiseInvitationInput: () => ({ invitation_id: "valid", display_name: "Контакт" }),
@@ -267,7 +267,7 @@ function makeImportContext({ contacts, latestContacts = contacts, redeemedContac
     contact: null,
     currentPairwiseInvitation: invitation,
     pendingRedeemedPairwiseContact: null,
-    els: { contactName: { value: name }, responseDisplayName: { value: "" }, contactPackage: { value: "https://example.test/#contact=payload" }, qrStatus: {},
+    els: { contactName: { value: name }, responseDisplayName: { value: "" }, contactPackage: { value: "https://example.test/#invitation=payload" }, qrStatus: {},
       contactList: { querySelectorAll: () => [{ dataset: { peer: ui.refreshedPeer } }] } },
     getCurrentSignalingIdentity: async () => ({}),
     decodePairwiseInvitationInput: () => invitation,
