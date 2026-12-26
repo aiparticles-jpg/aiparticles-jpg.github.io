@@ -92,9 +92,9 @@ test("rectangular action styles share geometry and disabled contrast", async () 
   const css = await readFile(new URL("../css/style.css", import.meta.url), "utf8");
   assert.ok(css.includes(".button:not(.call-round-action):not(.invite-copy-inline){box-sizing:border-box;min-height:48px;width:100%;padding:12px 16px;"));
   assert.ok(css.includes(".button-primary:not(.call-round-action):not(.invite-copy-inline){min-height:52px;"));
-  assert.ok(css.includes(".button-primary:not(.call-round-action):disabled,.button-secondary:not(.call-round-action):disabled{"));
+  assert.ok(css.includes(".button-primary:not(.call-round-action):not(.invite-copy-inline):disabled,.button-secondary:not(.call-round-action):not(.invite-copy-inline):disabled{"));
   assert.ok(css.includes("opacity:1;cursor:not-allowed;"));
-  assert.ok(css.includes(".contact-package-actions .button:not(.call-round-action){width:auto;min-width:0;flex:1 1 0;"));
+  assert.ok(css.includes(".contact-package-actions .button:not(.call-round-action):not(.invite-copy-inline){width:auto;min-width:0;flex:1 1 0;"));
   assert.ok(css.includes(".button.log-copy-button:not(.call-round-action){width:auto;min-width:112px;"));
 });
 
