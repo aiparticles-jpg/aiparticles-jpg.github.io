@@ -708,6 +708,7 @@ try {
   // The callee must receive the real durable Inbox hello before accepting.
   await userB.page.locator("#answer-incoming").waitFor({ state: "visible", timeout: 12000 });
   console.log("PASS: User B received User A's authenticated incoming-call event.");
+  await screenshot(userB.page, "02-real-incoming-call-user-b");
   await userB.page.locator("#answer-incoming").click();
 
   // Both pages must construct real RTCPeerConnections and exchange SDP/ICE
@@ -721,6 +722,8 @@ try {
     userB.page.waitForFunction(() => window.__vlPeerConnections.some(pc => pc.connectionState === "connected"), null, { timeout: 12000 })
   ]);
   console.log("PASS: both real RTCPeerConnections reached connectionState=connected.");
+  await screenshot(userA.page, "03-real-active-call-user-a");
+  await screenshot(userB.page, "03-real-active-call-user-b");
 
   // Require actual bidirectional audio RTP, not merely a successful SDP exchange.
   async function waitForBidirectionalAudio(page, label) {
