@@ -77,7 +77,7 @@ async function captureBrowser(name, browserType) {
           if (speaker) {
             speaker.disabled = false;
             speaker.dataset.enabled = "false";
-            speaker.dataset.caption = "Динамик\\nвыключен";
+            speaker.dataset.caption = "Динамик\nвыключен";
             speaker.setAttribute("aria-pressed", "false");
             speaker.setAttribute("aria-label", "Динамик выключен");
           }
@@ -86,7 +86,7 @@ async function captureBrowser(name, browserType) {
           const mic = target.querySelector("#mic-toggle");
           if (mic) {
             mic.dataset.muted = "true";
-            mic.dataset.caption = "Микрофон\\nвыключен";
+            mic.dataset.caption = "Микрофон\nвыключен";
             mic.setAttribute("aria-pressed", "true");
             mic.setAttribute("aria-label", "Микрофон выключен");
           }
