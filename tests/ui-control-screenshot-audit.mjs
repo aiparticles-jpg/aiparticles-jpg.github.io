@@ -90,6 +90,14 @@ async function captureBrowser(name, browserType) {
             mic.setAttribute("aria-pressed", "true");
             mic.setAttribute("aria-label", "Микрофон выключен");
           }
+          const camera = target.querySelector("#camera-toggle");
+          if (camera) {
+            camera.disabled = false;
+            camera.dataset.enabled = "false";
+            camera.dataset.caption = "Камера\nвыключена";
+            camera.setAttribute("aria-pressed", "false");
+            camera.setAttribute("aria-label", "Камера выключена");
+          }
         }
         if (targetId === "invitation-screen") {
           const share = target.querySelector("#share-invite");
@@ -128,32 +136,39 @@ async function captureBrowser(name, browserType) {
           const pseudo = selector => getComputedStyle(document.querySelector(selector), "::after");
           const speaker = document.querySelector("#speaker-toggle");
           const mic = document.querySelector("#mic-toggle");
+          const camera = document.querySelector("#camera-toggle");
+          const style = el => ({ background: getComputedStyle(el).backgroundColor, color: getComputedStyle(el).color });
           return {
             dismissCaptionTop: pseudo("#dismiss-incoming").top,
             answerCaptionTop: pseudo("#answer-incoming").top,
             dismissCaptionLineHeight: pseudo("#dismiss-incoming").lineHeight,
             answerCaptionLineHeight: pseudo("#answer-incoming").lineHeight,
-            speakerBackground: getComputedStyle(speaker).backgroundColor,
-            speakerColor: getComputedStyle(speaker).color,
+            speaker: style(speaker),
+            mic: style(mic),
+            camera: style(camera),
             speakerOffIconDisplay: getComputedStyle(speaker.querySelector(".speaker-off-icon")).display,
-            micBackground: getComputedStyle(mic).backgroundColor,
-            micColor: getComputedStyle(mic).color
+            micOffIconDisplay: getComputedStyle(mic.querySelector(".mic-off-icon")).display,
+            cameraOffIconDisplay: getComputedStyle(camera.querySelector(".camera-off-icon")).display
           };
         });
         assert.equal(callVisuals.dismissCaptionTop, callVisuals.answerCaptionTop,
           name + ": Hide Call caption must share the Answer caption's vertical anchor");
         assert.equal(callVisuals.dismissCaptionLineHeight, callVisuals.answerCaptionLineHeight,
           name + ": Hide Call caption must share the Answer caption's line-height");
-        assert.equal(callVisuals.speakerBackground, "rgb(38, 54, 77)",
-          name + ": speaker-off button must use the muted background");
-        assert.equal(callVisuals.speakerColor, "rgb(145, 162, 187)",
-          name + ": speaker-off button must use muted foreground");
+        for (const [control, visuals] of Object.entries({
+          microphone: callVisuals.mic, speaker: callVisuals.speaker, camera: callVisuals.camera
+        })) {
+          assert.equal(visuals.background, "rgb(34, 48, 69)",
+            name + ": " + control + " off-toggle surface must use the shared subdued background");
+          assert.equal(visuals.color, "rgb(196, 207, 221)",
+            name + ": " + control + " off-toggle glyph must retain the same readable foreground");
+        }
         assert.equal(callVisuals.speakerOffIconDisplay, "block",
           name + ": speaker-off glyph must be visible");
-        assert.equal(callVisuals.micBackground, "rgb(38, 54, 77)",
-          name + ": microphone muted background must remain unchanged");
-        assert.equal(callVisuals.micColor, "rgb(196, 207, 221)",
-          name + ": microphone muted foreground must remain unchanged");
+        assert.equal(callVisuals.micOffIconDisplay, "block",
+          name + ": microphone-off glyph must be visible");
+        assert.equal(callVisuals.cameraOffIconDisplay, "block",
+          name + ": camera-off glyph must be visible");
       }
       if (id === "invitation-screen") {
         const inviteVisuals = await page.evaluate(() => {
