@@ -16,7 +16,7 @@ import { createDiagnosticEventQueue, DIAGNOSTIC_EVENT_QUEUE_LIMIT } from "./diag
 
 const $=id=>document.getElementById(id);
 const els={
- contactList:$("contacts-list"),appNotice:$("app-notice"),supabaseStatus:$("supabase-status"),renderStatus:$("render-status"),serviceWorkerStatus:$("service-worker-status"),webPushStatus:$("web-push-status"),profileDockButton:$("profile-dock-button"),profileDockLabel:$("profile-dock-label"),profileScreen:$("profile-screen"),profileScreenBack:$("profile-screen-back"),invitationScreen:$("invitation-screen"),invitationScreenBack:$("invitation-screen-back"),invitationScreenStatus:$("invitation-screen-status"),diagnosticDockButton:$("diagnostic-dock-button"),contactDiagnosticButton:$("contact-diagnostic-button"),contactDiagnosticsFooter:$("contact-diagnostics-footer"),debugMode:$("debug-mode"),diagnosticScreen:$("diagnostic-screen"),diagnosticScreenBack:$("diagnostic-screen-back"),diagnosticUploadStatus:$("diagnostic-upload-status"),addContactFab:$("add-contact-fab"),moreContactsScreen:$("more-contacts-screen"),moreContactsScreenBack:$("more-contacts-screen-back"),moreContactsAddByInvitation:$("more-contacts-add-by-invitation"),addByInvitationScreen:$("add-by-invitation-screen"),addByInvitationScreenBack:$("add-by-invitation-screen-back"),addContactScreen:$("add-contact-screen"),addContactScreenBack:$("add-contact-screen-back"),firstContactWelcome:$("first-contact-welcome"),contactListItems:$("contacts-list-items"),contactSearch:$("contact-search"),contactSearchClear:$("contact-search-clear"),contactListEmpty:$("contacts-list-empty"),contactsCount:$("contacts-count"),contactScreen:$("contact-screen"),contactScreenBack:$("contact-screen-back"),contactScreenHeader:$("contact-screen-header"),contactScreenHeaderPlaceholder:$("contact-screen-header-placeholder"),callScreen:$("call-screen"),callScreenAvatar:$("call-screen-avatar"),callScreenName:$("call-screen-name"),callScreenStatus:$("call-screen-status"),contactDiagnosticsPlaceholder:$("contact-diagnostics-placeholder"),contactScreenAvatar:$("contact-screen-avatar"),contactScreenName:$("contact-screen-name"),contactScreenCall:$("contact-screen-call"),callError:$("call-error-message"),answerIncoming:$("answer-incoming"),contactScreenMenu:$("contact-screen-menu"),openContactEdit:$("open-contact-edit"),openContactDelete:$("open-contact-delete"),contactEditScreen:$("contact-edit-screen"),contactEditScreenBack:$("contact-edit-screen-back"),contactDeleteScreen:$("contact-delete-screen"),contactDeleteScreenBack:$("contact-delete-screen-back"),contactDeleteName:$("contact-delete-name"),confirmDeleteContact:$("confirm-delete-contact"),cancelDeleteContact:$("cancel-delete-contact"),brandAbout:$("brand-about"),headerMenu:$("header-menu"),openAboutScreen:$("open-about-screen"),openSettingsScreen:$("open-settings-screen"),aboutScreen:$("about-screen"),aboutScreenBack:$("about-screen-back"),settingsScreen:$("settings-screen"),settingsScreenBack:$("settings-screen-back"),peer:$("peer-contact"),connect:$("connect"),dismissIncoming:$("dismiss-incoming"),rejectIncoming:$("reject-incoming"),contactEditTools:$("contact-edit-tools"),editContactName:$("edit-contact-name"),editContactNameStatus:$("edit-contact-name-status"),saveContactName:$("save-contact-name"),saveContactNameStatus:$("save-contact-name-status"),indicator:$("connection-indicator"),
+ contactList:$("contacts-list"),appNotice:$("app-notice"),supabaseStatus:$("supabase-status"),renderStatus:$("render-status"),serviceWorkerStatus:$("service-worker-status"),webPushStatus:$("web-push-status"),profileDockButton:$("profile-dock-button"),profileDockLabel:$("profile-dock-label"),profileScreen:$("profile-screen"),profileScreenBack:$("profile-screen-back"),invitationScreen:$("invitation-screen"),invitationScreenBack:$("invitation-screen-back"),invitationScreenStatus:$("invitation-screen-status"),diagnosticDockButton:$("diagnostic-dock-button"),contactDiagnosticButton:$("contact-diagnostic-button"),contactDiagnosticsFooter:$("contact-diagnostics-footer"),debugMode:$("debug-mode"),diagnosticScreen:$("diagnostic-screen"),diagnosticScreenBack:$("diagnostic-screen-back"),diagnosticUploadStatus:$("diagnostic-upload-status"),addContactFab:$("add-contact-fab"),moreContactsScreen:$("more-contacts-screen"),moreContactsScreenBack:$("more-contacts-screen-back"),moreContactsAddByInvitation:$("more-contacts-add-by-invitation"),moreContactsResponseDisplayNameSection:$("more-contacts-response-display-name-section"),moreContactsResponseDisplayName:$("more-contacts-response-display-name"),moreContactsSaveResponseDisplayName:$("more-contacts-save-response-display-name"),moreContactsSaveResponseDisplayNameLabel:$("more-contacts-save-response-display-name-label"),addByInvitationScreen:$("add-by-invitation-screen"),addByInvitationScreenBack:$("add-by-invitation-screen-back"),addContactScreen:$("add-contact-screen"),addContactScreenBack:$("add-contact-screen-back"),firstContactWelcome:$("first-contact-welcome"),contactListItems:$("contacts-list-items"),contactSearch:$("contact-search"),contactSearchClear:$("contact-search-clear"),contactListEmpty:$("contacts-list-empty"),contactsCount:$("contacts-count"),contactScreen:$("contact-screen"),contactScreenBack:$("contact-screen-back"),contactScreenHeader:$("contact-screen-header"),contactScreenHeaderPlaceholder:$("contact-screen-header-placeholder"),callScreen:$("call-screen"),callScreenAvatar:$("call-screen-avatar"),callScreenName:$("call-screen-name"),callScreenStatus:$("call-screen-status"),contactDiagnosticsPlaceholder:$("contact-diagnostics-placeholder"),contactScreenAvatar:$("contact-screen-avatar"),contactScreenName:$("contact-screen-name"),contactScreenCall:$("contact-screen-call"),callError:$("call-error-message"),answerIncoming:$("answer-incoming"),contactScreenMenu:$("contact-screen-menu"),openContactEdit:$("open-contact-edit"),openContactDelete:$("open-contact-delete"),contactEditScreen:$("contact-edit-screen"),contactEditScreenBack:$("contact-edit-screen-back"),contactDeleteScreen:$("contact-delete-screen"),contactDeleteScreenBack:$("contact-delete-screen-back"),contactDeleteName:$("contact-delete-name"),confirmDeleteContact:$("confirm-delete-contact"),cancelDeleteContact:$("cancel-delete-contact"),brandAbout:$("brand-about"),headerMenu:$("header-menu"),openAboutScreen:$("open-about-screen"),openSettingsScreen:$("open-settings-screen"),aboutScreen:$("about-screen"),aboutScreenBack:$("about-screen-back"),settingsScreen:$("settings-screen"),settingsScreenBack:$("settings-screen-back"),peer:$("peer-contact"),connect:$("connect"),dismissIncoming:$("dismiss-incoming"),rejectIncoming:$("reject-incoming"),contactEditTools:$("contact-edit-tools"),editContactName:$("edit-contact-name"),editContactNameStatus:$("edit-contact-name-status"),saveContactName:$("save-contact-name"),saveContactNameStatus:$("save-contact-name-status"),indicator:$("connection-indicator"),
  statusIcon:$("status-icon"),statusTitle:$("status-title"),statusText:$("status-text"),
  transport:$("transport-label"),tcp:$("tcp-fallback"),hangup:$("hangup"),micToggle:$("mic-toggle"),speakerToggle:$("speaker-toggle"),cameraToggle:$("camera-toggle"),cameraSwitch:$("camera-switch"),
  audio:$("remote-audio"),remoteVideo:$("remote-video"),localVideo:$("local-video"),callVideoStage:$("call-video-stage"),remoteVideoPlaceholder:$("remote-video-placeholder"),pilot:$("diagnostic-pilot"),cameraPilot:$("diagnostic-camera-pilot"),error:$("error-message"),debugLog:$("debug-log"),swDebugLog:$("sw-debug-log"),
@@ -2005,6 +2005,35 @@ let responseDisplayNameWasPresent=false;
 function updateSaveResponseDisplayNameOption(){const hasName=!!els.responseDisplayName.value.trim();els.saveResponseDisplayNameLabel.classList.toggle("hidden",!hasName);els.saveResponseDisplayName.disabled=!hasName;if(hasName&&!responseDisplayNameWasPresent)els.saveResponseDisplayName.checked=true;if(!hasName)els.saveResponseDisplayName.checked=false;responseDisplayNameWasPresent=hasName;}
  els.responseDisplayName.addEventListener("input",updateSaveResponseDisplayNameOption);
  updateSaveResponseDisplayNameOption();
+let moreContactsResponseDisplayNameWasPresent=false;
+function updateMoreContactsSaveResponseDisplayNameOption(){
+ const hasName=!!els.moreContactsResponseDisplayName.value.trim();
+ els.moreContactsSaveResponseDisplayNameLabel.classList.toggle("hidden",!hasName);
+ els.moreContactsSaveResponseDisplayName.disabled=!hasName;
+ if(hasName&&!moreContactsResponseDisplayNameWasPresent)els.moreContactsSaveResponseDisplayName.checked=true;
+ if(!hasName)els.moreContactsSaveResponseDisplayName.checked=false;
+ moreContactsResponseDisplayNameWasPresent=hasName;
+}
+function persistMoreContactsResponseDisplayNameIfEnabled(){
+ const value=String(els.moreContactsResponseDisplayName.value||"").trim().slice(0,40);
+ if(!els.moreContactsSaveResponseDisplayName.checked||!value)return;
+ els.profileDisplayName.value=value;
+ persistProfileDisplayName();
+}
+function updateMoreContactsResponseDisplayNameSection(){
+ const profileName=getProfileDisplayName();
+ els.moreContactsResponseDisplayNameSection.classList.toggle("hidden",!!profileName);
+ if(profileName){
+  els.moreContactsResponseDisplayName.value="";
+  els.moreContactsSaveResponseDisplayName.checked=false;
+  updateMoreContactsSaveResponseDisplayNameOption();
+ }
+}
+els.moreContactsResponseDisplayName.addEventListener("input",()=>{
+ updateMoreContactsSaveResponseDisplayNameOption();
+ persistMoreContactsResponseDisplayNameIfEnabled();
+});
+els.moreContactsSaveResponseDisplayName.addEventListener("change",persistMoreContactsResponseDisplayNameIfEnabled);
 els.importContact.addEventListener("click",()=>{void importContactFromInput()});
 updateImportContactButton();
 let currentInvitationShareContent="";
@@ -2369,6 +2398,7 @@ function updateResponseDisplayNameSection(){
 }
 function openMoreContactsScreen(){
  clearError();
+ updateMoreContactsResponseDisplayNameSection();
  els.addByInvitationScreen.classList.add("hidden");
  els.addContactScreen.classList.add("hidden");
  els.moreContactsScreen.classList.remove("hidden");
