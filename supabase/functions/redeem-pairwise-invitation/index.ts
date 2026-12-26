@@ -40,7 +40,8 @@ Deno.serve(async req=>{
   return json({ok:false,error:"invitation_invalid_or_already_used"},409);
  const invitationPayload=prepared.invitation_payload;
  if(!invitationPayload||typeof invitationPayload!=="object"||Array.isArray(invitationPayload)||
-    typeof prepared.owner_id!=="string"||!uuid.test(prepared.owner_id))
+    typeof prepared.owner_id!=="string"||!uuid.test(prepared.owner_id)||
+    typeof invitationPayload.creator_public_key!=="string"||! /^[A-Za-z0-9_-]{342}$/.test(invitationPayload.creator_public_key))
   return json({ok:false,error:"invalid_invitation_payload"},500);
  const encryptedPushTarget=invitationPayload.encrypted_push_target??null;
  if(encryptedPushTarget!==null&&(typeof encryptedPushTarget!=="string"||!/^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{70}$/.test(encryptedPushTarget)))
@@ -53,6 +54,10 @@ Deno.serve(async req=>{
  if(!row||!surrogate.test(row.contact_surrogate)||!surrogate.test(row.redeemer_surrogate_for_owner)||row.owner_id!==prepared.owner_id||
     typeof row.local_is_canonical_a!=="boolean"||typeof row.pair_created!=="boolean")
   return json({ok:false,error:"invitation_invalid_or_already_used"},409);
+ const redeemedPayload=row.invitation_payload;
+ if(!redeemedPayload||typeof redeemedPayload!=="object"||Array.isArray(redeemedPayload)||
+    redeemedPayload.creator_public_key!==invitationPayload.creator_public_key)
+  return json({ok:false,error:"invalid_invitation_payload"},500);
  let permissionCiphertext:string|null=null;
  if(row.pair_created&&encryptedPushTarget!==null){
   try{
@@ -61,5 +66,5 @@ Deno.serve(async req=>{
    // Contact redemption is independent of optional push permission issuance.
   }
  }
- return json({ok:true,contact_surrogate:row.contact_surrogate,local_is_canonical_a:row.local_is_canonical_a,pair_created:row.pair_created,permission_ciphertext:permissionCiphertext});
+ return json({ok:true,contact_surrogate:row.contact_surrogate,local_is_canonical_a:row.local_is_canonical_a,pair_created:row.pair_created,permission_ciphertext:permissionCiphertext,creator_public_key:redeemedPayload.creator_public_key});
 });
