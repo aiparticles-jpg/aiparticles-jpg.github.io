@@ -16,7 +16,7 @@ import { createDiagnosticEventQueue, DIAGNOSTIC_EVENT_QUEUE_LIMIT } from "./diag
 
 const $=id=>document.getElementById(id);
 const els={
- contactList:$("contacts-list"),appNotice:$("app-notice"),supabaseStatus:$("supabase-status"),renderStatus:$("render-status"),serviceWorkerStatus:$("service-worker-status"),webPushStatus:$("web-push-status"),profileDockButton:$("profile-dock-button"),profileDockLabel:$("profile-dock-label"),profileScreen:$("profile-screen"),profileScreenBack:$("profile-screen-back"),invitationScreen:$("invitation-screen"),invitationScreenBack:$("invitation-screen-back"),invitationScreenStatus:$("invitation-screen-status"),diagnosticDockButton:$("diagnostic-dock-button"),contactDiagnosticButton:$("contact-diagnostic-button"),contactDiagnosticsFooter:$("contact-diagnostics-footer"),debugMode:$("debug-mode"),diagnosticScreen:$("diagnostic-screen"),diagnosticScreenBack:$("diagnostic-screen-back"),diagnosticUploadStatus:$("diagnostic-upload-status"),addContactFab:$("add-contact-fab"),moreContactsScreen:$("more-contacts-screen"),moreContactsScreenBack:$("more-contacts-screen-back"),moreContactsAddByInvitation:$("more-contacts-add-by-invitation"),moreContactsResponseDisplayNameSection:$("more-contacts-response-display-name-section"),moreContactsResponseDisplayName:$("more-contacts-response-display-name"),moreContactsSaveResponseDisplayName:$("more-contacts-save-response-display-name"),moreContactsSaveResponseDisplayNameLabel:$("more-contacts-save-response-display-name-label"),addByInvitationScreen:$("add-by-invitation-screen"),addByInvitationScreenBack:$("add-by-invitation-screen-back"),addContactScreen:$("add-contact-screen"),addContactScreenBack:$("add-contact-screen-back"),firstContactWelcome:$("first-contact-welcome"),contactListItems:$("contacts-list-items"),contactSearch:$("contact-search"),contactSearchClear:$("contact-search-clear"),contactListEmpty:$("contacts-list-empty"),contactsCount:$("contacts-count"),contactScreen:$("contact-screen"),contactScreenBack:$("contact-screen-back"),contactScreenHeader:$("contact-screen-header"),contactScreenHeaderPlaceholder:$("contact-screen-header-placeholder"),callScreen:$("call-screen"),callScreenAvatar:$("call-screen-avatar"),callScreenName:$("call-screen-name"),callScreenStatus:$("call-screen-status"),contactDiagnosticsPlaceholder:$("contact-diagnostics-placeholder"),contactScreenAvatar:$("contact-screen-avatar"),contactScreenName:$("contact-screen-name"),contactScreenCall:$("contact-screen-call"),callError:$("call-error-message"),answerIncoming:$("answer-incoming"),contactScreenMenu:$("contact-screen-menu"),openContactEdit:$("open-contact-edit"),openContactDelete:$("open-contact-delete"),contactEditScreen:$("contact-edit-screen"),contactEditScreenBack:$("contact-edit-screen-back"),contactDeleteScreen:$("contact-delete-screen"),contactDeleteScreenBack:$("contact-delete-screen-back"),contactDeleteName:$("contact-delete-name"),confirmDeleteContact:$("confirm-delete-contact"),cancelDeleteContact:$("cancel-delete-contact"),brandAbout:$("brand-about"),headerMenu:$("header-menu"),openAboutScreen:$("open-about-screen"),openSettingsScreen:$("open-settings-screen"),aboutScreen:$("about-screen"),aboutScreenBack:$("about-screen-back"),settingsScreen:$("settings-screen"),settingsScreenBack:$("settings-screen-back"),peer:$("peer-contact"),connect:$("connect"),dismissIncoming:$("dismiss-incoming"),rejectIncoming:$("reject-incoming"),contactEditTools:$("contact-edit-tools"),editContactName:$("edit-contact-name"),editContactNameStatus:$("edit-contact-name-status"),saveContactName:$("save-contact-name"),saveContactNameStatus:$("save-contact-name-status"),indicator:$("connection-indicator"),
+ contactList:$("contacts-list"),appNotice:$("app-notice"),supabaseStatus:$("supabase-status"),renderStatus:$("render-status"),serviceWorkerStatus:$("service-worker-status"),webPushStatus:$("web-push-status"),profileDockButton:$("profile-dock-button"),profileDockLabel:$("profile-dock-label"),profileScreen:$("profile-screen"),profileScreenBack:$("profile-screen-back"),invitationScreen:$("invitation-screen"),invitationScreenBack:$("invitation-screen-back"),invitationScreenStatus:$("invitation-screen-status"),diagnosticDockButton:$("diagnostic-dock-button"),contactDiagnosticButton:$("contact-diagnostic-button"),contactDiagnosticsFooter:$("contact-diagnostics-footer"),debugMode:$("debug-mode"),diagnosticScreen:$("diagnostic-screen"),diagnosticScreenBack:$("diagnostic-screen-back"),diagnosticUploadStatus:$("diagnostic-upload-status"),addContactFab:$("add-contact-fab"),moreContactsScreen:$("more-contacts-screen"),moreContactsScreenBack:$("more-contacts-screen-back"),moreContactsCreateInvite:$("more-contacts-create-invite"),moreContactsInvitationStatus:$("more-contacts-invitation-status"),moreContactsContactName:$("more-contacts-contact-name"),moreContactsAddByInvitation:$("more-contacts-add-by-invitation"),moreContactsResponseDisplayNameSection:$("more-contacts-response-display-name-section"),moreContactsResponseDisplayName:$("more-contacts-response-display-name"),moreContactsSaveResponseDisplayName:$("more-contacts-save-response-display-name"),moreContactsSaveResponseDisplayNameLabel:$("more-contacts-save-response-display-name-label"),addByInvitationScreen:$("add-by-invitation-screen"),addByInvitationScreenBack:$("add-by-invitation-screen-back"),addContactScreen:$("add-contact-screen"),addContactScreenBack:$("add-contact-screen-back"),firstContactWelcome:$("first-contact-welcome"),contactListItems:$("contacts-list-items"),contactSearch:$("contact-search"),contactSearchClear:$("contact-search-clear"),contactListEmpty:$("contacts-list-empty"),contactsCount:$("contacts-count"),contactScreen:$("contact-screen"),contactScreenBack:$("contact-screen-back"),contactScreenHeader:$("contact-screen-header"),contactScreenHeaderPlaceholder:$("contact-screen-header-placeholder"),callScreen:$("call-screen"),callScreenAvatar:$("call-screen-avatar"),callScreenName:$("call-screen-name"),callScreenStatus:$("call-screen-status"),contactDiagnosticsPlaceholder:$("contact-diagnostics-placeholder"),contactScreenAvatar:$("contact-screen-avatar"),contactScreenName:$("contact-screen-name"),contactScreenCall:$("contact-screen-call"),callError:$("call-error-message"),answerIncoming:$("answer-incoming"),contactScreenMenu:$("contact-screen-menu"),openContactEdit:$("open-contact-edit"),openContactDelete:$("open-contact-delete"),contactEditScreen:$("contact-edit-screen"),contactEditScreenBack:$("contact-edit-screen-back"),contactDeleteScreen:$("contact-delete-screen"),contactDeleteScreenBack:$("contact-delete-screen-back"),contactDeleteName:$("contact-delete-name"),confirmDeleteContact:$("confirm-delete-contact"),cancelDeleteContact:$("cancel-delete-contact"),brandAbout:$("brand-about"),headerMenu:$("header-menu"),openAboutScreen:$("open-about-screen"),openSettingsScreen:$("open-settings-screen"),aboutScreen:$("about-screen"),aboutScreenBack:$("about-screen-back"),settingsScreen:$("settings-screen"),settingsScreenBack:$("settings-screen-back"),peer:$("peer-contact"),connect:$("connect"),dismissIncoming:$("dismiss-incoming"),rejectIncoming:$("reject-incoming"),contactEditTools:$("contact-edit-tools"),editContactName:$("edit-contact-name"),editContactNameStatus:$("edit-contact-name-status"),saveContactName:$("save-contact-name"),saveContactNameStatus:$("save-contact-name-status"),indicator:$("connection-indicator"),
  statusIcon:$("status-icon"),statusTitle:$("status-title"),statusText:$("status-text"),
  transport:$("transport-label"),tcp:$("tcp-fallback"),hangup:$("hangup"),micToggle:$("mic-toggle"),speakerToggle:$("speaker-toggle"),cameraToggle:$("camera-toggle"),cameraSwitch:$("camera-switch"),
  audio:$("remote-audio"),remoteVideo:$("remote-video"),localVideo:$("local-video"),callVideoStage:$("call-video-stage"),remoteVideoPlaceholder:$("remote-video-placeholder"),pilot:$("diagnostic-pilot"),cameraPilot:$("diagnostic-camera-pilot"),error:$("error-message"),debugLog:$("debug-log"),swDebugLog:$("sw-debug-log"),
@@ -1295,11 +1295,18 @@ function createContactInvitation(options={}){
  profileInvitationCreationQueue=promise.catch(()=>false);
  return promise;
 }
-async function createContactInvitationNow({expectedRevision=null}={}){
- const profileRevision=profileInviteRevision,displayName=getProfileDisplayName(),inviteContactName=getInviteContactName();
- els.createInvite.disabled=true;els.createInvite.setAttribute("aria-busy","true");
- els.profileDisplayName.disabled=true;els.inviteContactName.disabled=true;
- setInlineStatus(els.inviteStatus,"Создаём одноразовое pairwise-приглашение…");clearError();
+async function createContactInvitationNow({expectedRevision=null,source="profile"}={}){
+ const isMoreContacts=source==="more-contacts";
+ const profileRevision=profileInviteRevision,profileNameAtStart=getProfileDisplayName();
+ const responseName=isMoreContacts?String(els.moreContactsResponseDisplayName.value||"").trim().slice(0,40):"";
+ const displayName=isMoreContacts?(profileNameAtStart||responseName):profileNameAtStart;
+ const inviteContactName=isMoreContacts?String(els.moreContactsContactName.value||"").trim().slice(0,40):getInviteContactName();
+ const createButton=isMoreContacts?els.moreContactsCreateInvite:els.createInvite;
+ const statusElement=isMoreContacts?els.moreContactsInvitationStatus:els.inviteStatus;
+ createButton.disabled=true;createButton.setAttribute("aria-busy","true");
+ if(isMoreContacts){els.moreContactsContactName.disabled=true;els.moreContactsResponseDisplayName.disabled=true;els.moreContactsSaveResponseDisplayName.disabled=true;}
+ else{els.profileDisplayName.disabled=true;els.inviteContactName.disabled=true;}
+ setInlineStatus(statusElement,"Создаём одноразовое pairwise-приглашение…");clearError();
  try{
   
   const subscriptionId=("Notification" in window&&Notification.permission==="granted")?await getOneSignalSubscriptionId():null;
@@ -1313,18 +1320,25 @@ async function createContactInvitationNow({expectedRevision=null}={}){
   // after the server confirms that redemption created the link.
   await saveIssuedPairwiseInvitation(invitationPackage.invitation_id,inviteContactName||undefined,invitationPackage.creator_key_material);
   const url=encodePairwiseInvitationUrl(window.location.origin+window.location.pathname,invitationPackage);
-  const isCurrentRevision=()=>profileRevision===profileInviteRevision&&displayName===getProfileDisplayName()&&inviteContactName===getInviteContactName()&&(expectedRevision===null||expectedRevision===profileInviteRevision);
+  const isCurrentRevision=()=>isMoreContacts
+   ?profileRevision===profileInviteRevision&&profileNameAtStart===getProfileDisplayName()&&responseName===String(els.moreContactsResponseDisplayName.value||"").trim().slice(0,40)&&inviteContactName===String(els.moreContactsContactName.value||"").trim().slice(0,40)
+   :profileRevision===profileInviteRevision&&displayName===getProfileDisplayName()&&inviteContactName===getInviteContactName()&&(expectedRevision===null||expectedRevision===profileInviteRevision);
   if(!isCurrentRevision())return false;
   await saveMyInvitation(url);
   els.inviteUrl.textContent=url;updateInviteCopyButton();els.inviteQr.replaceChildren();
   try{
    await ensureQrCodeLibrary();if(!isCurrentRevision())return false;
    new window.QRCode(els.inviteQr,{text:url,width:220,height:220,colorDark:"#101827",colorLight:"#ffffff",correctLevel:window.QRCode.CorrectLevel.M});
-   setInlineStatus(els.inviteStatus,"");
+   setInlineStatus(statusElement,"");
   }catch(qrError){setInlineStatus(els.invitationScreenStatus,"Ссылка создана. QR-код пока недоступен: "+(qrError.message||String(qrError)),true)}
+  if(isMoreContacts&&responseName&&els.moreContactsSaveResponseDisplayName.checked&&!profileNameAtStart){els.profileDisplayName.value=responseName;persistProfileDisplayName();updateMoreContactsResponseDisplayNameSection();}
   debug("Создано одноразовое pairwise v2 приглашение; ожидается погашение получателем.");return true;
- }catch(error){setInlineStatus(els.inviteStatus,"Приглашение не создано. "+(error.message||String(error)),true);return false}
- finally{els.createInvite.disabled=false;els.createInvite.removeAttribute("aria-busy");els.profileDisplayName.disabled=false;els.inviteContactName.disabled=false}
+ }catch(error){setInlineStatus(statusElement,"Приглашение не создано. "+(error.message||String(error)),true);return false}
+ finally{
+  createButton.disabled=false;createButton.removeAttribute("aria-busy");
+  if(isMoreContacts){els.moreContactsContactName.disabled=false;els.moreContactsResponseDisplayName.disabled=false;els.moreContactsSaveResponseDisplayName.disabled=!els.moreContactsResponseDisplayName.value.trim();}
+  else{els.profileDisplayName.disabled=false;els.inviteContactName.disabled=false;}
+ }
 }
 function updateInviteCopyButton(){
  els.copyInviteInline.disabled=!els.inviteUrl.textContent.trim();
@@ -2027,14 +2041,15 @@ els.moreContactsResponseDisplayName.addEventListener("input",updateMoreContactsS
 els.importContact.addEventListener("click",()=>{void importContactFromInput()});
 updateImportContactButton();
 let currentInvitationShareContent="";
-async function handleCreateInvitationClick(){
+let invitationReturnTarget="profile";
+async function handleCreateInvitationClick(source="profile"){
  currentInvitationShareContent="";els.shareInvite.disabled=true;
  await requestPushPermissionForAction("create_invitation");
- clearInlineStatus(els.inviteStatus);
- clearInlineStatus(els.invitationScreenStatus);
- const created=await createContactInvitation({expectedRevision:profileInviteRevision});
+ clearInlineStatus(els.inviteStatus);clearInlineStatus(els.moreContactsInvitationStatus);clearInlineStatus(els.invitationScreenStatus);
+ const created=await createContactInvitation({expectedRevision:profileInviteRevision,source});
  if(!created)return;
- els.profileScreen.classList.add("hidden");
+ invitationReturnTarget=source;
+ (source==="more-contacts"?els.moreContactsScreen:els.profileScreen).classList.add("hidden");
  els.invitationScreen.classList.remove("hidden");
  syncContactScreenOpenClass();
  els.invitationScreenBack.focus();
@@ -2100,7 +2115,8 @@ async function handleEnablePushClick(){
  }finally{els.enablePush.disabled=false;}
 }
 els.enablePush?.addEventListener("click",handleEnablePushClick);
-els.createInvite.addEventListener("click",handleCreateInvitationClick);
+els.createInvite.addEventListener("click",()=>handleCreateInvitationClick("profile"));
+els.moreContactsCreateInvite.addEventListener("click",()=>handleCreateInvitationClick("more-contacts"));
 els.shareInvite.addEventListener("click",handleShareInvitationClick);
 function openProfileScreen(){
  updateInvitePushHint();
@@ -2123,7 +2139,8 @@ async function closeInvitationScreen(){
  const issuedUrl=els.inviteUrl.textContent.trim();
  currentInvitationShareContent="";els.shareInvite.disabled=true;
  els.invitationScreen.classList.add("hidden");
- els.profileScreen.classList.remove("hidden");
+ if(invitationReturnTarget==="more-contacts")els.moreContactsScreen.classList.remove("hidden");
+ else els.profileScreen.classList.remove("hidden");
  els.inviteContactName.value="";
  els.inviteUrl.textContent="";
  els.inviteQr.replaceChildren();
@@ -2131,7 +2148,8 @@ async function closeInvitationScreen(){
  updateInviteUrlLabel();
  updateInviteCopyButton();
  syncContactScreenOpenClass();
- els.profileScreenBack.focus();
+ if(invitationReturnTarget==="more-contacts")els.moreContactsCreateInvite.focus();
+ else els.profileScreenBack.focus();
  if(issuedUrl){
   try{await clearMyInvitation(issuedUrl)}catch(error){debug("Не удалось очистить указатель приглашения: "+(error.message||String(error)))}
  }
