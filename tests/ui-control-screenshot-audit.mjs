@@ -144,7 +144,7 @@ async function captureBrowser(name, browserType) {
             buttonStatus: !!document.querySelector("#save-contact-name-status")
           };
         });
-        assert.equal(editGap.gap,10,name+": Edit Contact input-to-button gap must be 10px like Add Contact");
+        assert.equal(editGap.gap,9,name+": Edit Contact input-to-button gap must match the 9px Add Contact row gap");
         assert.equal(editGap.fieldStatus,true,name+": Edit Contact needs an inline field validation message");
         assert.equal(editGap.buttonStatus,true,name+": Edit Contact needs an inline save error message");
       }
