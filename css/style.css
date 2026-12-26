@@ -754,7 +754,7 @@ body.call-screen-open{overflow:hidden}
 }
 .call-screen-stage .contact-call-actions #dismiss-incoming.call-dismiss-action:hover:not(:disabled){background:#435873}
 .call-screen-stage .contact-call-actions #dismiss-incoming.call-dismiss-action::after{
- position:absolute;top:78px;left:50%;transform:translateX(-50%);
+ position:absolute;top:76px;left:50%;transform:translateX(-50%);
  color:var(--text);font-size:12px;font-weight:600;white-space:nowrap;
  content:attr(aria-label);
 }
