@@ -222,6 +222,7 @@ function makeValidateContext({ existingContact = null } = {}) {
       contactName: { value: "", focus: () => { ui.focused = true; } }
     },
     decodePairwiseInvitationInput: () => ({ invitation_id: "valid", display_name: "Контакт" }),
+    extractPairwiseInvitationFromText: () => ({ invitation_id: "valid", display_name: "Контакт" }),
     updateImportContactButton: () => {},
     updateResponseDisplayNameSection: () => {},
     clearInlineStatus: () => {},
