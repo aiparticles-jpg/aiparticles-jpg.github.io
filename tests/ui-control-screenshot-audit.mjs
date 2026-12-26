@@ -85,6 +85,7 @@ async function captureBrowser(name, browserType) {
           // reuse speaker assertions for the microphone.
           const mic = target.querySelector("#mic-toggle");
           if (mic) {
+            mic.disabled = false;
             mic.dataset.muted = "true";
             mic.dataset.caption = "Микрофон\nвыключен";
             mic.setAttribute("aria-pressed", "true");
