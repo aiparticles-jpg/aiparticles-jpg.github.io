@@ -156,3 +156,25 @@ test("checked invitation-name option persists the response name into the local p
   assert.match(importFunction, /els\.responseDisplayName\.value\s*\|\|\s*getProfileDisplayName\(\)/,
     "redemption must reuse an existing profile name when the optional response field is hidden");
 });
+
+
+test("Edit Contact allows saving the unchanged name and labels the action simply Save", async () => {
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+  const updateStart = app.indexOf("function updateCallButtons()");
+  const updateEnd = app.indexOf("function setBusy", updateStart);
+  assert.ok(updateStart >= 0 && updateEnd > updateStart, "contact action state updater must exist");
+  const updateFunction = app.slice(updateStart, updateEnd);
+  assert.doesNotMatch(updateFunction, /editContactName\.value\.trim\(\)===originalEditContactName/,
+    "unchanged contact name must not disable Save");
+  assert.match(html, /id="save-contact-name"[\s\S]{0,600}<span class="button-label">Сохранить<\/span>/,
+    "Edit Contact action must be labelled Сохранить");
+});
+
+test("incoming call hide caption shares the same vertical caption offset as answer and reject", async () => {
+  const css = await readFile(new URL("../css/style.css", import.meta.url), "utf8");
+  const caption = css.match(/#dismiss-incoming\.call-dismiss-action::after\s*\{([^}]+)\}/);
+  assert.ok(caption, "incoming-call hide caption rule must exist");
+  assert.match(caption[1], /top:\s*76px/,
+    "Скрыть звонок caption must align with the shared 76px call-action caption offset");
+});
