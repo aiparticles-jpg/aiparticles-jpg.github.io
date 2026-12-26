@@ -29,7 +29,8 @@ try {
         data: options.body.preview
           ? { ok: true, contact_surrogate: null }
           : { ok: true, contact_surrogate: "0123456789abcdef",
-              local_is_canonical_a: false, pair_created: true },
+              local_is_canonical_a: false, pair_created: true,
+              creator_public_key: invitation.creator_key_material.compactPublicKey },
         error: null
       }) }
     };
@@ -38,7 +39,7 @@ try {
     );
     const initialState = {
       bootstrapIsActive: redeemed.current_outgoing_secret === invitation.invitation_id,
-      peerPublicKeyPresent: redeemed.peer_rsa_public_key === invitation.creator_key_material.publicKey,
+      peerPublicKeyPresent: redeemed.peer_rsa_public_key === invitation.creator_key_material.compactPublicKey,
       noPrematurePendingRotation: !redeemed.pending_rotation_header &&
         !redeemed.pending_rotation_secret && !redeemed.own_rsa_private_key
     };
