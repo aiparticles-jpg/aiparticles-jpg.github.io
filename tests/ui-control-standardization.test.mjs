@@ -183,3 +183,12 @@ test("diagnostic refresh and copy controls are accessible icon-only square butto
   const css = await readFile(new URL("../css/style.css", import.meta.url), "utf8");
   assert.match(css, /\.button\.log-copy-button\.diagnostic-icon-button\{[^}]*width:40px[^}]*height:40px/s);
 });
+
+
+test("sticky primary form actions retain readable enabled and disabled fills", async () => {
+  const css = await readFile(new URL("../css/style.css", import.meta.url), "utf8");
+  assert.match(css, /#contact-edit-screen #save-contact-name\.button-primary\{[^}]*background:var\(--accent\)[^}]*color:#092019/s,
+    "the sticky Edit Contact action must retain its primary fill instead of the footer fade");
+  assert.match(css, /#contact-edit-screen #save-contact-name\.button-primary:disabled\{[^}]*background:#26364d[^}]*color:#c4cfdd[^}]*opacity:1/s,
+    "the disabled Edit Contact action must remain legible");
+});
