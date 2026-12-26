@@ -44,6 +44,9 @@ async function measure(name, browserType) {
     await page.locator("#add-contact-fab").evaluate(button => button.click());
     await page.locator("#more-contacts-screen").waitFor({ state: "visible", timeout: 10000 });
     assert.equal((await page.locator("#more-contacts-screen-title").textContent()).trim(), "Ещё контакты", name + ": landing title");
+    assert.equal((await page.locator('label[for="more-contacts-contact-name"]').textContent()).trim(), "Контакт в вашем списке", name + ": local contact-name label");
+    assert.equal(await page.locator("#more-contacts-contact-name").getAttribute("placeholder"), "Например, Иван", name + ": local contact-name placeholder");
+    assert.equal(await page.locator("#more-contacts-contact-name").getAttribute("maxlength"), "40", name + ": local contact-name length limit");
     await page.locator("#more-contacts-add-by-invitation").click();
     await page.locator("#add-by-invitation-screen").waitFor({ state: "visible", timeout: 10000 });
     assert.equal((await page.locator("#add-by-invitation-screen-title").textContent()).trim(), "Добавить по ссылке приглашению", name + ": invitation-entry title");
