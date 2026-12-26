@@ -80,3 +80,26 @@ The larger text in Firefox Android was caused by Firefox's automatic font-size s
 - Regression checks require both a meaningful SVG and visible label on every rectangular .button except circular call controls. The cross-browser screenshot audit also checks visible rectangular controls and equal Paste/QR widths.
 
 - Dynamic label changes must update only the dedicated label span. Paste/Clear and Scan/Stop states each have their own action-appropriate SVG, and browser tests verify both states without losing the icon.
+
+
+## Action classes and state semantics (2026-12-26)
+
+VoiceLink distinguishes an action's **purpose/class** from its **availability/state**. A primary action can be disabled while its prerequisites are missing; disabled is not a separate action class.
+
+- **Primary actions**: the main operation for the current screen or flow (for example, Add, Save, Create invitation, Share). Use the primary visual treatment, normally full available width, icon plus visible label. The Share action is primary on the generated-invitation screen, but stays disabled until a usable invitation URL exists and the browser supports Web Share.
+- **Secondary actions**: supporting navigation or utility operations (Back, Cancel, Paste, QR scan, refresh). Use the secondary treatment unless a compact diagnostic-only exception is explicitly documented.
+- **Danger actions**: destructive or potentially irreversible operations (for example, delete contact, reject call, hang up). Use the danger treatment; ordinary navigation and neutral menu actions must not inherit it.
+- **State toggles**: controls that switch a persistent on/off state (microphone, speaker, camera). Their visual state and `aria-pressed` must reflect the actual state, not merely whether the control is enabled. Disabled toggles must remain visually distinct from enabled toggles.
+- **One-shot actions**: commands that perform one operation and do not retain an on/off state (answer, dismiss incoming call, reject, hang up, switch camera). Do not model these as toggles.
+- **Icon-only diagnostic controls**: compact square icon buttons are permitted for the developer-facing Diagnostics screen only, where the action is unambiguous from its tooltip and accessible name. This exception does not weaken the icon-plus-visible-label rule for ordinary rectangular application actions.
+- **Status indicators**: information, not actions (for example, TCP audio unavailable). Render as non-interactive status content, never as a disabled button.
+
+Disabled state is orthogonal to all classes. A control is disabled whenever its required input/result is unavailable or the action cannot currently be performed. In particular, Share must not be enabled while the invitation is still being created or when no invitation URL is present.
+
+## Validation feedback placement (2026-12-26)
+
+Validation and parsing feedback for the invitation URL belongs immediately below the invitation textarea, before the Paste/QR actions or any later form fields. Keep camera/QR scanner progress and device feedback in the scanner status region; do not route URL syntax errors to a distant bottom-of-screen status paragraph.
+
+## Diagnostics compact controls (2026-12-26)
+
+The Diagnostics screen is a developer utility, not a primary user workflow. Its Refresh and Copy controls may be icon-only compact squares to preserve log/search space. They must retain explicit `aria-label` and `title` text, keyboard focus visibility, and disabled-state feedback. This is a scoped exception, not the default for application actions.
