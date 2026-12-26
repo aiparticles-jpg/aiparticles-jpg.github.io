@@ -233,6 +233,29 @@ async function measure(name, browserType) {
     assert.equal(editLayout.buttonStatus,true,name+": save-time duplicate-name status must exist");
     await page.screenshot({path:`${screenshotDir}/${name.toLowerCase()}-edit-contact.png`,fullPage:true,animations:"disabled"});
 
+    // Two real browser tabs race to save the same display name. Exactly one
+    // IndexedDB readwrite transaction may commit; the other must see the winner.
+    const secondTab=await context.newPage();
+    await secondTab.goto(baseURL,{waitUntil:"domcontentloaded",timeout:30000});
+    await secondTab.waitForFunction(()=>document.documentElement.dataset.voicelinkBooted==="true",{timeout:30000});
+    const raceStart=Date.now()+300;
+    const saveRace=(targetPage,surrogate)=>targetPage.evaluate(async ({start,surrogate})=>{
+      const store=await import("./js/local-store.js?v=93");
+      await store.initializeLocalStore();
+      await new Promise(resolve=>setTimeout(resolve,Math.max(0,start-Date.now())));
+      try{
+        await store.savePairwiseContact({contact_surrogate:surrogate,display_name:"Одно имя из двух вкладок"});
+        return "saved";
+      }catch(error){return error.message||String(error)}
+    },{start:raceStart,surrogate});
+    const raceResults=await Promise.all([
+      saveRace(page,"00000000000000a1"),
+      saveRace(secondTab,"00000000000000a2")
+    ]);
+    assert.deepEqual(raceResults.sort(),["pairwise_contact_name_conflict","saved"],
+      name+": simultaneous saves from two tabs must serialize and reject the duplicate name");
+    await secondTab.close();
+
     await context.close();
     return { browser: name, viewport, deviceScaleFactor: 2, fontDiagnostics, layoutDiagnostics, controls };
   } finally { await browser.close(); }
