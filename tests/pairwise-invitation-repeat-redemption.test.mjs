@@ -62,7 +62,7 @@ test("a new invitation creates a new pair and retains the first-message rotation
 });
 
 test("the atomic redemption race resolves to the existing local contact or reports missing local state", async () => {
-  const supabase = mockSupabase({ redemption: { data: { ok: true, contact_surrogate: alias(2), local_is_canonical_a: true, pair_created: false }, error: null } });
+  const supabase = mockSupabase({ redemption: { data: { ok: true, contact_surrogate: alias(2), local_is_canonical_a: true, pair_created: false, creator_public_key: creatorPublicKey }, error: null } });
   await assert.rejects(resolveRedeemedPairwiseContact(supabase, await invitation("R".repeat(43)), "Имя", []),
     /pairwise_existing_contact_local_state_missing/);
   assert.equal(supabase.calls.length, 2);
