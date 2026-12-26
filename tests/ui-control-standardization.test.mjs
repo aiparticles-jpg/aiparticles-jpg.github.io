@@ -138,3 +138,48 @@ test("dynamic Paste and QR scanner states preserve SVG icons and update only lab
   assert.match(app, /const label=els\.pasteContact\.querySelector\("\.button-label"\)/);
   assert.match(app, /const label=els\.scanQr\.querySelector\("\.button-label"\)/);
 });
+
+
+test("invitation validation feedback is directly below the invitation input", async () => {
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  const row = html.indexOf('class="contact-package-row"');
+  const status = html.indexOf('id="contact-package-status"');
+  const video = html.indexOf('id="qr-video"');
+  assert.ok(row >= 0 && status > row && video > status,
+    "the dedicated validation message must follow the invitation textarea/actions and precede the QR preview");
+  const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+  assert.match(app, /setInlineStatus\(els\.contactPackageStatus,error,true\)/,
+    "URL syntax validation must write beside the invitation field");
+  assert.match(app, /setInlineStatus\(els\.contactPackageStatus,formatPairwiseContactError/,
+    "invitation decoding errors must write beside the invitation field");
+});
+
+test("edit contact screen initializes the selected contact name before showing the form", async () => {
+  const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+  assert.match(app, /function openContactEditScreen\(\)\s*\{[\s\S]*?allContacts\.find\(contact=>contact\.user_id===els\.peer\.value\)[\s\S]*?els\.editContactName\.value=originalEditContactName[\s\S]*?els\.contactEditTools\.classList\.remove\("hidden"\)[\s\S]*?els\.contactEditScreen\.classList\.remove\("hidden"\)/,
+    "the edit form must be populated and visible for the selected local contact");
+});
+
+test("Share remains a primary action and cannot enable without a ready invitation URL", async () => {
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  const share = html.match(/<button id="share-invite"[^>]*>/)?.[0] || "";
+  assert.match(share, /button-primary/);
+  assert.match(share, /disabled/);
+  const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+  assert.match(app, /els\.shareInvite\.disabled=!value\|\|!currentInvitationShareContent\|\|typeof navigator\.share!=="function"/);
+  assert.match(app, /!els\.inviteUrl\.textContent\.trim\(\)/,
+    "the click handler must reject sharing when the invitation URL is absent");
+});
+
+test("diagnostic refresh and copy controls are accessible icon-only square buttons", async () => {
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  for (const id of ["copy-debug-log", "copy-sw-debug-log", "refresh-camera-devices"]) {
+    const button = html.match(new RegExp('<button id="' + id + '"[^>]*>[\\s\\S]*?<\\/button>'))?.[0] || "";
+    assert.match(button, /diagnostic-icon-button/);
+    assert.match(button, /aria-label=/);
+    assert.match(button, /title=/);
+    assert.doesNotMatch(button, /button-label/);
+  }
+  const css = await readFile(new URL("../css/style.css", import.meta.url), "utf8");
+  assert.match(css, /\.button\.log-copy-button\.diagnostic-icon-button\{[^}]*width:40px[^}]*height:40px/s);
+});
