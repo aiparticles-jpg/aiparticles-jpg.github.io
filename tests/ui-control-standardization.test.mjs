@@ -153,10 +153,10 @@ test("invitation validation feedback is directly below the invitation input", as
   assert.ok(field >= 0 && textarea > field && status > textarea && actions > status,
     "validation feedback must be immediately after the invitation textarea and before Paste/QR actions");
   const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
-  assert.match(app, /setInlineStatus\(els\.contactPackageStatus,error,true\)/,
-    "URL syntax validation must write beside the invitation field");
-  assert.match(app, /setInlineStatus\(els\.contactPackageStatus,formatPairwiseContactError/,
-    "invitation decoding errors must write beside the invitation field");
+  assert.match(app, /setInlineStatus\(els\.contactPackageStatus,error\?\.message==="invitation_link_not_found"\?/,
+    "missing invitation URLs must show the dedicated inline error beside the field");
+  assert.match(app, /setInlineStatus\(els\.contactPackageStatus,[\s\S]*?formatPairwiseContactError/,
+    "other invitation validation errors must write beside the invitation field");
 });
 
 test("edit contact screen initializes the selected contact name before showing the form", async () => {
