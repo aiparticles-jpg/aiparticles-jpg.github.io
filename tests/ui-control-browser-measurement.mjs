@@ -169,7 +169,7 @@ async function measure(name, browserType) {
     assert.ok(addButtonLayout.labelLeft >= addButtonLayout.iconRight,
       name + ": Add button label must follow the icon, not overlap it");
 
-    await page.screenshot({ path: `${screenshotDir}/${name.toLowerCase()}.png`, fullPage: true, animations: "disabled" });
+    await page.screenshot({ path: `${screenshotDir}/${name.toLowerCase()}-add-contact.png`, fullPage: true, animations: "disabled" });
     await context.close();
     return { browser: name, viewport, deviceScaleFactor: 2, fontDiagnostics, layoutDiagnostics, controls };
   } finally { await browser.close(); }

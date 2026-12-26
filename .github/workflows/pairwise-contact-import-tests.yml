@@ -64,7 +64,7 @@ jobs:
       - name: Install Chromium browser test dependencies
         run: |
           npm install --no-save playwright
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium firefox
 
       - name: Check application JavaScript syntax
         run: |
@@ -81,6 +81,25 @@ jobs:
 
       - name: Run complete repository test suite
         run: node --test tests/*.test.mjs
+
+      - name: Measure Add Contact controls in Chromium and Firefox
+        run: |
+          python3 -m http.server 4173 >/tmp/voicelink-ui-http.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:4173/ >/dev/null; then break; fi
+            sleep 1
+          done
+          VOICELINK_BASE_URL=http://127.0.0.1:4173/ SCREENSHOT_DIR=artifacts/ui-control node tests/ui-control-browser-measurement.mjs
+
+      - name: Upload cross-browser UI screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: voicelink-button-ui-screenshots
+          path: artifacts/ui-control/*.png
+          if-no-files-found: warn
 
       - name: Run contact import browser UI scenarios
         run: |
