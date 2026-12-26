@@ -46,11 +46,13 @@ Deno.serve(async req=>{
  const invitationHash=body?.invitation_hash;
  if(typeof invitationHash!=="string"||!/^[0-9a-f]{64}$/.test(invitationHash))
   return json({ok:false,error:"invalid_invitation_hash"},400);
+ const creatorPublicKey=body?.creator_public_key;
+ if(typeof creatorPublicKey!=="string"||! /^[A-Za-z0-9_-]{342}$/.test(creatorPublicKey))return json({ok:false,error:"invalid_creator_public_key"},400);
  const signedEncryptedPushTarget=body?.signed_encrypted_push_target??null;
  const encryptedPushTarget=signedEncryptedPushTarget===null?null:await extractVerifiedEncryptedPushTarget(signedEncryptedPushTarget,user.id);
  if(signedEncryptedPushTarget!==null&&!encryptedPushTarget)return json({ok:false,error:"invalid_signed_encrypted_push_target"},400);
- const invitationPayload=encryptedPushTarget===null?{}:{encrypted_push_target:encryptedPushTarget};
- if(new TextEncoder().encode(JSON.stringify(invitationPayload)).length>384)
+ const invitationPayload={creator_public_key:creatorPublicKey,...(encryptedPushTarget===null?{}:{encrypted_push_target:encryptedPushTarget})};
+ if(new TextEncoder().encode(JSON.stringify(invitationPayload)).length>512)
   return json({ok:false,error:"invitation_payload_too_large"},413);
  const admin=createClient(url,service,{auth:{persistSession:false}});
  const {error}=await admin.rpc("create_pairwise_invitation_with_payload_v1",{
