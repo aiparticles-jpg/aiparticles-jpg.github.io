@@ -120,13 +120,8 @@ async function measure(name, browserType) {
     });
     const controls = await readControls(initialSelectors);
     // Exercise the real invitation-input flow to reveal the name fields.
-    const invitation = {
-      version: "2026-12-25",
-      invitation_id: "A".repeat(43),
-      invitation_payload_ciphertext: "v1." + "B".repeat(16) + "." + "C".repeat(120)
-    };
-    const encoded = btoa(JSON.stringify(invitation)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/g, "");
-    await page.locator("#contact-package").fill("https://example.test/#contact=" + encoded);
+    const invitationId = "A".repeat(43);
+    await page.locator("#contact-package").fill("https://example.test/#contact=" + invitationId);
     await page.locator("#contact-invitation-details").waitFor({ state: "visible", timeout: 10000 });
     await page.locator("#contact-name").waitFor({ state: "visible", timeout: 10000 });
     await page.locator("#response-display-name").fill("Проверка");
@@ -176,7 +171,7 @@ async function measure(name, browserType) {
     await secondTab.waitForFunction(()=>document.documentElement.dataset.voicelinkBooted==="true",{timeout:30000});
     const raceStart=Date.now()+300;
     const saveRace=(targetPage,surrogate)=>targetPage.evaluate(async ({start,surrogate})=>{
-      const store=await import("./js/local-store.js?v=93");
+      const store=await import("./js/local-store.js?v=95");
       await store.initializeLocalStore();
       await new Promise(resolve=>setTimeout(resolve,Math.max(0,start-Date.now())));
       try{
