@@ -48,9 +48,14 @@ async function measure(name, browserType) {
     assert.equal(await page.locator("#more-contacts-response-display-name-section").isVisible(), true, name + ": sender-name block shown when profile is empty");
     assert.equal((await page.locator('label[for="more-contacts-response-display-name"]').textContent()).trim(), "Как вас увидит собеседник? (необязательно)", name + ": sender-name label");
     assert.equal((await page.locator("#more-contacts-save-response-display-name-label span").textContent()).trim(), "Сохранить как имя в вашем профиле", name + ": save-to-profile checkbox label");
-    await page.locator("#more-contacts-response-display-name").fill("Имя профиля");
+    await page.locator("#more-contacts-response-display-name").fill("Имя для собеседника");
     assert.equal(await page.locator("#more-contacts-save-response-display-name").isChecked(), true, name + ": save-to-profile checkbox is selected for entered name");
-    assert.equal(await page.evaluate(() => localStorage.getItem("vl.profileDisplayName.v1")), "Имя профиля", name + ": checked sender name is persisted to profile while typing");
+    assert.equal(await page.evaluate(() => localStorage.getItem("vl.profileDisplayName.v1")), null, name + ": sender name is not persisted to profile while typing");
+    await page.locator("#more-contacts-save-response-display-name").uncheck();
+    await page.locator("#more-contacts-response-display-name").fill("Другое имя");
+    assert.equal(await page.evaluate(() => localStorage.getItem("vl.profileDisplayName.v1")), null, name + ": sender name is not persisted when checkbox is unchecked");
+    await page.locator("#more-contacts-save-response-display-name").check();
+    assert.equal(await page.evaluate(() => localStorage.getItem("vl.profileDisplayName.v1")), null, name + ": checking save option does not persist profile name");
     await page.locator("#more-contacts-add-by-invitation").click();
     await page.locator("#add-by-invitation-screen").waitFor({ state: "visible", timeout: 10000 });
     await page.locator("#add-by-invitation-screen-back").click();
