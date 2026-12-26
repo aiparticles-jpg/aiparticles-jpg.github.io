@@ -163,6 +163,7 @@ async function measure(name, browserType) {
       name + ": Add button label must follow the icon, not overlap it");
 
     const contactActionGaps = await page.evaluate(() => {
+      document.querySelector("#response-display-name-section").classList.add("hidden");
       const screens = ["#add-contact-screen", "#contact-edit-screen", "#invitation-screen"];
       const showOnly = selector => {
         for (const screen of screens) document.querySelector(screen).classList.add("hidden");
@@ -187,6 +188,7 @@ async function measure(name, browserType) {
         name + ": " + flow + " field-to-action gap must be 10 CSS px, got " + measured);
     }
 
+    await page.evaluate(() => document.querySelector("#response-display-name-section").classList.add("hidden"));
     const captureScreen = async (screen, filename) => {
       await page.evaluate(({ screen }) => {
         for (const selector of ["#add-contact-screen", "#contact-edit-screen", "#invitation-screen"]) {
