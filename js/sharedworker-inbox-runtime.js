@@ -10,7 +10,7 @@ import {
   getPairwiseContact, commitPairwiseInboxProcessing,
   listPairwiseContactDeletionOperations, listPairwiseOutboxMessages
 } from "./local-store.js?v=95";
-import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=39";
+import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=40";
 import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=27";
 import { resolveUnlinkedPairwiseContactV2 } from "./pairwise-unlinked-contact-v2.mjs?v=5";
 import { applyPairwiseIncomingKeyTransition } from "./pairwise-key-state-v2.mjs?v=2";
