@@ -41,6 +41,10 @@ const surrogate = "0123456789abcdef";
 const permission = "v2." + "A".repeat(32) + "." + "B".repeat(86);
 const url = encodePairwiseInvitationUrl("https://example.test/voicelink/", invitation);
 assert.equal(new URL(url).protocol, "https:");
+assert.equal(new URL(url).hash.startsWith("#invitation="), true, "generated links use the invitation parameter");
+assert.equal(new URL(url).hash.includes("contact="), false, "generated links never use the legacy contact parameter");
+assert.throws(() => decodePairwiseInvitationInput(url.replace("#invitation=", "#contact=")), /invalid_invitation_link/,
+  "legacy contact parameter links are rejected");
 assert.deepEqual(decodePairwiseInvitationInput(url), {
   version: invitation.version,
   invitation_id: invitation.invitation_id,
