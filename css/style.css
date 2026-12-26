@@ -1468,11 +1468,12 @@ textarea {
   color: #91a2bb !important;
 }
 
-@media(max-width:360px){
+@media(max-width:420px){
+  /* Match the answer/reject captions, which move to 64px on compact screens. */
   .call-screen-stage .contact-call-actions #dismiss-incoming.call-dismiss-action::after {
     top: 64px !important;
     font-size: 10px !important;
-    line-height: 1.5 !important;
+    line-height: 1.15 !important;
   }
 }
 
