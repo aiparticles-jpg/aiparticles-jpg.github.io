@@ -15,11 +15,11 @@ This standard applies to native interactive controls used by the application: `b
 1. Use the loaded **DM Sans** family explicitly for all form controls. Do not rely on `system-ui` fallback selection for controls, because that can resolve to different platform fonts in Firefox and Chromium.
 2. Keep the existing per-component font sizes, weights, and spacing as the design source of truth. The normalization layer must not globally replace those values or enlarge/shrink the interface.
 3. Normalize font rendering inputs shared by controls: `font-family`, `font-kerning`, `font-synthesis`, and `letter-spacing`.
-4. Preserve the existing explicit control sizing and box model (`box-sizing: border-box`), including the 42px minimum select height, existing input padding, and custom 18px checkbox. The narrow-screen Paste/QR row is the one intentional exception: its buttons may grow vertically to wrap long labels while keeping equal widths.
+4. Preserve the existing explicit control sizing and box model (`box-sizing: border-box`), including the 42px minimum select height, existing input padding, and custom 18px checkbox. The Paste/QR action pair uses equal-width columns at every viewport. Its labels may wrap vertically; the group is 248px wide on wider layouts and expands to the available width on narrow screens.
 5. Keep browser-native select and checkbox appearance disabled where VoiceLink already supplies its own visual treatment. Do not apply the custom checkbox treatment to radio buttons or other input types.
 6. Keep focus-visible, disabled, touch, and reduced-motion behavior intact.
 7. Disabled controls must remain legible and retain a recognizable boundary. Communicate the disabled state with explicit foreground, background, and border styling; do not rely on reducing opacity across the entire control when that makes its label difficult to read. The disabled appearance must remain clearly distinct from the enabled state.
-8. On narrow screens, the Paste and QR action buttons share equal flex columns. Set `min-width: 0` and allow label wrapping so browser-specific Cyrillic text metrics cannot redistribute the row's width according to intrinsic min-content sizes.
+8. The Paste and QR action buttons share equal flex columns at every viewport. On wider layouts the action group has a fixed 248px width; on narrow screens it expands to 100%. Set `min-width: 0` and allow label wrapping so browser-specific Cyrillic text metrics cannot redistribute the row's width according to intrinsic min-content sizes.
 9. Avoid broad resets that erase accessibility affordances, platform text zoom, or the established component-specific dimensions.
 
 ## Verification contract
@@ -40,7 +40,7 @@ Verified 2026-12-26 with Playwright against Chromium and Firefox using a 360×80
 - Text inputs, invitation textarea, response-name input, checkbox, and back button passed the cross-engine typography and geometry assertions.
 - Cross-browser measurement workflow run 51860471976: passed. Full repository tests and contact-import browser scenarios run 51860620368: passed. Browser/module syntax and Edge Function type checks run 51860620431: passed. GitHub Pages deploy for the disabled-background CSS change run 51860457119: passed.
 
-These results establish parity for the measured Add Contact controls at this mobile viewport; they do not claim that every screen, viewport, operating-system font configuration, or browser version has been exhaustively measured.
+These results establish parity for the measured Add Contact controls at this mobile viewport; the later 2026-12-26 browser run also measured the same screen at 768×1024. They do not claim that every screen, operating-system font configuration, or browser version has been exhaustively measured.
 
 ## Confirmed Firefox typography finding (2026-12-26)
 
