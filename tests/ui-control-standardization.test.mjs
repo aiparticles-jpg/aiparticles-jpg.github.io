@@ -77,3 +77,49 @@ test("Scan QR action uses a recognizable QR finder-pattern icon", async () => {
   assert.match(button, /<path d="M14 14h3v3h-3zM19 14h2v2h-2zM14 19h2v2h-2zM18 18h3v3h-3z"/,
     "QR icon must include distinct data modules");
 });
+
+
+test("rectangular action buttons always have both an SVG icon and a visible text label", async () => {
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  const buttons = [...html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/gi)].map(m => ({attrs:m[1],body:m[2]}));
+  const rectangular = buttons.filter(x => /class="[^"]*\bbutton\b/.test(x.attrs) && !/\bcall-round-action\b/.test(x.attrs));
+  assert.ok(rectangular.length >= 15, "rectangular action inventory should be complete");
+  const failures = rectangular.filter(x => !/<svg\b/i.test(x.body) || !x.body.replace(/<svg[\s\S]*?<\/svg>/gi," ").replace(/<[^>]*>/g," ").replace(/&[^;]+;/g," ").trim()).map(x => x.attrs.match(/\bid="([^"]+)/)?.[1] || x.attrs);
+  assert.deepEqual(failures, [], "each rectangular action needs both an SVG and visible label text");
+});
+
+test("rectangular action styles share geometry and disabled contrast", async () => {
+  const css = await readFile(new URL("../css/style.css", import.meta.url), "utf8");
+  assert.ok(css.includes(".button:not(.call-round-action){box-sizing:border-box;min-height:48px;width:100%;padding:12px 16px;"));
+  assert.ok(css.includes(".button-primary:not(.call-round-action){min-height:52px;"));
+  assert.ok(css.includes(".button-primary:not(.call-round-action):disabled,.button-secondary:not(.call-round-action):disabled{"));
+  assert.ok(css.includes("opacity:1;cursor:not-allowed;"));
+  assert.ok(css.includes(".contact-package-actions .button:not(.call-round-action){width:auto;min-width:0;flex:1 1 0;"));
+  assert.ok(css.includes(".button.log-copy-button:not(.call-round-action){width:auto;min-width:112px;"));
+});
+
+test("TCP audio unavailable is a status indicator, not a disabled secondary button", async () => {
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(html, /<div id="tcp-fallback" class="transport-unavailable-status hidden" role="status"/);
+  assert.doesNotMatch(html, /<button id="tcp-fallback"/);
+});
+
+test("connect and startup reload use the shared primary action style", async () => {
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(html, /<button id="connect" class="button button-primary"/);
+  assert.match(html, /<button id="startup-reload" class="button button-primary"/);
+});
+
+test("call controls distinguish toggles from one-shot actions", async () => {
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  for (const id of ["mic-toggle", "speaker-toggle", "camera-toggle"]) {
+    const button = html.match(new RegExp('<button\\b[^>]*id="' + id + '"[\\s\\S]*?<\\/button>', "i"))?.[0];
+    assert.ok(button, id + " must exist");
+    assert.match(button, /aria-pressed="false"/, id + " must expose toggle state");
+  }
+  for (const id of ["answer-incoming", "dismiss-incoming", "reject-incoming", "hangup", "camera-switch"]) {
+    const button = html.match(new RegExp('<button\\b[^>]*id="' + id + '"[\\s\\S]*?<\\/button>', "i"))?.[0];
+    assert.ok(button, id + " must exist");
+    assert.doesNotMatch(button, /aria-pressed=/, id + " must not be marked as a toggle");
+  }
+});
