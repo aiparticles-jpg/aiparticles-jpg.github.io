@@ -1,0 +1,103 @@
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { chromium, firefox } from "playwright";
+
+const baseURL = process.env.VOICELINK_BASE_URL || "http://127.0.0.1:4173/";
+const viewport = { width: 360, height: 800 };
+const output = "artifacts/ui-control/all-buttons";
+await mkdir(output, { recursive: true });
+
+const screens = [
+  ["home", null],
+  ["add-contact", "add-contact-screen"],
+  ["contact-chat", "contact-screen"],
+  ["call-controls", "call-screen"],
+  ["edit-contact", "contact-edit-screen"],
+  ["delete-contact", "contact-delete-screen"],
+  ["profile", "profile-screen"],
+  ["invitation", "invitation-screen"],
+  ["diagnostics", "diagnostic-screen"],
+  ["about", "about-screen"],
+  ["settings", "settings-screen"]
+];
+
+async function captureBrowser(name, browserType) {
+  const browser = await browserType.launch({ headless: true });
+  const context = await browser.newContext({
+    viewport, screen: viewport, deviceScaleFactor: 2, hasTouch: true,
+    isMobile: true, hasTouch: true
+  });
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    if ("Notification" in window) {
+      Object.defineProperty(Notification, "permission", { configurable: true, get: () => "denied" });
+      Notification.requestPermission = async () => "denied";
+    }
+  });
+  await page.route("**/functions/v1/redeem-pairwise-invitation", route => route.fulfill({
+    status: 200, contentType: "application/json",
+    body: JSON.stringify({ ok: true, contact_surrogate: null })
+  }));
+  try {
+    await page.goto(baseURL, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await page.waitForFunction(() => document.documentElement.dataset.voicelinkBooted === "true", { timeout: 30000 });
+    await page.waitForTimeout(300);
+
+    // Home screen: include the expanded header menu so its actions are visible.
+    await page.locator("#header-menu").evaluate(el => { el.open = true; });
+    await page.screenshot({
+      path: `${output}/${name.toLowerCase()}-01-home-and-header-menu.png`,
+      fullPage: true, animations: "disabled"
+    });
+    await page.locator("#header-menu").evaluate(el => { el.open = false; });
+
+    // Capture every application screen. The audit exposes conditionally hidden
+    // action buttons for visual inventory; it does not invoke their actions.
+    for (const [label, id] of screens.slice(1)) {
+      await page.evaluate(targetId => {
+        const overlays = [
+          "add-contact-screen", "contact-screen", "call-screen",
+          "contact-edit-screen", "contact-delete-screen", "profile-screen",
+          "invitation-screen", "diagnostic-screen", "about-screen", "settings-screen"
+        ];
+        for (const overlayId of overlays) {
+          const element = document.getElementById(overlayId);
+          if (element) element.classList.toggle("hidden", overlayId !== targetId);
+        }
+        const target = document.getElementById(targetId);
+        if (!target) throw new Error("Missing screen: " + targetId);
+        target.classList.remove("hidden");
+        // Make all action buttons in this screen visible in the audit image,
+        // including controls normally revealed by a live call or generated invite.
+        for (const button of target.querySelectorAll("button")) button.classList.remove("hidden");
+        const name = target.querySelector("#contact-screen-name, #call-screen-name, #contact-edit-screen-title, #contact-delete-name");
+        if (name && !name.textContent.trim()) name.textContent = "Тестовый контакт";
+      }, id);
+      await page.waitForTimeout(120);
+      await page.screenshot({
+        path: `${output}/${name.toLowerCase()}-${String(screens.findIndex(x => x[0] === label) + 1).padStart(2, "0")}-${label}.png`,
+        fullPage: true, animations: "disabled"
+      });
+    }
+
+    const inventory = await page.evaluate(() => ({
+      staticButtons: document.querySelectorAll("button[id]").length,
+      screens: Array.from(document.querySelectorAll("section[id]")).map(el => el.id),
+      buttonIds: Array.from(document.querySelectorAll("button[id]")).map(el => el.id)
+    }));
+    assert.ok(inventory.staticButtons >= 47, name + ": expected at least 47 static button controls");
+    for (const [, id] of screens.slice(1)) {
+      assert.ok(inventory.screens.includes(id), name + ": missing screen " + id);
+    }
+    return { browser: name, viewport, inventory };
+  } finally {
+    await context.close();
+    await browser.close();
+  }
+}
+
+const results = await Promise.all([
+  captureBrowser("Chromium", chromium),
+  captureBrowser("Firefox", firefox)
+]);
+console.log(JSON.stringify(results, null, 2));
