@@ -1932,7 +1932,7 @@ function extractPairwiseInvitationFromText(value){
  if(text.trim().startsWith("#"))candidates.push(text.trim());
  const urlPattern=/https?:\/\/[^\s<>"'`]+/gi;
  for(const match of text.matchAll(urlPattern)){
-  const candidate=match[0].replace(/[),.!?;:\\]}»]+$/g,"");
+    const candidate=match[0].replace(/[),.!?;:}\]»]+$/g,"");
   if(candidate)candidates.push(candidate);
  }
  for(const candidate of candidates){
