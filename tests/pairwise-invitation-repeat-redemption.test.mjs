@@ -31,7 +31,7 @@ test("an invitation preview resolving to a local pair is redeemed and returned a
   const contact = { contact_surrogate: alias(3), invitation_hashes: [] };
   const supabase = mockSupabase({
     previewSurrogate: alias(3),
-    redemption: { data: { ok: true, contact_surrogate: alias(3), local_is_canonical_a: true, pair_created: false }, error: null }
+    redemption: { data: { ok: true, contact_surrogate: alias(3), local_is_canonical_a: true, pair_created: false, creator_public_key: creatorPublicKey }, error: null }
   });
   const result = await resolveRedeemedPairwiseContact(supabase, await invitation(id), "Ignored name", [contact]);
   assert.equal(result.contact_surrogate, alias(3));
