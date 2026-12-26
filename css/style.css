@@ -219,7 +219,7 @@ footer { display:flex; justify-content:space-between; gap:12px; padding:20px 3px
 .contact-tools[open] .contact-paste-button{display:none}
 #contact-invitation-entry > .hint{margin:12px 0 14px}
 .contact-package-row{display:flex;align-items:stretch;gap:9px}
-.contact-package-row textarea{flex:1;min-width:0}
+.contact-package-field{display:flex;flex:1 1 auto;flex-direction:column;min-width:0}.contact-package-field textarea{flex:1 1 auto;min-width:0;width:100%}.contact-package-field #contact-package-status{margin:8px 0 0}
 .contact-package-actions{display:flex;align-items:stretch;gap:9px;flex:0 0 248px;width:248px}
 .contact-package-actions .button{flex:1;min-width:0;margin-top:0!important;white-space:normal;text-align:center;line-height:1.2}
 .contact-paste-inline{flex:0 0 auto;align-self:stretch}
