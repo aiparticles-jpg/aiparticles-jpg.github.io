@@ -83,7 +83,7 @@ test("rectangular action buttons always have both an SVG icon and a visible text
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   const buttons = [...html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/gi)].map(m => ({attrs:m[1],body:m[2]}));
   const rectangular = buttons.filter(x => { const classes = x.attrs.match(/\bclass="([^"]+)"/)?.[1].split(/\s+/) || []; return classes.includes("button") && !classes.includes("call-round-action") && !classes.includes("invite-copy-inline") && !classes.includes("diagnostic-icon-button"); });
-  assert.ok(rectangular.length >= 14, "rectangular action inventory should be complete");
+  assert.ok(rectangular.length >= 11, "ordinary rectangular action inventory should be complete (diagnostic icon-only controls are explicitly excluded)");
   const failures = rectangular.filter(x => !/<svg\b/i.test(x.body) || !x.body.replace(/<svg[\s\S]*?<\/svg>/gi," ").replace(/<[^>]*>/g," ").replace(/&[^;]+;/g," ").trim()).map(x => x.attrs.match(/\bid="([^"]+)/)?.[1] || x.attrs);
   assert.deepEqual(failures, [], "each rectangular action needs both an SVG and visible label text");
 });
