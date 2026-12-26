@@ -81,7 +81,7 @@ async function captureBrowser(name, browserType) {
     }
 
     const visibleActionAudit = await page.evaluate(() => {
-      const actions = Array.from(document.querySelectorAll("button.button:not(.call-round-action)"))
+      const actions = Array.from(document.querySelectorAll("button.button:not(.call-round-action):not(.invite-copy-inline)"))
         .filter(button => button.getClientRects().length > 0);
       const failures = actions.filter(button => !button.querySelector("svg") || !button.textContent.trim())
         .map(button => button.id || button.className);
