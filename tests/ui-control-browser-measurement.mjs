@@ -64,7 +64,10 @@ async function measure(name, browserType) {
     await page.locator("#add-by-invitation-screen").waitFor({ state: "visible", timeout: 10000 });
     await page.locator("#add-by-invitation-screen-back").click();
     await page.locator("#more-contacts-screen").waitFor({ state: "visible", timeout: 10000 });
-    assert.equal(await page.locator("#more-contacts-response-display-name-section").isVisible(), false, name + ": sender-name block hidden when profile is populated");
+    await page.locator("#more-contacts-screen-back").click();
+    await page.locator("#add-contact-fab").evaluate(button => button.click());
+    await page.locator("#more-contacts-screen").waitFor({ state: "visible", timeout: 10000 });
+    assert.equal(await page.locator("#more-contacts-response-display-name-section").isVisible(), false, name + ": sender-name block hidden when profile is populated on screen entry");
     await page.evaluate(() => { localStorage.removeItem("vl.profileDisplayName.v1"); document.querySelector("#profile-display-name").value = ""; });
     await page.locator("#more-contacts-screen-back").click();
     await page.locator("#add-contact-fab").evaluate(button => button.click());
