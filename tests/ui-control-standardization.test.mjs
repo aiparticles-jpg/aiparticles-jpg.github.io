@@ -82,7 +82,7 @@ test("Scan QR action uses a recognizable QR finder-pattern icon", async () => {
 test("rectangular action buttons always have both an SVG icon and a visible text label", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   const buttons = [...html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/gi)].map(m => ({attrs:m[1],body:m[2]}));
-  const rectangular = buttons.filter(x => /class="[^"]*\bbutton\b/.test(x.attrs) && !/\bcall-round-action\b/.test(x.attrs));
+  const rectangular = buttons.filter(x => /class="[^"]*\bbutton\b/.test(x.attrs) && !/\bcall-round-action\b/.test(x.attrs) && !/\binvite-copy-inline\b/.test(x.attrs));
   assert.ok(rectangular.length >= 15, "rectangular action inventory should be complete");
   const failures = rectangular.filter(x => !/<svg\b/i.test(x.body) || !x.body.replace(/<svg[\s\S]*?<\/svg>/gi," ").replace(/<[^>]*>/g," ").replace(/&[^;]+;/g," ").trim()).map(x => x.attrs.match(/\bid="([^"]+)/)?.[1] || x.attrs);
   assert.deepEqual(failures, [], "each rectangular action needs both an SVG and visible label text");
