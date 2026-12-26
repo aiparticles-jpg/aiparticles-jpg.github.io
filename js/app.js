@@ -16,7 +16,7 @@ import { createDiagnosticEventQueue, DIAGNOSTIC_EVENT_QUEUE_LIMIT } from "./diag
 
 const $=id=>document.getElementById(id);
 const els={
- contactList:$("contacts-list"),appNotice:$("app-notice"),supabaseStatus:$("supabase-status"),renderStatus:$("render-status"),serviceWorkerStatus:$("service-worker-status"),webPushStatus:$("web-push-status"),profileDockButton:$("profile-dock-button"),profileDockLabel:$("profile-dock-label"),profileScreen:$("profile-screen"),profileScreenBack:$("profile-screen-back"),invitationScreen:$("invitation-screen"),invitationScreenBack:$("invitation-screen-back"),invitationScreenStatus:$("invitation-screen-status"),diagnosticDockButton:$("diagnostic-dock-button"),contactDiagnosticButton:$("contact-diagnostic-button"),contactDiagnosticsFooter:$("contact-diagnostics-footer"),debugMode:$("debug-mode"),diagnosticScreen:$("diagnostic-screen"),diagnosticScreenBack:$("diagnostic-screen-back"),diagnosticUploadStatus:$("diagnostic-upload-status"),addContactFab:$("add-contact-fab"),addContactScreen:$("add-contact-screen"),addContactScreenBack:$("add-contact-screen-back"),firstContactWelcome:$("first-contact-welcome"),contactListItems:$("contacts-list-items"),contactSearch:$("contact-search"),contactSearchClear:$("contact-search-clear"),contactListEmpty:$("contacts-list-empty"),contactsCount:$("contacts-count"),contactScreen:$("contact-screen"),contactScreenBack:$("contact-screen-back"),contactScreenHeader:$("contact-screen-header"),contactScreenHeaderPlaceholder:$("contact-screen-header-placeholder"),callScreen:$("call-screen"),callScreenAvatar:$("call-screen-avatar"),callScreenName:$("call-screen-name"),callScreenStatus:$("call-screen-status"),contactDiagnosticsPlaceholder:$("contact-diagnostics-placeholder"),contactScreenAvatar:$("contact-screen-avatar"),contactScreenName:$("contact-screen-name"),contactScreenCall:$("contact-screen-call"),callError:$("call-error-message"),answerIncoming:$("answer-incoming"),contactScreenMenu:$("contact-screen-menu"),openContactEdit:$("open-contact-edit"),openContactDelete:$("open-contact-delete"),contactEditScreen:$("contact-edit-screen"),contactEditScreenBack:$("contact-edit-screen-back"),contactDeleteScreen:$("contact-delete-screen"),contactDeleteScreenBack:$("contact-delete-screen-back"),contactDeleteName:$("contact-delete-name"),confirmDeleteContact:$("confirm-delete-contact"),cancelDeleteContact:$("cancel-delete-contact"),brandAbout:$("brand-about"),headerMenu:$("header-menu"),openAboutScreen:$("open-about-screen"),openSettingsScreen:$("open-settings-screen"),aboutScreen:$("about-screen"),aboutScreenBack:$("about-screen-back"),settingsScreen:$("settings-screen"),settingsScreenBack:$("settings-screen-back"),peer:$("peer-contact"),connect:$("connect"),dismissIncoming:$("dismiss-incoming"),rejectIncoming:$("reject-incoming"),contactEditTools:$("contact-edit-tools"),editContactName:$("edit-contact-name"),saveContactName:$("save-contact-name"),indicator:$("connection-indicator"),
+ contactList:$("contacts-list"),appNotice:$("app-notice"),supabaseStatus:$("supabase-status"),renderStatus:$("render-status"),serviceWorkerStatus:$("service-worker-status"),webPushStatus:$("web-push-status"),profileDockButton:$("profile-dock-button"),profileDockLabel:$("profile-dock-label"),profileScreen:$("profile-screen"),profileScreenBack:$("profile-screen-back"),invitationScreen:$("invitation-screen"),invitationScreenBack:$("invitation-screen-back"),invitationScreenStatus:$("invitation-screen-status"),diagnosticDockButton:$("diagnostic-dock-button"),contactDiagnosticButton:$("contact-diagnostic-button"),contactDiagnosticsFooter:$("contact-diagnostics-footer"),debugMode:$("debug-mode"),diagnosticScreen:$("diagnostic-screen"),diagnosticScreenBack:$("diagnostic-screen-back"),diagnosticUploadStatus:$("diagnostic-upload-status"),addContactFab:$("add-contact-fab"),addContactScreen:$("add-contact-screen"),addContactScreenBack:$("add-contact-screen-back"),firstContactWelcome:$("first-contact-welcome"),contactListItems:$("contacts-list-items"),contactSearch:$("contact-search"),contactSearchClear:$("contact-search-clear"),contactListEmpty:$("contacts-list-empty"),contactsCount:$("contacts-count"),contactScreen:$("contact-screen"),contactScreenBack:$("contact-screen-back"),contactScreenHeader:$("contact-screen-header"),contactScreenHeaderPlaceholder:$("contact-screen-header-placeholder"),callScreen:$("call-screen"),callScreenAvatar:$("call-screen-avatar"),callScreenName:$("call-screen-name"),callScreenStatus:$("call-screen-status"),contactDiagnosticsPlaceholder:$("contact-diagnostics-placeholder"),contactScreenAvatar:$("contact-screen-avatar"),contactScreenName:$("contact-screen-name"),contactScreenCall:$("contact-screen-call"),callError:$("call-error-message"),answerIncoming:$("answer-incoming"),contactScreenMenu:$("contact-screen-menu"),openContactEdit:$("open-contact-edit"),openContactDelete:$("open-contact-delete"),contactEditScreen:$("contact-edit-screen"),contactEditScreenBack:$("contact-edit-screen-back"),contactDeleteScreen:$("contact-delete-screen"),contactDeleteScreenBack:$("contact-delete-screen-back"),contactDeleteName:$("contact-delete-name"),confirmDeleteContact:$("confirm-delete-contact"),cancelDeleteContact:$("cancel-delete-contact"),brandAbout:$("brand-about"),headerMenu:$("header-menu"),openAboutScreen:$("open-about-screen"),openSettingsScreen:$("open-settings-screen"),aboutScreen:$("about-screen"),aboutScreenBack:$("about-screen-back"),settingsScreen:$("settings-screen"),settingsScreenBack:$("settings-screen-back"),peer:$("peer-contact"),connect:$("connect"),dismissIncoming:$("dismiss-incoming"),rejectIncoming:$("reject-incoming"),contactEditTools:$("contact-edit-tools"),editContactName:$("edit-contact-name"),editContactNameStatus:$("edit-contact-name-status"),saveContactName:$("save-contact-name"),saveContactNameStatus:$("save-contact-name-status"),indicator:$("connection-indicator"),
  statusIcon:$("status-icon"),statusTitle:$("status-title"),statusText:$("status-text"),
  transport:$("transport-label"),tcp:$("tcp-fallback"),hangup:$("hangup"),micToggle:$("mic-toggle"),speakerToggle:$("speaker-toggle"),cameraToggle:$("camera-toggle"),cameraSwitch:$("camera-switch"),
  audio:$("remote-audio"),remoteVideo:$("remote-video"),localVideo:$("local-video"),callVideoStage:$("call-video-stage"),remoteVideoPlaceholder:$("remote-video-placeholder"),pilot:$("diagnostic-pilot"),cameraPilot:$("diagnostic-camera-pilot"),error:$("error-message"),debugLog:$("debug-log"),swDebugLog:$("sw-debug-log"),
@@ -72,6 +72,7 @@ function persistProfileDisplayName(){
 try{els.profileDisplayName.value=localStorage.getItem(PROFILE_DISPLAY_NAME_KEY)||""}catch{els.profileDisplayName.value=""}
 let qrStream=null,qrScanActive=false;
 let originalEditContactName="";
+let editContactNameConflict=false,editContactNameCheckPending=false,editContactNameCheckRevision=0;
 const state={secure:null,webrtc:null,supabaseUserId:null,role:null,peerPresent:false,connecting:false,hangingUp:false,disconnectTimer:null,callStarted:false,answeringCall:false,editingName:false,incomingCall:false,incomingTimer:null,callAttemptTimer:null,callAttemptSid:null,callTimer:null,outgoingCall:false,outgoingCallExpiresAt:null,ringingKind:null,ringContext:null,ringPulseTimer:null,ringOscillators:[],ringMasterGain:null,ringAnalyser:null,ringDiagnosticTimers:[],ringDiagnosticDone:false,ringResumePromise:null,callPeer:"",callPeerLabel:"",callReturnFocus:null,pairwiseCall:null,micMuted:false,speakerOutputId:null,audioOutputCount:null,audioOutputCheckPending:false};
 
 const APP_VERSION_CHECK_INTERVAL_MS=24*60*60*1000;
@@ -522,7 +523,7 @@ function updateCallButtons(){
  els.openContactEdit.classList.toggle("hidden",!selectedPeer);
  els.openContactDelete.classList.toggle("hidden",!selectedPeer);
  els.confirmDeleteContact.disabled=!selectedPeer||state.connecting||state.callStarted||state.peerPresent||state.outgoingCall||state.incomingCall;
- els.saveContactName.disabled=!selectedPeer||state.connecting||state.callStarted||state.peerPresent||state.outgoingCall||state.incomingCall||!els.editContactName.value.trim()||els.editContactName.value.trim()===originalEditContactName;
+ els.saveContactName.disabled=!selectedPeer||state.connecting||state.callStarted||state.peerPresent||state.outgoingCall||state.incomingCall||!els.editContactName.value.trim()||els.editContactName.value.trim()===originalEditContactName||editContactNameConflict||editContactNameCheckPending;
  }
 function setBusy(value){state.connecting=value;updateCallButtons();els.peer.disabled=value}
 function stopRinging({suspend=true}={}){
@@ -1536,40 +1537,23 @@ function formatInvitationAge(timestamp){
  return rtf.format(-Math.max(1,Math.round(days/365.25)),"year");
 }
 async function saveSelectedContactName(){
- const peer=els.peer.value;
- const name=els.editContactName.value.trim();
- if(!isPairwiseUiPeer(peer)){showError("Сначала выберите сохранённый контакт.");return}
- if(!name){showError("Укажите имя контакта.");els.editContactName.focus();return}
- if(state.connecting||state.callStarted||state.peerPresent||state.outgoingCall||state.incomingCall){showError("Завершите текущий вызов, чтобы изменить имя контакта.");return}
- els.saveContactName.disabled=true;
+ const peer=els.peer.value,name=els.editContactName.value.trim();
+ if(!isPairwiseUiPeer(peer)){setEditContactNameStatus("Не удалось сохранить. Контакт не найден.",true,"button");return}
+ if(!name){setEditContactNameStatus("Не удалось сохранить. Укажите имя контакта.",true,"button");els.editContactName.focus();return}
+ if(state.connecting||state.callStarted||state.peerPresent||state.outgoingCall||state.incomingCall){setEditContactNameStatus("Завершите текущий вызов, чтобы изменить имя контакта.",true,"button");return}
+ els.saveContactName.disabled=true;setEditContactNameStatus("");await refreshEditContactNameConflict();
+ if(editContactNameConflict||editContactNameCheckPending){updateCallButtons();return}
  try{
-  if(isPairwiseUiPeer(peer)){
-   const contact=await getPairwiseContact(peer.slice("pairwise:".length));
-   if(!contact)throw Error("Pairwise-контакт не найден в локальной адресной книге.");
-   await savePairwiseContact({
-    contact_surrogate:contact.contact_surrogate,
-    display_name:name,
-    permission_ciphertext:contact.permission_ciphertext,
-    current_outgoing_secret:contact.current_outgoing_secret,
-    local_is_canonical_a:contact.local_is_canonical_a,
-   });
-  }
-  await refreshContactOptions(peer);
-  els.contactScreenName.textContent=name;
-  const updatedItem=Array.from(els.contactList.querySelectorAll(".contact-list-item")).find(item=>item.dataset.peer===peer);
-  if(updatedItem){
-   const updatedAvatar=updatedItem.querySelector(".contact-avatar");
-   if(updatedAvatar){
-    els.contactScreenAvatar.textContent=updatedAvatar.textContent;
-    els.contactScreenAvatar.style.backgroundColor=updatedAvatar.style.backgroundColor||"var(--accent)";
-   }
-  }
-  clearError();
-  setStatus("Имя контакта сохранено","Новое имя хранится только на этом устройстве.","idle");
-  debug("Локальное имя контакта изменено на: "+name+".");
-  closeContactEditScreen();
+  const contact=await getPairwiseContact(peer.slice("pairwise:".length));if(!contact)throw Error("Pairwise-контакт не найден в локальной адресной книге.");
+  await savePairwiseContact({contact_surrogate:contact.contact_surrogate,display_name:name,permission_ciphertext:contact.permission_ciphertext,current_outgoing_secret:contact.current_outgoing_secret,local_is_canonical_a:contact.local_is_canonical_a});
+  await refreshContactOptions(peer);els.contactScreenName.textContent=name;
+  const item=Array.from(els.contactList.querySelectorAll(".contact-list-item")).find(x=>x.dataset.peer===peer);
+  if(item){const avatar=item.querySelector(".contact-avatar");if(avatar){els.contactScreenAvatar.textContent=avatar.textContent;els.contactScreenAvatar.style.backgroundColor=avatar.style.backgroundColor||"var(--accent)"}}
+  clearError();setStatus("Имя контакта сохранено","Новое имя хранится только на этом устройстве.","idle");
+  debug("Локальное имя контакта изменено на: "+name+".");closeContactEditScreen();
  }catch(error){
-  showError("Не удалось сохранить имя контакта: "+(error.message||String(error)));
+  if(error?.message==="pairwise_contact_name_conflict")setEditContactNameStatus("Не удалось сохранить. Контакт с таким именем уже существует.",true,"button");
+  else setEditContactNameStatus("Не удалось сохранить имя контакта: "+(error.message||String(error)),true,"button");
  }finally{updateCallButtons()}
 }
 
@@ -2815,19 +2799,33 @@ function closeContactEditScreen(){
  els.contactScreenMenu.open=false;
  els.contactScreenBack.focus();
 }
+function setEditContactNameStatus(message="",isError=false,target="field"){
+ const el=target==="button"?els.saveContactNameStatus:els.editContactNameStatus;if(!el)return;
+ el.textContent=message;el.classList.toggle("hidden",!message);el.classList.toggle("hint-error",!!message&&isError);
+}
+async function refreshEditContactNameConflict(){
+ const revision=++editContactNameCheckRevision,peer=els.peer.value,name=els.editContactName.value.trim();
+ const surrogate=isPairwiseUiPeer(peer)?peer.slice("pairwise:".length):null;
+ editContactNameCheckPending=true;editContactNameConflict=false;setEditContactNameStatus("");updateCallButtons();
+ try{
+  const contacts=await getLocalPairwiseContacts();if(revision!==editContactNameCheckRevision||peer!==els.peer.value)return;
+  editContactNameConflict=hasPairwiseContactNameConflict(contacts,name,surrogate);
+  if(editContactNameConflict)setEditContactNameStatus("Такой контакт уже существует.",true);
+ }catch(error){
+  if(revision!==editContactNameCheckRevision)return;editContactNameConflict=true;
+  setEditContactNameStatus("Не удалось проверить имя контакта. Повторите проверку.",true);
+  debug("[contact edit] name conflict lookup failed: "+(error.message||String(error)));
+ }finally{if(revision===editContactNameCheckRevision){editContactNameCheckPending=false;updateCallButtons()}}
+}
 function openContactEditScreen(){
  if(els.openContactEdit.classList.contains("hidden"))return;
- const selectedContact=allContacts.find(contact=>contact.user_id===els.peer.value);
- if(!selectedContact)return;
- clearError();
- originalEditContactName=String(selectedContact.name||"").trim();
- els.editContactName.value=originalEditContactName;
- els.contactEditTools.classList.remove("hidden");
- els.contactScreenMenu.open=false;
- updateCallButtons();
- els.contactEditScreen.classList.remove("hidden");
- els.editContactName.focus();
- els.editContactName.select();
+ const selectedContact=allContacts.find(contact=>contact.user_id===els.peer.value);if(!selectedContact)return;
+ clearError();originalEditContactName=String(selectedContact.name||"").trim();els.editContactName.value=originalEditContactName;
+ editContactNameConflict=false;editContactNameCheckPending=false;editContactNameCheckRevision++;
+ setEditContactNameStatus("");setEditContactNameStatus("","", "button");
+ els.contactEditTools.classList.remove("hidden");els.contactScreenMenu.open=false;updateCallButtons();
+ els.contactEditScreen.classList.remove("hidden");void refreshEditContactNameConflict();
+ els.editContactName.focus();els.editContactName.select();
 }
 function closeContactDeleteScreen(){
  els.contactDeleteScreen.classList.add("hidden");
@@ -3007,7 +3005,7 @@ els.speakerToggle.addEventListener("click",async()=>{
 });
 els.confirmDeleteContact.addEventListener("click",deleteSelectedContact);
 els.saveContactName.addEventListener("click",saveSelectedContactName);
-els.editContactName.addEventListener("input",updateCallButtons);
+els.editContactName.addEventListener("input",()=>{setEditContactNameStatus("");setEditContactNameStatus("","", "button");void refreshEditContactNameConflict()});
 els.tcp.classList.add("hidden");
 try{els.pilot.checked=localStorage.getItem("vl.simulateMicrophone.v1")==="1"}catch{els.pilot.checked=false}
 try{els.cameraPilot.checked=localStorage.getItem("vl.simulateCamera.v1")==="1"}catch{els.cameraPilot.checked=false}
