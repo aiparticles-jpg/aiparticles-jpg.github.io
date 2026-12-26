@@ -124,7 +124,7 @@ async function measure(name, browserType) {
     await page.screenshot({ path: `${screenshotDir}/${name.toLowerCase()}-add-contact-url-input.png`, fullPage: true, animations: "disabled" });
     // Exercise the real invitation-input flow to reveal the name fields.
     const invitationId = "A".repeat(43);
-    await page.locator("#contact-package").fill("https://example.test/#contact=" + invitationId);
+    await page.locator("#contact-package").fill("https://example.test/#invitation=" + invitationId);
     await page.locator("#contact-invitation-details").waitFor({ state: "visible", timeout: 10000 });
     await page.locator("#contact-name").waitFor({ state: "visible", timeout: 10000 });
     await page.locator("#response-display-name").fill("Проверка");
