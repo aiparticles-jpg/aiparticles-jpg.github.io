@@ -179,7 +179,9 @@ test("incoming call hide caption shares the same vertical caption offset as answ
     "desktop caption must use the shared 76px call-action caption offset");
   const compactOverride = css.match(/@media\s*\(max-width:\s*420px\)\s*\{[\s\S]*?#dismiss-incoming\.call-dismiss-action::after\s*\{([^}]+)\}/g);
   assert.ok(compactOverride?.length, "compact incoming-call caption override must exist after the desktop rule");
-  assert.match(compactOverride.at(-1), /top:\s*64px\s*!important/);
+  assert.match(compactOverride.at(-1), /top:\s*76px\s*!important/);
+  assert.match(compactOverride.at(-1), /font-size:\s*11px\s*!important/,
+    "compact hide caption must use the same font size as answer/reject captions");
   assert.match(compactOverride.at(-1), /line-height:\s*1\.15\s*!important/,
     "compact hide caption must share the answer/reject caption line-height");
 });
