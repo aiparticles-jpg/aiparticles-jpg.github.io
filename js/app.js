@@ -1552,7 +1552,7 @@ async function saveSelectedContactName(){
   clearError();setStatus("Имя контакта сохранено","Новое имя хранится только на этом устройстве.","idle");
   debug("Локальное имя контакта изменено на: "+name+".");closeContactEditScreen();
  }catch(error){
-  if(error?.message==="pairwise_contact_name_conflict")setEditContactNameStatus("Не удалось сохранить. Контакт с таким именем уже существует.",true,"button");
+  if(error?.message==="pairwise_contact_name_conflict"){editContactNameConflict=true;setEditContactNameStatus("Не удалось сохранить. Контакт с таким именем уже существует.",true,"button");}
   else setEditContactNameStatus("Не удалось сохранить имя контакта: "+(error.message||String(error)),true,"button");
  }finally{updateCallButtons()}
 }
