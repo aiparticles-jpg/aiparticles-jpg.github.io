@@ -518,11 +518,11 @@ try {
     const value = document.querySelector("#invite-url")?.textContent?.trim() || "";
     const status = document.querySelector("#invite-status")?.textContent?.trim() || "";
     const failed = /^(Приглашение не создано|Ошибка|Не удалось)/i.test(status);
-    return (value.startsWith("https://") && value.includes("#contact=")) || failed;
+    return (value.startsWith("https://") && value.includes("#invitation=")) || failed;
   }, null, { timeout: 15000 });
   const inviteStatus = await userA.page.locator("#invite-status").textContent();
   const inviteUrlText = (await userA.page.locator("#invite-url").textContent()).trim();
-  assert.ok(inviteUrlText.startsWith("https://") && inviteUrlText.includes("#contact="),
+  assert.ok(inviteUrlText.startsWith("https://") && inviteUrlText.includes("#invitation="),
     "Pairwise invitation creation failed in UI: " + (inviteStatus || "no URL or error status"));
   const invitationUrl = (await userA.page.locator("#invite-url").textContent()).trim();
   assert.ok(invitationUrl.startsWith(BASE_URL.replace(/\/$/, "")) || invitationUrl.startsWith("https://"),
@@ -550,11 +550,11 @@ try {
   await userB.page.waitForFunction(() => {
     const value = document.querySelector("#invite-url")?.textContent?.trim() || "";
     const status = document.querySelector("#invite-status")?.textContent?.trim() || "";
-    return (value.startsWith("https://") && value.includes("#contact=")) ||
+    return (value.startsWith("https://") && value.includes("#invitation=")) ||
       /^(Приглашение не создано|Ошибка|Не удалось)/i.test(status);
   }, null, { timeout: 15000 });
   const reverseInviteUrl = (await userB.page.locator("#invite-url").textContent()).trim();
-  assert.ok(reverseInviteUrl.startsWith("https://") && reverseInviteUrl.includes("#contact="),
+  assert.ok(reverseInviteUrl.startsWith("https://") && reverseInviteUrl.includes("#invitation="),
     "User B reverse invitation creation failed.");
   await screenshot(userB.page, "01c-reverse-invitation-created-user-b");
   await userB.page.locator("#invitation-screen-back").click();
@@ -862,7 +862,7 @@ try {
     await page.locator("#create-invite").click();
     await page.waitForFunction(previous => {
       const value = document.querySelector("#invite-url")?.textContent?.trim() || "";
-      return value.startsWith("https://") && value.includes("#contact=") && value !== previous;
+      return value.startsWith("https://") && value.includes("#invitation=") && value !== previous;
     }, previousUrl, { timeout: 15000 });
     return (await page.locator("#invite-url").textContent()).trim();
   }
