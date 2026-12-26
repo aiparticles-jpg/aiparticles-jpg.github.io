@@ -1377,3 +1377,19 @@ textarea {
   opacity: 1;
   cursor: not-allowed;
 }
+
+
+/* Unified action-button icon contract: 18px stroke icons, consistent baseline and spacing. */
+.button:not(.call-round-action){display:inline-flex;align-items:center;justify-content:center;gap:8px;}
+.button-icon{display:block;width:18px;height:18px;min-width:18px;flex:0 0 18px;stroke:currentColor;}
+.button-label{display:inline-block;min-width:0;}
+.header-menu-item .button-icon,.contact-screen-menu-item .button-icon{width:18px;height:18px;min-width:18px;flex:0 0 18px;}
+.header-menu-icon,.contact-menu-icon{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;flex:0 0 18px;}
+.header-menu-icon svg,.contact-menu-icon svg{width:18px;height:18px;}
+.header-menu-trigger{font-size:0;}
+.header-menu-trigger .button-icon{width:20px;height:20px;min-width:20px;flex-basis:20px;}
+.dock-icon svg{width:24px;height:24px;}
+.chat-send-button svg{width:20px;height:20px;}
+.call-action-icon,.call-dismiss-icon{width:22px;height:22px;}
+#startup-reload{display:inline-flex;align-items:center;justify-content:center;gap:8px;}
+.contacts-search-clear .button-icon{width:16px;height:16px;min-width:16px;flex-basis:16px;}

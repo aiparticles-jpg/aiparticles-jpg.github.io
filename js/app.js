@@ -211,10 +211,11 @@ async function copyDiagnosticLog(element,button){
    const copied=document.execCommand("copy");temporary.remove();
    if(!copied)throw Error("Копирование не поддерживается браузером.");
   }
-  const original=button.textContent;
-  button.textContent="Скопировано";
+  const label=button.querySelector(".button-label");
+  const original=label?.textContent||button.textContent;
+  if(label)label.textContent="Скопировано";else button.textContent="Скопировано";
   button.disabled=true;
-  window.setTimeout(()=>{button.textContent=original;button.disabled=false},1200);
+  window.setTimeout(()=>{if(label)label.textContent=original;else button.textContent=original;button.disabled=false},1200);
  }catch(error){
   debug("Не удалось скопировать журнал: "+(error.message||String(error)));
  }

@@ -42,6 +42,10 @@ Verified 2026-12-26 with Playwright against Chromium and Firefox using a 360×80
 
 These results establish parity for the measured Add Contact controls at this mobile viewport; they do not claim that every screen, viewport, operating-system font configuration, or browser version has been exhaustively measured.
 
+## Confirmed Firefox typography finding (2026-12-26)
+
+The larger text in Firefox Android was caused by Firefox's automatic font-size scaling setting. Setting Firefox's font size to 100% and disabling automatic scaling made VoiceLink visually match Chromium. This was a browser accessibility preference, not a CSS sizing defect. This typography task is closed; do not add browser-specific font-size overrides or roll back the shared font baseline to compensate.
+
 ## Non-goals
 
 - No application redesign or global typography redesign.
@@ -55,3 +59,11 @@ These results establish parity for the measured Add Contact controls at this mob
 - Preserved the intentional monospace face for invitation payload and diagnostic textareas.
 - Added `tests/ui-control-standardization.test.mjs` to protect the shared typography baseline and the existing select/checkbox sizing rules.
 - The stylesheet contract test checks source-level invariants. The Playwright measurement checks actual visible Add Contact controls in Chromium and Firefox; it is not a claim that every control on every screen has been measured.
+
+
+## Action button icon and style standard (2026-12-26)
+
+- Every static action button uses a meaningful inline SVG icon; the VoiceLink brand button uses its existing brand mark. Contact-list rows are selectable items, not action buttons, and keep their contact avatar instead of a redundant action glyph.
+- Standard inline action icons use a 24×24 viewBox rendered at 18×18 CSS px, a 1.8px rounded stroke, and current text color. The standard gap between icon and label is 8px. Contextual icon-only controls use 16–20px; dock navigation uses 24px; circular in-call controls use 22px.
+- Use action-specific metaphors consistently: clipboard, QR scan, save, trash, cancel, notification bell, person-plus, share, refresh, copy, edit/pencil, and phone/call.
+- Keep icon and label inside one flex row. Dynamic copy-confirmation labels update the label span without removing the icon.
