@@ -21,7 +21,7 @@ const els={
  transport:$("transport-label"),tcp:$("tcp-fallback"),hangup:$("hangup"),micToggle:$("mic-toggle"),speakerToggle:$("speaker-toggle"),cameraToggle:$("camera-toggle"),cameraSwitch:$("camera-switch"),
  audio:$("remote-audio"),remoteVideo:$("remote-video"),localVideo:$("local-video"),callVideoStage:$("call-video-stage"),remoteVideoPlaceholder:$("remote-video-placeholder"),pilot:$("diagnostic-pilot"),cameraPilot:$("diagnostic-camera-pilot"),error:$("error-message"),debugLog:$("debug-log"),swDebugLog:$("sw-debug-log"),
  copyDebugLog:$("copy-debug-log"),copySwDebugLog:$("copy-sw-debug-log"),debugLogSearch:$("debug-log-search"),debugLogSearchClear:$("debug-log-search-clear"),swDebugLogSearch:$("sw-debug-log-search"),swDebugLogSearchClear:$("sw-debug-log-search-clear"),debugUrl:$("debug-url"),debugState:$("debug-state"),oneSignalStatus:$("onesignal-status"),cameraDevicesStatus:$("camera-devices-status"),cameraDevicesList:$("camera-devices-list"),microphoneDevicesStatus:$("microphone-devices-status"),microphoneDevicesList:$("microphone-devices-list"),refreshCameraDevices:$("refresh-camera-devices"),
-  contactTools:$("contact-tools"),contactInvitationEntry:$("contact-invitation-entry"),contactInvitationDetails:$("contact-invitation-details"),contactPackage:$("contact-package"),contactPackageStatus:$("contact-package-status"),pasteContact:$("paste-contact"),contactName:$("contact-name"),contactNameStatus:$("contact-name-status"),responseDisplayName:$("response-display-name"),saveResponseDisplayName:$("save-response-display-name"),saveResponseDisplayNameLabel:$("save-response-display-name-label"),responseDisplayNameSection:$("response-display-name-section"),importContact:$("import-contact"),scanQr:$("scan-qr"),qrVideo:$("qr-video"),qrStatus:$("qr-status"),profileDisplayName:$("profile-display-name"),inviteContactName:$("invite-contact-name"),inviteStatus:$("invite-status"),invitePushHint:$("invite-push-hint"),enablePush:$("enable-push"),createInvite:$("create-invite"),inviteUrl:$("invite-url"),copyInviteInline:$("copy-invite-inline"),inviteQr:$("invite-qr"),shareInvite:$("share-invite"),chatEvents:$("chat-events"),chatComposer:$("chat-composer"),chatMessage:$("chat-message"),sendChatMessage:$("send-chat-message")
+  contactTools:$("contact-tools"),contactInvitationEntry:$("contact-invitation-entry"),contactInvitationDetails:$("contact-invitation-details"),contactPackage:$("contact-package"),contactPackageStatus:$("contact-package-status"),pasteContact:$("paste-contact"),contactName:$("contact-name"),contactNameStatus:$("contact-name-status"),responseDisplayName:$("response-display-name"),saveResponseDisplayName:$("save-response-display-name"),saveResponseDisplayNameLabel:$("save-response-display-name-label"),responseDisplayNameSection:$("response-display-name-section"),importContact:$("import-contact"),importContactStatus:$("import-contact-status"),scanQr:$("scan-qr"),qrVideo:$("qr-video"),qrStatus:$("qr-status"),profileDisplayName:$("profile-display-name"),inviteContactName:$("invite-contact-name"),inviteStatus:$("invite-status"),invitePushHint:$("invite-push-hint"),enablePush:$("enable-push"),createInvite:$("create-invite"),inviteUrl:$("invite-url"),copyInviteInline:$("copy-invite-inline"),inviteQr:$("invite-qr"),shareInvite:$("share-invite"),chatEvents:$("chat-events"),chatComposer:$("chat-composer"),chatMessage:$("chat-message"),sendChatMessage:$("send-chat-message")
 };
 const contactOverlayScreens=[
  els.profileScreen,els.invitationScreen,els.diagnosticScreen,els.addContactScreen,
@@ -1735,6 +1735,7 @@ async function saveImportedPairwiseContact(contact,displayName,invitationId,resp
 }
 async function importContactFromInput(){
  if(importingContact)return;
+ clearInlineStatus(els.importContactStatus);
  importingContact=true;updateImportContactButton();
  try{
   const invitation=currentPairwiseInvitation||decodePairwiseInvitationInput(els.contactPackage.value);
@@ -1792,10 +1793,17 @@ async function importContactFromInput(){
   await saveImportedPairwiseContact(contact,name,invitation.invitation_id,responseDisplayName);
  }catch(error){
   const raw=String(error?.message||error);
-  if(raw==="invitation_invalid_or_already_used"){
-   setInlineStatus(els.qrStatus,"Приглашение уже недействительно. Попросите собеседника отправить новое.",true);
+  const invitationErrors=new Set(["invitation_invalid_or_already_used","invalid_invitation_link","invalid_invitation_payload","invitation_requires_https","pairwise_invitation_preview_changed","pairwise_existing_contact_local_state_missing"]);
+  if(invitationErrors.has(raw)){
+   els.contactInvitationEntry.classList.remove("hidden");
+   els.contactInvitationDetails.classList.add("hidden");
+   els.firstContactWelcome.classList.add("hidden");
+   setInlineStatus(els.contactPackageStatus,formatPairwiseContactError(error,"Приглашение недействительно. Попросите собеседника отправить новое."),true);
+   els.contactPackage.focus();
+  }else if(raw==="duplicate_local_pairwise_contact"||raw==="pairwise_contact_deletion_pending"){
+   setContactNameStatus(formatPairwiseContactError(error,"Не удалось проверить контакт."),true);
   }else{
-   setInlineStatus(els.qrStatus,formatPairwiseContactError(error,"Не удалось добавить или обновить контакт. Повторите попытку."),true);
+   setInlineStatus(els.importContactStatus,formatPairwiseContactError(error,"Не удалось добавить контакт. Повторите попытку."),true);
   }
  }finally{
   importingContact=false;updateImportContactButton();
@@ -1919,16 +1927,14 @@ function formatPairwiseContactError(error,fallback){
 }
 async function validateContactInvitation(value,source="Ссылка-приглашение"){
  const revision=++contactInvitationLookupRevision,invitation=String(value??"");
- els.contactInvitationDetails.classList.add("hidden");els.firstContactWelcome.classList.add("hidden");clearInlineStatus(els.contactPackageStatus);clearInlineStatus(els.qrStatus);
+ els.contactInvitationEntry.classList.remove("hidden");els.contactInvitationDetails.classList.add("hidden");els.firstContactWelcome.classList.add("hidden");clearInlineStatus(els.contactPackageStatus);clearInlineStatus(els.contactNameStatus);clearInlineStatus(els.importContactStatus);clearInlineStatus(els.qrStatus);
  currentPairwiseInvitation=null;matchingPairwiseContact=null;pairwiseNameConflict=false;pendingRedeemedPairwiseContact=null;setContactNameStatus("");updateImportContactButton();
  if(!invitation.trim()){lastValidatedContactInvitationId=null;els.contactName.value="";els.contactInvitationEntry.classList.remove("hidden");setInlineStatus(els.contactPackageStatus,"Вставьте ссылку-приглашение или отсканируйте QR-код.",true);return false}
- els.contactInvitationEntry.classList.add("hidden");
  try{
   if(source!=="Ссылка-приглашение"&&(!invitation.startsWith("https://")||/\s/.test(invitation)))throw Error("Укажите корректную HTTPS-ссылку без пробелов.");
   const contact=decodePairwiseInvitationInput(invitation);
   if(revision!==contactInvitationLookupRevision||invitation!==els.contactPackage.value)return false;
   currentPairwiseInvitation=contact;
-  els.contactInvitationDetails.classList.remove("hidden");els.firstContactWelcome.classList.toggle("hidden",allContacts.length!==0);
   if(lastValidatedContactInvitationId!==contact.invitation_id){
    els.contactName.value=contact.display_name||"";
    lastValidatedContactInvitationId=contact.invitation_id;
@@ -1943,10 +1949,16 @@ async function validateContactInvitation(value,source="Ссылка-пригла
    if(!opened)return false;
    return true;
   }
+  els.contactInvitationEntry.classList.add("hidden");
+  els.contactInvitationDetails.classList.remove("hidden");
+  els.firstContactWelcome.classList.toggle("hidden",allContacts.length!==0);
   clearInlineStatus(els.qrStatus);els.contactName.focus();return true;
  }catch(error){
   if(revision!==contactInvitationLookupRevision)return false;
-  if(source!=="Ссылка-приглашение")els.contactInvitationEntry.classList.remove("hidden");
+  els.contactInvitationEntry.classList.remove("hidden");
+  els.contactInvitationDetails.classList.add("hidden");
+  els.firstContactWelcome.classList.add("hidden");
+  clearInlineStatus(els.contactNameStatus);
   setInlineStatus(els.contactPackageStatus,formatPairwiseContactError(error,"Не удалось проверить приглашение. Проверьте ссылку и попросите собеседника отправить её заново."),true);return false;
  }
 }
@@ -2362,7 +2374,7 @@ function openAddContactScreen(pasteFromClipboard=false,{preserveInput=false,from
  }
  updateResponseDisplayNameSection();
  els.addContactScreen.classList.remove("hidden");document.body.classList.add("contact-screen-open");els.contactTools.open=true;
- if(fromInvitation){els.contactInvitationEntry.classList.add("hidden");validateContactInvitation(els.contactPackage.value,"Ссылка-приглашение")}
+ if(fromInvitation){validateContactInvitation(els.contactPackage.value,"Ссылка-приглашение")}
  else if(pasteFromClipboard)pasteContactInvitation();else els.contactPackage.focus();
 }
 function closeAddContactScreen(){

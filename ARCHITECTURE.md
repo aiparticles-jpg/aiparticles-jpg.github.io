@@ -13,6 +13,14 @@ This document describes the active Pairwise v2 application. Retired UUID-era con
 - A successful verification step establishes its stated invariant. Do not repeat it later unless a later step receives a new, independently untrusted value.
 - Prefer the smallest protocol and implementation that meet the required behavior. Every field, request, state, and check must have a concrete purpose.
 
+## UI validation and error placement
+
+- Invitation entry is a separate first stage. Keep the invitation URL field visible while validating the decoded invitation against local contact state and the server preview. Do not reveal the contact-name form until invitation validation and the existing-contact lookup have completed successfully.
+- If the invitation resolves to an already saved local contact, open that contact directly; do not briefly show the name-entry stage. The lookup uses the invitation fingerprint and, when needed, the server preview surrogate; it does not depend on the user-entered contact name.
+- Invitation syntax, payload, expiry/used-state, and server-preview errors belong to the invitation URL field on the first stage. On failure, restore that stage and display the message immediately below the URL field. Do not place invitation errors on the name form or in the generic QR status area.
+- The second stage is shown only for a valid invitation that does not resolve to an existing local contact. Name conflicts and other name-field validation messages appear immediately below the contact-name field. Errors caused by the add/save operation itself appear immediately below the Add button. QR scanner/camera errors remain beside the QR scanner controls.
+- Every validation or operation error is rendered adjacent to the UI element responsible for it. Do not use a generic screen-level error for field validation, and do not silently write an error into a hidden stage.
+
 ## iOS Home Screen Web App and Push
 
 - The app serves `/manifest.webmanifest` with `id` and `start_url` set to the site root, `scope: /`, and `display: standalone`. The manifest provides the 512px app icon; the HTML head provides the 180px Apple touch icon and iOS web-app metadata.
