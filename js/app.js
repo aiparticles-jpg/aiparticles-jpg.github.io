@@ -523,7 +523,7 @@ function updateCallButtons(){
  els.openContactEdit.classList.toggle("hidden",!selectedPeer);
  els.openContactDelete.classList.toggle("hidden",!selectedPeer);
  els.confirmDeleteContact.disabled=!selectedPeer||state.connecting||state.callStarted||state.peerPresent||state.outgoingCall||state.incomingCall;
- els.saveContactName.disabled=!selectedPeer||state.connecting||state.callStarted||state.peerPresent||state.outgoingCall||state.incomingCall||!els.editContactName.value.trim()||els.editContactName.value.trim()===originalEditContactName||editContactNameConflict||editContactNameCheckPending;
+ els.saveContactName.disabled=!selectedPeer||state.connecting||state.callStarted||state.peerPresent||state.outgoingCall||state.incomingCall||!els.editContactName.value.trim()||editContactNameConflict||editContactNameCheckPending;
  }
 function setBusy(value){state.connecting=value;updateCallButtons();els.peer.disabled=value}
 function stopRinging({suspend=true}={}){
