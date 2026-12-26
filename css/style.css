@@ -754,7 +754,7 @@ body.call-screen-open{overflow:hidden}
 }
 .call-screen-stage .contact-call-actions #dismiss-incoming.call-dismiss-action:hover:not(:disabled){background:#435873}
 .call-screen-stage .contact-call-actions #dismiss-incoming.call-dismiss-action::after{
- position:absolute;top:76px;left:50%;transform:translateX(-50%);
+ position:absolute;top:78px;left:50%;transform:translateX(-50%);
  color:var(--text);font-size:12px;font-weight:600;white-space:nowrap;
  content:attr(aria-label);
 }
@@ -1409,3 +1409,8 @@ textarea {
 .transport-unavailable-status{display:inline-flex;align-items:center;gap:8px;width:fit-content;max-width:100%;min-height:40px;padding:9px 12px;border:1px solid rgba(255,190,120,.32);border-radius:10px;color:#ffd7a6;background:rgba(255,176,90,.09);font-size:12px;font-weight:600;}
 .transport-unavailable-status svg{flex:0 0 18px;}
 #vl-startup-failure #startup-reload.button-primary{width:100%;max-width:100%;margin-top:12px;}
+
+/* Compact icon-only buttons are reserved for the developer Diagnostics screen. */
+.button.log-copy-button.diagnostic-icon-button{box-sizing:border-box;width:40px;min-width:40px;max-width:40px;height:40px;min-height:40px;padding:8px;flex:0 0 40px;gap:0;border-radius:10px;}
+.button.log-copy-button.diagnostic-icon-button .button-icon{width:18px;height:18px;flex:0 0 18px;}
+.call-screen-stage .contact-call-actions #mic-toggle:disabled[data-muted="true"]{background:#26364d!important;color:#c4cfdd!important;opacity:1;}
