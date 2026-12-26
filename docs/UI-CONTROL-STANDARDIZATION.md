@@ -22,6 +22,33 @@ This standard applies to native interactive controls used by the application: `b
 8. The Paste and QR action buttons share equal flex columns at every viewport. On wider layouts the action group has a fixed 248px width; on narrow screens it expands to 100%. Set `min-width: 0` and allow label wrapping so browser-specific Cyrillic text metrics cannot redistribute the row's width according to intrinsic min-content sizes.
 9. Avoid broad resets that erase accessibility affordances, platform text zoom, or the established component-specific dimensions.
 
+## Disabled-state color invariant (2026-12-26)
+
+Disabled state changes intensity and contrast, never the semantic color family of the action.
+
+- A disabled primary action remains recognizably primary and retains its accent hue (muted green in the current theme). It must not become the same blue-gray as a secondary action.
+- A disabled secondary action remains neutral/slate and visibly subdued.
+- A disabled danger action remains recognizably danger/red, but subdued.
+- Do not apply blanket opacity to an entire button when that causes its fill to blend into the page or makes its type indistinguishable. Use explicit foreground, background, and border colors with opacity 1.
+- Apply the same rule consistently to all rectangular primary, secondary, and danger buttons, including sticky footer actions. A component-specific override must not replace the action-family color.
+- Stateful call controls are governed by their explicit state selectors; do not change microphone styling while correcting speaker styling, or vice versa.
+
+## Mandatory visual-bug verification protocol (2026-12-26)
+
+For every visual bug, code inspection or a CSS assertion alone is insufficient.
+
+1. Capture the affected screen in the actual target viewport and browser before changing code.
+2. Inspect the screenshot and identify the exact element, visible state, and mismatch against its intended peer. If the screenshot does not make the intended state unambiguous, stop and clarify rather than guessing.
+3. Add or update a browser regression assertion that represents the observed state and checks the relevant rendered geometry/colors/visibility.
+4. Apply the smallest targeted fix; avoid changing neighboring controls that were already correct.
+5. Repeat the same browser scenario and capture a new screenshot after the change.
+6. Visually inspect the new screenshot in each supported browser. Compare it with the baseline and the neighboring controls. Do not report a visual bug as fixed until the rendered result has been inspected.
+7. Keep before/after screenshots in the workflow artifact and report any browser or viewport that was not visually checked.
+
+For call controls, the screenshot fixture must explicitly set the state being illustrated (e.g. speaker off) rather than merely removing the hidden class. Assert both the visible caption and the state-specific button/icon colors. Keep microphone and speaker state fixtures and assertions separate.
+
+For invitation screens, capture the pending state and assert that Share remains disabled until the invitation URL is ready. Verify the vertical gap between the URL field and Share action. The gap should match the standard 10px field-to-action spacing.
+
 ## Verification contract
 
 - A CSS contract test must assert that all four control families receive the explicit DM Sans font family and normalized font-rendering properties.
