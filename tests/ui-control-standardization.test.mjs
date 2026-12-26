@@ -190,8 +190,11 @@ test("diagnostic refresh and copy controls are accessible icon-only square butto
 
 test("sticky primary form actions retain their enabled palette at 70% transparency", async () => {
   const css = await readFile(new URL("../css/style.css", import.meta.url), "utf8");
-  assert.match(css, /#contact-edit-screen #save-contact-name\.button-primary:disabled\{[^}]*background:var\(--accent\)!important[^}]*color:#092019!important/s);
-  assert.match(css, /#contact-edit-screen #save-contact-name\.button-primary:disabled[\s\S]*?opacity:\.3!important/s);
+  const sticky = css.slice(css.indexOf("/* Preserve the enabled primary skin on the three sticky primary actions too. */"));
+  assert.match(sticky, /background:\s*var\(--accent\)\s*!important/);
+  assert.match(sticky, /color:\s*#092019\s*!important/);
+  assert.match(sticky, /opacity:\s*\.5\s*!important/);
+  assert.match(css, /#contact-edit-screen #save-contact-name\.button-primary:disabled[\s\S]*?opacity:\s*\.3\s*!important/s);
 });
 
 
