@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
   <meta name="description" content="Приватный голосовой звонок через WebRTC с TCP-резервом.">
   <title>Voice Link — голосовой звонок</title>
-  <link rel="stylesheet" href="./css/style.css?v=133">
+  <link rel="stylesheet" href="./css/style.css?v=134">
   
 <style>
 .join-row .button{width:190px;flex:0 0 190px}
@@ -26,7 +26,7 @@
 #vl-startup-failure h1{margin:0 0 12px;font-size:20px;line-height:1.3;letter-spacing:normal;word-spacing:normal}
 #vl-startup-failure p{margin:8px 0;color:#cbd5e1}
 #vl-startup-failure pre{max-height:180px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:#fca5a5;font-size:12px}
-#vl-startup-failure button{margin-top:12px;padding:12px 18px;border:0;border-radius:10px;background:#60a5fa;color:#0f172a;font-weight:700}
+#vl-startup-failure button{margin-top:12px;font-weight:700}
 </style>
 </head>
 <body>
@@ -35,7 +35,7 @@
       <h1>Не удалось запустить VoiceLink</h1>
       <p id="vl-startup-failure-message">Приложение не завершило загрузку.</p>
       <pre id="vl-startup-failure-details"></pre>
-      <button id="startup-reload" type="button" onclick="window.location.reload()"><svg class="button-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.6-2L20 12M4 12l2.8 5a7 7 0 0 0 11.6-2"/></svg><span class="button-label">Перезагрузить</span></button>
+      <button id="startup-reload" class="button button-primary" type="button" onclick="window.location.reload()"><svg class="button-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.6-2L20 12M4 12l2.8 5a7 7 0 0 0 11.6-2"/></svg><span class="button-label">Перезагрузить</span></button>
     </div>
   </div>
   <main class="shell">
@@ -280,7 +280,7 @@
       <div class="diagnostic-content">
         <p id="diagnostic-upload-status" class="debug-meta" role="status" aria-live="polite">Диагностические записи накапливаются локально; при открытии этого экрана они автоматически отправляются в Supabase.</p>
         <div class="actions">
-          <button id="tcp-fallback" class="button button-secondary hidden" type="button" disabled><svg class="button-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.6-2L20 12M4 12l2.8 5a7 7 0 0 0 11.6-2"/></svg><span class="button-label">TCP-аудио недоступно</span></button>
+          <div id="tcp-fallback" class="transport-unavailable-status hidden" role="status" aria-live="polite"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2.8 19h18.4L12 3Z"/><path d="M12 9v4m0 3h.01"/></svg><span>TCP-аудио недоступно</span></div>
         </div>
 
         <section class="event-log-panel camera-devices-panel" aria-labelledby="camera-devices-title">
@@ -340,7 +340,7 @@
       </div>
     </section>
     <section class="call-system-panel" aria-label="Системные действия">
-      <div class="call-internal-controls hidden" aria-hidden="true"><select id="peer-contact" autocomplete="off" aria-label="Выбранный контакт"><option value="">Загрузка контактов…</option></select><button id="connect" class="button button-secondary" type="button" tabindex="-1"><svg class="button-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.4 19.4 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7l.5 3a2 2 0 0 1-.6 1.8L7.2 10a16 16 0 0 0 6.8 6.8l1.5-1.8a2 2 0 0 1 1.8-.6l3 .5a2 2 0 0 1 1.7 2Z"/></svg><span class="button-label">Подключиться</span></button></div>
+      <div class="call-internal-controls hidden" aria-hidden="true"><select id="peer-contact" autocomplete="off" aria-label="Выбранный контакт"><option value="">Загрузка контактов…</option></select><button id="connect" class="button button-primary" type="button" tabindex="-1"><svg class="button-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.4 19.4 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7l.5 3a2 2 0 0 1-.6 1.8L7.2 10a16 16 0 0 0 6.8 6.8l1.5-1.8a2 2 0 0 1 1.8-.6l3 .5a2 2 0 0 1 1.7 2Z"/></svg><span class="button-label">Подключиться</span></button></div>
     </section>
   </main>
 
