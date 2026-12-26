@@ -106,13 +106,11 @@ export async function saveIssuedPairwiseInvitation(invitationId, localContactNam
     throw new TypeError("Pairwise local contact name is invalid.");
   }
   if (keyMaterial !== null && (!keyMaterial || typeof keyMaterial !== "object" ||
-      typeof keyMaterial.publicKey !== "string" || !/^[A-Za-z0-9_-]{300,800}$/.test(keyMaterial.publicKey) ||
-      typeof keyMaterial.invitationPayloadCiphertext !== "string" ||
-      !/^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{100,8192}$/.test(keyMaterial.invitationPayloadCiphertext) ||
+      typeof keyMaterial.compactPublicKey !== "string" || !/^[A-Za-z0-9_-]{342}$/.test(keyMaterial.compactPublicKey) ||
       !keyMaterial.privateKey || keyMaterial.privateKey.type !== "private" ||
       keyMaterial.privateKey.algorithm?.name !== "RSA-OAEP" ||
       !keyMaterial.privateKey.usages?.includes("decrypt"))) {
-    throw new TypeError("A valid local creator RSA key and encrypted invitation payload are required.");
+    throw new TypeError("A valid local creator RSA private key and compact public key are required.");
   }
   const tx = await openTransaction("invitations", "readwrite");
   const done = transactionDone(tx);
@@ -122,8 +120,6 @@ export async function saveIssuedPairwiseInvitation(invitationId, localContactNam
   const record = { ...(existing || {}), id: key, invitation_id: invitationId, kind: "pairwise", created_at: existing?.created_at || Date.now() };
   if (localContactName) record.local_contact_name = localContactName;
   if (keyMaterial) {
-    record.creator_public_key = keyMaterial.publicKey;
-    record.creator_public_key_ciphertext = keyMaterial.invitationPayloadCiphertext;
     record.creator_private_key = keyMaterial.privateKey;
   }
   store.put(record);
