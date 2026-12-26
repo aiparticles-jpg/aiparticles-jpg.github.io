@@ -197,8 +197,10 @@ async function measure(name, browserType) {
         actions:["answer-incoming","dismiss-incoming","reject-incoming","mic-toggle","speaker-toggle","camera-toggle"].map(id=>{const el=document.querySelector("#"+id),r=el.getBoundingClientRect();return {id,hidden:el.classList.contains("hidden"),left:r.left,right:r.right}})};
     },enabled);
     const callOff=await callState(false);
+    await page.waitForTimeout(150);
     await page.screenshot({path:`${screenshotDir}/${name.toLowerCase()}-call-controls-off.png`,fullPage:true,animations:"disabled"});
     const callOn=await callState(true);
+    await page.waitForTimeout(150);
     await page.screenshot({path:`${screenshotDir}/${name.toLowerCase()}-call-controls-on.png`,fullPage:true,animations:"disabled"});
     for(const id of ["mic-toggle","speaker-toggle","camera-toggle"]){
       assert.equal(callOff.controls[id].background,"rgb(34, 48, 69)",name+": "+id+" off surface");
