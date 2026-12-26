@@ -563,94 +563,41 @@ try {
   await userB.page.locator("#profile-screen").waitFor({ state: "hidden" });
   await screenshot(userB.page, "01d-user-b-returned-to-home");
 
-  // A redeems B's invitation while A is already back on the main screen.
+  // B's reverse invitation identifies the pair already created from A's first invitation.
+  // The production UI must open the existing contact directly, without showing the name form.
   await userA.page.locator("#add-contact-fab").click();
   await userA.page.locator("#contact-package").fill(reverseInviteUrl);
-  await userA.page.locator("#contact-invitation-details").waitFor({ state: "visible", timeout: 10000 });
-  await userA.page.locator("#contact-name").fill("CI User B");
-  await userA.page.locator("#response-display-name-section").waitFor({ state: "visible", timeout: 10000 });
-  await userA.page.locator("#response-display-name").fill("Имя A для B");
-  await screenshot(userA.page, "01e-reverse-redemption-form-user-a");
-  await userA.page.waitForFunction(() => {
-    const button = document.querySelector("#import-contact");
-    const status = document.querySelector("#contact-name-status")?.textContent || "";
-    return button && (!button.disabled ||
-      /Не удалось проверить имя контакта|Контакт с таким именем/i.test(status));
-  }, null, { timeout: 15000 });
-  assert.equal(await userA.page.locator("#import-contact").isDisabled(), false,
-    "A could not redeem B's invitation: " +
-      (await userA.page.locator("#contact-name-status").textContent()));
-  await userA.page.locator("#import-contact").click();
+  await userA.page.locator("#contact-screen").waitFor({ state: "visible", timeout: 15000 });
   await userA.page.waitForFunction(() =>
-    !(document.querySelector("#contact-package")?.value || ""), null, { timeout: 12000 });
-  const reverseSurrogateA = await waitForPairwiseContact(userA.page, "A after redeeming B's invitation");
-  const reverseSurrogateB = await waitForPairwiseContact(userB.page, "B after A redeemed B's invitation");
-  const reverseRecordB = await readPairwiseContactRecord(userB.page, reverseSurrogateB);
-  assert.equal(reverseRecordB?.display_name, "Имя A для B",
-    "The invitation creator B must receive A's public display name after A redeems B's invitation.");
-  await screenshot(userA.page, "01f-contact-arrived-user-a-after-reverse-redemption");
-  await screenshot(userB.page, "01g-contact-arrived-user-b-after-reverse-redemption");
-  console.log("PASS: A returned to the home screen; B's later invitation was redeemed by A and the contact appeared on B with A's public display name.");
+    document.querySelector("#add-contact-screen")?.classList.contains("hidden"), null, { timeout: 10000 });
+  assert.equal(await userA.page.locator("#contact-invitation-details").isVisible(), false,
+    "An invitation for an existing contact must not flash the name-entry stage.");
+  const reverseSurrogateA = await waitForPairwiseContact(userA.page, "A after recognizing B's reverse invitation");
+  const reverseSurrogateB = await waitForPairwiseContact(userB.page, "B after A's existing-pair lookup");
+  assert.equal(await readPairwiseContactCount(userA.page), 1,
+    "Recognizing a reverse invitation must not create a duplicate contact on A.");
+  assert.equal(await readPairwiseContactCount(userB.page), 1,
+    "Recognizing a reverse invitation must not create a duplicate contact on B.");
+  await screenshot(userA.page, "01e-existing-contact-opened-user-a");
+  await screenshot(userB.page, "01f-existing-contact-retained-user-b");
+  console.log("PASS: a reverse invitation for an existing pair opens the saved contact directly without displaying the name-entry stage.");
 
-  // User B imports the exact invitation through the production UI. This redeems
-  // the invitation and sends the encrypted first contact_accept Inbox message.
-  await userB.page.locator("#add-contact-fab").click();
-  await userB.page.locator("#contact-package").fill(invitationUrl);
-  await userB.page.locator("#contact-invitation-details").waitFor({ state: "visible", timeout: 10000 });
-  await userB.page.locator("#contact-name").fill("CI User A");
-  await userB.page.locator("#response-display-name-section").waitFor({ state: "visible", timeout: 10000 });
-  await userB.page.locator("#response-display-name").fill("Имя B для A");
-  await screenshot(userB.page, "02-redemption-form-user-b");
-  // New-pair and existing-pair detection includes an asynchronous non-consuming
-  // invitation preview; wait for that result before asserting the button state.
-  await userB.page.waitForFunction(() => {
-    const button = document.querySelector("#import-contact");
-    const status = document.querySelector("#contact-name-status")?.textContent || "";
-    return button && (!button.disabled || /Не удалось проверить имя контакта|Контакт с таким именем/i.test(status));
-  }, null, { timeout: 15000 });
-  assert.equal(await userB.page.locator("#import-contact").isDisabled(), false,
-    "Recipient import button remained disabled after invitation preview: " +
-    (await userB.page.locator("#contact-name-status").textContent()));
-  await userB.page.locator("#import-contact").click();
-  await userB.page.waitForFunction(() => {
-    const packageValue = document.querySelector("#contact-package")?.value || "";
-    const status = document.querySelector("#qr-status")?.textContent?.trim() || "";
-    return !packageValue || !!status;
-  }, null, { timeout: 12000 });
-  const redemptionStatus = await userB.page.locator("#qr-status").textContent();
-  assert.equal((await userB.page.locator("#contact-package").inputValue()).trim(), "",
-    "Recipient invitation import failed: " + (redemptionStatus || "no UI error reported"));
-  // Confirm the recipient actually completed redemption before checking the
-  // inviter's asynchronous reconciliation path.
-  const surrogateB = await waitForPairwiseContact(userB.page, "User B");
-  // The inviter's first contact is now created by direct Realtime INSERT
-  // processing (or Replay), not by a durable Inbox recovery pass. Wait for the
-  // actual local contact state instead of requiring a recovery-only event.
-  const surrogateA = await waitForPairwiseContact(userA.page, "User A");
+  // The pair already exists on both sides; continue with its saved directional identities.
+  const surrogateA = reverseSurrogateA;
+  const surrogateB = reverseSurrogateB;
   const inviterRecord = await readPairwiseContactRecord(userA.page, surrogateA);
   const redeemerRecord = await readPairwiseContactRecord(userB.page, surrogateB);
   assert.ok(inviterRecord && redeemerRecord,
-    "Both sides must retain the existing pair after the reverse invitation is redeemed.");
-  assert.equal(await readPairwiseContactCount(userA.page), 1,
-    "Redeeming a second invitation for the same pair must not create a duplicate contact on A.");
-  assert.equal(await readPairwiseContactCount(userB.page), 1,
-    "Redeeming a second invitation for the same pair must not create a duplicate contact on B.");
-  await screenshot(userA.page, "03-contact-received-user-a");
-  await screenshot(userB.page, "04-contact-saved-user-b");
-  console.log("PASS: inviter processed the encrypted contact-linked Inbox message and persisted the responder profile name.");
+    "Both sides must retain the established pair after recognizing the reverse invitation.");
   assert.notEqual(surrogateA, surrogateB,
     "Each viewer must receive a distinct directional contact surrogate.");
-  console.log("PASS: invitation redemption and encrypted contact acceptance completed in both independent contexts.");
+  console.log("PASS: existing pair was recognized without a second redemption or duplicate contact.");
 
-  // The redemption flow may already have opened the contact card automatically.
-  // Only open it from the list when it is not already visible.
-  if (!await userA.page.locator("#contact-screen").isVisible()) {
-    await userA.page.locator(`.contact-list-item[data-peer="pairwise:${surrogateA}"]`).click();
-  }
-  await userA.page.locator("#contact-screen").waitFor({ state: "visible" });
+  // The contact cards are already open on A; open B's saved card if needed.
   if (!await userB.page.locator("#contact-screen").isVisible()) {
     await userB.page.locator(`.contact-list-item[data-peer="pairwise:${surrogateB}"]`).click();
   }
+  await userA.page.locator("#contact-screen").waitFor({ state: "visible" });
   await userB.page.locator("#contact-screen").waitFor({ state: "visible" });
   await screenshot(userA.page, "05-contact-card-user-a");
   await screenshot(userB.page, "06-contact-card-user-b");
