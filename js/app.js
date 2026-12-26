@@ -1930,7 +1930,7 @@ function extractPairwiseInvitationFromText(value){
  if(!text.trim())return null;
  const candidates=[];
  if(text.trim().startsWith("#"))candidates.push(text.trim());
- const urlPattern=/https?:\\/\\/[^\\s<>"'`]+/gi;
+ const urlPattern=/https?:\/\/[^\s<>"'`]+/gi;
  for(const match of text.matchAll(urlPattern)){
   const candidate=match[0].replace(/[),.!?;:\\]}»]+$/g,"");
   if(candidate)candidates.push(candidate);
@@ -1989,7 +1989,7 @@ function updatePasteContactButton(){
 }
 els.contactPackage.addEventListener("input",()=>{
  contactInvitationLookupRevision++;
- updateImportContactButton();updatePasteContactButton();checkContactInvitationSyntax();
+ updateImportContactButton();updatePasteContactButton();
  void validateContactInvitation(els.contactPackage.value,"Ручной ввод");
 });
 els.contactPackage.addEventListener("paste",()=>{setTimeout(()=>validateContactInvitation(els.contactPackage.value,"Вставленная ссылка"),0);});
