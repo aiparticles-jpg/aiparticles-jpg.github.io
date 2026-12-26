@@ -72,6 +72,8 @@ async function captureBrowser(name, browserType) {
           if (menu) menu.open = true;
         }
         if (targetId === "call-screen") {
+          // The audit captures the incoming-call layout: six visible controls.
+          target.querySelector("#hangup")?.classList.add("hidden");
           // Render explicit, truthful off states for visual verification.
           const speaker = target.querySelector("#speaker-toggle");
           if (speaker) {
