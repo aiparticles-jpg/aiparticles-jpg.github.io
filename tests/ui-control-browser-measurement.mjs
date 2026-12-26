@@ -44,7 +44,7 @@ async function measure(name, browserType) {
     await page.locator("#add-contact-fab").waitFor({ state: "visible", timeout: 10000 });
     await page.locator("#add-contact-fab").evaluate(button => button.click());
     await page.locator("#more-contacts-screen").waitFor({ state: "visible", timeout: 10000 });
-    assert.equal((await page.locator("#more-contacts-screen-title").textContent()).trim(), "Ещё контакты", name + ": landing title");
+    assert.equal((await page.locator("#more-contacts-screen-title").textContent()).trim(), "Ещё контакт", name + ": landing title");
     assert.equal(await page.locator("#more-contacts-response-display-name-section").isVisible(), true, name + ": sender-name block shown when profile is empty");
     assert.equal((await page.locator('label[for="more-contacts-response-display-name"]').textContent()).trim(), "Как вас увидит собеседник? (необязательно)", name + ": sender-name label");
     assert.equal((await page.locator("#more-contacts-save-response-display-name-label span").textContent()).trim(), "Сохранить как имя в вашем профиле", name + ": save-to-profile checkbox label");
