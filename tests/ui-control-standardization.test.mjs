@@ -221,3 +221,18 @@ test("Edit Contact checks name collisions while typing and saves under an atomic
   assert.match(store, /tx\.abort\(\);[\s\S]*?pairwise_contact_name_conflict/);
   assert.match(store, /normalize\("NFC"\)[\s\S]*?toLocaleLowerCase\("ru-RU"\)/);
 });
+
+
+test("the three field-to-primary-action gaps share one 10px contract", async () => {
+  const css = await readFile(new URL("../css/style.css", import.meta.url), "utf8");
+  assert.match(css, /:root\\s*\\{[^}]*--contact-field-action-gap:\\s*10px\\s*;/s,
+    "the shared field/action gap must be declared once");
+  assert.match(css, /#contact-edit-screen #edit-contact-name\\s*\\{[^}]*margin-bottom:\\s*var\\(--contact-field-action-gap\\)\\s*!important/s,
+    "Edit Contact input must use the shared gap");
+  assert.match(css, /#add-contact-screen \.contact-name-section\\s*\\{[^}]*margin-bottom:\\s*var\\(--contact-field-action-gap\\)\\s*!important/s,
+    "Add Contact name field must use the shared gap");
+  assert.match(css, /#invitation-screen \.invite-url-row\\s*\\{[^}]*margin-bottom:\\s*var\\(--contact-field-action-gap\\)\\s*!important/s,
+    "Invitation URL must use the shared gap before Share");
+  assert.match(css, /#add-contact-screen #import-contact\\s*\\{[^}]*margin-top:\\s*0\\s*!important/s);
+  assert.match(css, /#invitation-screen #share-invite\\s*\\{[^}]*margin-top:\\s*0\\s*!important/s);
+});
