@@ -1556,7 +1556,7 @@ button.button-danger:disabled {
 .call-screen-stage .contact-call-actions #mic-toggle[data-muted="false"],
 .call-screen-stage .contact-call-actions #camera-toggle[data-enabled="true"]{background:#435873!important;color:#fff!important;}
 .call-screen-stage .contact-call-actions #speaker-toggle[data-enabled="true"]{background:#177e70!important;color:#fff!important;}
-.contact-edit-tools input{margin:0 0 10px;}
+.contact-edit-tools input{margin:0 0 9px;}
 .contact-edit-tools .button{margin-top:0;}
 .contact-edit-tools .hint{margin:0 0 10px;}
 button:disabled{opacity:.3!important;}
