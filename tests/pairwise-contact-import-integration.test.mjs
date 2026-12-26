@@ -4,6 +4,7 @@ import vm from "node:vm";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { validatePairwiseContactLinkedMessage } from "../js/pairwise-unlinked-contact-v2.mjs";
+import { decodePairwiseInvitationInput } from "../js/pairwise-invitation-flow-v2.mjs";
 
 const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
 
@@ -17,16 +18,43 @@ function extractFunction(name, nextName) {
 
 const refreshSource = extractFunction("refreshContactNameState", "saveImportedPairwiseContact");
 const validateStart = app.indexOf("async function validateContactInvitation(");
-const validateEnd = app.indexOf("let contactInvitationSyntaxError", validateStart);
+const validateEnd = app.indexOf("function updatePasteContactButton(", validateStart);
 assert.notEqual(validateStart, -1);
 assert.notEqual(validateEnd, -1);
 const validateSource = app.slice(validateStart, validateEnd).trim();
+const extractStart = app.indexOf("function extractPairwiseInvitationFromText(");
+const extractEnd = app.indexOf("async function validateContactInvitation(", extractStart);
+assert.notEqual(extractStart, -1);
+assert.notEqual(extractEnd, -1);
+const extractSource = app.slice(extractStart, extractEnd).trim();
 const saveSource = extractFunction("saveImportedPairwiseContact", "importContactFromInput");
 const importSource = extractFunction("importContactFromInput", "stopQrScan");
 
 function runInContext(source, context, expression) {
   return vm.runInNewContext(`${source}\n;${expression}`, context);
 }
+
+
+test("invitation text extraction finds the first valid URL inside surrounding message text", () => {
+  const firstId = "A".repeat(43);
+  const secondId = "B".repeat(43);
+  const input = `Привет! Вот моя ссылка: https://example.test/#contact=${firstId}. После неё текст и ещё одна https://example.test/#contact=${secondId}`;
+  const result = runInContext(extractSource, { decodePairwiseInvitationInput }, `extractPairwiseInvitationFromText(${JSON.stringify(input)})`);
+  assert.equal(result.invitation_id, firstId);
+});
+
+test("invitation text extraction accepts http URLs and ignores surrounding text", () => {
+  const invitationId = "C".repeat(43);
+  const input = `Скопируй приглашение: http://example.test/#contact=${invitationId} — спасибо!`;
+  const result = runInContext(extractSource, { decodePairwiseInvitationInput }, `extractPairwiseInvitationFromText(${JSON.stringify(input)})`);
+  assert.equal(result.invitation_id, invitationId);
+});
+
+test("invitation text extraction returns null when non-empty text contains no valid invitation URL", () => {
+  const input = "Привет, вот текст, но ссылки-приглашения здесь нет.";
+  const result = runInContext(extractSource, { decodePairwiseInvitationInput }, `extractPairwiseInvitationFromText(${JSON.stringify(input)})`);
+  assert.equal(result, null);
+});
 
 function makeRefreshContext({ contacts, state, invitation = { invitation_id: "invite" }, name = "Дамир", previewSurrogate = null }) {
   const ui = { status: "", error: false, buttonUpdates: 0, debug: [] };
