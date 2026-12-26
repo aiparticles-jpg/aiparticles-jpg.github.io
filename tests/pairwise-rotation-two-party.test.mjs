@@ -112,7 +112,7 @@ test("two-party Pairwise v2 rotation survives simultaneous rotations and safely 
 
   // Redeemer's first real outgoing message bootstraps its fresh symmetric key
   // and publishes its first RSA public key to the invitation creator.
-  const redeemerBootstrap = await createPairwiseRotationMaterial(creatorIdentity.publicKey);
+  const redeemerBootstrap = await createPairwiseRotationMaterial(creatorIdentity.compactPublicKey);
   const redeemerFirstEnvelope = await encryptPairwiseRotationEnvelopeV2({
     symmetricKey: redeemerBootstrap.symmetricKey,
     previousSymmetricKey: invitationSecret,
