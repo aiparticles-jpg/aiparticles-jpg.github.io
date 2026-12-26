@@ -15,9 +15,8 @@ export function decodePairwiseInvitationInput(input) {
   const raw = String(input ?? "").trim();
   if (!raw) fail("empty_invitation");
   let fragment = raw;
-  if (/^https:\/\//i.test(raw)) {
+  if (/^https?:\/\//i.test(raw)) {
     const url = new URL(raw);
-    if (url.protocol !== "https:") fail("invitation_requires_https");
     fragment = url.hash;
   }
   if (!fragment.startsWith("#")) fail("invalid_invitation_link");
