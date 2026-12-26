@@ -22,6 +22,10 @@ export function decodePairwiseInvitationInput(input) {
   }
   if (!fragment.startsWith("#")) fail("invalid_invitation_link");
   const params = new URLSearchParams(fragment.slice(1));
+  if ([...params.keys()].some(key => key !== "contact" && key !== "name") ||
+      params.getAll("contact").length !== 1 || params.getAll("name").length > 1) {
+    fail("invalid_invitation_link");
+  }
   const invitationId = params.get("contact") || "";
   if (!/^[A-Za-z0-9_-]{43}$/.test(invitationId)) fail("invalid_invitation_link");
   const displayName = params.get("name") || undefined;
