@@ -1393,3 +1393,19 @@ textarea {
 .call-action-icon,.call-dismiss-icon{width:22px;height:22px;}
 #startup-reload{display:inline-flex;align-items:center;justify-content:center;gap:8px;}
 .contacts-search-clear .button-icon{width:16px;height:16px;min-width:16px;flex-basis:16px;}
+
+/* Unified rectangular action buttons: consistent geometry, readable states and predictable widths. */
+.button:not(.call-round-action){box-sizing:border-box;min-height:48px;width:100%;padding:12px 16px;border-radius:11px;display:inline-flex;align-items:center;justify-content:center;gap:8px;line-height:1.25;text-align:center;}
+.button-primary:not(.call-round-action){min-height:52px;color:#092019;background:var(--accent);border:1px solid rgba(139,224,194,.55);font-size:14px;}
+.button-secondary:not(.call-round-action){color:#e7edf5;background:#26364d;border:1px solid rgba(185,207,235,.28);font-size:13px;}
+.button-danger:not(.call-round-action){color:#ffd9dc;background:rgba(255,119,126,.14);border:1px solid rgba(255,119,126,.38);font-size:13px;}
+.button-primary:not(.call-round-action):hover:not(:disabled){background:#a2efd4;}
+.button-secondary:not(.call-round-action):hover:not(:disabled){background:#30445f;border-color:rgba(185,207,235,.42);}
+.button-danger:not(.call-round-action):hover:not(:disabled){background:rgba(255,119,126,.22);border-color:rgba(255,119,126,.55);}
+.button-primary:not(.call-round-action):disabled,.button-secondary:not(.call-round-action):disabled{color:#c4cfdd;background:#202d40;border:1px solid rgba(185,207,235,.28);box-shadow:none;opacity:1;cursor:not-allowed;}
+.button-danger:not(.call-round-action):disabled{color:#d7aeb2;background:rgba(255,119,126,.07);border:1px solid rgba(255,119,126,.24);box-shadow:none;opacity:1;cursor:not-allowed;}
+.contact-package-actions .button:not(.call-round-action){width:auto;min-width:0;flex:1 1 0;padding:10px 8px;}
+.button.log-copy-button:not(.call-round-action){width:auto;min-width:112px;min-height:40px;padding:8px 12px;flex:0 0 auto;}
+.transport-unavailable-status{display:inline-flex;align-items:center;gap:8px;width:fit-content;max-width:100%;min-height:40px;padding:9px 12px;border:1px solid rgba(255,190,120,.32);border-radius:10px;color:#ffd7a6;background:rgba(255,176,90,.09);font-size:12px;font-weight:600;}
+.transport-unavailable-status svg{flex:0 0 18px;}
+#vl-startup-failure #startup-reload.button-primary{width:100%;max-width:100%;margin-top:12px;}
