@@ -18,7 +18,7 @@ This standard applies to native interactive controls used by the application: `b
 4. Preserve the existing explicit control sizing and box model (`box-sizing: border-box`), including the 42px minimum select height, existing input padding, and custom 18px checkbox. The Paste/QR action pair uses equal-width columns at every viewport. Its labels may wrap vertically; the group is 248px wide on wider layouts and expands to the available width on narrow screens.
 5. Keep browser-native select and checkbox appearance disabled where VoiceLink already supplies its own visual treatment. Do not apply the custom checkbox treatment to radio buttons or other input types.
 6. Keep focus-visible, disabled, touch, and reduced-motion behavior intact.
-7. Disabled controls must remain legible and retain a recognizable boundary. Communicate the disabled state by applying exactly 50% opacity to the entire button. Keep its enabled foreground, background, and border unchanged; do not substitute a different disabled color.
+7. Disabled controls must remain legible and retain a recognizable boundary. Communicate the disabled state by applying exactly 30% opacity (70% transparency) to the entire button. Keep its enabled foreground, background, and border unchanged; do not substitute a different disabled color.
 8. The Paste and QR action buttons share equal flex columns at every viewport. On wider layouts the action group has a fixed 248px width; on narrow screens it expands to 100%. Set `min-width: 0` and allow label wrapping so browser-specific Cyrillic text metrics cannot redistribute the row's width according to intrinsic min-content sizes.
 9. Avoid broad resets that erase accessibility affordances, platform text zoom, or the established component-specific dimensions.
 
@@ -26,8 +26,8 @@ This standard applies to native interactive controls used by the application: `b
 
 Disabled state changes only opacity, never the semantic color family or base colors of the action.
 
-- Every disabled button is rendered at exactly `opacity: 0.5` (50% opacity), including its background, border, text, and icon.
-- Do not change the button's enabled foreground, background, or border to simulate a disabled state. The primary remains the same green, secondary the same neutral/slate, and danger the same red; the 50% opacity communicates unavailability.
+- Every disabled button is rendered at exactly `opacity: 0.3` (30% opacity (70% transparency)), including its background, border, text, and icon.
+- Do not change the button's enabled foreground, background, or border to simulate a disabled state. The primary remains the same green, secondary the same neutral/slate, and danger the same red; the 30% opacity (70% transparency) communicates unavailability.
 - Apply this rule to every disabled button throughout the application, including sticky footer actions and icon-only utility buttons. No component-specific disabled color override may replace the enabled color.
 - This applies to the HTML disabled state (`:disabled`), not to a toggle's ordinary off state.
 - Stateful call controls are governed by their explicit state selectors; do not change microphone styling while correcting speaker styling, or vice versa.
@@ -44,9 +44,9 @@ For every visual bug, code inspection or a CSS assertion alone is insufficient.
 6. Visually inspect the new screenshot in each supported browser. Compare it with the baseline and the neighboring controls. Do not report a visual bug as fixed until the rendered result has been inspected.
 7. Keep before/after screenshots in the workflow artifact and report any browser or viewport that was not visually checked.
 
-For call controls, the screenshot fixture must explicitly set the state being illustrated (e.g. speaker off) rather than merely removing the hidden class. Assert both the visible caption and the state-specific button/icon colors. Keep microphone and speaker state fixtures and assertions separate. The speaker-off state uses a subdued slate foreground as well as its muted background; the microphone's existing muted-state colors are left untouched.
+For call controls, the screenshot fixture must explicitly set the state being illustrated (e.g. speaker off) rather than merely removing the hidden class. Assert both the visible caption and the state-specific button/icon colors. Keep microphone and speaker state fixtures and assertions separate. The microphone, speaker, and camera share the same off-state treatment: darker slate surface and darker slate glyph/caption. Their on states use brighter surfaces and light glyphs/captions. The caption inherits the control foreground so its color always follows the state.
 
-For microphone, speaker, and camera toggles, the off state is distinct from `disabled`: use the shared subdued off-state surface (`#223045`, approximately 10% darker than the prior `#26364d`) and retain the existing glyph foreground (`#c4cfdd`). Do not apply the 50% disabled opacity merely because a toggle is off. If a toggle is actually disabled/unavailable, the global 50% disabled rule still applies.
+For microphone, speaker, and camera toggles, the off state is distinct from `disabled`: use the shared subdued off-state surface (`#223045`) and muted slate foreground (`#91a2bb`) for both glyph and caption. On states use brighter surfaces and light foregrounds. Do not apply the 50% disabled opacity merely because a toggle is off. If a toggle is actually disabled/unavailable, the global 50% disabled rule still applies.
 
 For invitation screens, capture the pending state and assert that Share remains disabled until the invitation URL is ready. Verify the vertical gap between the URL field and Share action. The gap should match the standard 10px field-to-action spacing.
 
@@ -99,7 +99,7 @@ The larger text in Firefox Android was caused by Firefox's automatic font-size s
 ## Rectangular action button system (2026-12-26)
 
 - Primary, secondary, and danger rectangular actions share a common geometry: full available width by default, 48px minimum height (52px for primary), 11px radius, 12px × 16px padding, centered icon/label row, 8px icon gap, and border-box sizing. Color treatment alone communicates the action class.
-- Disabled rectangular actions preserve their enabled colors and use exactly 50% opacity across the entire button.
+- Disabled rectangular actions preserve their enabled colors and use exactly 30% opacity (70% transparency) across the entire button.
 - Paste and QR remain paired equal-width columns. Diagnostic toolbar actions use a shared fixed width of 128px.
 - TCP audio unavailable is a status indicator, not an action: it is rendered as a warning status element, not a disabled button.
 - Contact-menu Delete contact intentionally remains a danger-colored menu item. Ordinary menu rows remain neutral.
@@ -131,3 +131,16 @@ Validation and parsing feedback for the invitation URL belongs immediately below
 ## Diagnostics compact controls (2026-12-26)
 
 The Diagnostics screen is a developer utility, not a primary user workflow. Its Refresh and Copy controls may be icon-only compact squares to preserve log/search space. They must retain explicit `aria-label` and `title` text, keyboard focus visibility, and disabled-state feedback. This is a scoped exception, not the default for application actions.
+
+
+## Contact-name uniqueness (2026-12-26)
+
+- The Edit Contact screen checks the proposed name as the user types, excluding the currently edited contact. A conflict is shown immediately below the input and disables Save.
+- Save always rechecks. The IndexedDB `pairwise_contacts` readwrite transaction performs the final normalized-name check and write atomically; IndexedDB serializes conflicting readwrite transactions across tabs. A late collision leaves the editor open and shows the save failure directly below the Save button.
+- Name comparison uses NFC normalization, trimming, and Russian locale lowercase, matching the existing contact-name domain rules.
+- Edit Contact field-to-action spacing is 10px, matching Add Contact.
+
+## Call-toggle state verification (2026-12-26)
+
+- The screenshot audit must show all six call actions and, on the same image, each of the three toggles in both off and on states.
+- Separate call-screen screenshots are also captured for all toggles off and all toggles on. Assertions cover background, foreground, icon visibility, caption color, and state labels.
