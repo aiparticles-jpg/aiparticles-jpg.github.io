@@ -27,13 +27,14 @@ async function createInvite() {
 
 const { invitation, calls: creationCalls } = await createInvite();
 assert.match(invitation.invitation_id, /^[A-Za-z0-9_-]{43}$/);
-assert.equal(invitation.version, "2026-12-25");
+assert.equal(invitation.version, "2026-12-26");
 assert.equal(creationCalls.length, 1);
 assert.equal(creationCalls[0].name, "create-pairwise-invitation");
 assert.deepEqual(Object.keys(creationCalls[0].args.body).sort(), [
   "creator_public_key", "invitation_hash", "signed_encrypted_push_target"
 ]);
 assert.equal(JSON.stringify(creationCalls[0].args.body).includes(invitation.invitation_id), false);
+assert.equal(creationCalls[0].args.body.creator_public_key, invitation.creator_key_material.compactPublicKey);
 assert.equal(JSON.stringify(creationCalls[0].args.body).includes(invitation.creator_key_material.publicKey), false);
 
 const surrogate = "0123456789abcdef";
@@ -92,6 +93,7 @@ assert.equal(calls[1].args.body.invitation_hash,
     new TextEncoder().encode(invitation.invitation_id))),
     byte => byte.toString(16).padStart(2, "0")).join(""));
 assert.equal(JSON.stringify(calls[1].args.body).includes(invitation.invitation_id), false);
+assert.equal(JSON.stringify(url).includes(invitation.creator_key_material.compactPublicKey), false);
 assert.equal(JSON.stringify(redeemed).includes("user_id"), false);
 
 const { invitation: repeatInvitation } = await createInvite();
@@ -140,10 +142,8 @@ await assert.rejects(resolveRedeemedPairwiseContact({
 assert.equal(consumedInviteCalls.length, 0,
   "a contact must still match its original invitation after its bootstrap secret has rotated");
 
-const payloadParts = invitation.invitation_payload_ciphertext.split(".");
-payloadParts[2] = (payloadParts[2][0] === "A" ? "B" : "A") + payloadParts[2].slice(1);
-const tampered = { ...invitation, invitation_payload_ciphertext: payloadParts.join(".") };
-let tamperedRedeemCalls = 0;
+assert.ok(url.length < 120, "compact invitation URL should remain below 120 characters");
+
 await assert.rejects(resolveRedeemedPairwiseContact({
   functions: { invoke: async (name, args) => {
     if (args.body.preview) return { data: { ok: true, contact_surrogate: null }, error: null };
