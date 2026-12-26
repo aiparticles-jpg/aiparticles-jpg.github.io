@@ -59,7 +59,7 @@ async function measure(name, browserType) {
     assert.equal(await page.evaluate(() => localStorage.getItem("vl.profileDisplayName.v1")), null, name + ": sender name is not persisted when checkbox is unchecked");
     await page.locator("#more-contacts-save-response-display-name").check();
     assert.equal(await page.evaluate(() => localStorage.getItem("vl.profileDisplayName.v1")), null, name + ": checking save option does not persist profile name");
-    await page.evaluate(() => { document.querySelector("#profile-display-name").value = "Имя профиля"; localStorage.setItem("vl.profileDisplayName.v1", "Имя профиля"); });
+    await page.locator("#profile-display-name").fill("Имя профиля");
     await page.locator("#more-contacts-add-by-invitation").click();
     await page.locator("#add-by-invitation-screen").waitFor({ state: "visible", timeout: 10000 });
     await page.locator("#add-by-invitation-screen-back").click();
