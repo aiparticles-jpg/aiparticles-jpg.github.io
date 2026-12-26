@@ -200,7 +200,7 @@ test("actual app refreshContactNameState fails closed when contact lookup throws
 });
 
 function makeValidateContext({ existingContact = null } = {}) {
-  const ui = { opened: [], focused: false, statuses: [] };
+  const ui = { opened: [], focused: false, nameScreenShown: false, statuses: [] };
   const classList = { add() {}, remove() {}, toggle() {} };
   const context = {
     contactInvitationLookupRevision: 1,
@@ -224,6 +224,7 @@ function makeValidateContext({ existingContact = null } = {}) {
     decodePairwiseInvitationInput: () => ({ invitation_id: "valid", display_name: "Контакт" }),
     extractPairwiseInvitationFromText: () => ({ invitation_id: "valid", display_name: "Контакт" }),
     updateImportContactButton: () => {},
+    showAddContactNameScreen: () => { ui.nameScreenShown = true; },
     updateResponseDisplayNameSection: () => {},
     clearInlineStatus: () => {},
     setInlineStatus: (_el, message) => ui.statuses.push(message),
@@ -256,6 +257,7 @@ test("validating a new invitation keeps the add-contact name step open", async (
   await runInContext(validateSource, context, 'validateContactInvitation(els.contactPackage.value, "Ручной ввод")');
   assert.equal(ui.opened.length, 0);
   assert.equal(ui.focused, true, "new invitations continue to the display-name field");
+  assert.equal(ui.nameScreenShown, true, "a valid new invitation opens the separate Add Contact screen");
 });
 
 function makeImportContext({ contacts, latestContacts = contacts, redeemedContact, conflict = false, previewSurrogate = null, invitation = { invitation_id: "new-invite" }, name = "Новый контакт" }) {

@@ -10,7 +10,7 @@ const viewport = {
 const screenshotDir = process.env.SCREENSHOT_DIR || "artifacts/ui-control";
 await mkdir(screenshotDir, { recursive: true });
 const initialSelectors = {
-  backButton: "#add-contact-screen-back",
+  backButton: "#more-contacts-screen-back",
   pasteButton: "#paste-contact",
   scanButton: "#scan-qr",
   textarea: "#contact-package"
@@ -42,7 +42,7 @@ async function measure(name, browserType) {
     await page.waitForFunction(() => document.documentElement.dataset.voicelinkBooted === "true", { timeout: 30000 });
     await page.locator("#add-contact-fab").waitFor({ state: "visible", timeout: 10000 });
     await page.locator("#add-contact-fab").evaluate(button => button.click());
-    await page.locator("#add-contact-screen").waitFor({ state: "visible", timeout: 10000 });
+    await page.locator("#more-contacts-screen").waitFor({ state: "visible", timeout: 10000 });
     const fontDiagnostics = await page.evaluate(async () => {
       const loaded = await document.fonts.load('700 13px "DM Sans"');
       await document.fonts.ready;
@@ -119,13 +119,20 @@ async function measure(name, browserType) {
       };
     });
     const controls = await readControls(initialSelectors);
-    // Capture the first Add Contact stage: the user pastes the invitation URL here,
+    // Capture the first More Contacts stage: the user pastes the invitation URL here,
     // before validation reveals the contact-name form.
-    await page.screenshot({ path: `${screenshotDir}/${name.toLowerCase()}-add-contact-url-input.png`, fullPage: true, animations: "disabled" });
+    await page.screenshot({ path: `${screenshotDir}/${name.toLowerCase()}-more-contacts-url-input.png`, fullPage: true, animations: "disabled" });
     // Exercise the real invitation-input flow to reveal the name fields.
     const invitationId = "A".repeat(43);
     await page.locator("#contact-package").fill("https://example.test/#invitation=" + invitationId);
-    await page.locator("#contact-invitation-details").waitFor({ state: "visible", timeout: 10000 });
+    await page.locator("#add-contact-screen").waitFor({ state: "visible", timeout: 10000 });
+    assert.equal(await page.locator("#more-contacts-screen").isVisible(), false, name + ": validation must switch to a separate name screen");
+    assert.equal((await page.locator("#add-contact-screen-title").textContent()).trim(), "Добавить контакт");
+    await page.locator("#add-contact-screen-back").click();
+    await page.locator("#more-contacts-screen").waitFor({ state: "visible", timeout: 10000 });
+    assert.equal(await page.locator("#contact-package").inputValue(), "https://example.test/#invitation=" + invitationId, name + ": Back must preserve the invitation URL");
+    await page.locator("#contact-package").fill("https://example.test/#invitation=" + invitationId);
+    await page.locator("#add-contact-screen").waitFor({ state: "visible", timeout: 10000 });
     await page.locator("#contact-name").waitFor({ state: "visible", timeout: 10000 });
     await page.locator("#response-display-name").fill("Проверка");
     await page.locator("#response-display-name").dispatchEvent("input");
@@ -167,7 +174,7 @@ async function measure(name, browserType) {
 
     const contactActionGaps = await page.evaluate(() => {
       document.querySelector("#response-display-name-section").classList.add("hidden");
-      const screens = ["#add-contact-screen", "#contact-edit-screen", "#invitation-screen"];
+      const screens = ["#more-contacts-screen", "#add-contact-screen", "#contact-edit-screen", "#invitation-screen"];
       const showOnly = selector => {
         for (const screen of screens) document.querySelector(screen).classList.add("hidden");
         document.querySelector(selector).classList.remove("hidden");
@@ -194,7 +201,7 @@ async function measure(name, browserType) {
     await page.evaluate(() => document.querySelector("#response-display-name-section").classList.add("hidden"));
     const captureScreen = async (screen, filename) => {
       await page.evaluate(({ screen }) => {
-        for (const selector of ["#add-contact-screen", "#contact-edit-screen", "#invitation-screen"]) {
+        for (const selector of ["#more-contacts-screen", "#add-contact-screen", "#contact-edit-screen", "#invitation-screen"]) {
           document.querySelector(selector).classList.add("hidden");
         }
         document.querySelector(screen).classList.remove("hidden");
