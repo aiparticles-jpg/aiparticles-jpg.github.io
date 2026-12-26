@@ -51,7 +51,7 @@ assert.throws(() => encodePairwiseInvitationUrl("http://example.test/", invitati
 assert.throws(() => encodePairwiseInvitationUrl("https://example.test/", { ...invitation, version: "2026-12-17" }));
 const insecure = new URL(url); insecure.protocol = "http:";
 assert.deepEqual(decodePairwiseInvitationInput(insecure.href), decodePairwiseInvitationInput(url), "HTTP invitation URLs are accepted when extracting a pasted link");
-assert.throws(() => decodePairwiseInvitationInput("https://example.test/#contact=broken"));
+assert.throws(() => decodePairwiseInvitationInput("https://example.test/#invitation=broken"));
 assert.throws(() => decodePairwiseInvitationInput(encodeURIComponent(JSON.stringify({
   version: "2026-12-17", invitation_id: "A".repeat(43)
 }))));
@@ -144,7 +144,7 @@ assert.equal(consumedInviteCalls.length, 0,
 
 assert.ok(url.length < 120, "compact invitation URL should remain below 120 characters");
 
-assert.throws(() => decodePairwiseInvitationInput("#contact=" + "A".repeat(43) + "&payload=" + "x".repeat(400)),
+assert.throws(() => decodePairwiseInvitationInput("#invitation=" + "A".repeat(43) + "&payload=" + "x".repeat(400)),
   "invitation URLs must not accept embedded payload fields");
 
 await assert.rejects(resolveRedeemedPairwiseContact({
