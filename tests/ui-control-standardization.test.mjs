@@ -46,12 +46,12 @@ test("Paste and QR action buttons use equal columns at every viewport", async ()
     "the equal-width action group must expand to the available width on mobile");
 });
 
-test("disabled Add Contact action has an explicit dark background", async () => {
+test("disabled Add Contact keeps the enabled primary fill and uses 70% transparency", async () => {
   const css = await readFile(new URL("../css/style.css", import.meta.url), "utf8");
-  const disabledRule = css.match(/#add-contact-screen #import-contact\.button-primary:disabled\s*\{([^}]*)\}/s);
-  assert.ok(disabledRule, "disabled Add Contact rule must exist");
-  assert.match(disabledRule[1], /background:\s*#26364d\s*;/,
-    "disabled background must be explicit and distinct from the enabled primary-action background");
+  const sticky = css.slice(css.indexOf("/* Preserve the enabled primary skin on the three sticky primary actions too. */"));
+  assert.match(sticky, /#add-contact-screen #import-contact\.button-primary:disabled\s*\{[^}]*background:\s*var\(--accent\)\s*!important/s);
+  assert.match(sticky, /#add-contact-screen #import-contact\.button-primary:disabled[\s\S]*?opacity:\s*\.5\s*!important/s);
+  assert.match(css, /#add-contact-screen #import-contact\.button-primary:disabled[\s\S]*?opacity:\.3!important/s);
 });
 
 
