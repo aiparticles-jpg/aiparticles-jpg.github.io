@@ -1550,7 +1550,8 @@ button.button-danger:not(.call-round-action):not(.invite-copy-inline):disabled,
   margin-top: 0 !important;
 }
 #add-contact-screen .contact-name-section {
-  margin-bottom: var(--contact-field-action-gap) !important;
+  padding-bottom: 4px !important;
+  margin-bottom: 5px !important;
 }
 #add-contact-screen #import-contact {
   margin-top: 0 !important;
