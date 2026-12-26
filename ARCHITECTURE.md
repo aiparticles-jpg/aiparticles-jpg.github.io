@@ -21,6 +21,9 @@ This document describes the active Pairwise v2 application. Retired UUID-era con
 - The second stage is shown only for a valid invitation that does not resolve to an existing local contact. Name conflicts and other name-field validation messages appear immediately below the contact-name field. Errors caused by the add/save operation itself appear immediately below the Add button. QR scanner/camera errors remain beside the QR scanner controls.
 - Every validation or operation error is rendered adjacent to the UI element responsible for it. Do not use a generic screen-level error for field validation, and do not silently write an error into a hidden stage.
 
+- The invitation field accepts copied message text, not only a bare URL. It scans the text from left to right for HTTP(S) URL candidates, removes trailing sentence punctuation, and selects the first candidate that decodes as a valid current Pairwise v2 invitation. Later links are ignored. The original field text may remain visible; preview, existing-contact lookup, and redemption use the extracted invitation.
+- A non-empty value with no extractable valid invitation link shows the single message “Введённый текст не содержит ссылки-приглашения.” below the invitation field. Whitespace, line breaks, surrounding prose, and unrelated links are not separate validation errors. Once a candidate is extracted, normal local/server validation, expiry/used-state handling, and redemption continue unchanged.
+
 ## iOS Home Screen Web App and Push
 
 - The app serves `/manifest.webmanifest` with `id` and `start_url` set to the site root, `scope: /`, and `display: standalone`. The manifest provides the 512px app icon; the HTML head provides the 180px Apple touch icon and iOS web-app metadata.
