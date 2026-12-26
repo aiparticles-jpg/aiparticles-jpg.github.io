@@ -46,7 +46,13 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
     if (!message && typeof deps.decryptMessage === "function") {
       try {
         message = await deps.decryptMessage(contact, row);
-        diagnostic("decrypt_succeeded", { inbox_seq: inboxSeq, message_type: message?.type || "invalid" });
+        diagnostic("decrypt_succeeded", {
+          inbox_seq: inboxSeq, message_type: message?.type || "invalid",
+          key_fingerprint: message?.__pairwise_key_diagnostic?.key_sha256 || null,
+          derived_key_fingerprint: message?.__pairwise_key_diagnostic?.derived_key_sha256 || null,
+          key_slot: message?.__pairwise_key_diagnostic?.slot || null,
+          rotation: message?.__pairwise_key_transition?.rotation === true
+        });
       } catch (error) {
         if (deps.isContactBlocked?.(contact.contact_surrogate)) {
           await deps.deletePending(inboxSeq);
