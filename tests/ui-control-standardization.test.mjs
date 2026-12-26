@@ -51,14 +51,14 @@ test("disabled Add Contact action has an explicit dark background", async () => 
 
 test("every static action button has a meaningful vector icon", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  const buttons = [...html.matchAll(/<button\\b[^>]*>[\\s\\S]*?<\\/button>/gi)].map(match => match[0]);
+  const buttons = [...html.matchAll(/<button\b[^>]*>[\s\S]*?<\/button>/gi)].map(match => match[0]);
   assert.ok(buttons.length >= 40, "the static button inventory should be complete");
-  const missing = buttons.filter(button => !/<svg\\b/i.test(button) && !/\\bbrand-mark\\b/.test(button));
+  const missing = buttons.filter(button => !/<svg\b/i.test(button) && !/\bbrand-mark\b/.test(button));
   assert.deepEqual(missing, [], "every static action needs a vector icon; the brand control uses its brand mark");
 });
 
 test("inline button icons share one size and spacing contract", async () => {
   const css = await readFile(new URL("../css/style.css", import.meta.url), "utf8");
-  assert.match(css, /\\.button:not\\(\\.call-round-action\\)\\s*\\{[^}]*display:inline-flex[^}]*align-items:center[^}]*gap:8px/s);
-  assert.match(css, /\\.button-icon\\s*\\{[^}]*width:18px[^}]*height:18px[^}]*flex:0 0 18px/s);
+  assert.match(css, /\.button:not\(\.call-round-action\)\s*\{[^}]*display:inline-flex[^}]*align-items:center[^}]*gap:8px/s);
+  assert.match(css, /\.button-icon\s*\{[^}]*width:18px[^}]*height:18px[^}]*flex:0 0 18px/s);
 });
