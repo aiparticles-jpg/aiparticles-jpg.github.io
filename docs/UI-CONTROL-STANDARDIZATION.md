@@ -45,7 +45,7 @@ For every visual bug, code inspection or a CSS assertion alone is insufficient.
 6. Visually inspect the new screenshot in each supported browser. Compare it with the baseline and the neighboring controls. Do not report a visual bug as fixed until the rendered result has been inspected.
 7. Keep before/after screenshots in the workflow artifact and report any browser or viewport that was not visually checked.
 
-For call controls, the screenshot fixture must explicitly set the state being illustrated (e.g. speaker off) rather than merely removing the hidden class. Assert both the visible caption and the state-specific button/icon colors. Keep microphone and speaker state fixtures and assertions separate.
+For call controls, the screenshot fixture must explicitly set the state being illustrated (e.g. speaker off) rather than merely removing the hidden class. Assert both the visible caption and the state-specific button/icon colors. Keep microphone and speaker state fixtures and assertions separate. The speaker-off state uses a subdued slate foreground as well as its muted background; the microphone's existing muted-state colors are left untouched.
 
 For invitation screens, capture the pending state and assert that Share remains disabled until the invitation URL is ready. Verify the vertical gap between the URL field and Share action. The gap should match the standard 10px field-to-action spacing.
 
