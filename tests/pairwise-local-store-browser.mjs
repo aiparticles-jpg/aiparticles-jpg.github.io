@@ -31,7 +31,7 @@ try{
   const creatorInvitation=(await store.listIssuedPairwiseInvitations()).find(item=>item.invitation_id==="N".repeat(43));
   const creatorKeyStored=creatorInvitation?.creator_private_key?.type==="private"&&
     creatorInvitation.creator_private_key.algorithm?.name==="RSA-OAEP"&&
-    creatorInvitation.creator_public_key===undefined&&
+    creatorInvitation.creator_public_key===creatorKeys.compactPublicKey&&
     creatorInvitation.creator_public_key_ciphertext===undefined;
   const deletedCreatorInvitation=await store.deleteIssuedPairwiseInvitation("N".repeat(43));
   const creatorInvitationAfterDelete=(await store.listIssuedPairwiseInvitations())
