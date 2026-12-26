@@ -24,19 +24,15 @@ try{
   const signedEncryptedPushTarget="v2."+"A".repeat(16)+"."+"B".repeat(70)+"."+"C".repeat(86);
   const rotationKeys=await import("/js/pairwise-rotation-keys-v2.mjs?fresh-install-test=1");
   const creatorKeys=await rotationKeys.createPairwiseRsaKeyPair();
-  const invitationPayloadCiphertext=await rotationKeys.encryptPairwiseInvitationPayload(
-    "N".repeat(43),{creator_public_key:creatorKeys.publicKey}
-  );
   await store.saveIssuedPairwiseInvitation("N".repeat(43),"Имя контакта",{
-    publicKey:creatorKeys.publicKey,
-    privateKey:creatorKeys.privateKey,
-    invitationPayloadCiphertext
+    compactPublicKey:creatorKeys.compactPublicKey,
+    privateKey:creatorKeys.privateKey
   });
   const creatorInvitation=(await store.listIssuedPairwiseInvitations()).find(item=>item.invitation_id==="N".repeat(43));
   const creatorKeyStored=creatorInvitation?.creator_private_key?.type==="private"&&
     creatorInvitation.creator_private_key.algorithm?.name==="RSA-OAEP"&&
-    creatorInvitation.creator_public_key===creatorKeys.publicKey&&
-    creatorInvitation.creator_public_key_ciphertext===invitationPayloadCiphertext;
+    creatorInvitation.creator_public_key===undefined&&
+    creatorInvitation.creator_public_key_ciphertext===undefined;
   const deletedCreatorInvitation=await store.deleteIssuedPairwiseInvitation("N".repeat(43));
   const creatorInvitationAfterDelete=(await store.listIssuedPairwiseInvitations())
     .some(item=>item.invitation_id==="N".repeat(43));
