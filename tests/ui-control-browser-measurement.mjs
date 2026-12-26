@@ -137,25 +137,28 @@ async function measure(name, browserType) {
     await page.waitForTimeout(200); // Let the 150ms disabled background transition settle.
     await page.evaluate(() => document.fonts.ready);
     Object.assign(controls, await readControls(invitationSelectors));
-    assert.equal(controls.primaryButton.opacity, "1", name + ": disabled Add button must remain legible");
-    assert.equal(controls.primaryButton.backgroundColor, "rgb(40, 91, 75)", name + ": disabled Add button must retain its muted green primary identity");
-    assert.equal(controls.primaryButton.color, "rgb(213, 241, 231)", name + ": disabled Add button must use its readable muted-green foreground");
-    const disabledSecondaryColors = await page.evaluate(() => {
-      const button = document.createElement("button");
-      button.className = "button button-secondary";
-      button.disabled = true;
-      document.body.append(button);
-      const style = getComputedStyle(button);
-      const result = { backgroundColor: style.backgroundColor, color: style.color, opacity: style.opacity };
-      button.remove();
+    assert.equal(controls.primaryButton.opacity, "0.5", name + ": disabled Add button must use exactly 50% opacity");
+    const disabledFamilies = await page.evaluate(() => {
+      const result = {};
+      for (const family of ["primary", "secondary", "danger"]) {
+        const button = document.createElement("button");
+        button.className = "button button-" + family;
+        document.body.append(button);
+        const enabled = getComputedStyle(button).backgroundColor;
+        button.disabled = true;
+        const disabled = getComputedStyle(button);
+        result[family] = { enabledBackground: enabled, disabledBackground: disabled.backgroundColor,
+          opacity: disabled.opacity, enabledColor: getComputedStyle(button).color };
+        button.remove();
+      }
       return result;
     });
-    assert.notEqual(controls.primaryButton.backgroundColor, disabledSecondaryColors.backgroundColor,
-      name + ": disabled primary and secondary actions must remain visually distinct");
-    assert.equal(disabledSecondaryColors.backgroundColor, "rgb(28, 42, 61)",
-      name + ": disabled secondary action must use its subdued neutral background");
-    assert.equal(disabledSecondaryColors.opacity, "1",
-      name + ": disabled secondary action must preserve label legibility without blanket opacity");
+    for (const [family, style] of Object.entries(disabledFamilies)) {
+      assert.equal(style.disabledBackground, style.enabledBackground,
+        name + ": disabled " + family + " must preserve the exact enabled background");
+      assert.equal(style.opacity, "0.5",
+        name + ": disabled " + family + " must use exactly 50% opacity");
+    }
     const addButtonLayout = await page.locator("#import-contact").evaluate(button => {
       const style = getComputedStyle(button);
       const icon = button.querySelector(".import-contact-icon");
