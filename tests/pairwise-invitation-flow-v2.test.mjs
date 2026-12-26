@@ -31,7 +31,7 @@ assert.equal(invitation.version, "2026-12-25");
 assert.equal(creationCalls.length, 1);
 assert.equal(creationCalls[0].name, "create-pairwise-invitation");
 assert.deepEqual(Object.keys(creationCalls[0].args.body).sort(), [
-  "invitation_hash", "signed_encrypted_push_target"
+  "creator_public_key", "invitation_hash", "signed_encrypted_push_target"
 ]);
 assert.equal(JSON.stringify(creationCalls[0].args.body).includes(invitation.invitation_id), false);
 assert.equal(JSON.stringify(creationCalls[0].args.body).includes(invitation.creator_key_material.publicKey), false);
@@ -43,7 +43,6 @@ assert.equal(new URL(url).protocol, "https:");
 assert.deepEqual(decodePairwiseInvitationInput(url), {
   version: invitation.version,
   invitation_id: invitation.invitation_id,
-  invitation_payload_ciphertext: invitation.invitation_payload_ciphertext,
   display_name: "Damir"
 });
 assert.deepEqual(decodePairwiseInvitationInput(new URL(url).hash), decodePairwiseInvitationInput(url));
@@ -63,7 +62,8 @@ const supabase = {
     if (args.body.preview === true) return { data: { ok: true, contact_surrogate: null }, error: null };
     return { data: {
       ok: true, contact_surrogate: surrogate, local_is_canonical_a: false,
-      pair_created: true, permission_ciphertext: permission
+      pair_created: true, permission_ciphertext: permission,
+      creator_public_key: "A".repeat(342)
     }, error: null };
   } }
 };
@@ -78,7 +78,7 @@ assert.equal(redeemed.pending_rotation_secret, undefined);
 assert.equal(redeemed.pending_rotation_header, undefined);
 assert.equal(redeemed.own_rsa_private_keys, undefined);
 assert.equal(redeemed.outgoing_rotation_required, true);
-assert.equal(redeemed.peer_rsa_public_key, invitation.creator_key_material.publicKey);
+assert.equal(redeemed.peer_rsa_public_key, "A".repeat(342));
 assert.equal(redeemed.permission_ciphertext, permission);
 assert.equal(redeemed.display_name, "Local Damir");
 assert.equal(calls.length, 2);
