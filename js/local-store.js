@@ -406,7 +406,9 @@ export async function savePairwiseContact(contact, { generateDisplayNameIfEmpty 
   // Atomic read/check/write: IndexedDB serializes readwrite transactions on
   // pairwise_contacts across tabs, preventing two tabs from saving one name.
   const normalizedDisplayName = String(displayName || "").normalize("NFC").trim().toLocaleLowerCase("ru-RU");
-  if (normalizedDisplayName) {
+  const normalizedExistingDisplayName = String(existing?.display_name || "").normalize("NFC").trim().toLocaleLowerCase("ru-RU");
+  const isNewOrRenamedDisplayName = normalizedDisplayName && (!existing || normalizedDisplayName !== normalizedExistingDisplayName);
+  if (isNewOrRenamedDisplayName) {
     const contactsForNameCheck = await requestValue(store.getAll());
     const duplicateName = contactsForNameCheck.some(item =>
       item.contact_surrogate !== contact.contact_surrogate &&
