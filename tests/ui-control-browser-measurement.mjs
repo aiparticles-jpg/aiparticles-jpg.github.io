@@ -178,9 +178,9 @@ async function measure(name, browserType) {
         const button=document.querySelector("#"+id);button.classList.remove("hidden");button.disabled=false;
       }
       const states=[
-        ["mic-toggle","data-muted",!enabled,"Микрофон",enabled?" включен":" выключен"],
-        ["speaker-toggle","data-enabled",enabled,"Динамик",enabled?" включен":" выключен"],
-        ["camera-toggle","data-enabled",enabled,"Камера",enabled?" включена":" выключена"]
+        ["mic-toggle","muted",!enabled,"Микрофон",enabled?" включен":" выключен"],
+        ["speaker-toggle","enabled",enabled,"Динамик",enabled?" включен":" выключен"],
+        ["camera-toggle","enabled",enabled,"Камера",enabled?" включена":" выключена"]
       ];
       for(const [id,key,value,label,suffix] of states){
         const button=document.querySelector("#"+id);button.dataset[key]=String(value);
