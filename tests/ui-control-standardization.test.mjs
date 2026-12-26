@@ -203,7 +203,7 @@ test("call toggles use darker muted OFF captions and brighter ON captions", asyn
   assert.match(css, /\.call-control-action::after,\.call-hangup-action::after\{color:inherit;\}/);
   assert.match(css, /#mic-toggle\[data-muted="true"\][\s\S]*?#speaker-toggle\[data-enabled="false"\][\s\S]*?#camera-toggle\[data-enabled="false"\][\s\S]*?background:#223045!important;color:#91a2bb!important/s);
   assert.match(css, /#mic-toggle\[data-muted="false"\][\s\S]*?#camera-toggle\[data-enabled="true"\][\s\S]*?background:#435873!important;color:#fff!important/s);
-  assert.match(css, /#speaker-toggle\[data-enabled="true"\]\{background:#177e70!important;color:#fff!important\}/);
+  assert.match(css, /#speaker-toggle\[data-enabled="true"\]\{background:#177e70!important;color:#fff!important;\}/);
 });
 
 test("Edit Contact checks name collisions while typing and saves under an atomic IndexedDB lock", async () => {
