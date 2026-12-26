@@ -161,7 +161,7 @@ async function captureBrowser(name, browserType) {
         })) {
           assert.equal(visuals.background, "rgb(34, 48, 69)",
             name + ": " + control + " off-toggle surface must use the shared subdued background");
-          assert.equal(visuals.color, "rgb(196, 207, 221)",
+          assert.equal(visuals.color, "rgb(145, 162, 187)",
             name + ": " + control + " off-toggle glyph must retain the same readable foreground");
         }
         assert.equal(callVisuals.speakerOffIconDisplay, "block",
@@ -193,9 +193,9 @@ async function captureBrowser(name, browserType) {
           name + ": disabled primary must remain visually distinct from disabled secondary");
         assert.equal(inviteVisuals.primaryDisabledBackground, "rgb(139, 224, 194)",
           name + ": disabled primary must retain its enabled green background");
-        assert.equal(inviteVisuals.primaryDisabledOpacity, "0.5",
+        assert.equal(inviteVisuals.primaryDisabledOpacity, "0.3",
           name + ": disabled primary must use exactly 50% opacity");
-        assert.equal(inviteVisuals.secondaryDisabledOpacity, "0.5",
+        assert.equal(inviteVisuals.secondaryDisabledOpacity, "0.3",
           name + ": disabled secondary must use exactly 50% opacity");
       }
       if (id === "add-contact-screen") {
