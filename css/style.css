@@ -1508,3 +1508,10 @@ button.button-danger:disabled {
   background: #223045 !important;
   color: #c4cfdd !important;
 }
+
+/* Sticky action selectors have ID specificity; keep the same global 50% disabled rule. */
+#profile-screen #create-invite.button-primary:disabled,
+#add-contact-screen #import-contact.button-primary:disabled,
+#contact-edit-screen #save-contact-name.button-primary:disabled {
+  opacity: .5 !important;
+}
