@@ -113,10 +113,17 @@ async function captureBrowser(name, browserType) {
         });
         await page.locator("#contact-package").fill("https://bad url");
         await page.waitForFunction(() => document.getElementById("contact-package-status")?.textContent.includes("пробелов"));
-        const validationVisible = await page.evaluate(() =>
-          !!document.getElementById("contact-package-status")?.textContent.trim()
-        );
-        assert.ok(validationVisible, name + ": invitation validation feedback must be visible beside the input");
+        const validationPlacement = await page.evaluate(() => {
+          const field = document.querySelector(".contact-package-field");
+          const textarea = document.getElementById("contact-package");
+          const status = document.getElementById("contact-package-status");
+          const actions = field?.querySelector(".contact-package-actions");
+          return !!field && status?.parentElement === field &&
+            status.previousElementSibling === textarea && !!actions &&
+            !!(status.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+            !!status.textContent.trim();
+        });
+        assert.ok(validationPlacement, name + ": validation feedback must be immediately below the textarea and before Paste/QR actions");
         await page.screenshot({
           path: output + "/" + name.toLowerCase() + "-03-add-contact-validation-error.png",
           fullPage: true, animations: "disabled"
