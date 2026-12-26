@@ -117,3 +117,20 @@ test("submit Edge Function transports authenticated rotation envelopes without i
   assert.match(source, /p_payload:payload/);
   assert.doesNotMatch(source, /decryptPairwiseRotation|unwrapPairwiseRotationKey/);
 });
+
+
+test("successful Inbox decrypt diagnostics include authenticated symmetric key fingerprints", async () => {
+  const source = await readFile(new URL("../js/pairwise-sharedworker-inbox-v2.mjs", import.meta.url), "utf8");
+  assert.match(source, /key_fingerprint:\s*message\?\.__pairwise_key_diagnostic\?\.key_sha256/);
+  assert.match(source, /derived_key_fingerprint:\s*message\?\.__pairwise_key_diagnostic\?\.derived_key_sha256/);
+  assert.match(source, /rotation:\s*message\?\.__pairwise_key_transition\?\.rotation === true/);
+});
+
+test("outgoing preparation logs only SHA-256 fingerprints and rotation metadata", async () => {
+  const source = await readFile(new URL("../js/pairwise-inbox-client-v2.mjs", import.meta.url), "utf8");
+  assert.match(source, /\[Pairwise key fingerprint\] outgoing prepared/);
+  assert.match(source, /key_sha256:\s*keyFingerprint/);
+  assert.match(source, /derived_key_sha256:\s*derivedFingerprint/);
+  assert.match(source, /rotation:\s*rotating/);
+  assert.doesNotMatch(source, /console\.info\([^\n]*(?:outgoingSecret|pending_outgoing_secret)/);
+});
