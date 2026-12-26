@@ -168,6 +168,66 @@ async function measure(name, browserType) {
       name + ": Add button label must follow the icon, not overlap it");
 
     await page.screenshot({ path: `${screenshotDir}/${name.toLowerCase()}-add-contact.png`, fullPage: true, animations: "disabled" });
+
+    // Exercise both real call-toggle states in the actual call-screen DOM.
+    const callState = async enabled => page.evaluate(enabled => {
+      document.querySelector("#add-contact-screen").classList.add("hidden");
+      document.querySelector("#call-screen").classList.remove("hidden");
+      document.querySelector("#hangup").classList.add("hidden");
+      for (const id of ["answer-incoming","dismiss-incoming","reject-incoming","mic-toggle","speaker-toggle","camera-toggle"]) {
+        const button=document.querySelector("#"+id);button.classList.remove("hidden");button.disabled=false;
+      }
+      const states=[
+        ["mic-toggle","data-muted",!enabled,"Микрофон",enabled?" включен":" выключен"],
+        ["speaker-toggle","data-enabled",enabled,"Динамик",enabled?" включен":" выключен"],
+        ["camera-toggle","data-enabled",enabled,"Камера",enabled?" включена":" выключена"]
+      ];
+      for(const [id,key,value,label,suffix] of states){
+        const button=document.querySelector("#"+id);button.dataset[key]=String(value);
+        button.setAttribute("aria-pressed",id==="mic-toggle"?String(!enabled):String(enabled));
+        button.setAttribute("aria-label",label+suffix);button.dataset.caption=label+"\n"+suffix.trim();
+      }
+      const read=id=>{
+        const el=document.querySelector("#"+id),cs=getComputedStyle(el),after=getComputedStyle(el,"::after"),r=el.getBoundingClientRect();
+        return {background:cs.backgroundColor,color:cs.color,captionColor:after.color,caption:el.dataset.caption,
+          rect:{left:+r.left.toFixed(2),right:+r.right.toFixed(2),top:+r.top.toFixed(2),width:+r.width.toFixed(2)}};
+      };
+      return {display:getComputedStyle(document.querySelector(".contact-call-actions")).display,
+        controls:Object.fromEntries(["mic-toggle","speaker-toggle","camera-toggle"].map(id=>[id,read(id)])),
+        actions:["answer-incoming","dismiss-incoming","reject-incoming","mic-toggle","speaker-toggle","camera-toggle"].map(id=>{const el=document.querySelector("#"+id),r=el.getBoundingClientRect();return {id,hidden:el.classList.contains("hidden"),left:r.left,right:r.right}})};
+    },enabled);
+    const callOff=await callState(false);
+    await page.screenshot({path:`${screenshotDir}/${name.toLowerCase()}-call-controls-off.png`,fullPage:true,animations:"disabled"});
+    const callOn=await callState(true);
+    await page.screenshot({path:`${screenshotDir}/${name.toLowerCase()}-call-controls-on.png`,fullPage:true,animations:"disabled"});
+    for(const id of ["mic-toggle","speaker-toggle","camera-toggle"]){
+      assert.equal(callOff.controls[id].background,"rgb(34, 48, 69)",name+": "+id+" off surface");
+      assert.equal(callOff.controls[id].color,"rgb(145, 162, 187)",name+": "+id+" off icon");
+      assert.equal(callOff.controls[id].captionColor,"rgb(145, 162, 187)",name+": "+id+" off caption");
+      assert.equal(callOn.controls[id].color,"rgb(255, 255, 255)",name+": "+id+" on icon");
+      assert.equal(callOn.controls[id].captionColor,"rgb(255, 255, 255)",name+": "+id+" on caption");
+      assert.notEqual(callOn.controls[id].background,callOff.controls[id].background,name+": "+id+" on/off surfaces must differ");
+    }
+    if(viewport.width<=520){
+      assert.equal(callOff.display,"grid",name+": mobile call controls must use a three-column grid");
+      for(const action of callOff.actions)assert.ok(!action.hidden&&action.left>=0&&action.right<=viewport.width,name+": "+action.id+" must fit the mobile call screen");
+    }
+
+    // Edit Contact uses the same field-to-action distance as Add Contact.
+    await page.evaluate(()=>{
+      document.querySelector("#call-screen").classList.add("hidden");
+      document.querySelector("#contact-edit-screen").classList.remove("hidden");
+      document.querySelector("#edit-contact-name").value="Тест";
+    });
+    const editLayout=await page.evaluate(()=>{
+      const input=document.querySelector("#edit-contact-name"),button=document.querySelector("#save-contact-name");
+      return {gap:+(button.getBoundingClientRect().top-input.getBoundingClientRect().bottom).toFixed(2),
+        fieldStatus:!!document.querySelector("#edit-contact-name-status"),buttonStatus:!!document.querySelector("#save-contact-name-status")};
+    });
+    assert.equal(editLayout.gap,9,name+": Edit Contact field-to-button gap must match Add Contact");
+    assert.equal(editLayout.fieldStatus,true,name+": field-level duplicate-name status must exist");
+    assert.equal(editLayout.buttonStatus,true,name+": save-time duplicate-name status must exist");
+
     await context.close();
     return { browser: name, viewport, deviceScaleFactor: 2, fontDiagnostics, layoutDiagnostics, controls };
   } finally { await browser.close(); }
