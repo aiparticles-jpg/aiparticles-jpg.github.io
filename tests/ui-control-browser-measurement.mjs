@@ -162,6 +162,34 @@ async function measure(name, browserType) {
     assert.ok(addButtonLayout.labelLeft >= addButtonLayout.iconRight,
       name + ": Add button label must follow the icon, not overlap it");
 
+    const contactActionGaps = await page.evaluate(() => {
+      const show = selector => {
+        const element = document.querySelector(selector);
+        if (!element) throw new Error("Missing real UI element: " + selector);
+        element.classList.remove("hidden");
+        return element;
+      };
+      show("#contact-edit-screen");
+      show("#contact-edit-tools");
+      show("#invitation-screen");
+      const gap = (fieldSelector, actionSelector) => {
+        const field = document.querySelector(fieldSelector);
+        const action = document.querySelector(actionSelector);
+        const fieldRect = field.getBoundingClientRect();
+        const actionRect = action.getBoundingClientRect();
+        return +(actionRect.top - fieldRect.bottom).toFixed(2);
+      };
+      return {
+        addContact: gap("#contact-name", "#import-contact"),
+        editContact: gap("#edit-contact-name", "#save-contact-name"),
+        invitationShare: gap("#invite-url", "#share-invite")
+      };
+    });
+    for (const [flow, measured] of Object.entries(contactActionGaps)) {
+      assert.ok(Math.abs(measured - 10) <= 0.05,
+        name + ": " + flow + " field-to-action gap must be 10 CSS px, got " + measured);
+    }
+
     await page.screenshot({ path: `${screenshotDir}/${name.toLowerCase()}-add-contact.png`, fullPage: true, animations: "disabled" });
 
     // Two real browser tabs race to save the same display name. Exactly one
