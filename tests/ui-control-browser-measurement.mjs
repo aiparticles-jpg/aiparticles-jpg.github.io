@@ -217,6 +217,7 @@ async function measure(name, browserType) {
     await page.evaluate(()=>{
       document.querySelector("#call-screen").classList.add("hidden");
       document.querySelector("#contact-edit-screen").classList.remove("hidden");
+      document.querySelector("#contact-edit-tools").classList.remove("hidden");
       document.querySelector("#edit-contact-name").value="Тест";
     });
     const editLayout=await page.evaluate(()=>{
@@ -227,6 +228,7 @@ async function measure(name, browserType) {
     assert.equal(editLayout.gap,9,name+": Edit Contact field-to-button gap must match Add Contact");
     assert.equal(editLayout.fieldStatus,true,name+": field-level duplicate-name status must exist");
     assert.equal(editLayout.buttonStatus,true,name+": save-time duplicate-name status must exist");
+    await page.screenshot({path:`${screenshotDir}/${name.toLowerCase()}-edit-contact.png`,fullPage:true,animations:"disabled"});
 
     await context.close();
     return { browser: name, viewport, deviceScaleFactor: 2, fontDiagnostics, layoutDiagnostics, controls };
