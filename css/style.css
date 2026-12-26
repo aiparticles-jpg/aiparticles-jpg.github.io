@@ -1570,3 +1570,5 @@ button.button-danger:not(.call-round-action):not(.invite-copy-inline):disabled,
 #contact-edit-screen #save-contact-name.button-primary:disabled,
 .call-screen-stage .contact-call-actions .call-control-action:disabled,
 .call-screen-stage .contact-call-actions .call-hangup-action:disabled{opacity:.3!important;}
+
+#mic-toggle:disabled[data-muted="true"],#speaker-toggle:disabled,#camera-toggle:disabled{opacity:.3!important;}
