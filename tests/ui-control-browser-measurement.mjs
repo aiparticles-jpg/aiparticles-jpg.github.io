@@ -137,7 +137,7 @@ async function measure(name, browserType) {
     await page.waitForTimeout(200); // Let the 150ms disabled background transition settle.
     await page.evaluate(() => document.fonts.ready);
     Object.assign(controls, await readControls(invitationSelectors));
-    assert.equal(controls.primaryButton.opacity, "0.5", name + ": disabled Add button must use exactly 50% opacity");
+    assert.equal(controls.primaryButton.opacity, "0.3", name + ": disabled Add button must use exactly 30% opacity (70% transparency)");
     const addButtonLayout = await page.locator("#import-contact").evaluate(button => {
       const style = getComputedStyle(button);
       const icon = button.querySelector(".import-contact-icon");
@@ -190,5 +190,5 @@ for (const result of results) {
   assert.ok(Math.abs(result.controls.pasteButton.rect.width - result.controls.scanButton.rect.width) <= 0.05,
     result.browser + ": Paste and QR buttons must have equal widths at every viewport");
 }
-assert.equal(chromiumResult.controls.primaryButton.opacity, "0.5");
-assert.equal(firefoxResult.controls.primaryButton.opacity, "0.5");
+assert.equal(chromiumResult.controls.primaryButton.opacity, "0.3");
+assert.equal(firefoxResult.controls.primaryButton.opacity, "0.3");
