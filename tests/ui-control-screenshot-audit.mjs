@@ -185,7 +185,7 @@ async function captureBrowser(name, browserType) {
             if (id === "mic-toggle") button.dataset.muted = String(!enabled);
             else button.dataset.enabled = String(enabled);
             button.setAttribute("aria-pressed", id === "mic-toggle" ? String(!enabled) : String(enabled));
-            button.setAttribute("aria-label", (id === "mic-toggle" ? "Микрофон" : id === "speaker-toggle" ? "Динамик" : "Камера") + (enabled ? " включен" : " выключен"));
+            button.setAttribute("aria-label", (id === "mic-toggle" ? "Микрофон" : id === "speaker-toggle" ? "Динамик" : "Камера") + (enabled ? (id==="camera-toggle" ? " включена" : " включен") : (id==="camera-toggle" ? " выключена" : " выключен")));
           };
           setOn("mic-toggle",true);setOn("speaker-toggle",true);setOn("camera-toggle",true);
         });
