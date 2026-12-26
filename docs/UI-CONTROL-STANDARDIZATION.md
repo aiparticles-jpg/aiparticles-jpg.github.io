@@ -18,19 +18,18 @@ This standard applies to native interactive controls used by the application: `b
 4. Preserve the existing explicit control sizing and box model (`box-sizing: border-box`), including the 42px minimum select height, existing input padding, and custom 18px checkbox. The Paste/QR action pair uses equal-width columns at every viewport. Its labels may wrap vertically; the group is 248px wide on wider layouts and expands to the available width on narrow screens.
 5. Keep browser-native select and checkbox appearance disabled where VoiceLink already supplies its own visual treatment. Do not apply the custom checkbox treatment to radio buttons or other input types.
 6. Keep focus-visible, disabled, touch, and reduced-motion behavior intact.
-7. Disabled controls must remain legible and retain a recognizable boundary. Communicate the disabled state with explicit foreground, background, and border styling; do not rely on reducing opacity across the entire control when that makes its label difficult to read. The disabled appearance must remain clearly distinct from the enabled state.
+7. Disabled controls must remain legible and retain a recognizable boundary. Communicate the disabled state by applying exactly 50% opacity to the entire button. Keep its enabled foreground, background, and border unchanged; do not substitute a different disabled color.
 8. The Paste and QR action buttons share equal flex columns at every viewport. On wider layouts the action group has a fixed 248px width; on narrow screens it expands to 100%. Set `min-width: 0` and allow label wrapping so browser-specific Cyrillic text metrics cannot redistribute the row's width according to intrinsic min-content sizes.
 9. Avoid broad resets that erase accessibility affordances, platform text zoom, or the established component-specific dimensions.
 
 ## Disabled-state color invariant (2026-12-26)
 
-Disabled state changes intensity and contrast, never the semantic color family of the action.
+Disabled state changes only opacity, never the semantic color family or base colors of the action.
 
-- A disabled primary action remains recognizably primary and retains its accent hue (muted green in the current theme). It must not become the same blue-gray as a secondary action.
-- A disabled secondary action remains neutral/slate and visibly subdued.
-- A disabled danger action remains recognizably danger/red, but subdued.
-- Do not apply blanket opacity to an entire button when that causes its fill to blend into the page or makes its type indistinguishable. Use explicit foreground, background, and border colors with opacity 1.
-- Apply the same rule consistently to all rectangular primary, secondary, and danger buttons, including sticky footer actions. A component-specific override must not replace the action-family color.
+- Every disabled button is rendered at exactly `opacity: 0.5` (50% opacity), including its background, border, text, and icon.
+- Do not change the button's enabled foreground, background, or border to simulate a disabled state. The primary remains the same green, secondary the same neutral/slate, and danger the same red; the 50% opacity communicates unavailability.
+- Apply this rule to every disabled button throughout the application, including sticky footer actions and icon-only utility buttons. No component-specific disabled color override may replace the enabled color.
+- This applies to the HTML disabled state (`:disabled`), not to a toggle's ordinary off state.
 - Stateful call controls are governed by their explicit state selectors; do not change microphone styling while correcting speaker styling, or vice versa.
 
 ## Mandatory visual-bug verification protocol (2026-12-26)
@@ -46,6 +45,8 @@ For every visual bug, code inspection or a CSS assertion alone is insufficient.
 7. Keep before/after screenshots in the workflow artifact and report any browser or viewport that was not visually checked.
 
 For call controls, the screenshot fixture must explicitly set the state being illustrated (e.g. speaker off) rather than merely removing the hidden class. Assert both the visible caption and the state-specific button/icon colors. Keep microphone and speaker state fixtures and assertions separate. The speaker-off state uses a subdued slate foreground as well as its muted background; the microphone's existing muted-state colors are left untouched.
+
+For microphone, speaker, and camera toggles, the off state is distinct from `disabled`: use the shared subdued off-state surface (`#223045`, approximately 10% darker than the prior `#26364d`) and retain the existing glyph foreground (`#c4cfdd`). Do not apply the 50% disabled opacity merely because a toggle is off. If a toggle is actually disabled/unavailable, the global 50% disabled rule still applies.
 
 For invitation screens, capture the pending state and assert that Share remains disabled until the invitation URL is ready. Verify the vertical gap between the URL field and Share action. The gap should match the standard 10px field-to-action spacing.
 
@@ -98,7 +99,7 @@ The larger text in Firefox Android was caused by Firefox's automatic font-size s
 ## Rectangular action button system (2026-12-26)
 
 - Primary, secondary, and danger rectangular actions share a common geometry: full available width by default, 48px minimum height (52px for primary), 11px radius, 12px × 16px padding, centered icon/label row, 8px icon gap, and border-box sizing. Color treatment alone communicates the action class.
-- Disabled rectangular actions retain readable foreground and a visible border; opacity is not used to wash out the entire control.
+- Disabled rectangular actions preserve their enabled colors and use exactly 50% opacity across the entire button.
 - Paste and QR remain paired equal-width columns. Diagnostic toolbar actions use a shared fixed width of 128px.
 - TCP audio unavailable is a status indicator, not an action: it is rendered as a warning status element, not a disabled button.
 - Contact-menu Delete contact intentionally remains a danger-colored menu item. Ordinary menu rows remain neutral.
