@@ -116,7 +116,7 @@ async function captureBrowser(name, browserType) {
         const validationPlacement = await page.evaluate(() => {
           const row = document.querySelector(".contact-package-row");
           const status = document.getElementById("contact-package-status");
-          return !!row && !!status && status.getBoundingClientRect().top >= row.getBoundingClientRect().bottom;
+          return !!row && !!status && status.previousElementSibling === row && !!status.textContent.trim();
         });
         assert.ok(validationPlacement, name + ": invitation validation feedback must appear immediately after the input row");
         await page.screenshot({
