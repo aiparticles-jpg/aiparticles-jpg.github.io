@@ -4,21 +4,17 @@ import { readFile } from "node:fs/promises";
 import { webcrypto } from "node:crypto";
 import { resolveRedeemedPairwiseContact } from "../js/pairwise-invitation-flow-v2.mjs";
 import { hashPairwiseInvitationId } from "../js/pairwise-identity-client.mjs";
-import { createPairwiseRsaKeyPair, encryptPairwiseInvitationPayload } from "../js/pairwise-rotation-keys-v2.mjs";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
-const invitation = async id => {
-  const creator = await createPairwiseRsaKeyPair();
-  return { version: "2026-12-25", invitation_id: id,
-    invitation_payload_ciphertext: await encryptPairwiseInvitationPayload(id, { creator_public_key: creator.publicKey }) };
-};
+const invitation = async id => ({ version: "2026-12-26", invitation_id: id });
+const creatorPublicKey = "A".repeat(342);
 const alias = n => n.toString(16).padStart(16, "0");
 function mockSupabase({ previewSurrogate = null, redemption = null } = {}) {
   const calls = [];
   return { calls, functions: { invoke: async (_name, options) => {
     calls.push(options.body);
     if (options.body.preview) return { data: { ok: true, contact_surrogate: previewSurrogate }, error: null };
-    return redemption || { data: { ok: true, contact_surrogate: alias(9), local_is_canonical_a: true, pair_created: true }, error: null };
+    return redemption || { data: { ok: true, contact_surrogate: alias(9), local_is_canonical_a: true, pair_created: true, creator_public_key: creatorPublicKey }, error: null };
   } } };
 }
 
@@ -61,7 +57,7 @@ test("a new invitation creates a new pair and retains the first-message rotation
   assert.deepEqual(result.peer_proposed_keys, [id]);
   assert.equal(result.current_outgoing_secret, id);
   assert.equal(result.outgoing_rotation_required, true);
-  assert.equal(result.peer_rsa_public_key.length > 300, true);
+  assert.equal(result.peer_rsa_public_key, creatorPublicKey);
   assert.equal(supabase.calls.length, 2);
 });
 
