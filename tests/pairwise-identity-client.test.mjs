@@ -22,12 +22,12 @@ const supabase={
  }}
 };
 const pkg=await createPairwiseInvitation(supabase,{display_name:"Damir",signed_encrypted_push_target:signedEncryptedPushTarget});
-assert.equal(pkg.version,"2026-12-25");
-assert.ok(pkg.invitation_payload_ciphertext.startsWith("v1."));
-assert.equal(pkg.invitation_payload_ciphertext.split(".").length,3);assert.equal(Object.keys(pkg).includes("creator_key_material"),false);
+assert.equal(pkg.version,"2026-12-26");
+assert.equal(Object.hasOwn(pkg,"invitation_payload_ciphertext"),false);
+assert.equal(Object.keys(pkg).includes("creator_key_material"),false);
 assert.ok(pkg.creator_key_material?.privateKey);
-const openedPayload=await decryptPairwiseInvitationPayload(pkg.invitation_id,pkg.invitation_payload_ciphertext);
-assert.equal(openedPayload.creator_public_key,pkg.creator_key_material.publicKey);
+assert.equal(pkg.creator_key_material.compactPublicKey.length,342);
+assert.equal(calls[0].args.body.creator_public_key,pkg.creator_key_material.compactPublicKey);
 assert.equal(JSON.stringify(calls[0].args.body).includes(pkg.creator_key_material.publicKey),false);
 assert.match(pkg.invitation_id,/^[A-Za-z0-9_-]{43}$/);
 assert.equal(pkg.display_name,"Damir");
