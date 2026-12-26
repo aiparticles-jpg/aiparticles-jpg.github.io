@@ -140,7 +140,7 @@ async function measure(name, browserType) {
     assert.equal(controls.primaryButton.opacity, "0.5", name + ": disabled Add button must use exactly 50% opacity");
     const disabledFamilies = await page.evaluate(() => {
       const result = {};
-      for (const family of ["primary", "secondary", "danger"]) {
+      for (const family of ["secondary", "danger"]) {
         const button = document.createElement("button");
         button.className = "button button-" + family;
         document.body.append(button);
