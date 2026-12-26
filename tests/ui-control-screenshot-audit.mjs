@@ -80,10 +80,32 @@ async function captureBrowser(name, browserType) {
       });
     }
 
+    const visibleActionAudit = await page.evaluate(() => {
+      const actions = Array.from(document.querySelectorAll("button.button:not(.call-round-action)"))
+        .filter(button => button.getClientRects().length > 0);
+      const failures = actions.filter(button => !button.querySelector("svg") || !button.textContent.trim())
+        .map(button => button.id || button.className);
+      const measurements = actions.map(button => ({
+        id: button.id,
+        width: Math.round(button.getBoundingClientRect().width * 100) / 100,
+        height: Math.round(button.getBoundingClientRect().height * 100) / 100
+      }));
+      const paired = Array.from(document.querySelectorAll(".contact-package-actions .button"))
+        .filter(button => button.getClientRects().length > 0)
+        .map(button => button.getBoundingClientRect().width);
+      return { failures, measurements, paired };
+    });
+    assert.deepEqual(visibleActionAudit.failures, [], name + ": every visible rectangular action needs SVG and text");
+    assert.ok(visibleActionAudit.measurements.every(item => item.height >= 40), name + ": rectangular actions must remain tappable");
+    if (visibleActionAudit.paired.length === 2) {
+      assert.ok(Math.abs(visibleActionAudit.paired[0] - visibleActionAudit.paired[1]) < 0.1, name + ": Paste and QR widths must match");
+    }
+
     const inventory = await page.evaluate(() => ({
       staticButtons: document.querySelectorAll("button[id]").length,
       screens: Array.from(document.querySelectorAll("section[id]")).map(el => el.id),
-      buttonIds: Array.from(document.querySelectorAll("button[id]")).map(el => el.id)
+      buttonIds: Array.from(document.querySelectorAll("button[id]")).map(el => el.id),
+      visibleActionAudit
     }));
     assert.ok(inventory.staticButtons >= 47, name + ": expected at least 47 static button controls");
     for (const [, id] of screens.slice(1)) {
