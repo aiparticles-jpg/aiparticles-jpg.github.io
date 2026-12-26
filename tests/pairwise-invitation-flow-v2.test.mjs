@@ -122,7 +122,7 @@ const standardRedemptionCalls = [];
 const existingPairSupabase = { functions: { invoke: async (name, args) => {
   standardRedemptionCalls.push({ name, args });
   return { data: { ok: true, contact_surrogate: surrogate, local_is_canonical_a: true,
-    pair_created: false, permission_ciphertext: null }, error: null };
+    pair_created: false, permission_ciphertext: null, creator_public_key: "A".repeat(342) }, error: null };
 } } };
 const association = await redeemExistingPairwiseInvitation(existingPairSupabase, freshRepeat.invitation, existingPairContact);
 assert.equal(association.contact_surrogate, surrogate);
