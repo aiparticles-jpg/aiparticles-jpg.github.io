@@ -1422,3 +1422,48 @@ textarea {
 #profile-screen #create-invite.button-primary:disabled,
 #add-contact-screen #import-contact.button-primary:disabled,
 #contact-edit-screen #save-contact-name.button-primary:disabled{background:#26364d;color:#c4cfdd;border:1px solid rgba(185,207,235,.28);opacity:1;box-shadow:none;}
+
+
+/* Disabled actions keep the color identity of their action family. */
+.button-primary:not(.call-round-action):not(.invite-copy-inline):disabled,
+#profile-screen #create-invite.button-primary:disabled,
+#add-contact-screen #import-contact.button-primary:disabled,
+#contact-edit-screen #save-contact-name.button-primary:disabled {
+  color: #d5f1e7 !important;
+  background: #285b4b !important;
+  border: 1px solid #4b927b !important;
+  opacity: 1 !important;
+  box-shadow: none !important;
+}
+.button-secondary:not(.call-round-action):not(.invite-copy-inline):disabled {
+  color: #a8b5c6 !important;
+  background: #1c2a3d !important;
+  border: 1px solid #53657c !important;
+  opacity: 1 !important;
+  box-shadow: none !important;
+}
+.button-danger:not(.call-round-action):not(.invite-copy-inline):disabled {
+  color: #f1c4c7 !important;
+  background: #63343a !important;
+  border: 1px solid #99545a !important;
+  opacity: 1 !important;
+  box-shadow: none !important;
+}
+
+/* The share action has the same breathing room as other field/action pairs. */
+#invitation-screen #share-invite { margin-top: 10px; }
+
+/* Incoming-call captions share one vertical anchor and line-height. */
+.call-screen-stage .contact-call-actions #dismiss-incoming.call-dismiss-action::after {
+  top: 76px !important;
+  line-height: 1.5 !important;
+}
+
+/* Speaker-off is intentionally more subdued; microphone styling is unchanged. */
+.call-screen-stage .contact-call-actions #speaker-toggle[data-enabled="false"] {
+  background: #26364d !important;
+  color: #91a2bb !important;
+}
+.call-screen-stage .contact-call-actions #speaker-toggle[data-enabled="false"] .speaker-off-icon {
+  color: #91a2bb !important;
+}
