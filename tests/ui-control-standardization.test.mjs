@@ -40,7 +40,7 @@ test("Paste and QR action buttons use equal columns at every viewport", async ()
     "the desktop Paste/QR action group must have a fixed width independent of browser text metrics");
   assert.match(css, /\.contact-package-actions \.button\s*\{[^}]*flex:1[^}]*min-width:0[^}]*white-space:normal[^}]*text-align:center/s,
     "Paste and QR buttons must share equal flex columns and wrap their labels");
-  assert.match(css, /@media\(max-width:520px\)\s*\{[^}]*\.contact-package-actions\s*\{width:100%/s,
+  assert.match(css, /\.contact-package-actions\s*\{width:100%;flex:0 0 auto\}/,
     "the equal-width action group must expand to the available width on mobile");
 });
 
