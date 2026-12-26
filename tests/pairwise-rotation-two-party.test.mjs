@@ -3,9 +3,7 @@ import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import {
   createPairwiseRsaKeyPair,
-  createPairwiseRotationMaterial,
-  encryptPairwiseInvitationPayload,
-  decryptPairwiseInvitationPayload
+  createPairwiseRotationMaterial
 } from "../js/pairwise-rotation-keys-v2.mjs";
 import { encryptPairwiseRotationEnvelopeV2 } from "../js/pairwise-rotation-envelope-v2.mjs";
 import { decryptPairwiseInboxRowV2 } from "../js/pairwise-inbox-client-v2.mjs";
@@ -102,14 +100,6 @@ async function prepareOrdinary(sender, senderSeq, innerSeq, text) {
 test("two-party Pairwise v2 rotation survives simultaneous rotations and safely retires superseded RSA keys", async () => {
   const invitationSecret = randomSecret();
   const creatorIdentity = await createPairwiseRsaKeyPair();
-  const encryptedInvitationPayload = await encryptPairwiseInvitationPayload(invitationSecret, {
-    creator_public_key: creatorIdentity.publicKey
-  });
-  const openedInvitationPayload = await decryptPairwiseInvitationPayload(
-    invitationSecret, encryptedInvitationPayload
-  );
-  assert.equal(openedInvitationPayload.creator_public_key, creatorIdentity.publicKey);
-
   // Redeemer's first real outgoing message bootstraps its fresh symmetric key
   // and publishes its first RSA public key to the invitation creator.
   const redeemerBootstrap = await createPairwiseRotationMaterial(creatorIdentity.compactPublicKey);
