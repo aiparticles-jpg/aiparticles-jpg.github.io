@@ -45,6 +45,9 @@ async function measure(name, browserType) {
     await page.locator("#add-contact-fab").evaluate(button => button.click());
     await page.locator("#more-contacts-screen").waitFor({ state: "visible", timeout: 10000 });
     assert.equal((await page.locator("#more-contacts-screen-title").textContent()).trim(), "Ещё контакт", name + ": landing title");
+    assert.equal((await page.locator("#more-contacts-create-invite span").textContent()).trim(), "Создать приглашение", name + ": create invitation action label");
+    assert.equal((await page.locator("#more-contacts-add-by-invitation span").textContent()).trim(), "Добавить по ссылке-приглашению", name + ": add by invitation action label");
+    assert.equal(await page.locator("#more-contacts-create-invite").evaluate(button => button.compareDocumentPosition(document.querySelector("#more-contacts-add-by-invitation")) & Node.DOCUMENT_POSITION_FOLLOWING), Node.DOCUMENT_POSITION_FOLLOWING, name + ": create invitation action appears before add by invitation");
     assert.equal(await page.locator("#more-contacts-response-display-name-section").isVisible(), true, name + ": sender-name block shown when profile is empty");
     assert.equal((await page.locator('label[for="more-contacts-response-display-name"]').textContent()).trim(), "Как вас увидит собеседник? (необязательно)", name + ": sender-name label");
     assert.equal((await page.locator("#more-contacts-save-response-display-name-label span").textContent()).trim(), "Сохранить как имя в вашем профиле", name + ": save-to-profile checkbox label");
