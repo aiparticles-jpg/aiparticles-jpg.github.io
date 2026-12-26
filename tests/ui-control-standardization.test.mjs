@@ -123,3 +123,18 @@ test("call controls distinguish toggles from one-shot actions", async () => {
     assert.doesNotMatch(button, /aria-pressed=/, id + " must not be marked as a toggle");
   }
 });
+
+
+test("dynamic Paste and QR scanner states preserve SVG icons and update only label spans", async () => {
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+  const paste = html.match(/<button id="paste-contact"[\s\S]*?<\/button>/i)?.[0];
+  const qr = html.match(/<button id="scan-qr"[\s\S]*?<\/button>/i)?.[0];
+  assert.ok(paste && paste.includes("paste-contact-icon") && paste.includes("paste-contact-clear-icon") && paste.includes("button-label"));
+  assert.ok(qr && qr.includes("scan-qr-icon") && qr.includes("scan-qr-stop-icon") && qr.includes("button-label"));
+  assert.doesNotMatch(app, /els\.pasteContact\.textContent\s*=/);
+  assert.doesNotMatch(app, /els\.scanQr\.textContent\s*=/);
+  assert.doesNotMatch(app, /els\.connect\.textContent\s*=/);
+  assert.match(app, /const label=els\.pasteContact\.querySelector\("\.button-label"\)/);
+  assert.match(app, /const label=els\.scanQr\.querySelector\("\.button-label"\)/);
+});
