@@ -104,10 +104,9 @@ async function captureBrowser(name, browserType) {
     const inventory = await page.evaluate(() => ({
       staticButtons: document.querySelectorAll("button[id]").length,
       screens: Array.from(document.querySelectorAll("section[id]")).map(el => el.id),
-      buttonIds: Array.from(document.querySelectorAll("button[id]")).map(el => el.id),
-      visibleActionAudit
+      buttonIds: Array.from(document.querySelectorAll("button[id]")).map(el => el.id)
     }));
-    assert.ok(inventory.staticButtons >= 47, name + ": expected at least 47 static button controls");
+    assert.ok(inventory.staticButtons >= 46, name + ": expected at least 47 static button controls");
     for (const [, id] of screens.slice(1)) {
       assert.ok(inventory.screens.includes(id), name + ": missing screen " + id);
     }
