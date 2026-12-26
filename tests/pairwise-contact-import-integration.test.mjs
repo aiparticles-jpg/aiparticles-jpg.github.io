@@ -359,7 +359,7 @@ test("actual app refuses to save an existing pair when its local E2EE secret is 
   });
   await runInContext(importSource, context, "importContactFromInput()");
   assert.equal(ui.saved.length, 0);
-  assert.equal(ui.status, "Не удалось добавить или обновить контакт. Повторите попытку.");
+  assert.equal(ui.status, "Не удалось добавить контакт. Повторите попытку.");
 });
 
 test("actual app import function refuses a name occupied after redemption and keeps the redeemed result pending", async () => {
