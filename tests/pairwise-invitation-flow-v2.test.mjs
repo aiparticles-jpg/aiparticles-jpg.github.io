@@ -50,7 +50,7 @@ assert.deepEqual(decodePairwiseInvitationInput(new URL(url).hash), decodePairwis
 assert.throws(() => encodePairwiseInvitationUrl("http://example.test/", invitation));
 assert.throws(() => encodePairwiseInvitationUrl("https://example.test/", { ...invitation, version: "2026-12-17" }));
 const insecure = new URL(url); insecure.protocol = "http:";
-assert.throws(() => decodePairwiseInvitationInput(insecure.href));
+assert.deepEqual(decodePairwiseInvitationInput(insecure.href), decodePairwiseInvitationInput(url), "HTTP invitation URLs are accepted when extracting a pasted link");
 assert.throws(() => decodePairwiseInvitationInput("https://example.test/#contact=broken"));
 assert.throws(() => decodePairwiseInvitationInput(encodeURIComponent(JSON.stringify({
   version: "2026-12-17", invitation_id: "A".repeat(43)
