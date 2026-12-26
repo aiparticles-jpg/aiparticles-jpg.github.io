@@ -21,7 +21,7 @@ const els={
  transport:$("transport-label"),tcp:$("tcp-fallback"),hangup:$("hangup"),micToggle:$("mic-toggle"),speakerToggle:$("speaker-toggle"),cameraToggle:$("camera-toggle"),cameraSwitch:$("camera-switch"),
  audio:$("remote-audio"),remoteVideo:$("remote-video"),localVideo:$("local-video"),callVideoStage:$("call-video-stage"),remoteVideoPlaceholder:$("remote-video-placeholder"),pilot:$("diagnostic-pilot"),cameraPilot:$("diagnostic-camera-pilot"),error:$("error-message"),debugLog:$("debug-log"),swDebugLog:$("sw-debug-log"),
  copyDebugLog:$("copy-debug-log"),copySwDebugLog:$("copy-sw-debug-log"),debugLogSearch:$("debug-log-search"),debugLogSearchClear:$("debug-log-search-clear"),swDebugLogSearch:$("sw-debug-log-search"),swDebugLogSearchClear:$("sw-debug-log-search-clear"),debugUrl:$("debug-url"),debugState:$("debug-state"),oneSignalStatus:$("onesignal-status"),cameraDevicesStatus:$("camera-devices-status"),cameraDevicesList:$("camera-devices-list"),microphoneDevicesStatus:$("microphone-devices-status"),microphoneDevicesList:$("microphone-devices-list"),refreshCameraDevices:$("refresh-camera-devices"),
-  contactTools:$("contact-tools"),contactInvitationEntry:$("contact-invitation-entry"),contactInvitationDetails:$("contact-invitation-details"),contactPackage:$("contact-package"),pasteContact:$("paste-contact"),contactName:$("contact-name"),contactNameStatus:$("contact-name-status"),responseDisplayName:$("response-display-name"),saveResponseDisplayName:$("save-response-display-name"),saveResponseDisplayNameLabel:$("save-response-display-name-label"),responseDisplayNameSection:$("response-display-name-section"),importContact:$("import-contact"),scanQr:$("scan-qr"),qrVideo:$("qr-video"),qrStatus:$("qr-status"),profileDisplayName:$("profile-display-name"),inviteContactName:$("invite-contact-name"),inviteStatus:$("invite-status"),invitePushHint:$("invite-push-hint"),enablePush:$("enable-push"),createInvite:$("create-invite"),inviteUrl:$("invite-url"),copyInviteInline:$("copy-invite-inline"),inviteQr:$("invite-qr"),shareInvite:$("share-invite"),chatEvents:$("chat-events"),chatComposer:$("chat-composer"),chatMessage:$("chat-message"),sendChatMessage:$("send-chat-message")
+  contactTools:$("contact-tools"),contactInvitationEntry:$("contact-invitation-entry"),contactInvitationDetails:$("contact-invitation-details"),contactPackage:$("contact-package"),contactPackageStatus:$("contact-package-status"),pasteContact:$("paste-contact"),contactName:$("contact-name"),contactNameStatus:$("contact-name-status"),responseDisplayName:$("response-display-name"),saveResponseDisplayName:$("save-response-display-name"),saveResponseDisplayNameLabel:$("save-response-display-name-label"),responseDisplayNameSection:$("response-display-name-section"),importContact:$("import-contact"),scanQr:$("scan-qr"),qrVideo:$("qr-video"),qrStatus:$("qr-status"),profileDisplayName:$("profile-display-name"),inviteContactName:$("invite-contact-name"),inviteStatus:$("invite-status"),invitePushHint:$("invite-push-hint"),enablePush:$("enable-push"),createInvite:$("create-invite"),inviteUrl:$("invite-url"),copyInviteInline:$("copy-invite-inline"),inviteQr:$("invite-qr"),shareInvite:$("share-invite"),chatEvents:$("chat-events"),chatComposer:$("chat-composer"),chatMessage:$("chat-message"),sendChatMessage:$("send-chat-message")
 };
 const contactOverlayScreens=[
  els.profileScreen,els.invitationScreen,els.diagnosticScreen,els.addContactScreen,
@@ -211,12 +211,10 @@ async function copyDiagnosticLog(element,button){
    const copied=document.execCommand("copy");temporary.remove();
    if(!copied)throw Error("Копирование не поддерживается браузером.");
   }
-  const label=button.querySelector(".button-label");
-  if(!label)throw Error("У кнопки копирования отсутствует текстовый элемент.");
-   const original=label.textContent;
-  label.textContent="Скопировано";
+  const originalTitle=button.title,originalLabel=button.getAttribute("aria-label");
+  button.title="Скопировано";button.setAttribute("aria-label","Скопировано");
   button.disabled=true;
-  window.setTimeout(()=>{label.textContent=original;button.disabled=false},1200);
+  window.setTimeout(()=>{button.title=originalTitle;button.setAttribute("aria-label",originalLabel||originalTitle);button.disabled=false},1200);
  }catch(error){
   debug("Не удалось скопировать журнал: "+(error.message||String(error)));
  }
@@ -1347,7 +1345,7 @@ function copyContactInvitation(event){
  event?.preventDefault();
  event?.stopPropagation();
  const value=els.inviteUrl.textContent.trim();
- if(!value)return;
+ if(!value){currentInvitationShareContent="";els.shareInvite.disabled=true;return;}
  const copied=()=>setInlineStatus(els.invitationScreenStatus,"Ссылка скопирована.");
  const failed=()=>{
   if(copyInviteFallback(value)){copied();return;}
@@ -1937,9 +1935,9 @@ function formatPairwiseContactError(error,fallback){
 }
 async function validateContactInvitation(value,source="Ссылка-приглашение"){
  const revision=++contactInvitationLookupRevision,invitation=String(value??"");
- els.contactInvitationDetails.classList.add("hidden");els.firstContactWelcome.classList.add("hidden");clearInlineStatus(els.qrStatus);
+ els.contactInvitationDetails.classList.add("hidden");els.firstContactWelcome.classList.add("hidden");clearInlineStatus(els.contactPackageStatus);clearInlineStatus(els.qrStatus);
  currentPairwiseInvitation=null;matchingPairwiseContact=null;pairwiseNameConflict=false;pendingRedeemedPairwiseContact=null;setContactNameStatus("");updateImportContactButton();
- if(!invitation.trim()){lastValidatedContactInvitationId=null;els.contactName.value="";els.contactInvitationEntry.classList.remove("hidden");setInlineStatus(els.qrStatus,"Вставьте ссылку-приглашение или отсканируйте QR-код.",true);return false}
+ if(!invitation.trim()){lastValidatedContactInvitationId=null;els.contactName.value="";els.contactInvitationEntry.classList.remove("hidden");setInlineStatus(els.contactPackageStatus,"Вставьте ссылку-приглашение или отсканируйте QR-код.",true);return false}
  els.contactInvitationEntry.classList.add("hidden");
  try{
   if(source!=="Ссылка-приглашение"&&(!invitation.startsWith("https://")||/\s/.test(invitation)))throw Error("Укажите корректную HTTPS-ссылку без пробелов.");
@@ -1965,7 +1963,7 @@ async function validateContactInvitation(value,source="Ссылка-пригла
  }catch(error){
   if(revision!==contactInvitationLookupRevision)return false;
   if(source!=="Ссылка-приглашение")els.contactInvitationEntry.classList.remove("hidden");
-  setInlineStatus(els.qrStatus,formatPairwiseContactError(error,"Не удалось проверить приглашение. Проверьте ссылку и попросите собеседника отправить её заново."),true);return false;
+  setInlineStatus(els.contactPackageStatus,formatPairwiseContactError(error,"Не удалось проверить приглашение. Проверьте ссылку и попросите собеседника отправить её заново."),true);return false;
  }
 }
 let contactInvitationSyntaxError="";
@@ -1979,10 +1977,10 @@ function checkContactInvitationSyntax(){
   els.contactInvitationEntry.classList.remove("hidden");
   els.contactInvitationDetails.classList.add("hidden");
   els.firstContactWelcome.classList.add("hidden");
-  setInlineStatus(els.qrStatus,error,true);
+  setInlineStatus(els.contactPackageStatus,error,true);
  }else if(contactInvitationSyntaxError){
   contactInvitationSyntaxError="";
-  clearInlineStatus(els.qrStatus);
+  clearInlineStatus(els.contactPackageStatus);
  }
 }
 function updatePasteContactButton(){
@@ -2012,6 +2010,7 @@ els.importContact.addEventListener("click",()=>{void importContactFromInput()});
 updateImportContactButton();
 let currentInvitationShareContent="";
 async function handleCreateInvitationClick(){
+ currentInvitationShareContent="";els.shareInvite.disabled=true;
  await requestPushPermissionForAction("create_invitation");
  clearInlineStatus(els.inviteStatus);
  clearInlineStatus(els.invitationScreenStatus);
@@ -2032,7 +2031,7 @@ async function handleCreateInvitationClick(){
    ?await navigator.clipboard.writeText(currentInvitationShareContent).then(()=>true,()=>copyInviteFallback(currentInvitationShareContent))
    :copyInviteFallback(currentInvitationShareContent);
  }catch{copied=copyInviteFallback(currentInvitationShareContent)}
- els.shareInvite.disabled=!currentInvitationShareContent||typeof navigator.share!=="function";
+ els.shareInvite.disabled=!value||!currentInvitationShareContent||typeof navigator.share!=="function";
  const message=copied
   ?"Приглашение скопировано. Нажмите «Поделиться», чтобы открыть системное меню."
   :"Не удалось скопировать автоматически. Используйте кнопку копирования или выделите ссылку вручную.";
@@ -2040,7 +2039,7 @@ async function handleCreateInvitationClick(){
 }
 async function handleShareInvitationClick(){
  const shareContent=currentInvitationShareContent;
- if(!shareContent)return;
+ if(!shareContent||!els.inviteUrl.textContent.trim()||typeof navigator.share!=="function"){els.shareInvite.disabled=true;return;}
  if(typeof navigator.share!=="function"){
   setInlineStatus(els.invitationScreenStatus,"Системное меню «Поделиться» не поддерживается этим браузером. Используйте ссылку или QR-код.");
   return;
@@ -2104,6 +2103,7 @@ function closeProfileScreen(){
 }
 async function closeInvitationScreen(){
  const issuedUrl=els.inviteUrl.textContent.trim();
+ currentInvitationShareContent="";els.shareInvite.disabled=true;
  els.invitationScreen.classList.add("hidden");
  els.profileScreen.classList.remove("hidden");
  els.inviteContactName.value="";
@@ -2817,10 +2817,17 @@ function closeContactEditScreen(){
 }
 function openContactEditScreen(){
  if(els.openContactEdit.classList.contains("hidden"))return;
+ const selectedContact=allContacts.find(contact=>contact.user_id===els.peer.value);
+ if(!selectedContact)return;
  clearError();
+ originalEditContactName=String(selectedContact.name||"").trim();
+ els.editContactName.value=originalEditContactName;
+ els.contactEditTools.classList.remove("hidden");
  els.contactScreenMenu.open=false;
+ updateCallButtons();
  els.contactEditScreen.classList.remove("hidden");
  els.editContactName.focus();
+ els.editContactName.select();
 }
 function closeContactDeleteScreen(){
  els.contactDeleteScreen.classList.add("hidden");
