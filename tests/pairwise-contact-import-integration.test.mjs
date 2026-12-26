@@ -214,6 +214,8 @@ function makeValidateContext({ existingContact = null } = {}) {
     pendingRedeemedPairwiseContact: null,
     contactInvitationSyntaxError: "",
     els: {
+      moreContactsScreen: { classList },
+      addContactScreen: { classList },
       contactInvitationDetails: { classList },
       firstContactWelcome: { classList },
       contactInvitationEntry: { classList },
