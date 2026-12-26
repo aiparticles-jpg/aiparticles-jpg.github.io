@@ -76,6 +76,21 @@ async function captureBrowser(name, browserType) {
         for (const button of target.querySelectorAll("button")) button.classList.remove("hidden");
         const name = target.querySelector("#contact-screen-name, #call-screen-name, #contact-edit-screen-title, #contact-delete-name");
         if (name && !name.textContent.trim()) name.textContent = "Тестовый контакт";
+        if (targetId === "contact-edit-screen") {
+          // Visual fixture for a selected contact; never capture an empty edit overlay.
+          target.querySelector("#contact-edit-tools")?.classList.remove("hidden");
+          const editName = target.querySelector("#edit-contact-name");
+          if (editName) editName.value = "Тестовый контакт";
+          const saveName = target.querySelector("#save-contact-name");
+          if (saveName) saveName.disabled = false;
+        }
+        if (targetId === "invitation-screen") {
+          const share = target.querySelector("#share-invite");
+          const url = target.querySelector("#invite-url");
+          if (url?.textContent.trim() === "Приглашение создаётся…") {
+            assert.ok(share?.disabled, "Share must remain disabled while the invitation URL is not ready");
+          }
+        }
       }, id);
       await page.waitForTimeout(120);
       await page.screenshot({
