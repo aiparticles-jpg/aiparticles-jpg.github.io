@@ -180,7 +180,9 @@ async function captureBrowser(name, browserType) {
             gap: share.getBoundingClientRect().top - field.parentElement.getBoundingClientRect().bottom,
             shareDisabled: share.disabled,
             primaryDisabledBackground: getComputedStyle(share).backgroundColor,
-            secondaryDisabledBackground: getComputedStyle(secondary).backgroundColor
+            primaryDisabledOpacity: getComputedStyle(share).opacity,
+            secondaryDisabledBackground: getComputedStyle(secondary).backgroundColor,
+            secondaryDisabledOpacity: getComputedStyle(secondary).opacity
           };
         });
         assert.ok(inviteVisuals.gap >= 9.5 && inviteVisuals.gap <= 10.5,
@@ -189,8 +191,12 @@ async function captureBrowser(name, browserType) {
           name + ": Share must remain disabled while invitation creation is pending");
         assert.notEqual(inviteVisuals.primaryDisabledBackground, inviteVisuals.secondaryDisabledBackground,
           name + ": disabled primary must remain visually distinct from disabled secondary");
-        assert.equal(inviteVisuals.primaryDisabledBackground, "rgb(40, 91, 75)",
-          name + ": disabled primary must preserve its green action-family identity");
+        assert.equal(inviteVisuals.primaryDisabledBackground, "rgb(139, 224, 194)",
+          name + ": disabled primary must retain its enabled green background");
+        assert.equal(inviteVisuals.primaryDisabledOpacity, "0.5",
+          name + ": disabled primary must use exactly 50% opacity");
+        assert.equal(inviteVisuals.secondaryDisabledOpacity, "0.5",
+          name + ": disabled secondary must use exactly 50% opacity");
       }
       if (id === "add-contact-screen") {
         const pasteButton = page.locator("#paste-contact");
