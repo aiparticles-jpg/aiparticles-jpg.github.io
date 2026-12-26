@@ -1475,3 +1475,36 @@ textarea {
     line-height: 1.5 !important;
   }
 }
+
+
+/* Disabled means the unchanged enabled appearance at exactly 50% opacity. */
+button:disabled {
+  opacity: .5 !important;
+}
+button.button-primary:disabled {
+  background: var(--accent) !important;
+  color: #092019 !important;
+  border-color: rgba(139,224,194,.55) !important;
+  box-shadow: none !important;
+}
+button.button-secondary:disabled {
+  background: #26364d !important;
+  color: #e7edf5 !important;
+  border-color: rgba(185,207,235,.28) !important;
+  box-shadow: none !important;
+}
+button.button-danger:disabled {
+  background: rgba(255,119,126,.14) !important;
+  color: #ffd9dc !important;
+  border-color: rgba(255,119,126,.38) !important;
+  box-shadow: none !important;
+}
+
+/* Off toggles are not disabled actions: darken only the control surface by ~10%.
+   Keep the glyph color unchanged so the state remains recognizable. */
+.call-screen-stage .contact-call-actions #mic-toggle[data-muted="true"],
+.call-screen-stage .contact-call-actions #speaker-toggle[data-enabled="false"],
+.call-screen-stage .contact-call-actions #camera-toggle[data-enabled="false"] {
+  background: #223045 !important;
+  color: #c4cfdd !important;
+}
