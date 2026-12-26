@@ -3,7 +3,6 @@ import { webcrypto } from "node:crypto";
 import {
   createPairwiseInvitation, inspectPairwiseInvitation, parsePairwiseInvitationPackage, redeemPairwiseInvitation
 } from "../js/pairwise-identity-client.mjs";
-import { decryptPairwiseInvitationPayload } from "../js/pairwise-rotation-keys-v2.mjs";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 const invitationId="A".repeat(43);
@@ -18,7 +17,7 @@ const supabase={
   calls.push({kind:"function",name,args});
   if(name==="create-pairwise-invitation")return {data:{ok:true},error:null};
   if(name==="redeem-pairwise-invitation"&&args.body.preview===true)return {data:{ok:true,contact_surrogate:surrogate},error:null};
-  if(name==="redeem-pairwise-invitation")return {data:{ok:true,contact_surrogate:surrogate,local_is_canonical_a:true,pair_created:true,permission_ciphertext:permission},error:null};
+  if(name==="redeem-pairwise-invitation")return {data:{ok:true,contact_surrogate:surrogate,local_is_canonical_a:true,pair_created:true,permission_ciphertext:permission,creator_public_key:"A".repeat(342)},error:null};
   throw new Error("unexpected_function:"+name);
  }}
 };
@@ -34,7 +33,7 @@ assert.match(pkg.invitation_id,/^[A-Za-z0-9_-]{43}$/);
 assert.equal(pkg.display_name,"Damir");
 assert.equal(calls[0].kind,"function");
 assert.equal(calls[0].name,"create-pairwise-invitation");
-assert.deepEqual(Object.keys(calls[0].args.body).sort(),["invitation_hash","signed_encrypted_push_target"]);
+assert.deepEqual(Object.keys(calls[0].args.body).sort(),["creator_public_key","invitation_hash","signed_encrypted_push_target"]);
 assert.equal(calls[0].args.body.signed_encrypted_push_target,signedEncryptedPushTarget);
 assert.equal(calls[0].args.body.invitation_hash,
   Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(pkg.invitation_id))),
@@ -55,7 +54,7 @@ assert.equal(calls[1].args.body.invitation_hash,
     byte=>byte.toString(16).padStart(2,"0")).join(""));
 assert.equal(JSON.stringify(calls[1].args.body).includes(pkg.invitation_id),false);
 const redeemed=await redeemPairwiseInvitation(supabase,pkg);
-assert.deepEqual(redeemed,{contact_surrogate:surrogate,local_is_canonical_a:true,pair_created:true,permission_ciphertext:permission});
+assert.deepEqual(redeemed,{contact_surrogate:surrogate,local_is_canonical_a:true,pair_created:true,permission_ciphertext:permission,creator_public_key:"A".repeat(342)});
 assert.equal(Object.hasOwn(redeemed,"peer_id"),false);
 assert.equal(calls[2].name,"redeem-pairwise-invitation");
 assert.deepEqual(Object.keys(calls[2].args.body),["invitation_hash"]);
