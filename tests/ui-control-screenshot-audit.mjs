@@ -133,6 +133,66 @@ async function captureBrowser(name, browserType) {
         fullPage: true, animations: "disabled"
       });
       if (id === "call-screen") {
+        // One combined proof image: the six existing call actions remain visible,
+        // with each of the three toggles duplicated in both explicit states.
+        await page.evaluate(() => {
+          const screen = document.querySelector("#call-screen");
+          const board = document.createElement("section");
+          board.id = "call-toggle-state-board";
+          board.style.cssText = "position:absolute;top:118px;left:12px;right:12px;z-index:950;padding:12px;border:1px solid rgba(183,203,230,.22);border-radius:12px;background:rgba(18,29,46,.97);";
+          board.innerHTML = '<strong style="display:block;margin-bottom:8px;color:#edf4ff;font-size:12px">Тогглы: выключено / включено</strong>';
+          for (const [id, offLabel, onLabel, stateKey, iconOff, iconOn] of [
+            ["mic-toggle","Микрофон выключен","Микрофон включен","data-muted",".mic-off-icon",".mic-on-icon"],
+            ["speaker-toggle","Динамик выключен","Динамик включен","data-enabled",".speaker-off-icon",".speaker-on-icon"],
+            ["camera-toggle","Камера выключена","Камера включена","data-enabled",".camera-off-icon",".camera-on-icon"]
+          ]) {
+            const source = screen.querySelector("#"+id);
+            const row = document.createElement("div");
+            row.style.cssText = "display:flex;align-items:center;gap:8px;margin:7px 0";
+            const name = document.createElement("span");
+            name.textContent = offLabel.split(" ")[0];
+            name.style.cssText = "width:78px;color:#aebed2;font-size:10px";
+            row.append(name);
+            for (const enabled of [false,true]) {
+              const clone = source.cloneNode(true);
+              clone.classList.remove("hidden");
+              clone.disabled = false;
+              clone.style.cssText += ";position:relative;flex:0 0 48px;width:48px;height:48px;min-height:48px;margin:0;box-shadow:none";
+              clone.setAttribute("aria-label", enabled ? onLabel : offLabel);
+              clone.setAttribute("aria-pressed", id === "mic-toggle" ? String(!enabled) : String(enabled));
+              clone.dataset.caption = enabled ? onLabel : offLabel;
+              if (stateKey === "data-muted") clone.dataset.muted = String(!enabled);
+              else clone.dataset.enabled = String(enabled);
+              clone.querySelectorAll("svg").forEach(svg => { svg.style.width="20px";svg.style.height="20px"; });
+              row.append(clone);
+              const state = document.createElement("small");
+              state.textContent = enabled ? "ВКЛ" : "ВЫКЛ";
+              state.style.cssText = "color:"+(enabled?"#edf4ff":"#91a2bb")+";font-size:9px;margin-right:5px";
+              row.append(state);
+            }
+            board.append(row);
+          }
+          screen.append(board);
+        });
+        await page.screenshot({
+          path: output + "/" + name.toLowerCase() + "-04-call-controls-all-toggle-states.png",
+          fullPage: true, animations: "disabled"
+        });
+        await page.evaluate(() => {
+          const setOn = (id, enabled) => {
+            const button = document.querySelector("#"+id);
+            button.disabled = false;
+            if (id === "mic-toggle") button.dataset.muted = String(!enabled);
+            else button.dataset.enabled = String(enabled);
+            button.setAttribute("aria-pressed", id === "mic-toggle" ? String(!enabled) : String(enabled));
+            button.setAttribute("aria-label", (id === "mic-toggle" ? "Микрофон" : id === "speaker-toggle" ? "Динамик" : "Камера") + (enabled ? " включен" : " выключен"));
+          };
+          setOn("mic-toggle",true);setOn("speaker-toggle",true);setOn("camera-toggle",true);
+        });
+        await page.screenshot({
+          path: output + "/" + name.toLowerCase() + "-05-call-controls-on.png",
+          fullPage: true, animations: "disabled"
+        });
         const callVisuals = await page.evaluate(() => {
           const pseudo = selector => getComputedStyle(document.querySelector(selector), "::after");
           const speaker = document.querySelector("#speaker-toggle");
