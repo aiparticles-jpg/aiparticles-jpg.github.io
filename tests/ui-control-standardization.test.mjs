@@ -16,10 +16,12 @@ test("interactive controls use the same explicit font metrics across browsers", 
 });
 
 
-test("disabled Add contact button remains legible and visually distinct", async () => {
+test("disabled Add contact preserves its enabled palette at 70% transparency", async () => {
   const css = await readFile(new URL("../css/style.css", import.meta.url), "utf8");
-  assert.match(css, /#add-contact-screen\s+#import-contact\.button-primary:disabled\s*\{[^}]*color:\s*#c4cfdd\s*;[^}]*background:\s*#26364d\s*;[^}]*border:\s*1px solid[^;]*;[^}]*opacity:\s*1\s*;/s,
-    "disabled Add contact must use explicit readable colors and must not wash out the whole button");
+  const primary = css.slice(css.lastIndexOf(".button-primary:not(.call-round-action):not(.invite-copy-inline):disabled"));
+  assert.match(primary, /background:\s*var\(--accent\)\s*!important/);
+  assert.match(primary, /color:\s*#092019\s*!important/);
+  assert.match(primary, /opacity:\s*\.3\s*!important/);
 });
 
 test("specialized text inputs keep the explicit DM Sans family after font inheritance", async () => {
@@ -93,7 +95,7 @@ test("rectangular action styles share geometry and disabled contrast", async () 
   assert.ok(css.includes(".button:not(.call-round-action):not(.invite-copy-inline){box-sizing:border-box;min-height:48px;width:100%;padding:12px 16px;"));
   assert.ok(css.includes(".button-primary:not(.call-round-action):not(.invite-copy-inline){min-height:52px;"));
   assert.ok(css.includes(".button-primary:not(.call-round-action):not(.invite-copy-inline):disabled,.button-secondary:not(.call-round-action):not(.invite-copy-inline):disabled{"));
-  assert.ok(css.includes("opacity:1;cursor:not-allowed;"));
+  assert.match(css, /button:disabled\{opacity:\.3!important\}/, "disabled actions must use 70% transparency");
   assert.ok(css.includes(".contact-package-actions .button:not(.call-round-action):not(.invite-copy-inline){width:auto;min-width:0;flex:1 1 0;"));
   assert.ok(css.includes(".button.log-copy-button:not(.call-round-action){width:128px;min-width:128px;max-width:128px;"));
 });
@@ -186,10 +188,33 @@ test("diagnostic refresh and copy controls are accessible icon-only square butto
 });
 
 
-test("sticky primary form actions retain readable enabled and disabled fills", async () => {
+test("sticky primary form actions retain their enabled palette at 70% transparency", async () => {
   const css = await readFile(new URL("../css/style.css", import.meta.url), "utf8");
-  assert.match(css, /#contact-edit-screen #save-contact-name\.button-primary\{[^}]*background:var\(--accent\)[^}]*color:#092019/s,
-    "the sticky Edit Contact action must retain its primary fill instead of the footer fade");
-  assert.match(css, /#contact-edit-screen #save-contact-name\.button-primary:disabled\{[^}]*background:#26364d[^}]*color:#c4cfdd[^}]*opacity:1/s,
-    "the disabled Edit Contact action must remain legible");
+  const disabled = css.slice(css.lastIndexOf("#contact-edit-screen #save-contact-name.button-primary:disabled"));
+  assert.match(disabled, /background:\s*var\(--accent\)\s*!important/);
+  assert.match(disabled, /color:\s*#092019\s*!important/);
+  assert.match(disabled, /opacity:\s*\.3\s*!important/);
+});
+
+
+test("call toggles use darker muted OFF captions and brighter ON captions", async () => {
+  const css = await readFile(new URL("../css/style.css", import.meta.url), "utf8");
+  assert.match(css, /\.call-control-action::after,\.call-hangup-action::after\{color:inherit\}/);
+  assert.match(css, /#mic-toggle\[data-muted="true"\][\s\S]*?#speaker-toggle\[data-enabled="false"\][\s\S]*?#camera-toggle\[data-enabled="false"\][\s\S]*?background:#223045!important;color:#91a2bb!important/s);
+  assert.match(css, /#mic-toggle\[data-muted="false"\][\s\S]*?#camera-toggle\[data-enabled="true"\][\s\S]*?background:#435873!important;color:#fff!important/s);
+  assert.match(css, /#speaker-toggle\[data-enabled="true"\]\{background:#177e70!important;color:#fff!important\}/);
+});
+
+test("Edit Contact checks name collisions while typing and saves under an atomic IndexedDB lock", async () => {
+  const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+  const store = await readFile(new URL("../js/local-store.js", import.meta.url), "utf8");
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(html, /id="edit-contact-name-status"/);
+  assert.match(html, /id="save-contact-name-status"/);
+  assert.match(app, /els\.editContactName\.addEventListener\("input",[\s\S]*?refreshEditContactNameConflict\(\)/);
+  assert.match(app, /editContactNameConflict\|\|editContactNameCheckPending/);
+  assert.match(app, /Не удалось сохранить\. Контакт с таким именем уже существует\./);
+  assert.match(store, /Atomic read\/check\/write:[\s\S]*?pairwise_contacts across tabs/);
+  assert.match(store, /tx\.abort\(\);[\s\S]*?pairwise_contact_name_conflict/);
+  assert.match(store, /normalize\("NFC"\)[\s\S]*?toLocaleLowerCase\("ru-RU"\)/);
 });
