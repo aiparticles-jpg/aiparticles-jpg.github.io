@@ -14,6 +14,7 @@
   <meta name="description" content="Приватный голосовой звонок через WebRTC с TCP-резервом.">
   <title>Voice Link — голосовой звонок</title>
   <link rel="stylesheet" href="./css/style.css?v=155">
+  <style>.more-contacts-option{width:100%;max-width:420px}</style>
   
 <style>
 .join-row .button{width:190px;flex:0 0 190px}
@@ -82,6 +83,16 @@
       <header class="contact-edit-screen-header">
         <button id="more-contacts-screen-back" class="contact-screen-back" type="button" aria-label="Вернуться к контактам"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg></button>
         <h2 id="more-contacts-screen-title" class="contact-edit-screen-title">Ещё контакты</h2>
+      </header>
+      <div class="contact-edit-screen-content add-contact-screen-content">
+        <button id="more-contacts-add-by-invitation" class="button button-primary more-contacts-option" type="button">Добавить по ссылке приглашению</button>
+      </div>
+    </section>
+
+    <section id="add-by-invitation-screen" class="add-contact-screen hidden" role="dialog" aria-modal="true" aria-labelledby="add-by-invitation-screen-title">
+      <header class="contact-edit-screen-header">
+        <button id="add-by-invitation-screen-back" class="contact-screen-back" type="button" aria-label="Вернуться к дополнительным способам добавления контактов"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg></button>
+        <h2 id="more-contacts-screen-title" class="contact-edit-screen-title">Добавить по ссылке приглашению</h2>
       </header>
       <div class="contact-edit-screen-content add-contact-screen-content">
         <div id="contact-tools" class="contact-tools">
