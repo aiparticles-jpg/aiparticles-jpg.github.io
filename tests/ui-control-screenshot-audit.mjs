@@ -132,6 +132,20 @@ async function captureBrowser(name, browserType) {
         path: `${output}/${name.toLowerCase()}-${String(screens.findIndex(x => x[0] === label) + 1).padStart(2, "0")}-${label}.png`,
         fullPage: true, animations: "disabled"
       });
+      if (id === "contact-edit-screen") {
+        const editGap = await page.evaluate(() => {
+          const input=document.querySelector("#edit-contact-name");
+          const button=document.querySelector("#save-contact-name");
+          return {
+            gap: +(button.getBoundingClientRect().top-input.getBoundingClientRect().bottom).toFixed(2),
+            fieldStatus: !!document.querySelector("#edit-contact-name-status"),
+            buttonStatus: !!document.querySelector("#save-contact-name-status")
+          };
+        });
+        assert.equal(editGap.gap,10,name+": Edit Contact input-to-button gap must be 10px like Add Contact");
+        assert.equal(editGap.fieldStatus,true,name+": Edit Contact needs an inline field validation message");
+        assert.equal(editGap.buttonStatus,true,name+": Edit Contact needs an inline save error message");
+      }
       if (id === "call-screen") {
         // One combined proof image: the six existing call actions remain visible,
         // with each of the three toggles duplicated in both explicit states.
