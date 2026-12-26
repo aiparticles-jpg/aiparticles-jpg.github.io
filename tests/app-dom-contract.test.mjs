@@ -171,21 +171,19 @@ test("Edit Contact allows saving the unchanged name and labels the action simply
     "Edit Contact action must be labelled Сохранить");
 });
 
-test("incoming call hide caption shares the same vertical caption offset as answer and reject", async () => {
+test("incoming call round actions share one caption style without per-button overrides", async () => {
   const css = await readFile(new URL("../css/style.css", import.meta.url), "utf8");
-  const caption = css.match(/#dismiss-incoming\.call-dismiss-action::after\s*\{([^}]+)\}/);
-  assert.ok(caption, "incoming-call hide caption rule must exist");
-  assert.match(caption[1], /top:\s*76px/,
-    "desktop caption must use the shared 76px call-action caption offset");
-  const compactOverride = css.match(/@media\s*\(max-width:\s*420px\)\s*\{[\s\S]*?#dismiss-incoming\.call-dismiss-action::after\s*\{([^}]+)\}/g);
-  assert.ok(compactOverride?.length, "compact incoming-call caption override must exist after the desktop rule");
-  assert.match(compactOverride.at(-1), /top:\s*76px/);
-  assert.match(compactOverride.at(-1), /font-size:\s*11px/,
-    "compact hide caption must use the shared call-caption font size");
-  assert.match(css, /\.call-screen-stage \.contact-call-actions \.call-round-action::after[\s\S]*?content:attr\(aria-label\)/,
-    "all round call actions, including hide, must inherit one shared caption rule");
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  const sharedCaption = css.match(/\.call-screen-stage \.contact-call-actions \.call-round-action::after\s*\{([^}]+)\}/);
+  assert.ok(sharedCaption, "round call actions must have one shared caption rule");
+  assert.match(sharedCaption[1], /top:\s*76px/);
+  assert.match(sharedCaption[1], /font-size:\s*12px/);
   assert.doesNotMatch(css, /#dismiss-incoming\.call-dismiss-action::after/,
     "hide-call caption must not have a dedicated per-button style");
-  assert.match(compactOverride.at(-1), /line-height:\s*1\.15\s*!important/,
-    "compact hide caption must share the answer/reject caption line-height");
+  assert.match(html, /id="dismiss-incoming" class="[^"]*call-round-action/,
+    "hide-call control must use the shared round-action class");
+  const compactCaptions = css.match(/\.call-screen-stage \.contact-call-actions \.call-round-action::after,[\s\S]*?\.call-hangup-action::after\{([^}]+)\}/);
+  assert.ok(compactCaptions, "compact call captions must use the shared mobile caption rule");
+  assert.match(compactCaptions[1], /top:\s*76px/);
+  assert.match(compactCaptions[1], /font-size:\s*11px/);
 });
