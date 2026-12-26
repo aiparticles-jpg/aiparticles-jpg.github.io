@@ -403,6 +403,21 @@ export async function savePairwiseContact(contact, { generateDisplayNameIfEmpty 
       pairwiseMeta.put({ key: generatedNameCounterKey, last_issued_number: lastIssuedNumber });
     }
   }
+  // Atomic read/check/write: IndexedDB serializes readwrite transactions on
+  // pairwise_contacts across tabs, preventing two tabs from saving one name.
+  const normalizedDisplayName = String(displayName || "").normalize("NFC").trim().toLocaleLowerCase("ru-RU");
+  if (normalizedDisplayName) {
+    const contactsForNameCheck = await requestValue(store.getAll());
+    const duplicateName = contactsForNameCheck.some(item =>
+      item.contact_surrogate !== contact.contact_surrogate &&
+      String(item.display_name || "").normalize("NFC").trim().toLocaleLowerCase("ru-RU") === normalizedDisplayName
+    );
+    if (duplicateName) {
+      tx.abort();
+      try { await done; } catch {}
+      throw new Error("pairwise_contact_name_conflict");
+    }
+  }
   const permission = contact.permission_ciphertext === undefined ? existing?.permission_ciphertext : (contact.permission_ciphertext || undefined);
   const outgoingKey = contact.current_outgoing_secret === undefined ? existing?.current_outgoing_secret : (contact.current_outgoing_secret || undefined);
   const canonicalRole = contact.local_is_canonical_a === undefined ? existing?.local_is_canonical_a : contact.local_is_canonical_a;
