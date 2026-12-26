@@ -3,8 +3,7 @@ import {
   hashPairwiseInvitationId,
   inspectPairwiseInvitation,
   redeemPairwiseInvitation
-} from "./pairwise-identity-client.mjs?v=25";
-import { decryptPairwiseInvitationPayload } from "./pairwise-rotation-keys-v2.mjs?v=1";
+} from "./pairwise-identity-client.mjs?v=26";
 
 const SURROGATE_RE = /^[0-9a-f]{16}$/;
 
@@ -15,34 +14,33 @@ function fail(message) {
 export function decodePairwiseInvitationInput(input) {
   const raw = String(input ?? "").trim();
   if (!raw) fail("empty_invitation");
-  let encoded = raw;
-  try {
+  let fragment = raw;
+  if (/^https:\/\//i.test(raw)) {
     const url = new URL(raw);
     if (url.protocol !== "https:") fail("invitation_requires_https");
-    encoded = new URLSearchParams(url.hash.slice(1)).get("contact") || "";
-  } catch {
-    if (raw.startsWith("#")) encoded = new URLSearchParams(raw.slice(1)).get("contact") || "";
+    fragment = url.hash;
   }
-  if (!encoded || !/^[A-Za-z0-9_-]+$/.test(encoded)) fail("invalid_invitation_link");
-  let parsed;
-  try {
-    const base64 = encoded.replaceAll("-", "+").replaceAll("_", "/");
-    const bytes = Uint8Array.from(atob(base64 + "=".repeat((4 - base64.length % 4) % 4)), c => c.charCodeAt(0));
-    parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-  } catch {
-    fail("invalid_invitation_payload");
-  }
-  return parsePairwiseInvitationPackage(parsed);
+  if (!fragment.startsWith("#")) fail("invalid_invitation_link");
+  const params = new URLSearchParams(fragment.slice(1));
+  const invitationId = params.get("contact") || "";
+  if (!/^[A-Za-z0-9_-]{43}$/.test(invitationId)) fail("invalid_invitation_link");
+  const displayName = params.get("name") || undefined;
+  return parsePairwiseInvitationPackage({
+    version: "2026-12-26",
+    invitation_id: invitationId,
+    ...(displayName ? { display_name: displayName } : {})
+  });
 }
 
 export function encodePairwiseInvitationUrl(baseUrl, invitationPackage) {
   const parsed = parsePairwiseInvitationPackage(invitationPackage);
   const url = new URL(baseUrl);
   if (url.protocol !== "https:") fail("invitation_requires_https");
-  const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(parsed))))
-    .replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/g, "");
+  const params = new URLSearchParams();
+  params.set("contact", parsed.invitation_id);
+  if (parsed.display_name) params.set("name", parsed.display_name);
   url.search = "";
-  url.hash = "contact=" + encoded;
+  url.hash = params.toString();
   return url.href;
 }
 
@@ -74,14 +72,10 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
     });
   }
 
-  // The public key is carried only inside an authenticated encrypted payload
-  // in the invitation fragment. Supabase receives neither key nor plaintext payload.
-  const invitationPayload = await decryptPairwiseInvitationPayload(
-    invitation.invitation_id, invitation.invitation_payload_ciphertext
-  );
-  const creatorPublicKey = invitationPayload.creator_public_key;
-
+  // The creator public key is sourced from the server-stored invitation payload
+  // and returned by the authenticated, one-time redemption response.
   const redemption = await redeemPairwiseInvitation(supabase, invitation);
+  const creatorPublicKey = redemption.creator_public_key;
   if (!SURROGATE_RE.test(redemption.contact_surrogate) ||
       typeof redemption.local_is_canonical_a !== "boolean" ||
       typeof redemption.pair_created !== "boolean") {
