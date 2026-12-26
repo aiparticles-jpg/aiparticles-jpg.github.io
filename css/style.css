@@ -1546,3 +1546,17 @@ button.button-danger:disabled {
   border: 1px solid rgba(255,119,126,.38) !important;
   opacity: .5 !important;
 }
+
+
+/* Call toggles: explicit ON/OFF contrast, including captions. */
+.call-control-action::after,.call-hangup-action::after{color:inherit;}
+.call-screen-stage .contact-call-actions #mic-toggle[data-muted="true"],
+.call-screen-stage .contact-call-actions #speaker-toggle[data-enabled="false"],
+.call-screen-stage .contact-call-actions #camera-toggle[data-enabled="false"]{background:#223045!important;color:#91a2bb!important;}
+.call-screen-stage .contact-call-actions #mic-toggle[data-muted="false"],
+.call-screen-stage .contact-call-actions #camera-toggle[data-enabled="true"]{background:#435873!important;color:#fff!important;}
+.call-screen-stage .contact-call-actions #speaker-toggle[data-enabled="true"]{background:#177e70!important;color:#fff!important;}
+.contact-edit-tools input{margin:0 0 10px;}
+.contact-edit-tools .button{margin-top:0;}
+.contact-edit-tools .hint{margin:0 0 10px;}
+button:disabled{opacity:.3!important;}
