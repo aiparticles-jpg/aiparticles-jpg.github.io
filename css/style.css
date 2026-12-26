@@ -1414,3 +1414,11 @@ textarea {
 .button.log-copy-button.diagnostic-icon-button{box-sizing:border-box;width:40px;min-width:40px;max-width:40px;height:40px;min-height:40px;padding:8px;flex:0 0 40px;gap:0;border-radius:10px;}
 .button.log-copy-button.diagnostic-icon-button .button-icon{width:18px;height:18px;flex:0 0 18px;}
 .call-screen-stage .contact-call-actions #mic-toggle:disabled[data-muted="true"]{background:#26364d!important;color:#c4cfdd!important;opacity:1;}
+
+/* Sticky primary actions must keep their primary/disabled button fill; the footer fade must not paint over the button itself. */
+#profile-screen #create-invite.button-primary,
+#add-contact-screen #import-contact.button-primary,
+#contact-edit-screen #save-contact-name.button-primary{background:var(--accent);color:#092019;border:1px solid rgba(139,224,194,.55);opacity:1;}
+#profile-screen #create-invite.button-primary:disabled,
+#add-contact-screen #import-contact.button-primary:disabled,
+#contact-edit-screen #save-contact-name.button-primary:disabled{background:#26364d;color:#c4cfdd;border:1px solid rgba(185,207,235,.28);opacity:1;box-shadow:none;}
