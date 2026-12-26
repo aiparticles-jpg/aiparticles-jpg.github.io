@@ -66,3 +66,14 @@ test("inline button icons share one size and spacing contract", async () => {
   assert.match(css, /\.button:not\(\.call-round-action\)\s*\{[^}]*display:inline-flex[^}]*align-items:center[^}]*gap:8px/s);
   assert.match(css, /\.button-icon\s*\{[^}]*width:18px[^}]*height:18px[^}]*flex:0 0 18px/s);
 });
+
+
+test("Scan QR action uses a recognizable QR finder-pattern icon", async () => {
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  const button = html.match(/<button id="scan-qr"[\\s\\S]*?<\\/button>/i)?.[0];
+  assert.ok(button, "Scan QR button must exist");
+  assert.equal((button.match(/<rect/g) || []).length >= 6, true,
+    "QR icon must contain three finder-square patterns, not generic scan brackets");
+  assert.match(button, /<path d="M14 14h3v3h-3zM19 14h2v2h-2zM14 19h2v2h-2zM18 18h3v3h-3z"/,
+    "QR icon must include distinct data modules");
+});
