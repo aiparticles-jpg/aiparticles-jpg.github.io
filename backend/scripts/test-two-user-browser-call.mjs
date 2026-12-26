@@ -720,9 +720,31 @@ try {
   assert.equal(beforeCaption, "64px", "pre-fix caption must reproduce the old upward offset");
   await screenshot(userB.page, "02-real-incoming-call-before-fix-user-b");
   await legacyCaptionOverride.evaluate(node => node.remove());
-  const afterCaption = await userB.page.locator("#dismiss-incoming").evaluate(el =>
-    getComputedStyle(el, "::after").top);
-  assert.equal(afterCaption, "76px", "fixed caption must align at the 393px phone viewport");
+  const afterLayout = await userB.page.evaluate(() => {
+    const ids = ["answer-incoming", "dismiss-incoming", "reject-incoming"];
+    return ids.map(id => {
+      const el = document.getElementById(id);
+      const rect = el.getBoundingClientRect();
+      const caption = getComputedStyle(el, "::after");
+      return { id, width: rect.width, height: rect.height, captionTop: caption.top,
+        captionFontSize: caption.fontSize, captionLineHeight: caption.lineHeight };
+    });
+  });
+  const [answerLayout, dismissLayout, rejectLayout] = afterLayout;
+  for (const item of afterLayout) {
+    assert.ok(Math.abs(item.width - item.height) < 0.5,
+      item.id + " must render as a circle, not an oval");
+    assert.equal(item.width, answerLayout.width,
+      item.id + " must share the same button diameter");
+    assert.equal(item.height, answerLayout.height,
+      item.id + " must share the same button height");
+    assert.equal(item.captionTop, answerLayout.captionTop,
+      item.id + " must share the same caption vertical position");
+    assert.equal(item.captionFontSize, answerLayout.captionFontSize,
+      item.id + " must share the same caption font size");
+    assert.equal(item.captionLineHeight, answerLayout.captionLineHeight,
+      item.id + " must share the same caption line-height");
+  }
   await screenshot(userB.page, "03-real-incoming-call-after-fix-user-b");
   await userB.page.locator("#answer-incoming").click();
 
