@@ -1526,3 +1526,23 @@ button.button-danger:disabled {
   opacity: .5 !important;
   box-shadow: none !important;
 }
+
+/* Match the specificity of the legacy disabled selectors and replace their color overrides. */
+.button-primary:not(.call-round-action):not(.invite-copy-inline):disabled {
+  background: var(--accent) !important;
+  color: #092019 !important;
+  border: 1px solid rgba(139,224,194,.55) !important;
+  opacity: .5 !important;
+}
+.button-secondary:not(.call-round-action):not(.invite-copy-inline):disabled {
+  background: #26364d !important;
+  color: #e7edf5 !important;
+  border: 1px solid rgba(185,207,235,.28) !important;
+  opacity: .5 !important;
+}
+.button-danger:not(.call-round-action):not(.invite-copy-inline):disabled {
+  background: rgba(255,119,126,.14) !important;
+  color: #ffd9dc !important;
+  border: 1px solid rgba(255,119,126,.38) !important;
+  opacity: .5 !important;
+}
