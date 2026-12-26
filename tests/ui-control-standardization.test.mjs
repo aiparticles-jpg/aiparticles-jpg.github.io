@@ -18,7 +18,7 @@ test("interactive controls use the same explicit font metrics across browsers", 
 
 test("disabled Add contact preserves its enabled palette at 70% transparency", async () => {
   const css = await readFile(new URL("../css/style.css", import.meta.url), "utf8");
-  const primary = css.slice(css.lastIndexOf(".button-primary:not(.call-round-action):not(.invite-copy-inline):disabled"));
+  const primary = css.slice(css.lastIndexOf("/* Match the specificity of the legacy disabled selectors"));
   assert.match(primary, /background:\s*var\(--accent\)\s*!important/);
   assert.match(primary, /color:\s*#092019\s*!important/);
   assert.match(primary, /opacity:\s*\.3\s*!important/);
@@ -95,7 +95,7 @@ test("rectangular action styles share geometry and disabled contrast", async () 
   assert.ok(css.includes(".button:not(.call-round-action):not(.invite-copy-inline){box-sizing:border-box;min-height:48px;width:100%;padding:12px 16px;"));
   assert.ok(css.includes(".button-primary:not(.call-round-action):not(.invite-copy-inline){min-height:52px;"));
   assert.ok(css.includes(".button-primary:not(.call-round-action):not(.invite-copy-inline):disabled,.button-secondary:not(.call-round-action):not(.invite-copy-inline):disabled{"));
-  assert.match(css, /button:disabled\{opacity:\.3!important\}/, "disabled actions must use 70% transparency");
+  assert.match(css, /button:disabled\{opacity:\.3!important;\}/, "disabled actions must use 70% transparency");
   assert.ok(css.includes(".contact-package-actions .button:not(.call-round-action):not(.invite-copy-inline){width:auto;min-width:0;flex:1 1 0;"));
   assert.ok(css.includes(".button.log-copy-button:not(.call-round-action){width:128px;min-width:128px;max-width:128px;"));
 });
@@ -190,16 +190,14 @@ test("diagnostic refresh and copy controls are accessible icon-only square butto
 
 test("sticky primary form actions retain their enabled palette at 70% transparency", async () => {
   const css = await readFile(new URL("../css/style.css", import.meta.url), "utf8");
-  const disabled = css.slice(css.lastIndexOf("#contact-edit-screen #save-contact-name.button-primary:disabled"));
-  assert.match(disabled, /background:\s*var\(--accent\)\s*!important/);
-  assert.match(disabled, /color:\s*#092019\s*!important/);
-  assert.match(disabled, /opacity:\s*\.3\s*!important/);
+  assert.match(css, /#contact-edit-screen #save-contact-name\.button-primary:disabled\{[^}]*background:var\(--accent\)!important[^}]*color:#092019!important/s);
+  assert.match(css, /#contact-edit-screen #save-contact-name\.button-primary:disabled[\s\S]*?opacity:\.3!important/s);
 });
 
 
 test("call toggles use darker muted OFF captions and brighter ON captions", async () => {
   const css = await readFile(new URL("../css/style.css", import.meta.url), "utf8");
-  assert.match(css, /\.call-control-action::after,\.call-hangup-action::after\{color:inherit\}/);
+  assert.match(css, /\.call-control-action::after,\.call-hangup-action::after\{color:inherit;\}/);
   assert.match(css, /#mic-toggle\[data-muted="true"\][\s\S]*?#speaker-toggle\[data-enabled="false"\][\s\S]*?#camera-toggle\[data-enabled="false"\][\s\S]*?background:#223045!important;color:#91a2bb!important/s);
   assert.match(css, /#mic-toggle\[data-muted="false"\][\s\S]*?#camera-toggle\[data-enabled="true"\][\s\S]*?background:#435873!important;color:#fff!important/s);
   assert.match(css, /#speaker-toggle\[data-enabled="true"\]\{background:#177e70!important;color:#fff!important\}/);
