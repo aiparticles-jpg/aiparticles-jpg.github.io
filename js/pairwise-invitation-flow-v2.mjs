@@ -21,11 +21,11 @@ export function decodePairwiseInvitationInput(input) {
   }
   if (!fragment.startsWith("#")) fail("invalid_invitation_link");
   const params = new URLSearchParams(fragment.slice(1));
-  if ([...params.keys()].some(key => key !== "contact" && key !== "name") ||
-      params.getAll("contact").length !== 1 || params.getAll("name").length > 1) {
+  if ([...params.keys()].some(key => key !== "invitation" && key !== "name") ||
+      params.getAll("invitation").length !== 1 || params.getAll("name").length > 1) {
     fail("invalid_invitation_link");
   }
-  const invitationId = params.get("contact") || "";
+  const invitationId = params.get("invitation") || "";
   if (!/^[A-Za-z0-9_-]{43}$/.test(invitationId)) fail("invalid_invitation_link");
   const displayName = params.get("name") || undefined;
   return parsePairwiseInvitationPackage({
@@ -40,7 +40,7 @@ export function encodePairwiseInvitationUrl(baseUrl, invitationPackage) {
   const url = new URL(baseUrl);
   if (url.protocol !== "https:") fail("invitation_requires_https");
   const params = new URLSearchParams();
-  params.set("contact", parsed.invitation_id);
+  params.set("invitation", parsed.invitation_id);
   if (parsed.display_name) params.set("name", parsed.display_name);
   url.search = "";
   url.hash = params.toString();
