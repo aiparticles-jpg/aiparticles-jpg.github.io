@@ -138,8 +138,24 @@ async function measure(name, browserType) {
     await page.evaluate(() => document.fonts.ready);
     Object.assign(controls, await readControls(invitationSelectors));
     assert.equal(controls.primaryButton.opacity, "1", name + ": disabled Add button must remain legible");
-    assert.equal(controls.primaryButton.backgroundColor, "rgb(38, 54, 77)", name + ": disabled Add button must use its dark disabled background");
-    assert.equal(controls.primaryButton.color, "rgb(196, 207, 221)", name + ": disabled Add button must use its readable disabled foreground");
+    assert.equal(controls.primaryButton.backgroundColor, "rgb(40, 91, 75)", name + ": disabled Add button must retain its muted green primary identity");
+    assert.equal(controls.primaryButton.color, "rgb(213, 241, 231)", name + ": disabled Add button must use its readable muted-green foreground");
+    const disabledSecondaryColors = await page.evaluate(() => {
+      const button = document.createElement("button");
+      button.className = "button button-secondary";
+      button.disabled = true;
+      document.body.append(button);
+      const style = getComputedStyle(button);
+      const result = { backgroundColor: style.backgroundColor, color: style.color, opacity: style.opacity };
+      button.remove();
+      return result;
+    });
+    assert.notEqual(controls.primaryButton.backgroundColor, disabledSecondaryColors.backgroundColor,
+      name + ": disabled primary and secondary actions must remain visually distinct");
+    assert.equal(disabledSecondaryColors.backgroundColor, "rgb(28, 42, 61)",
+      name + ": disabled secondary action must use its subdued neutral background");
+    assert.equal(disabledSecondaryColors.opacity, "1",
+      name + ": disabled secondary action must preserve label legibility without blanket opacity");
     const addButtonLayout = await page.locator("#import-contact").evaluate(button => {
       const style = getComputedStyle(button);
       const icon = button.querySelector(".import-contact-icon");
