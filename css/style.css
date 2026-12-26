@@ -704,18 +704,13 @@ body.call-screen-open{overflow:hidden}
 }
 .call-action-icon{width:29px;height:29px}
 .call-reject-action .call-action-icon{transform:rotate(135deg)}
-.call-screen-stage .contact-call-actions .call-dismiss-action{
- display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:0 0 100%;width:auto;
- min-height:42px;padding:10px 16px;border-radius:11px;font-size:13px;order:3;
-}
-.call-dismiss-icon{width:17px;height:17px;flex:0 0 17px}
 @media(max-width:520px){
  .call-screen-stage .contact-call-actions{gap:30px 96px}
 }
 
 /* Override legacy ID-based fixed widths for the dedicated call-screen controls. */
 .call-screen-stage .contact-call-actions #reject-incoming.call-round-action{width:68px;flex:0 0 68px}
-.call-screen-stage .contact-call-actions #dismiss-incoming.call-dismiss-action{width:auto;flex:0 0 100%;order:3}
+
 /* The legacy mobile #hangup rule sets width:100%; keep the active-call button circular. */
 .call-screen-stage .contact-call-actions #hangup.call-hangup-action{width:68px!important;flex:0 0 68px!important;margin-left:0;margin-right:0;order:3}
 .call-screen-stage .contact-call-actions:has(#hangup:not(.hidden)){row-gap:64px}
