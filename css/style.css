@@ -959,7 +959,7 @@ body{
  overflow:visible;
 }
 .shell{
- width:100%;max-width:none;height:100vh;height:100dvh;min-height:0;
+ width:100%;max-width:none;height:var(--vl-app-viewport-height,100dvh);min-height:0;
  margin:0;padding:0;overflow:visible;
 }
 .main-layout{
