@@ -3146,7 +3146,37 @@ els.tcp.classList.add("hidden");
 try{els.pilot.checked=localStorage.getItem("vl.simulateMicrophone.v1")==="1"}catch{els.pilot.checked=false}
 try{els.cameraPilot.checked=localStorage.getItem("vl.simulateCamera.v1")==="1"}catch{els.cameraPilot.checked=false}
 els.dismissIncoming.classList.add("hidden");
-async function initializeApp(){
+async const EXTERNAL_INVITATION_STORAGE_KEY="vl.pendingExternalInvitation.v1";
+let pendingExternalInvitationUrl=null;
+function openExternalInvitationUrl(value){
+ try{
+  const invitationUrl=new URL(String(value||""));
+  if(!new URLSearchParams(invitationUrl.hash.slice(1)).has("invitation"))return false;
+  invitationUrl.protocol="https:";
+  invitationUrl.search="";
+  els.contactPackage.value=invitationUrl.href;
+  updatePasteContactButton();
+  openAddByInvitationScreen({preserveInput:true});
+  void validateContactInvitation(els.contactPackage.value,"Переданная ссылка-приглашение");
+  return true;
+ }catch(error){
+  debug("[contact invitation] Не удалось открыть переданное приглашение: "+(error.message||String(error)));
+  return false;
+ }
+}
+window.addEventListener("storage",event=>{
+ if(event.key!==EXTERNAL_INVITATION_STORAGE_KEY||!event.newValue)return;
+ try{
+  const payload=JSON.parse(event.newValue);
+  if(typeof payload.url!=="string")return;
+  pendingExternalInvitationUrl=payload.url;
+  if(document.documentElement.dataset.voicelinkBooted==="true"){
+   openExternalInvitationUrl(pendingExternalInvitationUrl);
+   pendingExternalInvitationUrl=null;
+  }
+ }catch(error){debug("[contact invitation] Ошибка получения приглашения из другой вкладки: "+(error.message||String(error)))}
+});
+function initializeApp(){
  let oneSignalReady=Promise.resolve(false);
  wakeRenderBackend();
  const oneSignalPreparation=prepareOneSignalPushSubscription(handleOneSignalSubscriptionReady).then(()=>true).catch(error=>{
@@ -3233,6 +3263,10 @@ async function initializeApp(){
   els.debugUrl.textContent="Supabase · pairwise v2";
   setStatus("Локальная идентичность готова",contacts.length?"Выберите pairwise-контакт для звонка.":"Сохранённых контактов пока нет.","idle");
   document.documentElement.dataset.voicelinkBooted="true";
+  if(pendingExternalInvitationUrl){
+   openExternalInvitationUrl(pendingExternalInvitationUrl);
+   pendingExternalInvitationUrl=null;
+  }
   updateWebPushStatus();
    checkServiceWorkerAvailability();
 
