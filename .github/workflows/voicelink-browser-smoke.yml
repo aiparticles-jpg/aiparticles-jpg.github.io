@@ -54,5 +54,5 @@ jobs:
         run: node tests/browser-startup-smoke.mjs
       - name: Verify DedicatedWorker fallback startup
         run: VOICELINK_WORKER_MODE=dedicated node tests/browser-startup-smoke.mjs
-      - name: Verify pairwise local store migration, activity, and deletion
+      - name: Verify fresh Pairwise local store initialization, activity, and deletion
         run: node tests/pairwise-local-store-browser.mjs
