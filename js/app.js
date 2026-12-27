@@ -2127,7 +2127,7 @@ async function createInvitationShareImage(){
  context.fillText("Давай общаться",88,230);
  context.font="400 31px system-ui, sans-serif";
  context.fillStyle="#b9d4f1";
- context.fillText("Голосовая связь без регистрации",88,286);
+ context.fillText("Быстро и конфиденциально",88,286);
  // Simple conversation illustration: two chat bubbles and a sound wave.
  context.fillStyle="#ffffff";
  context.beginPath();context.roundRect(720,190,310,190,42);context.fill();
