@@ -39,7 +39,7 @@ assert.ok(urlField<urlError&&urlError<nameField&&nameField<nameError&&nameError<
 assert.ok(architecture.includes("first candidate")&&architecture.includes("Later links are ignored"),"architecture must document first-link selection");
 
 assert.ok(app.includes('setInlineStatus(statusElement,"Создаём приглашение…")'),"invitation creation status must use concise wording");
-assert.ok(css.includes(".ui-feedback{margin:8px 0 9px!important}"),"all inline feedback must use one shared 8px/9px vertical spacing rule");
+assert.ok(css.includes(".ui-feedback:empty{margin:0!important}")&&css.includes(".ui-feedback:not(:empty){margin:8px 0 9px!important}"),"all inline feedback must use one shared 8px/9px spacing rule when visible and add no gap when empty");
 assert.ok(!css.includes("#more-contacts-invitation-status{margin:6px 0 16px}"),"invitation creation must not retain a one-off spacing rule");
 for (const id of ["contact-package-status","more-contacts-invitation-status","invitation-screen-status"]) {
   const tag=html.match(new RegExp('<p id="'+id+'" class="([^"]+)"'));

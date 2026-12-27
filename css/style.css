@@ -1553,4 +1553,5 @@ button.button-danger:not(.call-round-action):not(.invite-copy-inline):disabled,
 
 
 /* Shared spacing for inline feedback below fields and action buttons. */
-.ui-feedback{margin:8px 0 9px!important}
+.ui-feedback:empty{margin:0!important}
+.ui-feedback:not(:empty){margin:8px 0 9px!important}
