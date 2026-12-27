@@ -9,6 +9,7 @@ on:
       - "js/**"
       - "tests/browser-startup-smoke.mjs"
       - "tests/browser-multitab-smoke.mjs"
+      - "tests/multitab-harness.html"
       - "tests/sharedworker-supabase-client-mock.mjs"
       - "tests/sharedworker-supabase-realtime-mock.mjs"
       - "tests/pairwise-local-store-browser.mjs"
