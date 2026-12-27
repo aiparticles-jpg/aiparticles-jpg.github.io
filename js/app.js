@@ -3146,7 +3146,7 @@ els.tcp.classList.add("hidden");
 try{els.pilot.checked=localStorage.getItem("vl.simulateMicrophone.v1")==="1"}catch{els.pilot.checked=false}
 try{els.cameraPilot.checked=localStorage.getItem("vl.simulateCamera.v1")==="1"}catch{els.cameraPilot.checked=false}
 els.dismissIncoming.classList.add("hidden");
-async const EXTERNAL_INVITATION_STORAGE_KEY="vl.pendingExternalInvitation.v1";
+const EXTERNAL_INVITATION_STORAGE_KEY="vl.pendingExternalInvitation.v1";
 let pendingExternalInvitationUrl=null;
 function openExternalInvitationUrl(value){
  try{
@@ -3185,7 +3185,7 @@ window.addEventListener("storage",event=>{
   }
  }catch(error){debug("[contact invitation] Ошибка получения приглашения из другой вкладки: "+(error.message||String(error)))}
 });
-function initializeApp(){
+async function initializeApp(){
  let oneSignalReady=Promise.resolve(false);
  wakeRenderBackend();
  const oneSignalPreparation=prepareOneSignalPushSubscription(handleOneSignalSubscriptionReady).then(()=>true).catch(error=>{
