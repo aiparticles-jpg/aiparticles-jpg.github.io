@@ -1403,7 +1403,11 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   if(typeof SharedWorker==="function"){
+   const forceDedicatedInboxWorker=new URLSearchParams(window.location.search).get("worker")==="dedicated";
+   if(forceDedicatedInboxWorker){
+    debug("[Inbox Worker] DedicatedWorker принудительно выбран параметром ?worker=dedicated.");
+   }
+   if(!forceDedicatedInboxWorker&&typeof SharedWorker==="function"){
     sharedInboxWorkerKind="shared";
     sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-entry.js?v=1",{
      name:"voicelink-pairwise-inbox-v2",type:"module"
