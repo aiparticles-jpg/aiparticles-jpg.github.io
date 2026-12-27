@@ -16,7 +16,7 @@ import { createDiagnosticEventQueue, DIAGNOSTIC_EVENT_QUEUE_LIMIT } from "./diag
 
 const $=id=>document.getElementById(id);
 const els={
- contactList:$("contacts-list"),appNotice:$("app-notice"),supabaseStatus:$("supabase-status"),renderStatus:$("render-status"),serviceWorkerStatus:$("service-worker-status"),webPushStatus:$("web-push-status"),profileDockButton:$("profile-dock-button"),profileDockLabel:$("profile-dock-label"),profileScreen:$("profile-screen"),profileScreenBack:$("profile-screen-back"),invitationScreen:$("invitation-screen"),invitationScreenBack:$("invitation-screen-back"),invitationScreenStatus:$("invitation-screen-status"),ownInvitationScreen:$("own-invitation-screen"),ownInvitationScreenBack:$("own-invitation-screen-back"),ownInvitationStatusTitle:$("own-invitation-status-title"),ownInvitationStatusDescription:$("own-invitation-status-description"),ownInvitationRevoke:$("own-invitation-revoke"),ownInvitationRevokeConfirmation:$("own-invitation-revoke-confirmation"),ownInvitationRevokeConfirm:$("own-invitation-revoke-confirm"),ownInvitationRevokeCancel:$("own-invitation-revoke-cancel"),ownInvitationActionStatus:$("own-invitation-action-status"),diagnosticDockButton:$("diagnostic-dock-button"),contactDiagnosticButton:$("contact-diagnostic-button"),contactDiagnosticsFooter:$("contact-diagnostics-footer"),debugMode:$("debug-mode"),diagnosticScreen:$("diagnostic-screen"),diagnosticScreenBack:$("diagnostic-screen-back"),diagnosticUploadStatus:$("diagnostic-upload-status"),addContactFab:$("add-contact-fab"),moreContactsScreen:$("more-contacts-screen"),moreContactsScreenBack:$("more-contacts-screen-back"),moreContactsCreateInvite:$("more-contacts-create-invite"),moreContactsInvitationStatus:$("more-contacts-invitation-status"),moreContactsContactName:$("more-contacts-contact-name"),moreContactsAddByInvitation:$("more-contacts-add-by-invitation"),moreContactsResponseDisplayNameSection:$("more-contacts-response-display-name-section"),moreContactsResponseDisplayName:$("more-contacts-response-display-name"),moreContactsSaveResponseDisplayName:$("more-contacts-save-response-display-name"),moreContactsSaveResponseDisplayNameLabel:$("more-contacts-save-response-display-name-label"),addByInvitationScreen:$("add-by-invitation-screen"),addByInvitationScreenBack:$("add-by-invitation-screen-back"),addContactScreen:$("add-contact-screen"),addContactScreenBack:$("add-contact-screen-back"),firstContactWelcome:$("first-contact-welcome"),contactListItems:$("contacts-list-items"),contactSearch:$("contact-search"),contactSearchClear:$("contact-search-clear"),contactListEmpty:$("contacts-list-empty"),contactsCount:$("contacts-count"),contactScreen:$("contact-screen"),contactScreenBack:$("contact-screen-back"),contactScreenHeader:$("contact-screen-header"),contactScreenHeaderPlaceholder:$("contact-screen-header-placeholder"),callScreen:$("call-screen"),callScreenAvatar:$("call-screen-avatar"),callScreenName:$("call-screen-name"),callScreenStatus:$("call-screen-status"),contactDiagnosticsPlaceholder:$("contact-diagnostics-placeholder"),contactScreenAvatar:$("contact-screen-avatar"),contactScreenName:$("contact-screen-name"),contactScreenCall:$("contact-screen-call"),callError:$("call-error-message"),answerIncoming:$("answer-incoming"),contactScreenMenu:$("contact-screen-menu"),openContactEdit:$("open-contact-edit"),openContactDelete:$("open-contact-delete"),contactEditScreen:$("contact-edit-screen"),contactEditScreenBack:$("contact-edit-screen-back"),contactDeleteScreen:$("contact-delete-screen"),contactDeleteScreenBack:$("contact-delete-screen-back"),contactDeleteName:$("contact-delete-name"),confirmDeleteContact:$("confirm-delete-contact"),cancelDeleteContact:$("cancel-delete-contact"),brandAbout:$("brand-about"),headerMenu:$("header-menu"),openAboutScreen:$("open-about-screen"),openSettingsScreen:$("open-settings-screen"),aboutScreen:$("about-screen"),aboutScreenBack:$("about-screen-back"),settingsScreen:$("settings-screen"),settingsScreenBack:$("settings-screen-back"),peer:$("peer-contact"),connect:$("connect"),dismissIncoming:$("dismiss-incoming"),rejectIncoming:$("reject-incoming"),contactEditTools:$("contact-edit-tools"),editContactName:$("edit-contact-name"),editContactNameStatus:$("edit-contact-name-status"),saveContactName:$("save-contact-name"),saveContactNameStatus:$("save-contact-name-status"),indicator:$("connection-indicator"),
+ contactList:$("contacts-list"),appNotice:$("app-notice"),supabaseStatus:$("supabase-status"),renderStatus:$("render-status"),serviceWorkerStatus:$("service-worker-status"),webPushStatus:$("web-push-status"),pushPermissionHint:$("push-permission-hint"),enablePush:$("enable-push"),profileDockButton:$("profile-dock-button"),profileDockLabel:$("profile-dock-label"),profileScreen:$("profile-screen"),profileScreenBack:$("profile-screen-back"),invitationScreen:$("invitation-screen"),invitationScreenBack:$("invitation-screen-back"),invitationScreenStatus:$("invitation-screen-status"),ownInvitationScreen:$("own-invitation-screen"),ownInvitationScreenBack:$("own-invitation-screen-back"),ownInvitationStatusTitle:$("own-invitation-status-title"),ownInvitationStatusDescription:$("own-invitation-status-description"),ownInvitationRevoke:$("own-invitation-revoke"),ownInvitationRevokeConfirmation:$("own-invitation-revoke-confirmation"),ownInvitationRevokeConfirm:$("own-invitation-revoke-confirm"),ownInvitationRevokeCancel:$("own-invitation-revoke-cancel"),ownInvitationActionStatus:$("own-invitation-action-status"),diagnosticDockButton:$("diagnostic-dock-button"),contactDiagnosticButton:$("contact-diagnostic-button"),contactDiagnosticsFooter:$("contact-diagnostics-footer"),debugMode:$("debug-mode"),diagnosticScreen:$("diagnostic-screen"),diagnosticScreenBack:$("diagnostic-screen-back"),diagnosticUploadStatus:$("diagnostic-upload-status"),addContactFab:$("add-contact-fab"),moreContactsScreen:$("more-contacts-screen"),moreContactsScreenBack:$("more-contacts-screen-back"),moreContactsCreateInvite:$("more-contacts-create-invite"),moreContactsInvitationStatus:$("more-contacts-invitation-status"),moreContactsContactName:$("more-contacts-contact-name"),moreContactsAddByInvitation:$("more-contacts-add-by-invitation"),moreContactsResponseDisplayNameSection:$("more-contacts-response-display-name-section"),moreContactsResponseDisplayName:$("more-contacts-response-display-name"),moreContactsSaveResponseDisplayName:$("more-contacts-save-response-display-name"),moreContactsSaveResponseDisplayNameLabel:$("more-contacts-save-response-display-name-label"),addByInvitationScreen:$("add-by-invitation-screen"),addByInvitationScreenBack:$("add-by-invitation-screen-back"),addContactScreen:$("add-contact-screen"),addContactScreenBack:$("add-contact-screen-back"),firstContactWelcome:$("first-contact-welcome"),contactListItems:$("contacts-list-items"),contactSearch:$("contact-search"),contactSearchClear:$("contact-search-clear"),contactListEmpty:$("contacts-list-empty"),contactsCount:$("contacts-count"),contactScreen:$("contact-screen"),contactScreenBack:$("contact-screen-back"),contactScreenHeader:$("contact-screen-header"),contactScreenHeaderPlaceholder:$("contact-screen-header-placeholder"),callScreen:$("call-screen"),callScreenAvatar:$("call-screen-avatar"),callScreenName:$("call-screen-name"),callScreenStatus:$("call-screen-status"),contactDiagnosticsPlaceholder:$("contact-diagnostics-placeholder"),contactScreenAvatar:$("contact-screen-avatar"),contactScreenName:$("contact-screen-name"),contactScreenCall:$("contact-screen-call"),callError:$("call-error-message"),answerIncoming:$("answer-incoming"),contactScreenMenu:$("contact-screen-menu"),openContactEdit:$("open-contact-edit"),openContactDelete:$("open-contact-delete"),contactEditScreen:$("contact-edit-screen"),contactEditScreenBack:$("contact-edit-screen-back"),contactDeleteScreen:$("contact-delete-screen"),contactDeleteScreenBack:$("contact-delete-screen-back"),contactDeleteName:$("contact-delete-name"),confirmDeleteContact:$("confirm-delete-contact"),cancelDeleteContact:$("cancel-delete-contact"),brandAbout:$("brand-about"),headerMenu:$("header-menu"),openAboutScreen:$("open-about-screen"),openSettingsScreen:$("open-settings-screen"),aboutScreen:$("about-screen"),aboutScreenBack:$("about-screen-back"),settingsScreen:$("settings-screen"),settingsScreenBack:$("settings-screen-back"),peer:$("peer-contact"),connect:$("connect"),dismissIncoming:$("dismiss-incoming"),rejectIncoming:$("reject-incoming"),contactEditTools:$("contact-edit-tools"),editContactName:$("edit-contact-name"),editContactNameStatus:$("edit-contact-name-status"),saveContactName:$("save-contact-name"),saveContactNameStatus:$("save-contact-name-status"),indicator:$("connection-indicator"),
  statusIcon:$("status-icon"),statusTitle:$("status-title"),statusText:$("status-text"),
  transport:$("transport-label"),tcp:$("tcp-fallback"),hangup:$("hangup"),micToggle:$("mic-toggle"),speakerToggle:$("speaker-toggle"),cameraToggle:$("camera-toggle"),cameraSwitch:$("camera-switch"),
  audio:$("remote-audio"),remoteVideo:$("remote-video"),localVideo:$("local-video"),callVideoStage:$("call-video-stage"),remoteVideoPlaceholder:$("remote-video-placeholder"),pilot:$("diagnostic-pilot"),cameraPilot:$("diagnostic-camera-pilot"),error:$("error-message"),debugLog:$("debug-log"),swDebugLog:$("sw-debug-log"),
@@ -292,6 +292,28 @@ function isIOSDevice(){
 function isIOSHomeScreenApp(){
  return isIOSDevice()&&(navigator.standalone===true||window.matchMedia?.("(display-mode: standalone)")?.matches===true);
 }
+function updatePushPermissionHint(){
+ if(!els.pushPermissionHint)return;
+ if(isIOSDevice()&&!isIOSHomeScreenApp()){
+  els.pushPermissionHint.textContent="Чтобы включить push-уведомления на iPhone/iPad, добавьте VoiceLink на экран «Домой»: откройте меню «Поделиться» → «На экран Домой», затем запустите VoiceLink с новой иконки. В обычной вкладке браузера iOS Web Push недоступен.";
+  els.pushPermissionHint.classList.remove("hidden");els.enablePush?.classList.add("hidden");return;
+ }
+ if(!("Notification" in window)){
+  els.pushPermissionHint.textContent="Этот браузер не поддерживает push-уведомления.";
+  els.pushPermissionHint.classList.remove("hidden");els.enablePush?.classList.add("hidden");return;
+ }
+ const permission=Notification.permission;
+ if(permission==="granted"){
+  els.pushPermissionHint.classList.add("hidden");els.enablePush?.classList.add("hidden");
+ }else if(permission==="denied"){
+  els.enablePush?.classList.add("hidden");
+  els.pushPermissionHint.textContent="Уведомления для VoiceLink запрещены. Чтобы получать оповещения о входящих звонках, разрешите их для этого сайта в настройках браузера.";
+  els.pushPermissionHint.classList.remove("hidden");
+ }else{
+  els.pushPermissionHint.textContent="Push-уведомления необязательны. Нажмите «Включить уведомления», чтобы разрешить их в браузере.";
+  els.pushPermissionHint.classList.remove("hidden");els.enablePush?.classList.remove("hidden");
+ }
+}
 let oneSignalIdentityReady=false;
 const ownPushTargetPreparationByIdentity=new Map();
 async function ensureOwnSignedEncryptedPushTarget(subscriptionId){
@@ -345,7 +367,7 @@ async function requestPushPermissionForAction(action){
    debug("[OneSignal permission/registration] "+action+" did not complete; "+String(error?.name||"Error")+": "+String(error?.message||error).slice(0,180)+".");
    return null;
   }finally{
-   updateWebPushStatus();
+   updateWebPushStatus();updatePushPermissionHint();
   }
  })();
  pushPermissionRequestInFlight=operation;
@@ -2120,6 +2142,21 @@ async function handleShareInvitationClick(){
  }
 }
 els.moreContactsCreateInvite.addEventListener("click",handleCreateInvitationClick);
+async function handleEnablePushClick(){
+ if(!els.enablePush)return;
+ els.enablePush.disabled=true;
+ try{
+  const pushEnabled=await requestPushPermissionForAction("explicit_enable_push");
+  if(!pushEnabled)throw new Error("OneSignal не подтвердил Web Push Subscription для текущей Supabase identity.");
+  updateWebPushStatus();updatePushPermissionHint();
+  showAppNotice("Push-уведомления включены.");
+ }catch(error){
+  debug("[OneSignal permission] enable failed; "+String(error?.name||"Error")+": "+String(error?.message||error).slice(0,180)+".");
+  updateWebPushStatus();updatePushPermissionHint();
+  showAppNotice(error.message||"Не удалось включить push-уведомления.",true);
+ }finally{els.enablePush.disabled=false;}
+}
+els.enablePush?.addEventListener("click",handleEnablePushClick);
 els.shareInvite.addEventListener("click",handleShareInvitationClick);
 function openProfileScreen(){
  clearError();
@@ -2358,6 +2395,7 @@ function closeAboutScreen(){
 }
 function openSettingsScreen(){
  els.headerMenu.open=false;
+ updatePushPermissionHint();
  els.settingsScreen.classList.remove("hidden");
  document.body.classList.add("contact-screen-open");
  els.settingsScreenBack.focus();
@@ -2372,6 +2410,8 @@ els.openAboutScreen.addEventListener("click",openAboutScreen);
 els.openSettingsScreen.addEventListener("click",openSettingsScreen);
 els.aboutScreenBack.addEventListener("click",closeAboutScreen);
 els.settingsScreenBack.addEventListener("click",closeSettingsScreen);
+window.addEventListener("focus",()=>{if(!els.settingsScreen.classList.contains("hidden"))updatePushPermissionHint();});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&!els.settingsScreen.classList.contains("hidden"))updatePushPermissionHint();});
 const contextMenus=[els.headerMenu,els.contactScreenMenu].filter(Boolean);
 function closeContextMenus(except=null){
  for(const menu of contextMenus)if(menu!==except&&menu.open)menu.open=false;
