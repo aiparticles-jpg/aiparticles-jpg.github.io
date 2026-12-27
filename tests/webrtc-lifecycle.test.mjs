@@ -480,3 +480,24 @@ test("microphone recovery does not request capture before the call is accepted",
     else delete globalThis.navigator;
   }
 });
+
+
+test("media stats include the measured local microphone signal when audio diagnostics are enabled", async () => {
+  const states = [];
+  const audio = makeAudio({ audioDiagnostics: true, onState: value => states.push(value) });
+  const pc = {
+    iceConnectionState: "connected",
+    connectionState: "connected",
+    getStats: async () => new Map()
+  };
+  audio.pc = pc;
+  audio.signalMonitors.set("local-mic", {});
+  audio.sampleSignalMonitor = monitor => monitor ? "local-mic{rms=-18.4dBFS;peak=-8.2dBFS;freq≈220Hz;clip=0/4096}" : "";
+  try {
+    await audio.logMediaStats(pc);
+    const line = states.find(value => value.startsWith("Media stats"));
+    assert.match(line, /local-mic\{rms=-18\.4dBFS/);
+  } finally {
+    await audio.close({ stopTracks: true });
+  }
+});
