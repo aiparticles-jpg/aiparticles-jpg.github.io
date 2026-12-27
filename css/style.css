@@ -412,8 +412,6 @@ body.contact-screen-open{overflow:hidden;overscroll-behavior:none}
 .chat-composer textarea:disabled{opacity:.55}
 .chat-send-button{display:grid;place-items:center;width:46px;height:44px;border:0;border-radius:13px;color:#092018;background:var(--accent);cursor:pointer}
 .chat-send-button:disabled{color:var(--muted);background:rgba(255,255,255,.08);cursor:not-allowed}
-.contact-diagnostics-footer{flex:0 0 auto;width:100%;max-width:640px;align-self:center;margin:0;padding:10px 12px 0}
-.contact-diagnostics-footer.hidden{display:none}
 @media(max-width:520px){.chat-events{padding:12px 12px}.chat-composer{padding-left:10px;padding-right:10px}}
 @media(max-width:520px){
  .contact-screen-header{min-height:58px;gap:9px;padding-left:10px;padding-right:10px}
@@ -583,20 +581,6 @@ body.contact-screen-open{overflow:hidden;overscroll-behavior:none}
 }
 
 
-
-/* One bordered diagnostics panel anchored to the bottom of the contact screen. */
-.contact-screen-content{display:flex;flex-direction:column;overflow:hidden;padding:0}
-.contact-call-content{flex:1 1 auto;width:100%;height:100%;min-height:0;display:flex;flex-direction:column;gap:14px}
-.contact-diagnostics-footer{flex:0 0 auto;margin-top:0;margin-bottom:0;padding:10px 12px 0}
-.contact-diagnostics-grid{display:grid;grid-template-columns:minmax(0,1fr) 76px;align-items:center;gap:12px;padding:13px;border:1px solid var(--line);border-radius:13px;background:rgba(5,13,24,.34)}
-.contact-diagnostics-info{display:flex;flex-direction:column;gap:10px;min-width:0}
-.contact-diagnostics-info .status-card{padding:0;border:0;border-radius:0;background:transparent}
-.contact-diagnostics-info .transport-row{justify-content:flex-start;gap:8px;margin:0;padding:8px 2px 0;border-top:1px solid var(--line)}
-.diagnostic-inline-action{width:76px;min-width:0;flex-direction:column;gap:6px;padding:0;justify-self:center}
-.diagnostic-inline-action .dock-icon{width:46px;height:46px}
-.diagnostic-inline-action .dock-icon svg{width:23px;height:23px}
-.diagnostic-inline-action .dock-label{font-size:11px;text-align:center}
-@media(max-width:520px){.contact-diagnostics-grid{grid-template-columns:minmax(0,1fr) 68px;gap:8px;padding:11px}.diagnostic-inline-action{width:68px}}
 
 .contact-menu-icon svg{display:block;width:18px;height:18px;}
 
@@ -1033,12 +1017,10 @@ body{
 .contact-screen{
  grid-template-rows:auto minmax(0,1fr) auto auto;
 }
-#contact-screen-header-placeholder,
-#contact-diagnostics-placeholder{display:none!important}
+#contact-screen-header-placeholder{display:none!important}
 .contact-screen>.contact-screen-header{grid-row:1}
 .contact-screen>.contact-screen-content{grid-row:2;min-height:0;overflow:hidden}
-.contact-screen>.contact-diagnostics-footer{grid-row:3}
-.contact-screen>.chat-composer{grid-row:4;min-width:0}
+.contact-screen>.chat-composer{grid-row:3;min-width:0}
 
 .call-screen{grid-template-rows:auto minmax(0,1fr)}
 .call-screen>.call-screen-content{grid-row:2;min-height:0;overflow:hidden}
