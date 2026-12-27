@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>VoiceLink — тест способов отправки приглашения</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#101827;color:#edf2f7}
+*{box-sizing:border-box}body{margin:0;padding:24px 16px 48px;max-width:720px;margin-inline:auto}
+h1{font-size:1.45rem;margin:0 0 8px}p{color:#b8c4d6;line-height:1.5}
+label{display:block;font-weight:600;margin:20px 0 8px}
+textarea{width:100%;min-height:104px;padding:12px;border:1px solid #46546a;border-radius:12px;background:#172438;color:#fff;font:inherit;overflow-wrap:anywhere}
+.group{margin-top:24px;padding:16px;border:1px solid #34445c;border-radius:14px;background:#152237}
+.group h2{font-size:1.05rem;margin:0 0 6px}.group p{font-size:.9rem;margin:0 0 12px}
+button{display:block;width:100%;padding:13px 15px;margin-top:10px;border:0;border-radius:10px;background:#315f9e;color:white;font:600 1rem system-ui;cursor:pointer}
+button:disabled{opacity:.4;cursor:not-allowed}
+#status{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:20px;padding:12px;border-radius:10px;background:#0b1422;color:#dbeafe;font-size:.9rem}
+small{color:#9aabc2}
+</style>
+</head>
+<body>
+<h1>Тест способов поделиться приглашением</h1>
+<p>Вставь сюда настоящую ссылку VoiceLink, созданную в основном приложении. Каждая кнопка открывает системное меню Android с другим набором данных. Сама страница ничего никуда не отправляет и не сохраняет.</p>
+<label for="invite">Ссылка-приглашение</label>
+<textarea id="invite" placeholder="Вставь полную ссылку VoiceLink"></textarea>
+
+<section class="group">
+<h2>Обычные данные Web Share API</h2>
+<p>Сравниваем отдельные поля URL и текст, а также их комбинацию.</p>
+<button data-share="url">1. Только URL (url)</button>
+<button data-share="text">2. Только текст (text + ссылка внутри текста)</button>
+<button data-share="text-url">3. Текст и отдельный URL (text + url)</button>
+</section>
+
+<section class="group">
+<h2>Передача ссылки как файла</h2>
+<p>Проверяем, изменится ли список получателей, если вместо текста передать файл с соответствующим MIME-типом.</p>
+<button data-share="plain-file">4. Файл .txt — text/plain</button>
+<button data-share="uri-file">5. Файл .url — text/uri-list</button>
+<button data-share="html-file">6. Файл .html — text/html</button>
+</section>
+
+<div id="status" role="status" aria-live="polite">Проверка поддержки…</div>
+<script>
+(() => {
+ const invite = document.getElementById("invite");
+ const status = document.getElementById("status");
+ const title = "Связь через VoiceLink";
+ const description = "Ссылка для связи со мной через VoiceLink:";
+ const setStatus = message => { status.textContent = message; };
+ const canShare = data => {
+  if (typeof navigator.share !== "function") return "Этот браузер не поддерживает Web Share API.";
+  if (typeof navigator.canShare === "function" && !navigator.canShare(data)) return "Браузер сообщил, что этот набор данных не поддерживается (canShare = false).";
+  return "";
+ };
+ const makeFile = (mime, extension, body) => new File([body], "VoiceLink-invite." + extension, {type:mime});
+ const variants = {
+  url: () => ({title, url: invite.value.trim()}),
+  text: () => ({title, text: description + "\n" + invite.value.trim()}),
+  "text-url": () => ({title, text: description, url: invite.value.trim()}),
+  "plain-file": () => ({title, text: description, files:[makeFile("text/plain","txt",invite.value.trim())]}),
+  "uri-file": () => ({title, files:[makeFile("text/uri-list","url",invite.value.trim() + "\r\n")]}),
+  "html-file": () => {
+   const escaped = invite.value.trim().replaceAll("&","&amp;").replaceAll('"',"&quot;").replaceAll("<","&lt;").replaceAll(">","&gt;");
+   return {title, files:[makeFile("text/html","html",'<!doctype html><html><body><a href="' + escaped + '">Открыть приглашение VoiceLink</a></body></html>')]};
+  }
+ };
+ document.querySelectorAll("button[data-share]").forEach(button => {
+  button.addEventListener("click", () => {
+   const url = invite.value.trim();
+   if (!url) { setStatus("Сначала вставь ссылку-приглашение."); invite.focus(); return; }
+   try {
+    const data = variants[button.dataset.share]();
+    const unsupported = canShare(data);
+    if (unsupported) { setStatus(unsupported); return; }
+    // Вызов должен происходить непосредственно в обработчике нажатия,
+    // иначе браузер может потерять пользовательскую активацию.
+    const result = navigator.share(data);
+    setStatus("Открыто системное меню для варианта: " + button.textContent + "\nПосле выбора приложения или отмены вернись сюда и проверь следующий вариант.");
+    Promise.resolve(result).then(
+     () => setStatus("Вариант: " + button.textContent + "\nСистемное меню закрыто."),
+     error => setStatus("Вариант: " + button.textContent + "\n" + (error && error.name === "AbortError" ? "Отправка отменена." : (error && error.name ? error.name + ": " : "") + (error && error.message ? error.message : String(error))))
+    );
+   } catch (error) {
+    setStatus((error && error.name ? error.name + ": " : "") + (error && error.message ? error.message : String(error)));
+   }
+  });
+ });
+ const params = new URLSearchParams(location.search);
+ if (params.has("url")) invite.value = params.get("url");
+ const fileSupport = ["text/plain","text/uri-list","text/html"].map(type => {
+  try { return type + ": " + (navigator.canShare?.({files:[new File(["test"],"test",{type})]}) ? "поддерживается" : "не поддерживается"); }
+  catch { return type + ": ошибка проверки"; }
+ });
+ setStatus("Web Share API: " + (typeof navigator.share === "function" ? "доступен" : "не доступен") +
+  "\ncanShare: " + (typeof navigator.canShare === "function" ? "доступен" : "не доступен") +
+  "\nПоддержка файлов: " + fileSupport.join("; ") +
+  "\nБраузер: " + navigator.userAgent);
+})();
+</script>
+</body>
+</html>
