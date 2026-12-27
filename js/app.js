@@ -1,6 +1,6 @@
 import { WebRtcAudio } from "./webrtc.js?v=49";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
-import { initializeLocalStore, saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, getPairwiseCallState, getLocalPairwiseContacts, listIssuedPairwiseInvitations, savePairwiseContact, appendPairwiseInvitationHash, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=95";
+import { initializeLocalStore, saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, getPairwiseCallState, getLocalPairwiseContacts, listIssuedPairwiseInvitations, deleteIssuedPairwiseInvitation, savePairwiseContact, appendPairwiseInvitationHash, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=95";
 import { createPairwiseInvitation, hashPairwiseInvitationId, inspectPairwiseInvitation, revokePairwiseInvitation } from "./pairwise-identity-client.mjs?v=27";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=4";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact, redeemExistingPairwiseInvitation } from "./pairwise-invitation-flow-v2.mjs?v=30";
@@ -1986,6 +1986,7 @@ async function confirmOwnInvitationRevocation(){
  clearInlineStatus(els.ownInvitationActionStatus);
  try{
   await revokePairwiseInvitation(getSupabaseClient(),currentPairwiseInvitation);
+  try{await deleteIssuedPairwiseInvitation(currentPairwiseInvitation.invitation_id)}catch(error){debug("Не удалось удалить локальный ключ аннулированного приглашения: "+(error.message||String(error)))}
   els.ownInvitationStatusTitle.textContent="Приглашение аннулировано";
   els.ownInvitationStatusDescription.textContent="Ссылка больше не работает. Для нового подключения потребуется создать другое приглашение.";
   els.ownInvitationRevokeConfirmation.classList.add("hidden");
