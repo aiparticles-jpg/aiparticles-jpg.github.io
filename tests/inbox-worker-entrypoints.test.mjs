@@ -19,7 +19,9 @@ test("SharedWorker and DedicatedWorker attach the same Inbox runtime", () => {
 });
 
 test("app selects SharedWorker when available and DedicatedWorker otherwise", () => {
-  assert.match(app, /if\(typeof SharedWorker==="function"\)[\s\S]*?new SharedWorker\(/);
+  assert.match(app, /new URLSearchParams\(window\.location\.search\)\.get\("worker"\)==="dedicated"/);
+  assert.match(app, /if\(!forceDedicatedInboxWorker&&typeof SharedWorker==="function"\)[\s\S]*?new SharedWorker\(/);
+  assert.match(app, /else if\(typeof Worker==="function"\)[\s\S]*?new Worker\("\.\/js\/dedicatedworker-inbox-runtime\.js/);
   assert.match(app, /else if\(typeof Worker==="function"\)[\s\S]*?new Worker\("\.\/js\/dedicatedworker-inbox-runtime\.js/);
   assert.match(app, /sharedInboxPort\.start\?\.\(\)/);
   assert.match(app, /sharedInboxWorkerKind==="dedicated"\)sharedInboxWorker\?\.terminate/);
