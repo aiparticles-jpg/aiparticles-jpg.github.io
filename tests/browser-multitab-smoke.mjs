@@ -9,7 +9,7 @@ async function makeContext({ hideSharedWorker = true } = {}) {
   await context.addInitScript(({ hideSharedWorker }) => {
     if (hideSharedWorker) Object.defineProperty(window, "SharedWorker", { configurable: true, value: undefined });
   }, { hideSharedWorker });
-  await context.route(/\\/js\\/app\\.js\\?/, route => route.fulfill({
+  await context.route(/\/js\/app\.js\?/, route => route.fulfill({
     status: 200,
     contentType: "text/javascript",
     body: `
