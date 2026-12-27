@@ -42,5 +42,5 @@ console.log("Contact invitation UI flow, pasted-text extraction, and error place
 assert.ok(app.includes('invitation_invalid_or_already_used:"Приглашение уже недействительно."'),"revoked and used invitations share a neutral status without telling the user to request another link");
 assert.ok(!app.includes("Приглашение уже недействительно. Попросите собеседника отправить новое."),"invalid invitation status must not instruct the user to request another link");
 assert.ok(validation.includes('if(!invitation){')&&validation.includes('clearInlineStatus(els.contactPackageStatus);return false'),"an empty invitation field must have no validation error");
-assert.ok(html.includes("Это ваше собственное приглашение, и оно ещё действует."),"own invitation screen must clearly identify the owner's active invitation");
+assert.ok(html.includes("Это ваше собственное приглашение, и оно ещё действует. Его может принять только другой пользователь."),"own invitation screen must state that only another user can accept the owner's invitation");
 assert.ok(!html.includes("Вы создали эту ссылку. Другой пользователь может принять приглашение"),"remove duplicate explanatory text from own invitation screen");

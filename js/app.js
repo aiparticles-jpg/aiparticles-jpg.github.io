@@ -1929,7 +1929,7 @@ function showOwnInvitationScreen(){
  els.addByInvitationScreen.classList.add("hidden");
  els.ownInvitationScreen.classList.remove("hidden");
  els.ownInvitationStatusTitle.textContent="Ожидает принятия";
- els.ownInvitationStatusDescription.textContent="Это ваше собственное приглашение, и оно ещё действует. Его может принять другой пользователь, но вы сами не можете.";
+ els.ownInvitationStatusDescription.textContent="Это ваше собственное приглашение, и оно ещё действует. Его может принять только другой пользователь.";
  els.ownInvitationRevoke.classList.remove("hidden");
  els.ownInvitationRevokeConfirmation.classList.add("hidden");
  els.ownInvitationRevoke.disabled=false;
