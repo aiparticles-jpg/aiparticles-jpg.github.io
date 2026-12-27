@@ -1420,7 +1420,6 @@ async function startSupabaseInbox(){
    }else{
     throw new Error("Этот браузер не поддерживает Worker. Старый UUID-транспорт отключён.");
    }
-   setServiceStatus(els.inboxWorkerStatus,sharedInboxWorkerKind==="shared"?"SharedWorker":"DedicatedWorker");
    sharedInboxTransportActive=true;
    sharedInboxPort.addEventListener("message",async event=>{
     const message=event.data||{};
@@ -1478,6 +1477,7 @@ async function startSupabaseInbox(){
       }).catch(error=>debug("[pairwise chat] Не удалось обработать обновление истории: "+(error.message||String(error))));
      }
     }else if(message.type==="READY"){
+     setServiceStatus(els.inboxWorkerStatus,sharedInboxWorkerKind==="shared"?"SharedWorker":"DedicatedWorker");
      debug("[Inbox Worker] runtime ready.");
     }else if(message.type==="CONNECTED"){
      debug("[Inbox Worker] pairwise v2 общий транспорт подключён; instance="+message.instanceId+"; cursor="+String(message.cursor||"0")+".");
@@ -1498,6 +1498,7 @@ async function startSupabaseInbox(){
      }else if(message.type==="WORKER_DEBUG"){
      debug(String(message.message||""));
     }else if(message.type==="WORKER_ERROR"){
+     setServiceStatus(els.inboxWorkerStatus,"Ошибка работы");
      debug("[Inbox Worker] "+String(message.message||"ошибка worker"));
      setServiceStatus(els.supabaseStatus,"Ошибка Inbox");
     }else if(message.type==="STATUS"){
