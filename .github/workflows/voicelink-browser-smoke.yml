@@ -56,5 +56,7 @@ jobs:
         run: node tests/browser-startup-smoke.mjs
       - name: Verify DedicatedWorker fallback startup
         run: VOICELINK_WORKER_MODE=dedicated node tests/browser-startup-smoke.mjs
+      - name: Verify DedicatedWorker multi-tab ownership and invitation handoff
+        run: node tests/browser-multitab-smoke.mjs
       - name: Verify fresh Pairwise local store initialization, activity, and deletion
         run: node tests/pairwise-local-store-browser.mjs
