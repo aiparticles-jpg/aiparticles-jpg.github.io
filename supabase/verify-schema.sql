@@ -34,6 +34,7 @@ begin
     ('public.get_pairwise_invitation_payload_for_service_v1(text,uuid)'),
     ('public.inspect_pairwise_invitation_for_service_v1(text,uuid)'),
     ('public.redeem_pairwise_invitation_for_service_v2(text,uuid)'),
+    ('public.revoke_pairwise_invitation_for_service_v1(text,uuid)'),
     ('public.resolve_pairwise_push_permission_target_v1(uuid,text)'),
     ('public.submit_pairwise_message_v1(text,bigint,jsonb)')
   ) as x(signature)
@@ -41,6 +42,12 @@ begin
 
   if v_missing is not null then
     raise exception 'missing VoiceLink functions: %', array_to_string(v_missing, ', ');
+  end if;
+
+  if has_function_privilege('anon', 'public.revoke_pairwise_invitation_for_service_v1(text,uuid)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.revoke_pairwise_invitation_for_service_v1(text,uuid)', 'EXECUTE')
+     or not has_function_privilege('service_role', 'public.revoke_pairwise_invitation_for_service_v1(text,uuid)', 'EXECUTE') then
+    raise exception 'pairwise invitation revoke RPC grants are invalid';
   end if;
 
   v_definition := pg_get_functiondef(
