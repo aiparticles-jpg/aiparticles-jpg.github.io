@@ -877,6 +877,7 @@ try {
     await page.locator("#profile-display-name").fill(publicName);
     await page.locator("#profile-screen-back").click();
     await page.locator("#add-contact-fab").click();
+    await page.locator("#more-contacts-add-by-invitation").click();
     await page.locator("#contact-package").fill(invitation);
     await page.locator("#contact-invitation-details").waitFor({ state: "visible", timeout: 10000 });
     await page.locator("#contact-name").fill(localName);
