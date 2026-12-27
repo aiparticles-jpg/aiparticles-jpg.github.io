@@ -38,7 +38,8 @@ test("diagnostics expose the active Inbox Worker mode", () => {
 test("DedicatedWorker startup remains protected by the existing Web Lock", () => {
   assert.match(bootstrap, /if \(!navigator\.locks\?\.request\)/);
   assert.match(bootstrap, /navigator\.locks\.request\([\s\S]*?STARTUP_LOCK/);
-  assert.match(bootstrap, /sharedMultiTabSupported = typeof SharedWorker === "function" && !!navigator\.locks\?\.request/);
+  assert.match(bootstrap, /forceDedicated = search.get\("worker"\) === "dedicated"/);
+  assert.match(bootstrap, /sharedMultiTabSupported = !forceDedicated && typeof SharedWorker === "function" && !!navigator\.locks\?\.request/);
 });
 
 test("secondary-tab invitation is handed to the active DedicatedWorker owner", () => {
