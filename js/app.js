@@ -3164,11 +3164,20 @@ function openExternalInvitationUrl(value){
   return false;
  }
 }
+try{
+ const storedInvitation=localStorage.getItem(EXTERNAL_INVITATION_STORAGE_KEY);
+ if(storedInvitation){
+  const payload=JSON.parse(storedInvitation);
+  if(typeof payload.url==="string")pendingExternalInvitationUrl=payload.url;
+  localStorage.removeItem(EXTERNAL_INVITATION_STORAGE_KEY);
+ }
+}catch(error){debug("[contact invitation] Не удалось прочитать переданное приглашение: "+(error.message||String(error)))}
 window.addEventListener("storage",event=>{
  if(event.key!==EXTERNAL_INVITATION_STORAGE_KEY||!event.newValue)return;
  try{
   const payload=JSON.parse(event.newValue);
   if(typeof payload.url!=="string")return;
+  try{localStorage.removeItem(EXTERNAL_INVITATION_STORAGE_KEY)}catch{}
   pendingExternalInvitationUrl=payload.url;
   if(document.documentElement.dataset.voicelinkBooted==="true"){
    openExternalInvitationUrl(pendingExternalInvitationUrl);
