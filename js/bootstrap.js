@@ -67,7 +67,7 @@ async function startVoiceLink() {
                 url: location.href,
                 token: Date.now() + ":" + Math.random()
               }));
-              showAlreadyOpenMessage("Ссылка-приглашение обработано другой вкладкой.\n");
+              showAlreadyOpenMessage("Ссылка-приглашение обработана другой вкладкой.\n");
               return;
             } catch (error) {
               showAlreadyOpenMessage("", error?.message || String(error));
