@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
   <meta name="description" content="Приватный голосовой звонок через WebRTC с TCP-резервом.">
   <title>Voice Link — голосовой звонок</title>
-  <link rel="stylesheet" href="./css/style.css?v=158">
+  <link rel="stylesheet" href="./css/style.css?v=159">
   <style>.more-contacts-option{width:100%;max-width:420px}</style>
   
 <style>
@@ -377,20 +377,17 @@
     // Keep the document stationary; use the contacts scroller for the pull-to-reveal header.
     (() => {
       const root = document.documentElement;
-      const syncUtilityDockViewport = () => {
-        const viewport = window.visualViewport;
-        const bottom = viewport
-          ? Math.max(0, window.innerHeight - viewport.offsetTop - viewport.height)
-          : 0;
-        root.style.setProperty("--vl-dock-viewport-bottom", bottom + "px");
-      };
       const visualViewport = window.visualViewport;
-      syncUtilityDockViewport();
-      window.addEventListener("resize", syncUtilityDockViewport, { passive: true });
-      window.addEventListener("orientationchange", syncUtilityDockViewport, { passive: true });
-      visualViewport?.addEventListener("resize", syncUtilityDockViewport, { passive: true });
-      visualViewport?.addEventListener("scroll", syncUtilityDockViewport, { passive: true });
-      requestAnimationFrame(() => requestAnimationFrame(syncUtilityDockViewport));
+      const syncAppViewportHeight = () => {
+        const height = visualViewport ? visualViewport.height : window.innerHeight;
+        if (height > 0) root.style.setProperty("--vl-app-viewport-height", height + "px");
+      };
+      syncAppViewportHeight();
+      window.addEventListener("resize", syncAppViewportHeight, { passive: true });
+      window.addEventListener("orientationchange", syncAppViewportHeight, { passive: true });
+      visualViewport?.addEventListener("resize", syncAppViewportHeight, { passive: true });
+      visualViewport?.addEventListener("scroll", syncAppViewportHeight, { passive: true });
+      requestAnimationFrame(() => requestAnimationFrame(syncAppViewportHeight));
 
       const initializeContactsReveal = () => {
         const header = document.querySelector(".topbar");
