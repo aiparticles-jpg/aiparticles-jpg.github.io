@@ -2180,7 +2180,7 @@ async function handleShareInvitationClick(){
   setInlineStatus(els.invitationScreenStatus,"Системное меню «Поделиться» не поддерживается этим браузером. Используйте ссылку или QR-код.");
   return;
  }
- const shareData={title:"Связь через VoiceLink",text:shareContent,url:els.inviteUrl.textContent.trim()};
+ const shareData={title:"Связь через VoiceLink",text:shareContent};
  if(currentInvitationShareImage)shareData.files=[currentInvitationShareImage];
  if(navigator.canShare&&!navigator.canShare(shareData)){
   setInlineStatus(els.invitationScreenStatus,"Системное меню не поддерживает это содержимое.",true);
