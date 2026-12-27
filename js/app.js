@@ -306,10 +306,12 @@ function updatePushPermissionHint(){
  if(permission==="granted"){
   els.pushPermissionHint.classList.add("hidden");els.enablePush?.classList.add("hidden");
  }else if(permission==="denied"){
-  els.enablePush?.classList.add("hidden");
-  els.pushPermissionHint.textContent="Уведомления для VoiceLink запрещены. Чтобы получать оповещения о входящих звонках, разрешите их для этого сайта в настройках браузера.";
+  els.enablePush?.classList.remove("hidden");
+  const label=els.enablePush?.querySelector(".button-label");if(label)label.textContent="Как разрешить уведомления";
+  els.pushPermissionHint.textContent="Уведомления для VoiceLink запрещены браузером. Нажмите кнопку, чтобы увидеть, где изменить это разрешение.";
   els.pushPermissionHint.classList.remove("hidden");
  }else{
+  const label=els.enablePush?.querySelector(".button-label");if(label)label.textContent="Включить уведомления";
   els.pushPermissionHint.textContent="Push-уведомления необязательны. Нажмите «Включить уведомления», чтобы разрешить их в браузере.";
   els.pushPermissionHint.classList.remove("hidden");els.enablePush?.classList.remove("hidden");
  }
@@ -2160,6 +2162,10 @@ async function handleShareInvitationClick(){
 els.moreContactsCreateInvite.addEventListener("click",handleCreateInvitationClick);
 async function handleEnablePushClick(){
  if(!els.enablePush)return;
+ if(("Notification" in window)&&Notification.permission==="denied"){
+  showAppNotice("Откройте настройки сайта в Chrome: нажмите значок слева от адреса → Разрешения → Уведомления → Разрешить. Затем вернитесь в VoiceLink и нажмите «Включить уведомления».");
+  return;
+ }
  els.enablePush.disabled=true;
  try{
   const pushEnabled=await requestPushPermissionForAction("explicit_enable_push");
@@ -2176,6 +2182,7 @@ els.enablePush?.addEventListener("click",handleEnablePushClick);
 els.shareInvite.addEventListener("click",handleShareInvitationClick);
 function openProfileScreen(){
  clearError();
+ updatePushPermissionHint();updateWebPushStatus();
  els.profileScreen.classList.remove("hidden");
  syncContactScreenOpenClass();
  els.profileScreenBack.focus();
@@ -2426,8 +2433,8 @@ els.openAboutScreen.addEventListener("click",openAboutScreen);
 els.openSettingsScreen.addEventListener("click",openSettingsScreen);
 els.aboutScreenBack.addEventListener("click",closeAboutScreen);
 els.settingsScreenBack.addEventListener("click",closeSettingsScreen);
-window.addEventListener("focus",()=>{if(!els.settingsScreen.classList.contains("hidden"))updatePushPermissionHint();});
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&!els.settingsScreen.classList.contains("hidden"))updatePushPermissionHint();});
+window.addEventListener("focus",()=>{if(!els.profileScreen.classList.contains("hidden")){updatePushPermissionHint();updateWebPushStatus();}});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&!els.profileScreen.classList.contains("hidden")){updatePushPermissionHint();updateWebPushStatus();}});
 const contextMenus=[els.headerMenu,els.contactScreenMenu].filter(Boolean);
 function closeContextMenus(except=null){
  for(const menu of contextMenus)if(menu!==except&&menu.open)menu.open=false;
