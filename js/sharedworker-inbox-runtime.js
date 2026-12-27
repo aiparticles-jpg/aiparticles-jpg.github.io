@@ -68,7 +68,7 @@ function workerAuthenticatedFetch(input, init = {}) {
   const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
   if (url.origin === new URL(SUPABASE_URL).origin && url.pathname.startsWith("/rest/v1/")) {
     if (typeof accessToken !== "string" || accessToken.length < 20) {
-      throw new Error("SharedWorker REST request has no current Auth access token.");
+      throw new Error("Inbox Worker REST request has no current Auth access token.");
     }
     headers.set("Authorization", "Bearer " + accessToken);
   }
@@ -81,7 +81,7 @@ function openExistingDb() {
     request.onerror = () => reject(request.error || new Error("Не удалось открыть локальную базу Inbox."));
     request.onupgradeneeded = () => {
       request.transaction.abort();
-      reject(new Error("SharedWorker не имеет права создавать или обновлять рабочую IndexedDB."));
+      reject(new Error("Inbox Worker не имеет права создавать или обновлять рабочую IndexedDB."));
     };
   });
 }
@@ -432,7 +432,7 @@ async function connect(port, id, token) {
   }
   userId = normalizedId;
   accessToken = token;
-  broadcast("WORKER_DEBUG", { message: "[SharedWorker] Auth identity accepted; user=" + normalizedId.slice(0, 8) + "; worker=" + INSTANCE_ID.slice(0, 8) + "." });
+  broadcast("WORKER_DEBUG", { message: "[Inbox Worker] Auth identity accepted; user=" + normalizedId.slice(0, 8) + "; worker=" + INSTANCE_ID.slice(0, 8) + "." });
   if (!client) {
     client = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
       auth: {
@@ -446,7 +446,7 @@ async function connect(port, id, token) {
     });
   }
   await client.realtime.setAuth();
-  send(port, "WORKER_DEBUG", { message: "[SharedWorker] CONNECT auth accepted." });
+  send(port, "WORKER_DEBUG", { message: "[Inbox Worker] CONNECT auth accepted." });
   if (!ports.has(port)) throw new Error("SharedWorker port закрыт во время CONNECT.");
   // A pending local deletion is also the temporary durable block against
   // processing or relinking that sender before its server RPC completes.
@@ -474,9 +474,9 @@ async function connect(port, id, token) {
         }
       });
   }
-  send(port, "WORKER_DEBUG", { message: "[SharedWorker] CONNECT reading local Inbox cursor." });
+  send(port, "WORKER_DEBUG", { message: "[Inbox Worker] CONNECT reading local Inbox cursor." });
   const cursor = await getPairwiseInboxCursor();
-  send(port, "WORKER_DEBUG", { message: "[SharedWorker] CONNECT local Inbox cursor loaded." });
+  send(port, "WORKER_DEBUG", { message: "[Inbox Worker] CONNECT local Inbox cursor loaded." });
   // Auth can emit INITIAL_SESSION/TOKEN_REFRESHED immediately after the page
   // posts CONNECT, while this async handshake is still awaiting IndexedDB.
   // Apply every queued token before making the port eligible.
@@ -514,7 +514,7 @@ function detachPort(port, reason = "MessagePort отключён.") {
     }
   }
   broadcast("WORKER_DEBUG", {
-    message: "[SharedWorker] вкладка отключена (" + reason + "); активных вкладок=" + ports.size + "."
+    message: "[Inbox Worker] вкладка отключена (" + reason + "); активных вкладок=" + ports.size + "."
   });
 }
 
@@ -542,7 +542,7 @@ function handlePortMessage(port, message) {
     return;
   }
   if (data.type === "CONNECT") {
-    send(port, "WORKER_DEBUG", { message: "[SharedWorker] CONNECT request received." });
+    send(port, "WORKER_DEBUG", { message: "[Inbox Worker] CONNECT request received." });
     // Serialize CONNECT handshakes: setAuth is client-wide, not port-local.
     const attempt = connectTail.then(() => connect(port, data.userId, data.accessToken));
     connectTail = attempt.catch(() => {});
@@ -792,13 +792,15 @@ function handlePortMessage(port, message) {
     }
   }
 }
-onconnect = event => {
-  const port = event.ports[0];
+export function attachInboxPort(port) {
+  if (!port || typeof port.postMessage !== "function" || typeof port.addEventListener !== "function") {
+    throw new TypeError("Inbox Worker endpoint must support postMessage and addEventListener.");
+  }
   ports.add(port);
-  port.start();
-  port.onmessage = event => handlePortMessage(port, event.data);
-  // A tab may disappear without running pagehide. The MessagePort close event
-  // is the explicit signal that its processing endpoint is no longer usable.
-  port.addEventListener("close", () => detachPort(port, "MessagePort close event"));
+  port.start?.();
+  port.addEventListener("message", event => handlePortMessage(port, event.data));
+  // MessagePort emits close when a SharedWorker tab disappears. DedicatedWorker
+  // has no close event; its owner sends DISCONNECT before terminating it.
+  port.addEventListener("close", () => detachPort(port, "endpoint close event"));
   send(port, "READY", { sdkVersion: "2.120.0" });
-};
+}

@@ -5,9 +5,10 @@ import { readFile, writeFile, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 const baseURL = process.env.VOICELINK_BASE_URL || "http://127.0.0.1:4173/";
+const workerMode = process.env.VOICELINK_WORKER_MODE === "dedicated" ? "dedicated" : "shared";
 const runtimeSource = await readFile(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
 const sdkImport = 'import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm";';
-if (!runtimeSource.includes(sdkImport)) throw new Error("SharedWorker Supabase SDK import marker not found");
+if (!runtimeSource.includes(sdkImport)) throw new Error("Inbox Worker Supabase SDK import marker not found");
 let testWorkerSource = runtimeSource.replace(/from "\.\//g, 'from "../js/');
 testWorkerSource = testWorkerSource.replace(sdkImport, 'import { createClient } from "./sharedworker-supabase-client-mock.mjs";');
 const fetchMock = [
@@ -24,8 +25,16 @@ const fetchMock = [
 const insertionPoint = testWorkerSource.indexOf("const INSTANCE_ID");
 if (insertionPoint < 0) throw new Error("SharedWorker runtime insertion point not found");
 testWorkerSource = testWorkerSource.slice(0, insertionPoint) + fetchMock + "\n" + testWorkerSource.slice(insertionPoint);
-const generatedWorkerPath = fileURLToPath(new URL("./sharedworker-inbox-runtime.startup.generated.mjs", import.meta.url));
-await writeFile(generatedWorkerPath, testWorkerSource, "utf8");
+const generatedCorePath = fileURLToPath(new URL("./pairwise-inbox-runtime-core.startup.generated.mjs", import.meta.url));
+const generatedSharedPath = fileURLToPath(new URL("./sharedworker-inbox-runtime.startup.generated.mjs", import.meta.url));
+const generatedDedicatedPath = fileURLToPath(new URL("./dedicatedworker-inbox-runtime.startup.generated.mjs", import.meta.url));
+await writeFile(generatedCorePath, testWorkerSource, "utf8");
+await writeFile(generatedSharedPath,
+  'import { attachInboxPort } from "./pairwise-inbox-runtime-core.startup.generated.mjs";\nself.onconnect = event => attachInboxPort(event.ports[0]);\n',
+  "utf8");
+await writeFile(generatedDedicatedPath,
+  'import { attachInboxPort } from "./pairwise-inbox-runtime-core.startup.generated.mjs";\nattachInboxPort(self);\n',
+  "utf8");
 const userId = "11111111-1111-4111-8111-111111111111";
 const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
 const now = Math.floor(Date.now() / 1000);
@@ -88,48 +97,60 @@ try {
   });
   await page.route("https://lcmccpecmtnqknthtijl.supabase.co/realtime/**", route => route.abort());
 
-  await page.addInitScript(() => {
-    const NativeSharedWorker = window.SharedWorker;
-    if (typeof NativeSharedWorker !== "function") return;
-    window.__voiceLinkSharedWorkerCreated = false;
-    window.__voiceLinkSharedWorkerConnected = false;
-    window.__voiceLinkSharedWorkerReady = false;
-    window.__voiceLinkSharedWorkerStatus = null;
-    window.__voiceLinkSharedWorkerError = null;
-    window.__voiceLinkSharedWorkerMessages = [];
-    function TrackedSharedWorker(...args) {
-      const requestedUrl = new URL(args[0], window.location.href);
-      if (!requestedUrl.pathname.endsWith("/js/sharedworker-inbox-runtime.js")) {
-        return new NativeSharedWorker(...args);
-      }
-      const workerUrl = new URL("/tests/sharedworker-inbox-runtime.startup.generated.mjs", window.location.href).href;
-      const nativeWorker = new NativeSharedWorker(workerUrl, args[1] || { name: "voicelink-inbox-runtime-v1", type: "module" });
-      window.__voiceLinkSharedWorkerCreated = true;
-      nativeWorker.addEventListener("error", event => { window.__voiceLinkSharedWorkerError = event.message || "worker error"; });
-      const trackedPort = nativeWorker.port;
-      trackedPort.addEventListener("messageerror", () => { window.__voiceLinkSharedWorkerError = "port messageerror"; });
-      trackedPort.addEventListener("message", event => {
-        if (event.data?.type === "READY") {
-          window.__voiceLinkSharedWorkerReady = true;
-        } else if (event.data?.type === "WORKER_ERROR") {
-          window.__voiceLinkSharedWorkerError = event.data.message || "worker reported an error";
-        } else if (event.data?.type === "WORKER_DEBUG") {
-          window.__voiceLinkSharedWorkerMessages.push(event.data.message || "worker debug");
-
-        } else if (event.data?.type === "CONNECTED") {
-          window.__voiceLinkSharedWorkerConnected = true;
-          // Exercise the actual page-to-Worker request/response path after handshake.
-          trackedPort.postMessage({ type: "STATUS" });
-        } else if (event.data?.type === "STATUS") {
-          window.__voiceLinkSharedWorkerStatus = event.data.snapshot || null;
-        }
+  await page.addInitScript(({ mode }) => {
+    window.__voiceLinkWorkerCreated = false;
+    window.__voiceLinkWorkerConnected = false;
+    window.__voiceLinkWorkerReady = false;
+    window.__voiceLinkWorkerStatus = null;
+    window.__voiceLinkWorkerError = null;
+    window.__voiceLinkWorkerMessages = [];
+    const trackEndpoint = endpoint => {
+      endpoint.addEventListener("messageerror", () => { window.__voiceLinkWorkerError = "messageerror"; });
+      endpoint.addEventListener("message", event => {
+        if (event.data?.type === "READY") window.__voiceLinkWorkerReady = true;
+        else if (event.data?.type === "WORKER_ERROR") window.__voiceLinkWorkerError = event.data.message || "worker reported an error";
+        else if (event.data?.type === "WORKER_DEBUG") window.__voiceLinkWorkerMessages.push(event.data.message || "worker debug");
+        else if (event.data?.type === "CONNECTED") {
+          window.__voiceLinkWorkerConnected = true;
+          endpoint.postMessage({ type: "STATUS" });
+        } else if (event.data?.type === "STATUS") window.__voiceLinkWorkerStatus = event.data.snapshot || null;
       });
-      return { port: trackedPort, nativeWorker };
+      return endpoint;
+    };
+    if (mode === "shared") {
+      const NativeSharedWorker = window.SharedWorker;
+      if (typeof NativeSharedWorker !== "function") throw new Error("Chromium SharedWorker unavailable in shared-mode smoke");
+      function TrackedSharedWorker(...args) {
+        const requestedUrl = new URL(args[0], window.location.href);
+        if (!requestedUrl.pathname.endsWith("/js/sharedworker-inbox-entry.js")) return new NativeSharedWorker(...args);
+        const workerUrl = new URL("/tests/sharedworker-inbox-runtime.startup.generated.mjs", window.location.href).href;
+        const nativeWorker = new NativeSharedWorker(workerUrl, args[1] || { name: "voicelink-pairwise-inbox-v2", type: "module" });
+        window.__voiceLinkWorkerCreated = true;
+        nativeWorker.addEventListener("error", event => { window.__voiceLinkWorkerError = event.message || "worker error"; });
+        return { port: trackEndpoint(nativeWorker.port), nativeWorker };
+      }
+      TrackedSharedWorker.prototype = NativeSharedWorker.prototype;
+      Object.setPrototypeOf(TrackedSharedWorker, NativeSharedWorker);
+      window.SharedWorker = TrackedSharedWorker;
+    } else {
+      Object.defineProperty(window, "SharedWorker", { configurable: true, value: undefined });
+      const NativeWorker = window.Worker;
+      function TrackedWorker(...args) {
+        const requestedUrl = new URL(args[0], window.location.href);
+        if (!requestedUrl.pathname.endsWith("/js/dedicatedworker-inbox-runtime.js")) return new NativeWorker(...args);
+        const workerUrl = new URL("/tests/dedicatedworker-inbox-runtime.startup.generated.mjs", window.location.href).href;
+        const nativeWorker = new NativeWorker(workerUrl, args[1] || { type: "module" });
+        window.__voiceLinkWorkerCreated = true;
+        nativeWorker.addEventListener("error", event => { window.__voiceLinkWorkerError = event.message || "worker error"; });
+        return trackEndpoint(nativeWorker);
+      }
+      TrackedWorker.prototype = NativeWorker.prototype;
+      Object.setPrototypeOf(TrackedWorker, NativeWorker);
+      window.Worker = TrackedWorker;
     }
-    TrackedSharedWorker.prototype = NativeSharedWorker.prototype;
-    Object.setPrototypeOf(TrackedSharedWorker, NativeSharedWorker);
-    window.SharedWorker = TrackedSharedWorker;
-  });
+  }, { mode: workerMode });
+
+
 
   await page.goto(baseURL, { waitUntil: "domcontentloaded", timeout: 30000 });
   try {
@@ -161,45 +182,45 @@ try {
   assert.equal(await page.locator("#contacts-list").count(), 1);
   try {
     await page.waitForFunction(
-      () => window.__voiceLinkSharedWorkerConnected === true,
+      () => window.__voiceLinkWorkerConnected === true,
       { timeout: 30000 }
     );
   } catch (error) {
     const diagnostics = await page.evaluate(() => ({
-      created: window.__voiceLinkSharedWorkerCreated,
-      ready: window.__voiceLinkSharedWorkerReady,
-      connected: window.__voiceLinkSharedWorkerConnected,
-      status: window.__voiceLinkSharedWorkerStatus,
-      workerError: window.__voiceLinkSharedWorkerError,
-      workerMessages: window.__voiceLinkSharedWorkerMessages,
+      created: window.__voiceLinkWorkerCreated,
+      ready: window.__voiceLinkWorkerReady,
+      connected: window.__voiceLinkWorkerConnected,
+      status: window.__voiceLinkWorkerStatus,
+      workerError: window.__voiceLinkWorkerError,
+      workerMessages: window.__voiceLinkWorkerMessages,
       bodyText: document.body?.innerText?.slice(0, 1600) || "",
       debugLog: document.querySelector("#debug-log")?.textContent || null,
       serviceWorkerStatus: document.querySelector("#service-worker-status")?.textContent || null,
       supabaseStatus: document.querySelector("#supabase-status")?.textContent || null,
       appScripts: performance.getEntriesByType("resource").map(item => item.name).filter(name => /app\.js|bootstrap\.js/.test(name))
     }));
-    throw new Error("SharedWorker handshake did not complete: " + JSON.stringify({
+    throw new Error("Inbox Worker handshake did not complete: " + JSON.stringify({
       diagnostics, pageErrors, consoleMessages, timeout: error.message
     }));
   }
-  assert.equal(await page.evaluate(() => window.__voiceLinkSharedWorkerCreated), true,
+  assert.equal(await page.evaluate(() => window.__voiceLinkWorkerCreated), true,
     "The app did not construct its SharedWorker");
   await page.waitForFunction(
-    () => window.__voiceLinkSharedWorkerStatus !== null,
+    () => window.__voiceLinkWorkerStatus !== null,
     { timeout: 10000 }
   );
-  const workerStatus = await page.evaluate(() => window.__voiceLinkSharedWorkerStatus);
-  assert.equal(workerStatus.connectedTabs, 1, "SharedWorker did not register exactly one connected page");
-  assert.equal(workerStatus.identityPresent, true, "SharedWorker did not accept the page-owned Auth identity");
-  assert.equal(workerStatus.clientPresent, true, "SharedWorker did not initialize its Supabase client");
+  const workerStatus = await page.evaluate(() => window.__voiceLinkWorkerStatus);
+  assert.equal(workerStatus.connectedTabs, 1, "Inbox Worker did not register exactly one connected page");
+  assert.equal(workerStatus.identityPresent, true, "Inbox Worker did not accept the page-owned Auth identity");
+  assert.equal(workerStatus.clientPresent, true, "Inbox Worker did not initialize its Supabase client");
   assert.deepEqual(pageErrors, [], "Browser reported uncaught JavaScript errors");
 
   // Give delayed startup tasks and rejected module promises a chance to surface.
   await delay(1500);
   assert.deepEqual(pageErrors, [], "Browser reported a delayed uncaught JavaScript error");
-  console.log("PASS: VoiceLink booted in Chromium; SharedWorker CONNECTED and STATUS round-trip succeeded; no uncaught page errors.");
+  console.log("PASS: VoiceLink booted in Chromium; Inbox Worker CONNECTED and STATUS round-trip succeeded; no uncaught page errors.");
   await context.close();
 } finally {
   await browser.close();
-  await rm(generatedWorkerPath, { force: true });
+  await Promise.all([rm(generatedCorePath, { force: true }), rm(generatedSharedPath, { force: true }), rm(generatedDedicatedPath, { force: true })]);
 }

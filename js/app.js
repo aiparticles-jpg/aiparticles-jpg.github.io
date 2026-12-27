@@ -1382,6 +1382,7 @@ async function pasteContactInvitation(event){
 
 let sharedInboxTransportActive=false;
 let sharedInboxWorker=null;
+let sharedInboxWorkerKind=null;
 let sharedInboxPort=null;
 let sharedInboxAuthSubscription=null;
 let sharedInboxDecryptRequestCounter=0;
@@ -1391,8 +1392,7 @@ async function startSupabaseInbox(){
  if(!state.supabaseUserId){setServiceStatus(els.supabaseStatus,"Нет идентичности");return}
  if(sharedInboxPort)return;
  setServiceStatus(els.supabaseStatus,"Подключаемся…");
- if(typeof SharedWorker==="function"){
-  try{
+ try{
    // Auth remains page-owned. The worker receives only the current access token;
    // refresh tokens stay in the existing Supabase localStorage session.
    // Keep page-side recovery active until preflight has completed and a Worker
@@ -1403,10 +1403,19 @@ async function startSupabaseInbox(){
    if(error||!data?.session||data.session.user?.id?.toLowerCase()!==state.supabaseUserId.toLowerCase()){
     throw new Error("Не удалось передать текущую Auth-сессию в общий Inbox worker.");
    }
-   sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-runtime.js?v=147",{
-    name:"voicelink-pairwise-inbox-v2",type:"module"
-   });
-   sharedInboxPort=sharedInboxWorker.port;
+   if(typeof SharedWorker==="function"){
+    sharedInboxWorkerKind="shared";
+    sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-entry.js?v=1",{
+     name:"voicelink-pairwise-inbox-v2",type:"module"
+    });
+    sharedInboxPort=sharedInboxWorker.port;
+   }else if(typeof Worker==="function"){
+    sharedInboxWorkerKind="dedicated";
+    sharedInboxWorker=new Worker("./js/dedicatedworker-inbox-runtime.js?v=1",{type:"module"});
+    sharedInboxPort=sharedInboxWorker;
+   }else{
+    throw new Error("Этот браузер не поддерживает Worker.");
+   }
    sharedInboxTransportActive=true;
    sharedInboxPort.addEventListener("message",async event=>{
     const message=event.data||{};
@@ -1446,7 +1455,7 @@ async function startSupabaseInbox(){
      if(pending){
       clearTimeout(pending.timeout);sharedInboxPublishRequests.delete(message.requestId);
       if(message.ok)pending.resolve(message.result);
-      else pending.reject(Object.assign(new Error(message.error?.message||"SharedWorker pairwise outbound publish failed."),{name:message.error?.name||"Error"}));
+      else pending.reject(Object.assign(new Error(message.error?.message||"Inbox Worker pairwise outbound publish failed."),{name:message.error?.name||"Error"}));
      }
     }else if(message.type==="PAIRWISE_CONTACT_DELETED"){
      const wasSelected=els.peer.value==="pairwise:"+message.contactSurrogate;
@@ -1464,9 +1473,9 @@ async function startSupabaseInbox(){
       }).catch(error=>debug("[pairwise chat] Не удалось обработать обновление истории: "+(error.message||String(error))));
      }
     }else if(message.type==="READY"){
-     debug("[SharedWorker Inbox] runtime ready.");
+     debug("[Inbox Worker] runtime ready.");
     }else if(message.type==="CONNECTED"){
-     debug("[SharedWorker Inbox] pairwise v2 общий транспорт подключён; instance="+message.instanceId+"; cursor="+String(message.cursor||"0")+".");
+     debug("[Inbox Worker] pairwise v2 общий транспорт подключён; instance="+message.instanceId+"; cursor="+String(message.cursor||"0")+".");
      void reconcileIncomingPairwiseCall("worker-connected").catch(error=>debug("[pairwise call] Не удалось восстановить входящий вызов после подключения worker: "+(error.message||String(error))));
     }else if(message.type==="SESSION_UPDATE_RESULT"){
      debug("[SharedWorker Auth] обновление JWT "+(message.ok?"принято":"не принято")+"; realtime="+String(message.realtimeStatus||"unknown")+(message.reason?"; причина="+String(message.reason):"")+".");
@@ -1476,7 +1485,7 @@ async function startSupabaseInbox(){
       debug("[pairwise invitations] не удалось обновить адресную книгу после сообщения о связывании: "+(error.message||String(error))+".")
      );
     }else if(message.type==="REALTIME_STATUS"){
-     debug("[SharedWorker Inbox] Realtime status="+message.status+".");
+     debug("[Inbox Worker] Realtime status="+message.status+".");
      if(message.status==="SUBSCRIBED")setServiceStatus(els.supabaseStatus,"Подписка активна");
      else if(message.status==="CHANNEL_ERROR")setServiceStatus(els.supabaseStatus,"Ошибка подписки");
      else if(message.status==="TIMED_OUT")setServiceStatus(els.supabaseStatus,"Тайм-аут");
@@ -1484,13 +1493,13 @@ async function startSupabaseInbox(){
      }else if(message.type==="WORKER_DEBUG"){
      debug(String(message.message||""));
     }else if(message.type==="WORKER_ERROR"){
-     debug("[SharedWorker Inbox] "+String(message.message||"ошибка worker"));
+     debug("[Inbox Worker] "+String(message.message||"ошибка worker"));
      setServiceStatus(els.supabaseStatus,"Ошибка Inbox");
     }else if(message.type==="STATUS"){
-     debug("[SharedWorker Inbox] status="+JSON.stringify(message.snapshot||{}));
+     debug("[Inbox Worker] status="+JSON.stringify(message.snapshot||{}));
     }
    });
-   sharedInboxPort.start();
+   sharedInboxPort.start?.();
    sharedInboxPort.postMessage({type:"CONNECT",userId:state.supabaseUserId,accessToken:data.session.access_token});
    sharedInboxAuthSubscription=authClient.auth.onAuthStateChange((eventName,session)=>{
     if(session?.user?.id?.toLowerCase()===state.supabaseUserId.toLowerCase()&&session.access_token){
@@ -1500,20 +1509,19 @@ async function startSupabaseInbox(){
     }
    }).data?.subscription||null;
    window.addEventListener("pagehide",()=>{
-     try{sharedInboxPort?.postMessage({type:"DISCONNECT"});sharedInboxPort?.close()}catch{}
+    try{sharedInboxPort?.postMessage({type:"DISCONNECT"});sharedInboxPort?.close?.()}catch{}
     try{sharedInboxAuthSubscription?.unsubscribe()}catch{}
+    if(sharedInboxWorkerKind==="dedicated")sharedInboxWorker?.terminate?.();
    },{once:true});
-   debug("[SharedWorker Inbox] единый worker-владелец Realtime и durable recovery запущен.");
+   debug("[Inbox Worker] "+(sharedInboxWorkerKind==="shared"?"общий":"выделенный")+" владелец Realtime и durable recovery запущен.");
    return;
-  }catch(error){
-   sharedInboxTransportActive=false;
-   try{sharedInboxPort?.close()}catch{}
-   sharedInboxPort=null;sharedInboxWorker=null;
-   throw new Error("Не удалось запустить обязательный SharedWorker Inbox v2: "+(error.message||String(error)));
-  }
+ }catch(error){
+  sharedInboxTransportActive=false;
+  try{sharedInboxPort?.close?.()}catch{}
+  if(sharedInboxWorkerKind==="dedicated")sharedInboxWorker?.terminate?.();
+  sharedInboxPort=null;sharedInboxWorker=null;sharedInboxWorkerKind=null;
+  throw new Error("Не удалось запустить Inbox Worker v2: "+(error.message||String(error)));
  }
- throw new Error("Этот браузер не поддерживает SharedWorker. Старый UUID-транспорт отключён; для VoiceLink v2 нужен браузер с SharedWorker.");
-}
 function formatInvitationAge(timestamp){
  const elapsed=Math.max(0,Date.now()-Number(timestamp));
  if(elapsed<30000)return "только что";
@@ -2561,7 +2569,7 @@ async function deletePairwiseContactInWorker(contactSurrogate,ownInvitationUrlTo
 }
 async function publishPairwiseTypedMessageInWorker(contact,messageType,body,dedupeKey=null){
  if(!sharedInboxTransportActive||!sharedInboxPort)await startSupabaseInbox();
- if(!sharedInboxTransportActive||!sharedInboxPort)throw new Error("SharedWorker pairwise transport is not ready; message was not sent.");
+ if(!sharedInboxTransportActive||!sharedInboxPort)throw new Error("Inbox Worker pairwise transport is not ready; message was not sent.");
  const requestId="pairwise-publish-"+(++sharedInboxDecryptRequestCounter);
  return new Promise((resolve,reject)=>{
   const timeout=setTimeout(()=>{sharedInboxPublishRequests.delete(requestId);reject(new Error("SharedWorker не ответил на отправку pairwise-сообщения."));},30000);

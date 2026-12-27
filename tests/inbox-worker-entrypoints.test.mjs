@@ -1,0 +1,32 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const core = await readFile(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
+const shared = await readFile(new URL("../js/sharedworker-inbox-entry.js", import.meta.url), "utf8");
+const dedicated = await readFile(new URL("../js/dedicatedworker-inbox-runtime.js", import.meta.url), "utf8");
+const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+const bootstrap = await readFile(new URL("../js/bootstrap.js", import.meta.url), "utf8");
+
+test("SharedWorker and DedicatedWorker attach the same Inbox runtime", () => {
+  assert.match(core, /export function attachInboxPort\(port\)/);
+  assert.match(core, /port\.addEventListener\("message"/);
+  assert.match(shared, /attachInboxPort\(event\.ports\[0\]\)/);
+  assert.match(dedicated, /attachInboxPort\(self\)/);
+  assert.match(shared, /sharedworker-inbox-runtime\.js/);
+  assert.match(dedicated, /sharedworker-inbox-runtime\.js/);
+  assert.doesNotMatch(shared + dedicated, /createClient|fetchPairwiseInboxV2|retryPairwiseOutboxMessagesV2/);
+});
+
+test("app selects SharedWorker when available and DedicatedWorker otherwise", () => {
+  assert.match(app, /if\(typeof SharedWorker==="function"\)[\s\S]*?new SharedWorker\(/);
+  assert.match(app, /else if\(typeof Worker==="function"\)[\s\S]*?new Worker\("\.\/js\/dedicatedworker-inbox-runtime\.js/);
+  assert.match(app, /sharedInboxPort\.start\?\.\(\)/);
+  assert.match(app, /sharedInboxWorkerKind==="dedicated"\)sharedInboxWorker\?\.terminate/);
+});
+
+test("DedicatedWorker startup remains protected by the existing Web Lock", () => {
+  assert.match(bootstrap, /if \(!navigator\.locks\?\.request\)/);
+  assert.match(bootstrap, /navigator\.locks\.request\([\s\S]*?STARTUP_LOCK/);
+  assert.match(bootstrap, /sharedMultiTabSupported = typeof SharedWorker === "function" && !!navigator\.locks\?\.request/);
+});

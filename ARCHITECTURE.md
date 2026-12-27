@@ -40,6 +40,14 @@ The frontend is a static application served from GitHub Pages. It owns presentat
 
 The active local database is `voicelink-local-pairwise-v2`. Startup does not migrate the retired local database or import old contacts. `getLocalPairwiseContacts()` reads the address book only from browser IndexedDB. There is no Supabase RPC or SQL function that enumerates or returns contact lists. `private.resolve_pairwise_contact_v1` resolves one already-known local surrogate for one server operation; it is not a contact-list API.
 
+### Inbox Worker execution
+
+- The Inbox protocol and all transport state live in one shared runtime module, `sharedworker-inbox-runtime.js`. The SharedWorker and DedicatedWorker entrypoints only attach the browser endpoint to that same runtime; they do not contain separate transport implementations.
+- When the browser supports SharedWorker, the app uses `sharedworker-inbox-entry.js`. This preserves one Realtime/Inbox owner shared by multiple tabs.
+- When SharedWorker is unavailable, the app uses `dedicatedworker-inbox-runtime.js`. The bootstrap holds the existing exclusive Web Lock for the lifetime of the active tab, so only one DedicatedWorker can own the local Inbox at a time. A second tab displays the existing “already open” screen.
+- Both entrypoints use the same Auth handoff, message protocol, Inbox recovery, Outbox, delivery receipts, key handling, and call signaling. DedicatedWorker changes only the worker lifetime and single-tab ownership; it does not introduce another transport or server protocol.
+- On a fresh installation, the first normal local-store access creates the current Pairwise v2 IndexedDB schema. The Inbox runtime opens that database read/write but deliberately aborts if it would need to create or upgrade it. There is no import of a retired database, no local-data migration, and no SQL/Edge Function migration in this worker compatibility change.
+
 ### Database function scope and push-key ownership
 
 - Invitation creation is performed by the service-only SQL RPC `create_pairwise_invitation_with_payload_v1(uuid, text, jsonb)`. The browser creates the raw 256-bit invitation bootstrap key and its SHA-256 hash; the Edge Function passes only the lowercase 64-character hash to SQL. SQL decodes that hash into the 32-byte `token_hash` primary key and stores the payload. SQL does not generate, receive, or return the raw invitation bootstrap key.
