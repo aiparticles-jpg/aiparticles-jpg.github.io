@@ -2294,6 +2294,23 @@ async function uploadAccumulatedDiagnostics(){
  const capturedAt=new Date().toISOString();
  const redactDiagnosticEntries=entries=>entries.map(line=>String(line).replace(/\b[A-Za-z0-9_-]{43}\b/g,"[redacted-invitation-token]"));
  const appLogEntries=redactDiagnosticEntries(getDiagnosticLogEntries(els.debugLog));
+ const layoutDiagnostic=window.__vlLayoutDiagnostic;
+ if(layoutDiagnostic&&Array.isArray(layoutDiagnostic.snapshots)){
+  appLogEntries.push("[layout-diagnostic] "+JSON.stringify({
+   layoutShiftObserver:layoutDiagnostic.layoutShiftObserver||null,
+   snapshotCount:layoutDiagnostic.snapshots.length,
+   layoutShiftCount:Array.isArray(layoutDiagnostic.layoutShifts)?layoutDiagnostic.layoutShifts.length:0
+  }));
+  for(const snapshot of layoutDiagnostic.snapshots){
+   const safeSnapshot={...snapshot,elements:Array.isArray(snapshot.elements)?snapshot.elements.map(element=>({...element,text:undefined})):[]};
+   appLogEntries.push("[layout-diagnostic-snapshot] "+JSON.stringify(safeSnapshot));
+  }
+  for(const shift of Array.isArray(layoutDiagnostic.layoutShifts)?layoutDiagnostic.layoutShifts:[]){
+   appLogEntries.push("[layout-diagnostic-shift] "+JSON.stringify(shift));
+  }
+ }else{
+  appLogEntries.push("[layout-diagnostic] unavailable: window.__vlLayoutDiagnostic is missing");
+ }
  const serviceWorkerLogEntries=redactDiagnosticEntries(getDiagnosticLogEntries(els.swDebugLog));
  const appLog=appLogEntries.join("\n");
  const serviceWorkerLog=serviceWorkerLogEntries.join("\n");

@@ -312,7 +312,7 @@
 
         <section class="event-log-panel" aria-labelledby="layout-diagnostic-title">
           <div class="panel-heading"><h2 id="layout-diagnostic-title" class="contact-edit-screen-title">Положение нижней панели</h2><button id="copy-layout-diagnostic" class="button button-secondary log-copy-button diagnostic-icon-button" type="button" title="Скопировать диагностику" aria-label="Скопировать диагностику положения панели"><svg class="button-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h3"/></svg></button></div>
-          <p id="layout-diagnostic-copy-status" class="debug-meta" role="status">Снимки собираются автоматически при запуске и при первой прокрутке. Данные остаются на устройстве до копирования.</p>
+          <p id="layout-diagnostic-copy-status" class="debug-meta" role="status">Снимки автоматически отправляются в Supabase при открытии диагностики. Копию отчёта можно получить кнопкой справа.</p>
           <pre id="layout-diagnostic-report" class="debug-log">Сбор диагностических данных…</pre>
         </section>        <div class="actions">
           <div id="tcp-fallback" class="transport-unavailable-status hidden" role="status" aria-live="polite"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2.8 19h18.4L12 3Z"/><path d="M12 9v4m0 3h.01"/></svg><span>TCP-аудио недоступно</span></div>
@@ -566,6 +566,6 @@
     })();
   </script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script type="module" src="./js/bootstrap.js?v=151"></script>
+  <script type="module" src="./js/bootstrap.js?v=152"></script>
 </body>
 </html>
