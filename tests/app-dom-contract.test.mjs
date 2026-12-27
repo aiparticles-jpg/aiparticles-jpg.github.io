@@ -211,3 +211,16 @@ test("startup has no one-time legacy storage reset or schema migration path", as
   assert.match(store, /request\.onupgradeneeded = \(\) => \{/);
   assert.doesNotMatch(store, /oldVersion|newVersion|migrate|migration/);
 });
+
+
+test("contact chat has no inline diagnostics section; diagnostics remain on the main screen", async () => {
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+  const css = await readFile(new URL("../css/style.css", import.meta.url), "utf8");
+
+  assert.match(html, /id="diagnostic-dock-button"/);
+  assert.doesNotMatch(html, /contact-diagnostics-footer|contact-diagnostics-placeholder|contact-diagnostic-button|diagnostic-inline-action/);
+  assert.doesNotMatch(app, /contactDiagnosticsFooter|contactDiagnosticsPlaceholder|contactDiagnosticButton/);
+  assert.doesNotMatch(css, /contact-diagnostics-footer|contact-diagnostics-grid|diagnostic-inline-action/);
+  assert.match(app, /els\.diagnosticDockButton\.addEventListener\("click",openDiagnosticScreen\)/);
+});
