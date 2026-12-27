@@ -43,7 +43,7 @@ assert.ok(css.includes(".ui-feedback{margin:8px 0 9px!important}"),"all inline f
 assert.ok(!css.includes("#more-contacts-invitation-status{margin:6px 0 16px}"),"invitation creation must not retain a one-off spacing rule");
 for (const id of ["contact-package-status","more-contacts-invitation-status","invitation-screen-status"]) {
   const tag=html.match(new RegExp('<p id="'+id+'" class="([^"]+)"'));
-  assert.ok(tag&&tag[1].split(/\\s+/).includes("ui-feedback"),id+" must use the shared inline-feedback class");
+  assert.ok(tag&&tag[1].split(/\s+/).includes("ui-feedback"),id+" must use the shared inline-feedback class");
 }
 
 console.log("Contact invitation UI flow, pasted-text extraction, and error placement tests passed.");
