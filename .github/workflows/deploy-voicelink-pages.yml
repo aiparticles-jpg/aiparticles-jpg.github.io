@@ -13,6 +13,10 @@ on:
       - "OneSignalSDKWorker.js"
       - ".well-known/**"
       - ".nojekyll"
+      - "netdiag.html"
+      - "netdiag-browser.html"
+      - "netdiag-render-methods.html"
+      - "width-overflow-lab.html"
       - ".github/workflows/deploy-voicelink-pages.yml"
 
 permissions:
