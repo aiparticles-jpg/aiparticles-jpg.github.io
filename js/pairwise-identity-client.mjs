@@ -108,6 +108,24 @@ export async function inspectPairwiseInvitation(supabase, invitationPackage) {
   return data.contact_surrogate||null;
 }
 
+export async function revokePairwiseInvitation(supabase, invitationPackage) {
+  if (!supabase?.functions || typeof supabase.functions.invoke !== "function") fail("supabase_functions_client_required");
+  const parsed=typeof invitationPackage==="string"?{invitation_id:invitationPackage}:parsePairwiseInvitationPackage(invitationPackage);
+  if(!INVITATION_ID_RE.test(parsed.invitation_id))fail("invalid_invitation_id");
+  const invitationHash=await hashPairwiseInvitationId(parsed.invitation_id);
+  const {data:authData,error:authError}=await supabase.auth.getSession();
+  if(authError)throw authError;
+  const session=authData?.session;
+  if(typeof session?.access_token!=="string"||session.access_token.length<20)fail("supabase_auth_session_unavailable");
+  const {data,error}=await supabase.functions.invoke("redeem-pairwise-invitation",{
+    body:{invitation_hash:invitationHash,revoke:true},
+    headers:{Authorization:"Bearer "+session.access_token}
+  });
+  if(error)await throwFunctionInvocationError(error);
+  if(data?.ok!==true||data?.revoked!==true)fail(data?.error||"invitation_revocation_failed");
+  return true;
+}
+
 export async function redeemPairwiseInvitation(supabase, invitationPackage) {
   if (!supabase?.functions || typeof supabase.functions.invoke !== "function") fail("supabase_functions_client_required");
   const parsed=typeof invitationPackage==="string"?{invitation_id:invitationPackage}:parsePairwiseInvitationPackage(invitationPackage);
