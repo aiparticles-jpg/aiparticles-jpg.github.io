@@ -37,7 +37,7 @@ button{display:block;width:100%;padding:14px;margin:12px 0;border:0;border-radiu
     return;
    }
    const data = button.dataset.mode === "url" ? {url}
-    : button.dataset.mode === "text" ? {text: text + "\\n" + url}
+    : button.dataset.mode === "text" ? {text: text + "\n" + url}
     : {title, text, url};
    try {
     navigator.share(data).then(
