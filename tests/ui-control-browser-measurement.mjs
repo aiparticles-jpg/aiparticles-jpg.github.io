@@ -261,8 +261,24 @@ async function measure(name, browserType) {
     await page.evaluate(() => {
       document.querySelector("#invite-url").textContent = "https://voicelink.example/#invite=ПРИМЕР";
       document.querySelector("#share-invite").disabled = false;
+      document.querySelector("#invitation-screen-status").textContent = "Ссылка скопирована.";
     });
-    await captureScreen("#invitation-screen", "invitation-share");
+    const copiedStatusSpacing = await page.locator("#invitation-screen-status").evaluate(el => {
+      const cs = getComputedStyle(el);
+      return { marginTop: cs.marginTop, marginBottom: cs.marginBottom };
+    });
+    assert.deepEqual(copiedStatusSpacing, { marginTop: "8px", marginBottom: "9px" }, name + ": copied-link feedback spacing");
+    await captureScreen("#invitation-screen", "invitation-share-copied");
+
+    await page.evaluate(() => {
+      document.querySelector("#more-contacts-invitation-status").textContent = "Создаём приглашение…";
+    });
+    const creationStatusSpacing = await page.locator("#more-contacts-invitation-status").evaluate(el => {
+      const cs = getComputedStyle(el);
+      return { marginTop: cs.marginTop, marginBottom: cs.marginBottom };
+    });
+    assert.deepEqual(creationStatusSpacing, { marginTop: "8px", marginBottom: "9px" }, name + ": invitation-creation feedback spacing");
+    await captureScreen("#more-contacts-screen", "invitation-creation-status");
 
     // Two real browser tabs race to save the same display name. Exactly one
     // IndexedDB readwrite transaction may commit; the other must see the winner.
