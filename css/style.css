@@ -1562,3 +1562,14 @@ button.button-danger:not(.call-round-action):not(.invite-copy-inline):disabled,
 #invitation-screen #share-invite {
   margin-top: 0 !important;
 }
+
+
+/* Own invitation management uses the same full-screen layout as profile and contact editing. */
+.own-invitation-content{display:flex;flex-direction:column;align-items:stretch;gap:14px}
+.own-invitation-state{display:flex;align-items:flex-start;gap:12px;padding:14px;border:1px solid rgba(105,190,165,.3);border-radius:12px;background:rgba(35,120,99,.10)}
+.own-invitation-state-icon{display:grid;place-items:center;flex:0 0 42px;width:42px;height:42px;border-radius:50%;background:rgba(105,190,165,.14);color:var(--accent)}
+.own-invitation-state h3{margin:1px 0 5px;color:var(--text);font:700 16px/1.3 Manrope,sans-serif}
+.own-invitation-state p,.own-invitation-confirmation p{margin:0;color:var(--muted);font-size:13px;line-height:1.55}
+.own-invitation-content>.hint{margin:0}
+.own-invitation-action{width:100%;max-width:420px}
+.own-invitation-confirmation{display:grid;gap:10px;padding:14px;border:1px solid rgba(225,171,82,.34);border-radius:12px;background:rgba(225,171,82,.07)}
