@@ -8,7 +8,12 @@ const architecture=readFileSync(new URL("../ARCHITECTURE.md",import.meta.url),"u
 const validation=app.slice(app.indexOf("async function validateContactInvitation"),app.indexOf("function updatePasteContactButton"));
 assert.ok(validation.indexOf("await refreshContactNameState()")<validation.indexOf('els.contactInvitationDetails.classList.remove("hidden")'),"name-entry stage must wait for server/local invitation lookup");
 assert.ok(validation.indexOf("if(existingLocalContact)")<validation.indexOf('els.contactInvitationDetails.classList.remove("hidden")'),"existing contacts must be opened before showing name entry");
-assert.ok(validation.includes('els.contactInvitationEntry.classList.remove("hidden")')&&validation.includes("setInlineStatus(els.contactPackageStatus"),"invitation lookup failures must restore the URL stage and show below its field");
+assert.ok(validation.includes('els.contactInvitationEntry.classList.remove("hidden")')&&validation.includes("setInlineStatus(els.contactPackageStatus"),"ordinary invitation lookup failures must restore the URL stage and show below its field");
+assert.ok(validation.includes('error?.message==="cannot_redeem_own_invitation"')&&validation.includes("showOwnInvitationScreen()"),"the creator must be routed to the own-invitation management screen");
+assert.ok(app.includes("async function confirmOwnInvitationRevocation()")&&app.includes("revokePairwiseInvitation(getSupabaseClient(),currentPairwiseInvitation)"),"the own-invitation screen must revoke through the authenticated client");
+assert.match(html,/id="own-invitation-screen"/);
+assert.match(html,/id="own-invitation-revoke"/);
+assert.match(html,/id="own-invitation-revoke-confirm"/);
 
 const extraction=app.slice(app.indexOf("function extractPairwiseInvitationFromText"),app.indexOf("async function validateContactInvitation"));
 assert.ok(extraction.includes("text.matchAll(urlPattern)"),"pasted text must be scanned for URL candidates");
