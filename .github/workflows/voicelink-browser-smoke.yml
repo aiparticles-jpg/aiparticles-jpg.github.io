@@ -8,6 +8,7 @@ on:
       - "css/**"
       - "js/**"
       - "tests/browser-startup-smoke.mjs"
+      - "tests/browser-multitab-smoke.mjs"
       - "tests/sharedworker-supabase-client-mock.mjs"
       - "tests/sharedworker-supabase-realtime-mock.mjs"
       - "tests/pairwise-local-store-browser.mjs"
