@@ -53,3 +53,39 @@ begin
  end;
 end;
 $test$;
+
+
+-- Revocation is owner-bound, one-time, and unavailable to browser roles.
+do $revoke_test$
+declare
+  v_owner uuid;
+  v_hash bytea;
+  v_hash_hex text;
+begin
+  if has_function_privilege('anon', 'public.revoke_pairwise_invitation_for_service_v1(text,uuid)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.revoke_pairwise_invitation_for_service_v1(text,uuid)', 'EXECUTE')
+     or not has_function_privilege('service_role', 'public.revoke_pairwise_invitation_for_service_v1(text,uuid)', 'EXECUTE') then
+    raise exception 'pairwise_invitation_revoke_grants_invalid';
+  end if;
+
+  select id into v_owner from auth.users order by created_at limit 1;
+  if v_owner is null then raise exception 'pairwise_invitation_revoke_test_requires_auth_user'; end if;
+  v_hash := extensions.gen_random_bytes(32);
+  v_hash_hex := encode(v_hash, 'hex');
+  insert into private.pairwise_invitation_bindings(token_hash, owner_id, invitation_payload)
+  values(v_hash, v_owner, '{}'::jsonb);
+
+  if not public.revoke_pairwise_invitation_for_service_v1(v_hash_hex, v_owner) then
+    raise exception 'pairwise_invitation_owner_revoke_failed';
+  end if;
+  if exists(select 1 from private.pairwise_invitation_bindings where token_hash=v_hash) then
+    raise exception 'pairwise_invitation_revoke_did_not_delete';
+  end if;
+  if public.revoke_pairwise_invitation_for_service_v1(v_hash_hex, v_owner) then
+    raise exception 'pairwise_invitation_revoke_not_idempotent';
+  end if;
+  raise exception 'pairwise_invitation_revoke_test_rollback';
+exception when sqlstate 'P0001' then
+  if sqlerrm <> 'pairwise_invitation_revoke_test_rollback' then raise; end if;
+end;
+$revoke_test$;
