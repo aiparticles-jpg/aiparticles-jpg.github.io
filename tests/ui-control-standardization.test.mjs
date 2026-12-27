@@ -231,8 +231,10 @@ test("the three field-to-primary-action gaps share one 10px contract", async () 
     "Edit Contact input must use the shared gap");
   assert.match(css, /#add-contact-screen \.contact-name-section\s*\{[^}]*padding-bottom:\s*4px\s*!important;[^}]*margin-bottom:\s*5px\s*!important/s,
     "Add Contact card padding plus outer spacing must produce the same 10px visible gap");
-  assert.match(css, /#invitation-screen \.invite-url-row\s*\{[^}]*margin-bottom:\s*var\(--contact-field-action-gap\)\s*!important/s,
-    "Invitation URL must use the shared gap before Share");
+  assert.match(css, /#invitation-screen \.invite-url-row\s*\{[^}]*margin-bottom:\s*0\s*!important/s,
+    "Invitation URL must not add a second gap before its feedback line");
+  assert.match(css, /\.ui-feedback:empty\s*\{[^}]*min-height:\s*10px/s,
+    "empty feedback keeps the shared 10px field/action gap");
   assert.match(css, /#add-contact-screen #import-contact\s*\{[^}]*margin-top:\s*0\s*!important/s);
   assert.match(css, /#invitation-screen #share-invite\s*\{[^}]*margin-top:\s*0\s*!important/s);
 });
