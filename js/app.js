@@ -4,7 +4,7 @@ import { initializeLocalStore, saveMyInvitation, getMyInvitation, clearMyInvitat
 import { createPairwiseInvitation, hashPairwiseInvitationId, inspectPairwiseInvitation, revokePairwiseInvitation } from "./pairwise-identity-client.mjs?v=27";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=4";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact, redeemExistingPairwiseInvitation } from "./pairwise-invitation-flow-v2.mjs?v=30";
-import { loginOneSignalUser, getOneSignalPushDiagnostics, getOneSignalSubscriptionId, prepareOneSignalPushSubscription, enableOneSignalPush } from "./onesignal.js?v=13";
+import { loginOneSignalUser, getOneSignalPushDiagnostics, getOneSignalSubscriptionId, prepareOneSignalPushSubscription, enableOneSignalPush } from "./onesignal.js?v=14";
 import { registerOwnSignedEncryptedPushTarget, getCachedOwnSignedEncryptedPushTarget } from "./signed-encrypted-push-target-client.mjs?v=3";
 import { getSupabaseIdentity, getSupabaseClient, submitSupabaseDiagnosticSnapshot } from "./supabase-client.js?v=22";
 import { collectKeyInventory, fingerprintKeyMaterial } from "./key-diagnostics.mjs?v=4";
@@ -3221,8 +3221,13 @@ async function initializeApp(){
     else debug("[OneSignal registration] Waiting for the Web Push Subscription ID change event.");
     const pushDiagnostics=await getOneSignalPushDiagnostics();
     debug("[OneSignal subscription] permission="+pushDiagnostics.permission+
+     "; permissions_api="+pushDiagnostics.permissionsApiState+
+     "; origin="+pushDiagnostics.origin+
+     "; top_level="+pushDiagnostics.topLevel+
+     "; standalone="+pushDiagnostics.standalone+
      "; supported="+pushDiagnostics.supported+
      "; optedIn="+(pushDiagnostics.optedIn===null?"unknown":pushDiagnostics.optedIn)+
+     (pushDiagnostics.permissionsApiError?"; permissions_api_error="+pushDiagnostics.permissionsApiError:"")+
      (pushDiagnostics.error?"; error="+pushDiagnostics.error:"")+".");
     return true;
    }).catch(error=>{debug("OneSignal пока недоступен: "+(error.message||String(error)));return false;});
