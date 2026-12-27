@@ -277,7 +277,7 @@ async function measure(name, browserType) {
       const cs = getComputedStyle(el);
       return { marginTop: cs.marginTop, marginBottom: cs.marginBottom };
     });
-    assert.deepEqual(creationStatusSpacing, { marginTop: "8px", marginBottom: "9px" }, name + ": invitation-creation feedback spacing");
+    assert.deepEqual(creationStatusSpacing, { marginTop: "8px", marginBottom: "18px" }, name + ": invitation-creation feedback spacing");
     await captureScreen("#more-contacts-screen", "invitation-creation-status");
 
     // Two real browser tabs race to save the same display name. Exactly one
