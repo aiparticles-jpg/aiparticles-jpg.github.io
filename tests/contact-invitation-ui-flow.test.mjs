@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const app=readFileSync(new URL("../js/app.js",import.meta.url),"utf8");
+const css=readFileSync(new URL("../css/style.css",import.meta.url),"utf8");
 const html=readFileSync(new URL("../index.html",import.meta.url),"utf8");
 const architecture=readFileSync(new URL("../ARCHITECTURE.md",import.meta.url),"utf8");
 
@@ -38,7 +39,12 @@ assert.ok(urlField<urlError&&urlError<nameField&&nameField<nameError&&nameError<
 assert.ok(architecture.includes("first candidate")&&architecture.includes("Later links are ignored"),"architecture must document first-link selection");
 
 assert.ok(app.includes('setInlineStatus(statusElement,"Создаём приглашение…")'),"invitation creation status must use concise wording");
-assert.ok(css.includes("#more-contacts-invitation-status{margin:6px 0 16px}"),"creation status must sit closer to its own button and leave space before the next action");
+assert.ok(css.includes(".ui-feedback{margin:8px 0 9px!important}"),"all inline feedback must use one shared 8px/9px vertical spacing rule");
+assert.ok(!css.includes("#more-contacts-invitation-status{margin:6px 0 16px}"),"invitation creation must not retain a one-off spacing rule");
+for (const id of ["contact-package-status","more-contacts-invitation-status","invitation-screen-status"]) {
+  const tag=html.match(new RegExp('<p id="'+id+'" class="([^"]+)"'));
+  assert.ok(tag&&tag[1].split(/\\s+/).includes("ui-feedback"),id+" must use the shared inline-feedback class");
+}
 
 console.log("Contact invitation UI flow, pasted-text extraction, and error placement tests passed.");
 
