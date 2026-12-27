@@ -31,7 +31,8 @@ test("app selects SharedWorker when available and DedicatedWorker otherwise", ()
 test("diagnostics expose the active Inbox Worker mode", () => {
   assert.match(html, /Inbox Worker: <strong id="inbox-worker-status">Ожидает запуска<\/strong>/);
   assert.match(app, /inboxWorkerStatus:\$\("inbox-worker-status"\)/);
-  assert.match(app, /setServiceStatus\(els\.inboxWorkerStatus,sharedInboxWorkerKind==="shared"\?"SharedWorker":"DedicatedWorker"\)/);
+  assert.match(app, /message\.type==="READY"[\s\S]*?setServiceStatus\(els\.inboxWorkerStatus,sharedInboxWorkerKind==="shared"\?"SharedWorker":"DedicatedWorker"\)/);
+  assert.match(app, /message\.type==="WORKER_ERROR"[\s\S]*?setServiceStatus\(els\.inboxWorkerStatus,"Ошибка работы"\)/);
 });
 
 test("DedicatedWorker startup remains protected by the existing Web Lock", () => {
