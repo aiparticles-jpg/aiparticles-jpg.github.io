@@ -2352,7 +2352,7 @@ els.invitationScreenBack.addEventListener("click",closeInvitationScreen);
 els.ownInvitationScreenBack.addEventListener("click",returnToAddByInvitationScreen);
 els.ownInvitationRevoke.addEventListener("click",openOwnInvitationRevokeConfirmation);
 els.ownInvitationRevokeCancel.addEventListener("click",cancelOwnInvitationRevokeConfirmation);
-els.ownInvitationRevokeConfirm.addEventListener("click",()=>{void confirmOwnInvitationRevocation()});
+els.ownInvitationRevokeConfirm?.addEventListener("click",()=>{void confirmOwnInvitationRevocation()});
 els.profileDisplayName.addEventListener("input",persistProfileDisplayName);
 els.diagnosticScreenBack.addEventListener("click",closeDiagnosticScreen);
 els.refreshCameraDevices.addEventListener("click",refreshCameraDevices);
