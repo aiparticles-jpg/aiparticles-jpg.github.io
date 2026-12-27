@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import {
-  createPairwiseInvitation, inspectPairwiseInvitation, parsePairwiseInvitationPackage, redeemPairwiseInvitation
+  createPairwiseInvitation, inspectPairwiseInvitation, parsePairwiseInvitationPackage, redeemPairwiseInvitation, revokePairwiseInvitation
 } from "../js/pairwise-identity-client.mjs";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
@@ -16,6 +16,7 @@ const supabase={
   functions:{async invoke(name,args){
   calls.push({kind:"function",name,args});
   if(name==="create-pairwise-invitation")return {data:{ok:true},error:null};
+  if(name==="redeem-pairwise-invitation"&&args.body.revoke===true)return {data:{ok:true,revoked:true},error:null};
   if(name==="redeem-pairwise-invitation"&&args.body.preview===true)return {data:{ok:true,contact_surrogate:surrogate},error:null};
   if(name==="redeem-pairwise-invitation")return {data:{ok:true,contact_surrogate:surrogate,local_is_canonical_a:true,pair_created:true,permission_ciphertext:permission,creator_public_key:"A".repeat(342)},error:null};
   throw new Error("unexpected_function:"+name);
@@ -73,6 +74,12 @@ assert.equal(calls[2].args.body.invitation_hash,
   Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(pkg.invitation_id))),
     byte=>byte.toString(16).padStart(2,"0")).join(""));
 assert.equal(JSON.stringify(calls[2].args.body).includes(pkg.invitation_id),false);
+await revokePairwiseInvitation(supabase,pkg);
+assert.equal(calls[3].name,"redeem-pairwise-invitation");
+assert.deepEqual(Object.keys(calls[3].args.body).sort(),["invitation_hash","revoke"]);
+assert.equal(calls[3].args.body.revoke,true);
+assert.equal(calls[3].args.headers.Authorization,"Bearer "+accessToken);
+assert.equal(JSON.stringify(calls[3].args.body).includes(pkg.invitation_id),false);
 await assert.rejects(createPairwiseInvitation({rpc:async()=>({data:invitationId,error:null})}));
 await assert.rejects(createPairwiseInvitation({...supabase,auth:{async getSession(){return {data:{session:null},error:null}}}}),/supabase_auth_session_unavailable/);
 assert.equal(Object.hasOwn(calls[0].args.body,"user_id"),false);
