@@ -1792,7 +1792,7 @@ async function importContactFromInput(){
    els.contactInvitationEntry.classList.remove("hidden");
    els.contactInvitationDetails.classList.add("hidden");
    els.firstContactWelcome.classList.add("hidden");
-   setInlineStatus(els.contactPackageStatus,raw==="invitation_link_not_found"?"Введённый текст не содержит ссылки-приглашения.":formatPairwiseContactError(error,"Приглашение недействительно. Попросите собеседника отправить новое."),true);
+   setInlineStatus(els.contactPackageStatus,raw==="invitation_link_not_found"?"Введённый текст не содержит ссылки-приглашения.":formatPairwiseContactError(error,"Приглашение недействительно."),true);
    els.contactPackage.focus();
   }else if(raw==="duplicate_local_pairwise_contact"||raw==="pairwise_contact_deletion_pending"){
    setContactNameStatus(formatPairwiseContactError(error,"Не удалось проверить контакт."),true);
@@ -1905,7 +1905,7 @@ function formatPairwiseContactError(error,fallback){
  const messages={
   empty_invitation:"Вставьте ссылку-приглашение или отсканируйте QR-код.",
   invitation_requires_https:"Ссылка-приглашение должна начинаться с https://.",
-  invitation_invalid_or_already_used:"Приглашение уже недействительно. Попросите собеседника отправить новое.",
+  invitation_invalid_or_already_used:"Приглашение уже недействительно.",
   cannot_redeem_own_invitation:"Это ваше приглашение. Его может принять другой пользователь.",
   invalid_invitation_link:"Ссылка-приглашение имеет неверный формат. Проверьте её или попросите собеседника отправить новую.",
   invalid_invitation_payload:"Не удалось прочитать данные приглашения. Попросите собеседника отправить ссылку заново.",
@@ -1929,7 +1929,7 @@ function showOwnInvitationScreen(){
  els.addByInvitationScreen.classList.add("hidden");
  els.ownInvitationScreen.classList.remove("hidden");
  els.ownInvitationStatusTitle.textContent="Ожидает принятия";
- els.ownInvitationStatusDescription.textContent="Ссылка ещё действует. Её может принять другой пользователь, но вы не можете добавить себя в контакты.";
+ els.ownInvitationStatusDescription.textContent="Это ваше собственное приглашение, и оно ещё действует. Его может принять другой пользователь, но вы сами не можете.";
  els.ownInvitationRevoke.classList.remove("hidden");
  els.ownInvitationRevokeConfirmation.classList.add("hidden");
  els.ownInvitationRevoke.disabled=false;
@@ -2003,7 +2003,7 @@ async function validateContactInvitation(value,source="Ссылка-пригла
  els.ownInvitationScreen.classList.add("hidden");
  els.contactInvitationEntry.classList.remove("hidden");els.contactInvitationDetails.classList.add("hidden");els.firstContactWelcome.classList.add("hidden");els.addContactScreen.classList.add("hidden");els.moreContactsScreen.classList.add("hidden");els.addByInvitationScreen.classList.remove("hidden");clearInlineStatus(els.contactPackageStatus);clearInlineStatus(els.contactNameStatus);clearInlineStatus(els.importContactStatus);clearInlineStatus(els.qrStatus);
  currentPairwiseInvitation=null;matchingPairwiseContact=null;pairwiseNameConflict=false;pendingRedeemedPairwiseContact=null;setContactNameStatus("");updateImportContactButton();
- if(!invitation){lastValidatedContactInvitationId=null;els.contactName.value="";els.contactInvitationEntry.classList.remove("hidden");setInlineStatus(els.contactPackageStatus,"Вставьте ссылку-приглашение или отсканируйте QR-код.",true);return false}
+ if(!invitation){lastValidatedContactInvitationId=null;els.contactName.value="";els.contactInvitationEntry.classList.remove("hidden");clearInlineStatus(els.contactPackageStatus);return false}
  try{
   const contact=extractPairwiseInvitationFromText(invitation);
   if(!contact)throw Error("invitation_link_not_found");
