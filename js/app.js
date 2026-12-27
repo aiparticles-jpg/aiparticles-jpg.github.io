@@ -366,6 +366,7 @@ async function requestPushPermissionForAction(action){
    if(subscriptionId)handleOneSignalSubscriptionReady(subscriptionId);
    return true;
   }catch(error){
+   if(Notification.permission==="denied")showAppNotice("Уведомления для VoiceLink запрещены браузером. Откройте настройки этого сайта, найдите разрешение «Уведомления» и выберите «Разрешить», затем вернитесь в VoiceLink.");
    debug("[OneSignal permission/registration] "+action+" did not complete; "+String(error?.name||"Error")+": "+String(error?.message||error).slice(0,180)+".");
    return null;
   }finally{
