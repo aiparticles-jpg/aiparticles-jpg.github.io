@@ -224,6 +224,7 @@ function makeValidateContext({ existingContact = null } = {}) {
     contactInvitationSyntaxError: "",
     els: {
       moreContactsScreen: { classList },
+      ownInvitationScreen: { classList },
       addByInvitationScreen: { classList },
       addContactScreen: { classList },
       contactInvitationDetails: { classList },
