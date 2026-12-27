@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
   <meta name="description" content="Приватный голосовой звонок через WebRTC с TCP-резервом.">
   <title>Voice Link — голосовой звонок</title>
-  <link rel="stylesheet" href="./css/style.css?v=159">
+  <link rel="stylesheet" href="./css/style.css?v=157">
   <style>.more-contacts-option{width:100%;max-width:420px}</style>
   
 <style>
@@ -309,7 +309,12 @@
       <div class="contact-edit-screen-content diagnostic-screen-content">
       <div class="diagnostic-content">
         <p id="diagnostic-upload-status" class="debug-meta" role="status" aria-live="polite">Диагностические записи накапливаются локально; при открытии этого экрана они автоматически отправляются в Supabase.</p>
-        <div class="actions">
+
+        <section class="event-log-panel" aria-labelledby="layout-diagnostic-title">
+          <div class="panel-heading"><h2 id="layout-diagnostic-title" class="contact-edit-screen-title">Положение нижней панели</h2><button id="copy-layout-diagnostic" class="button button-secondary log-copy-button diagnostic-icon-button" type="button" title="Скопировать диагностику" aria-label="Скопировать диагностику положения панели"><svg class="button-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h3"/></svg></button></div>
+          <p id="layout-diagnostic-copy-status" class="debug-meta" role="status">Снимки собираются автоматически при запуске и при первой прокрутке. Данные остаются на устройстве до копирования.</p>
+          <pre id="layout-diagnostic-report" class="debug-log">Сбор диагностических данных…</pre>
+        </section>        <div class="actions">
           <div id="tcp-fallback" class="transport-unavailable-status hidden" role="status" aria-live="polite"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2.8 19h18.4L12 3Z"/><path d="M12 9v4m0 3h.01"/></svg><span>TCP-аудио недоступно</span></div>
         </div>
 
@@ -377,18 +382,142 @@
     // Keep the document stationary; use the contacts scroller for the pull-to-reveal header.
     (() => {
       const root = document.documentElement;
-      const visualViewport = window.visualViewport;
-      const syncAppViewportHeight = () => {
-        const height = visualViewport ? visualViewport.height : window.innerHeight;
-        if (height > 0) root.style.setProperty("--vl-app-viewport-height", height + "px");
-      };
-      syncAppViewportHeight();
-      window.addEventListener("resize", syncAppViewportHeight, { passive: true });
-      window.addEventListener("orientationchange", syncAppViewportHeight, { passive: true });
-      visualViewport?.addEventListener("resize", syncAppViewportHeight, { passive: true });
-      visualViewport?.addEventListener("scroll", syncAppViewportHeight, { passive: true });
-      requestAnimationFrame(() => requestAnimationFrame(syncAppViewportHeight));
-
+      // One-shot layout diagnostics: bounded startup samples plus the first user scroll.
+      (() => {
+        const report = {
+          schema: "voicelink-layout-diagnostic-v1",
+          startedAt: new Date().toISOString(),
+          snapshots: [],
+          layoutShifts: [],
+          layoutShiftObserver: "unsupported"
+        };
+        const round = value => Number.isFinite(value) ? Math.round(value * 100) / 100 : null;
+        const rect = element => {
+          if (!element) return null;
+          const r = element.getBoundingClientRect();
+          return {x:round(r.x),y:round(r.y),top:round(r.top),right:round(r.right),bottom:round(r.bottom),left:round(r.left),width:round(r.width),height:round(r.height)};
+        };
+        const describe = (selector, element = document.querySelector(selector)) => {
+          if (!element) return null;
+          const s = getComputedStyle(element);
+          return {
+            selector,tag:element.tagName,id:element.id||null,className:typeof element.className==="string"?element.className:null,
+            rect:rect(element),offsetParent:element.offsetParent?.className||element.offsetParent?.tagName||null,
+            offsetTop:element.offsetTop,offsetHeight:element.offsetHeight,clientHeight:element.clientHeight,
+            scrollTop:round(element.scrollTop),scrollHeight:element.scrollHeight,
+            display:s.display,position:s.position,boxSizing:s.boxSizing,
+            width:s.width,height:s.height,minHeight:s.minHeight,maxHeight:s.maxHeight,
+            margin:s.margin,padding:s.padding,overflowX:s.overflowX,overflowY:s.overflowY,
+            gridTemplateRows:s.gridTemplateRows,gridRow:s.gridRow,alignItems:s.alignItems,
+            alignSelf:s.alignSelf,flex:s.flex,transform:s.transform,visibility:s.visibility
+          };
+        };
+        const snapshot = (stage, detail = null) => {
+          const vv = window.visualViewport;
+          const safeArea = document.getElementById("vl-layout-safe-area-probe");
+          const item = {
+            stage,at:new Date().toISOString(),elapsedMs:round(performance.now()),
+            readyState:document.readyState,visibilityState:document.visibilityState,
+            appVersion:document.getElementById("app-version")?.textContent?.trim()||null,
+            viewport:{
+              innerWidth:window.innerWidth,innerHeight:window.innerHeight,outerWidth:window.outerWidth,outerHeight:window.outerHeight,
+              documentClientWidth:document.documentElement.clientWidth,documentClientHeight:document.documentElement.clientHeight,
+              documentScrollWidth:document.documentElement.scrollWidth,documentScrollHeight:document.documentElement.scrollHeight,
+              scrollX:round(window.scrollX),scrollY:round(window.scrollY),devicePixelRatio:window.devicePixelRatio,
+              visualViewport:vv?{width:round(vv.width),height:round(vv.height),offsetLeft:round(vv.offsetLeft),offsetTop:round(vv.offsetTop),pageLeft:round(vv.pageLeft),pageTop:round(vv.pageTop),scale:round(vv.scale)}:null,
+              screen:{width:screen.width,height:screen.height,availWidth:screen.availWidth,availHeight:screen.availHeight,orientation:screen.orientation?.type||null,angle:screen.orientation?.angle??null},
+              safeAreaBottom:safeArea?getComputedStyle(safeArea).paddingBottom:null,
+              displayMode:{standalone:matchMedia("(display-mode: standalone)").matches,fullscreen:matchMedia("(display-mode: fullscreen)").matches,minimalUi:matchMedia("(display-mode: minimal-ui)").matches,iosStandalone:navigator.standalone??null}
+            },
+            document:{htmlClass:root.className,bodyClass:document.body?.className||null,bodyScrollTop:round(document.body?.scrollTop||0),fontsStatus:document.fonts?.status||null,fontsLoaded:document.fonts?.check('14px "DM Sans"')??null,styleSheets:[...document.styleSheets].map(s=>s.href||"inline")},
+            elements:[
+              describe("html",document.documentElement),describe("body",document.body),
+              describe(".shell"),describe(".main-layout"),describe(".topbar"),
+              describe(".contacts-list-panel"),describe(".contacts-list"),describe(".utility-dock")
+            ],
+            detail
+          };
+          report.snapshots.push(item);
+          if(report.snapshots.length>24)report.snapshots.shift();
+          render();
+        };
+        const render = () => {
+          const output=document.getElementById("layout-diagnostic-report");
+          if(output)output.textContent=JSON.stringify(report,null,2);
+        };
+        const safeProbe=document.createElement("div");
+        safeProbe.id="vl-layout-safe-area-probe";
+        safeProbe.style.cssText="position:fixed;left:-10000px;top:0;width:1px;height:1px;padding-bottom:env(safe-area-inset-bottom);visibility:hidden;pointer-events:none";
+        document.body?.append(safeProbe);
+        window.__vlLayoutDiagnostic=report;
+        snapshot("script-start");
+        let eventSnapshots=0;
+        const eventSnapshot=(stage,detail)=>{
+          if(eventSnapshots>=10)return;
+          eventSnapshots++;
+          snapshot(stage,detail);
+        };
+        requestAnimationFrame(()=>snapshot("animation-frame-1"));
+        requestAnimationFrame(()=>requestAnimationFrame(()=>snapshot("animation-frame-2")));
+        [100,350,1000,2200,3600].forEach(delay=>setTimeout(()=>snapshot("timer-"+delay+"ms"),delay));
+        window.addEventListener("resize",()=>eventSnapshot("window-resize"),{passive:true});
+        window.addEventListener("orientationchange",()=>eventSnapshot("orientation-change"),{passive:true});
+        if(window.visualViewport){
+          visualViewport.addEventListener("resize",()=>eventSnapshot("visual-viewport-resize"),{passive:true});
+          visualViewport.addEventListener("scroll",()=>eventSnapshot("visual-viewport-scroll"),{passive:true});
+        }
+        document.addEventListener("touchstart",event=>{
+          if(!report.snapshots.some(s=>s.stage==="first-touch"))eventSnapshot("first-touch",{touches:event.touches?.length||0});
+        },{passive:true,once:true});
+        document.addEventListener("scroll",event=>{
+          if(report.snapshots.some(s=>s.stage==="first-document-scroll"))return;
+          const target=event.target;
+          eventSnapshot("first-document-scroll",{
+            target:target===document?"document":target?.id?("#"+target.id):target?.className||target?.tagName||"unknown",
+            targetScrollTop:round(target?.scrollTop||0),targetScrollHeight:target?.scrollHeight||null,targetClientHeight:target?.clientHeight||null
+          });
+          requestAnimationFrame(()=>requestAnimationFrame(()=>eventSnapshot("after-first-scroll-2raf")));
+        },{capture:true,passive:true});
+        if("PerformanceObserver" in window){
+          try{
+            const observer=new PerformanceObserver(list=>{
+              for(const entry of list.getEntries()){
+                report.layoutShifts.push({
+                  startTime:round(entry.startTime),value:round(entry.value),hadRecentInput:entry.hadRecentInput,
+                  sources:(entry.sources||[]).slice(0,6).map(source=>({
+                    node:source.node?.id?"#"+source.node.id:source.node?.className||source.node?.tagName||null,
+                    previousRect:source.previousRect?{x:round(source.previousRect.x),y:round(source.previousRect.y),width:round(source.previousRect.width),height:round(source.previousRect.height)}:null,
+                    currentRect:source.currentRect?{x:round(source.currentRect.x),y:round(source.currentRect.y),width:round(source.currentRect.width),height:round(source.currentRect.height)}:null
+                  }))
+                });
+              }
+              if(report.layoutShifts.length>20)report.layoutShifts.splice(0,report.layoutShifts.length-20);
+              render();
+            });
+            observer.observe({type:"layout-shift",buffered:true});
+            report.layoutShiftObserver="active";
+            setTimeout(()=>{observer.disconnect();report.layoutShiftObserver="stopped-after-5s";render()},5000);
+          }catch(error){report.layoutShiftObserver="failed: "+String(error?.message||error)}
+        }
+        document.fonts?.ready?.then(()=>eventSnapshot("fonts-ready"));
+        const copyButton=document.getElementById("copy-layout-diagnostic");
+        const copyStatus=document.getElementById("layout-diagnostic-copy-status");
+        copyButton?.addEventListener("click",async()=>{
+          const value=JSON.stringify(report,null,2);
+          try{
+            await navigator.clipboard.writeText(value);
+            if(copyStatus)copyStatus.textContent="Диагностика скопирована. Вставьте её сюда в чат.";
+          }catch(error){
+            try{
+              const field=document.createElement("textarea");field.value=value;field.style.cssText="position:fixed;opacity:0";document.body.append(field);field.select();
+              const copied=document.execCommand("copy");field.remove();
+              if(copyStatus)copyStatus.textContent=copied?"Диагностика скопирована. Вставьте её сюда в чат.":"Не удалось скопировать. Сообщите об этом.";
+            }catch{
+              if(copyStatus)copyStatus.textContent="Не удалось скопировать диагностику.";
+            }
+          }
+        });
+      })();
       const initializeContactsReveal = () => {
         const header = document.querySelector(".topbar");
         const list = document.querySelector(".contacts-list");
