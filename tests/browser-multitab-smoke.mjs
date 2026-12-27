@@ -14,6 +14,7 @@ async function makeContext({ hideSharedWorker = true } = {}) {
     contentType: "text/javascript",
     body: `
       window.__voiceLinkAppStarted = (window.__voiceLinkAppStarted || 0) + 1;
+      document.documentElement.dataset.voicelinkBooted = "true";
       window.addEventListener("storage", event => {
         if (event.key !== "vl.pendingExternalInvitation.v1" || !event.newValue) return;
         const payload = JSON.parse(event.newValue);
@@ -48,7 +49,7 @@ try {
     await inviteTab.locator("#vl-startup-failure").waitFor({ state: "visible" });
     assert.equal(await inviteTab.locator("#vl-startup-failure h1").innerText(), "Приглашение передано");
     await first.waitForFunction(() => !!window.__receivedInvitationUrl);
-    assert.equal(await first.evaluate(() => window.__receivedInvitationUrl), inviteUrl);
+    assert.equal(await first.evaluate(() => window.__receivedInvitationUrl), new URL("#invitation=test-invitation", baseURL).href);
     assert.equal(await inviteTab.evaluate(() => window.__voiceLinkAppStarted || 0), 0);
 
     // Once the owner closes, a previously blocked tab can become the new owner.
