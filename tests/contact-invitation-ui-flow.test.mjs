@@ -44,3 +44,6 @@ assert.ok(!app.includes("Приглашение уже недействител�
 assert.ok(validation.includes('if(!invitation){')&&validation.includes('clearInlineStatus(els.contactPackageStatus);return false'),"an empty invitation field must have no validation error");
 assert.ok(html.includes("Это ваше собственное приглашение, и оно ещё действует. Его может принять только другой пользователь."),"own invitation screen must state that only another user can accept the owner's invitation");
 assert.ok(!html.includes("Вы создали эту ссылку. Другой пользователь может принять приглашение"),"remove duplicate explanatory text from own invitation screen");
+
+assert.ok(app.includes('?"Приглашение скопировано."'),"copy confirmation must not instruct the user to open the system share menu");
+assert.ok(!app.includes("Нажмите «Поделиться», чтобы открыть системное меню."),"copy confirmation must omit the share-menu instruction");
