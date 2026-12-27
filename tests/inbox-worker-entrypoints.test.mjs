@@ -40,3 +40,11 @@ test("DedicatedWorker startup remains protected by the existing Web Lock", () =>
   assert.match(bootstrap, /navigator\.locks\.request\([\s\S]*?STARTUP_LOCK/);
   assert.match(bootstrap, /sharedMultiTabSupported = typeof SharedWorker === "function" && !!navigator\.locks\?\.request/);
 });
+
+test("secondary-tab invitation is handed to the active DedicatedWorker owner", () => {
+  assert.match(bootstrap, /vl\.pendingExternalInvitation\.v1/);
+  assert.match(bootstrap, /title === "Приглашение передано"/);
+  assert.match(app, /window\.addEventListener\("storage"/);
+  assert.match(app, /openExternalInvitationUrl\(pendingExternalInvitationUrl\)/);
+  assert.match(app, /validateContactInvitation\(els\.contactPackage\.value,"Переданная ссылка-приглашение"\)/);
+});
