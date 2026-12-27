@@ -6,16 +6,22 @@ function showStartupMessage(title, message, details = "") {
   const heading = panel.querySelector("h1");
   const messageNode = document.getElementById("vl-startup-failure-message");
   const detailsNode = document.getElementById("vl-startup-failure-details");
-  const reloadButton = panel.querySelector("button");
   if (heading) heading.textContent = title;
   if (messageNode) messageNode.textContent = message;
   if (detailsNode) {
     detailsNode.textContent = details;
     detailsNode.hidden = !details;
   }
-  if (reloadButton) reloadButton.hidden = title === "VoiceLink уже открыт" || title === "Приглашение передано";
   panel.hidden = false;
   document.documentElement.dataset.voicelinkBooted = "true";
+}
+
+function showAlreadyOpenMessage(customText = "", details = "") {
+  showStartupMessage(
+    "VoiceLink уже открыт",
+    `${customText}Для продолжения переключитесь на существующую вкладку с VoiceLink, а эту вкладку можно закрыть.`,
+    details
+  );
 }
 
 async function startVoiceLink() {
@@ -28,7 +34,7 @@ async function startVoiceLink() {
   const sharedMultiTabSupported = !forceDedicated && typeof SharedWorker === "function" && !!navigator.locks?.request;
   if (testMultiTab || sharedMultiTabSupported) {
     try {
-      await import("./app.js?v=528");
+      await import("./app.js?v=529");
     } catch (error) {
       showStartupMessage(
         "Не удалось запустить тестовую вкладку VoiceLink",
@@ -61,28 +67,18 @@ async function startVoiceLink() {
                 url: location.href,
                 token: Date.now() + ":" + Math.random()
               }));
-              showStartupMessage(
-                "Приглашение передано",
-                "Ссылка-приглашение передана в уже открытую вкладку VoiceLink. Вернитесь в неё, чтобы продолжить."
-              );
+              showAlreadyOpenMessage("Ссылка-приглашение обработано другой вкладкой.\n");
               return;
             } catch (error) {
-              showStartupMessage(
-                "VoiceLink уже открыт",
-                "Не удалось передать приглашение в существующую вкладку. Вернитесь в VoiceLink и вставьте ссылку вручную.",
-                error?.message || String(error)
-              );
+              showAlreadyOpenMessage("", error?.message || String(error));
               return;
             }
           }
-          showStartupMessage(
-            "VoiceLink уже открыт",
-            "Приложение VoiceLink уже открыто в другой вкладке браузера. Переключитесь на существующую вкладку, чтобы продолжить."
-          );
+          showAlreadyOpenMessage();
           return;
         }
 
-        await import("./app.js?v=528");
+        await import("./app.js?v=529");
         await new Promise(resolve => window.addEventListener("pagehide", resolve, { once: true }));
       }
     );
