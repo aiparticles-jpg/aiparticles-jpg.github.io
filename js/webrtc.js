@@ -148,7 +148,7 @@ export class WebRtcAudio {
           return null;
         }
         if (this.audioDiagnostics) {
-          this.createSignalMonitorFromStream(this.localStream, "local-track");
+          this.createSignalMonitorFromStream(this.localStream, "local-mic");
           this.onState("AudioContext: state=" + this.audioContext?.state +
             "; sampleRate=" + (this.audioContext?.sampleRate || "n/a") +
             "; baseLatency=" + (Number.isFinite(this.audioContext?.baseLatency) ? (this.audioContext.baseLatency * 1000).toFixed(1) + "ms" : "n/a") +
@@ -960,6 +960,11 @@ export class WebRtcAudio {
       fields.push("local-audio{micEnabled="+this.micEnabled+
         "; localTrack="+(localAudioTrack?("state="+localAudioTrack.readyState+",enabled="+localAudioTrack.enabled+",muted="+localAudioTrack.muted):"absent")+
         "; senderTrack="+(senderAudioTrack?("state="+senderAudioTrack.readyState+",enabled="+senderAudioTrack.enabled):"absent")+"}");
+      const localMicMonitor = this.signalMonitors.get("local-mic");
+      if (localMicMonitor) {
+        const localMicLevel = this.sampleSignalMonitor(localMicMonitor);
+        if (localMicLevel) fields.push(localMicLevel);
+      }
       const cameraTrack = this.videoStream?.getVideoTracks?.()[0];
       if (cameraTrack) fields.push("local-camera{" + this.describeCameraTrack(cameraTrack) + "}");
 
