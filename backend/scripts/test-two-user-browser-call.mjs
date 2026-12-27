@@ -285,7 +285,7 @@ async function dumpFailure(pages, pageErrors, rtpSnapshots) {
         booted: document.documentElement.dataset.voicelinkBooted,
         appNotice: document.querySelector("#app-notice")?.textContent || "",
         callError: document.querySelector("#call-error-message")?.textContent || "",
-        invitationStatus: document.querySelector("#invite-status")?.textContent || "",
+        invitationStatus: document.querySelector("#more-contacts-invitation-status")?.textContent || "",
         redemptionStatus: document.querySelector("#qr-status")?.textContent || "",
         incomingVisible: !!document.querySelector("#answer-incoming") &&
           !document.querySelector("#answer-incoming").classList.contains("hidden"),
@@ -510,17 +510,17 @@ try {
     "The two browser contexts unexpectedly share one Supabase Auth identity.");
 
   // User A creates a real one-time invitation through the production UI and RPC.
-  await userA.page.locator("#profile-dock-button").click();
-  await userA.page.locator("#profile-screen").waitFor({ state: "visible" });
-  await userA.page.locator("#invite-contact-name").fill("CI User B");
-  await userA.page.locator("#create-invite").click();
+  await userA.page.locator("#add-contact-fab").click();
+  await userA.page.locator("#more-contacts-screen").waitFor({ state: "visible" });
+  await userA.page.locator("#more-contacts-contact-name").fill("CI User B");
+  await userA.page.locator("#more-contacts-create-invite").click();
   await userA.page.waitForFunction(() => {
     const value = document.querySelector("#invite-url")?.textContent?.trim() || "";
-    const status = document.querySelector("#invite-status")?.textContent?.trim() || "";
+    const status = document.querySelector("#more-contacts-invitation-status")?.textContent?.trim() || "";
     const failed = /^(Приглашение не создано|Ошибка|Не удалось)/i.test(status);
     return (value.startsWith("https://") && value.includes("#invitation=")) || failed;
   }, null, { timeout: 15000 });
-  const inviteStatus = await userA.page.locator("#invite-status").textContent();
+  const inviteStatus = await userA.page.locator("#more-contacts-invitation-status").textContent();
   const inviteUrlText = (await userA.page.locator("#invite-url").textContent()).trim();
   assert.ok(inviteUrlText.startsWith("https://") && inviteUrlText.includes("#invitation="),
     "Pairwise invitation creation failed in UI: " + (inviteStatus || "no URL or error status"));
@@ -536,20 +536,20 @@ try {
   // A must be able to leave its own invitation screen, return to the home screen,
   // and then receive a contact when B creates an invitation that A redeems.
   await userA.page.locator("#invitation-screen-back").click();
-  await userA.page.locator("#profile-screen").waitFor({ state: "visible" });
-  await userA.page.locator("#profile-screen-back").click();
-  await userA.page.locator("#profile-screen").waitFor({ state: "hidden" });
+  await userA.page.locator("#more-contacts-screen").waitFor({ state: "visible" });
+  await userA.page.locator("#more-contacts-screen-back").click();
+  await userA.page.locator("#more-contacts-screen").waitFor({ state: "hidden" });
   await screenshot(userA.page, "01b-user-a-returned-to-home");
   assert.equal(await readPairwiseContactSurrogate(userA.page), null,
     "A should still have no contact before B's invitation is redeemed.");
 
-  await userB.page.locator("#profile-dock-button").click();
-  await userB.page.locator("#profile-screen").waitFor({ state: "visible" });
-  await userB.page.locator("#invite-contact-name").fill("CI User A");
-  await userB.page.locator("#create-invite").click();
+  await userB.page.locator("#add-contact-fab").click();
+  await userB.page.locator("#more-contacts-screen").waitFor({ state: "visible" });
+  await userB.page.locator("#more-contacts-contact-name").fill("CI User A");
+  await userB.page.locator("#more-contacts-create-invite").click();
   await userB.page.waitForFunction(() => {
     const value = document.querySelector("#invite-url")?.textContent?.trim() || "";
-    const status = document.querySelector("#invite-status")?.textContent?.trim() || "";
+    const status = document.querySelector("#more-contacts-invitation-status")?.textContent?.trim() || "";
     return (value.startsWith("https://") && value.includes("#invitation=")) ||
       /^(Приглашение не создано|Ошибка|Не удалось)/i.test(status);
   }, null, { timeout: 15000 });
@@ -558,9 +558,9 @@ try {
     "User B reverse invitation creation failed.");
   await screenshot(userB.page, "01c-reverse-invitation-created-user-b");
   await userB.page.locator("#invitation-screen-back").click();
-  await userB.page.locator("#profile-screen").waitFor({ state: "visible" });
-  await userB.page.locator("#profile-screen-back").click();
-  await userB.page.locator("#profile-screen").waitFor({ state: "hidden" });
+  await userB.page.locator("#more-contacts-screen").waitFor({ state: "visible" });
+  await userB.page.locator("#more-contacts-screen-back").click();
+  await userB.page.locator("#more-contacts-screen").waitFor({ state: "hidden" });
   await screenshot(userB.page, "01d-user-b-returned-to-home");
 
   // A has not yet received B's encrypted contact-link message, so B's reverse
@@ -858,10 +858,10 @@ try {
   ]);
 
   async function createFreshInvitation(page, contactName, previousUrl) {
-    await page.locator("#profile-dock-button").click();
-    await page.locator("#profile-screen").waitFor({ state: "visible" });
-    await page.locator("#invite-contact-name").fill(contactName);
-    await page.locator("#create-invite").click();
+    await page.locator("#add-contact-fab").click();
+    await page.locator("#more-contacts-screen").waitFor({ state: "visible" });
+    await page.locator("#more-contacts-contact-name").fill(contactName);
+    await page.locator("#more-contacts-create-invite").click();
     await page.waitForFunction(previous => {
       const value = document.querySelector("#invite-url")?.textContent?.trim() || "";
       return value.startsWith("https://") && value.includes("#invitation=") && value !== previous;
@@ -933,7 +933,7 @@ try {
   // A further invitation for an already linked pair must resolve to the
   // existing contact instead of creating a duplicate.
   await userB.page.locator("#invitation-screen-back").click();
-  await userB.page.locator("#profile-screen-back").click();
+  await userB.page.locator("#more-contacts-screen-back").click();
   const repeatInvitationUrl = await createFreshInvitation(
     userB.page, "CI User A повторное приглашение", invitationUrlAfterDelete
   );
@@ -953,7 +953,7 @@ try {
   // Finally reload both independent contexts and verify the restored pair and
   // its public names survive a real browser restart boundary.
   await userB.page.locator("#invitation-screen-back").click();
-  await userB.page.locator("#profile-screen-back").click();
+  await userB.page.locator("#more-contacts-screen-back").click();
   await Promise.all([
     userA.page.reload({ waitUntil: "domcontentloaded" }),
     userB.page.reload({ waitUntil: "domcontentloaded" })
