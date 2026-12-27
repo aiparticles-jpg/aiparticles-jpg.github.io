@@ -13,7 +13,7 @@ function showStartupMessage(title, message, details = "") {
     detailsNode.textContent = details;
     detailsNode.hidden = !details;
   }
-  if (reloadButton) reloadButton.hidden = title === "VoiceLink уже открыт";
+  if (reloadButton) reloadButton.hidden = title === "VoiceLink уже открыт" || title === "Приглашение передано";
   panel.hidden = false;
   document.documentElement.dataset.voicelinkBooted = "true";
 }
@@ -22,8 +22,10 @@ async function startVoiceLink() {
   // SharedWorker + Web Locks provide the shared Inbox owner and per-contact call exclusion.
   // Without SharedWorker, the same runtime uses DedicatedWorker under the single-tab Web Lock.
   // Web Locks remain required so two dedicated runtimes cannot own the same local Inbox.
-  const testMultiTab = new URLSearchParams(location.search).get("vl-inbox-test-multi-tab") === "1";
-  const sharedMultiTabSupported = typeof SharedWorker === "function" && !!navigator.locks?.request;
+  const search = new URLSearchParams(location.search);
+  const testMultiTab = search.get("vl-inbox-test-multi-tab") === "1";
+  const forceDedicated = search.get("worker") === "dedicated";
+  const sharedMultiTabSupported = !forceDedicated && typeof SharedWorker === "function" && !!navigator.locks?.request;
   if (testMultiTab || sharedMultiTabSupported) {
     try {
       await import("./app.js?v=518");
@@ -52,6 +54,27 @@ async function startVoiceLink() {
       { mode: "exclusive", ifAvailable: true },
       async lock => {
         if (!lock) {
+          const invitation = new URLSearchParams(location.hash.slice(1)).has("invitation");
+          if (invitation) {
+            try {
+              localStorage.setItem("vl.pendingExternalInvitation.v1", JSON.stringify({
+                url: location.href,
+                token: Date.now() + ":" + Math.random()
+              }));
+              showStartupMessage(
+                "Приглашение передано",
+                "Ссылка-приглашение передана в уже открытую вкладку VoiceLink. Вернитесь в неё, чтобы продолжить."
+              );
+              return;
+            } catch (error) {
+              showStartupMessage(
+                "VoiceLink уже открыт",
+                "Не удалось передать приглашение в существующую вкладку. Вернитесь в VoiceLink и вставьте ссылку вручную.",
+                error?.message || String(error)
+              );
+              return;
+            }
+          }
           showStartupMessage(
             "VoiceLink уже открыт",
             "Приложение VoiceLink уже открыто в другой вкладке браузера. Переключитесь на существующую вкладку, чтобы продолжить."
