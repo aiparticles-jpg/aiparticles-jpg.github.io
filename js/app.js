@@ -1765,6 +1765,7 @@ async function importContactFromInput(){
    const existingByPair=contacts.find(contact=>contact?.contact_surrogate===previewSurrogate)||null;
    if(!existingByPair)throw Error("pairwise_existing_contact_local_state_missing");
    await redeemExistingPairwiseInvitation(getSupabaseClient(),invitation,existingByPair);
+   await requestPushPermissionForAction("accept_invitation");
    const refreshed=await appendPairwiseInvitationHash(existingByPair.contact_surrogate,invitationHash);
    await openExistingPairwiseContact(refreshed||existingByPair);
    return;
@@ -1775,7 +1776,7 @@ async function importContactFromInput(){
    pendingRedeemedPairwiseContact=contact;
    if(contact.pair_created!==false)await saveIssuedPairwiseInvitation(invitation.invitation_id);
   }
-  if(contact.pair_created!==false)await requestPushPermissionForAction("add_contact");
+  await requestPushPermissionForAction("accept_invitation");
   const latestContacts=await getLocalPairwiseContacts();
   const localMatches=latestContacts.filter(item=>item?.contact_surrogate===contact.contact_surrogate);
   if(localMatches.length>1)throw Error("duplicate_local_pairwise_contact");
@@ -2993,7 +2994,7 @@ els.contactList.addEventListener("click",event=>{
  if(!item||!els.contactList.contains(item))return;
  openContactScreen(item);
 });
-els.addContactFab.addEventListener("click",()=>{void requestPushPermissionForAction("open_add_contact");openMoreContactsScreen()});
+els.addContactFab.addEventListener("click",()=>{void requestPushPermissionForAction("open_more_contacts");openMoreContactsScreen()});
 els.moreContactsScreenBack.addEventListener("click",closeAddContactScreen);
 els.moreContactsAddByInvitation.addEventListener("click",()=>openAddByInvitationScreen());
 els.addByInvitationScreenBack.addEventListener("click",openMoreContactsScreen);
