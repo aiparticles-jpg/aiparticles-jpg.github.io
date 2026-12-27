@@ -199,6 +199,33 @@ begin
 end;
 $function$;
 
+create or replace function public.revoke_pairwise_invitation_for_service_v1(
+  p_invitation_hash text,
+  p_owner_id uuid
+)
+returns boolean
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_deleted integer;
+begin
+  if p_owner_id is null then
+    raise exception 'owner_required' using errcode = '22023';
+  end if;
+  if p_invitation_hash is null or p_invitation_hash !~ '^[0-9a-f]{64}$' then
+    raise exception 'invalid_invitation_hash' using errcode = '22023';
+  end if;
+
+  delete from private.pairwise_invitation_bindings
+  where token_hash = decode(p_invitation_hash, 'hex')
+    and owner_id = p_owner_id;
+  get diagnostics v_deleted = row_count;
+  return v_deleted = 1;
+end;
+$function$;
+
 create or replace function public.get_pairwise_invitation_payload_for_service_v1(p_invitation_hash text, p_redeemer_id uuid)
 returns jsonb
 language plpgsql
@@ -548,6 +575,9 @@ grant execute on function public.create_pairwise_invitation_with_payload_v1(uuid
 
 revoke all on function public.inspect_pairwise_invitation_for_service_v1(text, uuid) from public, anon, authenticated, service_role;
 grant execute on function public.inspect_pairwise_invitation_for_service_v1(text, uuid) to service_role;
+
+revoke all on function public.revoke_pairwise_invitation_for_service_v1(text, uuid) from public, anon, authenticated, service_role;
+grant execute on function public.revoke_pairwise_invitation_for_service_v1(text, uuid) to service_role;
 
 revoke all on function public.get_pairwise_invitation_payload_for_service_v1(text, uuid) from public, anon, authenticated, service_role;
 grant execute on function public.get_pairwise_invitation_payload_for_service_v1(text, uuid) to service_role;
