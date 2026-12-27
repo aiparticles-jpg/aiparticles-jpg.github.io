@@ -187,3 +187,27 @@ test("incoming call round actions share one caption style without per-button ove
   assert.match(compactCaptions[1], /top:\s*76px/);
   assert.match(compactCaptions[1], /font-size:\s*11px/);
 });
+
+
+test("profile is limited to the display name; invitation creation lives under More contacts", async () => {
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+  const profileStart = html.indexOf('id="profile-screen"');
+  const profileEnd = html.indexOf("</section>", profileStart);
+  assert.ok(profileStart >= 0 && profileEnd > profileStart);
+  const profile = html.slice(profileStart, profileEnd);
+  assert.match(profile, /id="profile-display-name"/);
+  assert.doesNotMatch(profile, /invite-tools|create-invite|enable-push|invite-contact-name/);
+  assert.match(html, /id="more-contacts-create-invite"/);
+  assert.match(app, /els\.moreContactsCreateInvite\.addEventListener\("click",handleCreateInvitationClick\)/);
+  assert.doesNotMatch(app, /els\.createInvite|invitationReturnTarget|profileInvitationCreationQueue/);
+});
+
+test("startup has no one-time legacy storage reset or schema migration path", async () => {
+  const bootstrap = await readFile(new URL("../js/bootstrap.js", import.meta.url), "utf8");
+  const store = await readFile(new URL("../js/local-store.js", import.meta.url), "utf8");
+  assert.doesNotMatch(bootstrap, /CLEAN_INSTALL_MARKER|resetBrowserStorageOnce|indexedDB\.deleteDatabase/);
+  assert.match(store, /indexedDB\.open\(DB_NAME\)/);
+  assert.match(store, /request\.onupgradeneeded = \(\) => \{/);
+  assert.doesNotMatch(store, /oldVersion|newVersion|migrate|migration/);
+});

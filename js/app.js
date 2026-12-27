@@ -21,7 +21,7 @@ const els={
  transport:$("transport-label"),tcp:$("tcp-fallback"),hangup:$("hangup"),micToggle:$("mic-toggle"),speakerToggle:$("speaker-toggle"),cameraToggle:$("camera-toggle"),cameraSwitch:$("camera-switch"),
  audio:$("remote-audio"),remoteVideo:$("remote-video"),localVideo:$("local-video"),callVideoStage:$("call-video-stage"),remoteVideoPlaceholder:$("remote-video-placeholder"),pilot:$("diagnostic-pilot"),cameraPilot:$("diagnostic-camera-pilot"),error:$("error-message"),debugLog:$("debug-log"),swDebugLog:$("sw-debug-log"),
  copyDebugLog:$("copy-debug-log"),copySwDebugLog:$("copy-sw-debug-log"),debugLogSearch:$("debug-log-search"),debugLogSearchClear:$("debug-log-search-clear"),swDebugLogSearch:$("sw-debug-log-search"),swDebugLogSearchClear:$("sw-debug-log-search-clear"),debugUrl:$("debug-url"),debugState:$("debug-state"),oneSignalStatus:$("onesignal-status"),cameraDevicesStatus:$("camera-devices-status"),cameraDevicesList:$("camera-devices-list"),microphoneDevicesStatus:$("microphone-devices-status"),microphoneDevicesList:$("microphone-devices-list"),refreshCameraDevices:$("refresh-camera-devices"),
-  contactTools:$("contact-tools"),contactInvitationEntry:$("contact-invitation-entry"),contactInvitationDetails:$("contact-invitation-details"),contactPackage:$("contact-package"),contactPackageStatus:$("contact-package-status"),pasteContact:$("paste-contact"),contactName:$("contact-name"),contactNameStatus:$("contact-name-status"),responseDisplayName:$("response-display-name"),saveResponseDisplayName:$("save-response-display-name"),saveResponseDisplayNameLabel:$("save-response-display-name-label"),responseDisplayNameSection:$("response-display-name-section"),importContact:$("import-contact"),importContactStatus:$("import-contact-status"),scanQr:$("scan-qr"),qrVideo:$("qr-video"),qrStatus:$("qr-status"),profileDisplayName:$("profile-display-name"),inviteContactName:$("invite-contact-name"),inviteStatus:$("invite-status"),invitePushHint:$("invite-push-hint"),enablePush:$("enable-push"),createInvite:$("create-invite"),inviteUrl:$("invite-url"),copyInviteInline:$("copy-invite-inline"),inviteQr:$("invite-qr"),shareInvite:$("share-invite"),chatEvents:$("chat-events"),chatComposer:$("chat-composer"),chatMessage:$("chat-message"),sendChatMessage:$("send-chat-message")
+  contactTools:$("contact-tools"),contactInvitationEntry:$("contact-invitation-entry"),contactInvitationDetails:$("contact-invitation-details"),contactPackage:$("contact-package"),contactPackageStatus:$("contact-package-status"),pasteContact:$("paste-contact"),contactName:$("contact-name"),contactNameStatus:$("contact-name-status"),responseDisplayName:$("response-display-name"),saveResponseDisplayName:$("save-response-display-name"),saveResponseDisplayNameLabel:$("save-response-display-name-label"),responseDisplayNameSection:$("response-display-name-section"),importContact:$("import-contact"),importContactStatus:$("import-contact-status"),scanQr:$("scan-qr"),qrVideo:$("qr-video"),qrStatus:$("qr-status"),profileDisplayName:$("profile-display-name"),inviteUrl:$("invite-url"),copyInviteInline:$("copy-invite-inline"),inviteQr:$("invite-qr"),shareInvite:$("share-invite"),chatEvents:$("chat-events"),chatComposer:$("chat-composer"),chatMessage:$("chat-message"),sendChatMessage:$("send-chat-message")
 };
 const contactOverlayScreens=[
  els.profileScreen,els.invitationScreen,els.ownInvitationScreen,els.diagnosticScreen,els.moreContactsScreen,els.addByInvitationScreen,els.addContactScreen,
@@ -59,13 +59,6 @@ window.voicelinkIsReadingChat=senderId=>
  els.peer.value===senderId;
 const PROFILE_DISPLAY_NAME_KEY="vl.profileDisplayName.v1";
 function getProfileDisplayName(){return String(els.profileDisplayName.value||"").trim().slice(0,40)}
-let profileInviteRevision=0;
-function getInviteContactName(){return String(els.inviteContactName.value||"").trim().slice(0,40)}
-function updateInviteUrlLabel(){
- const name=getInviteContactName();
- const label=document.getElementById("invite-url-label");
- if(label)label.textContent=name?`Ссылка-приглашение для ${name}`:"Ваша ссылка-приглашение";
-}
 function persistProfileDisplayName(){
  const value=getProfileDisplayName();
  try{if(value)localStorage.setItem(PROFILE_DISPLAY_NAME_KEY,value);else localStorage.removeItem(PROFILE_DISPLAY_NAME_KEY)}
@@ -299,34 +292,6 @@ function isIOSDevice(){
 function isIOSHomeScreenApp(){
  return isIOSDevice()&&(navigator.standalone===true||window.matchMedia?.("(display-mode: standalone)")?.matches===true);
 }
-function updateInvitePushHint(){
- if(!els.invitePushHint)return;
- if(isIOSDevice()&&!isIOSHomeScreenApp()){
-  els.invitePushHint.textContent="Чтобы включить push-уведомления на iPhone/iPad, добавьте VoiceLink на экран «Домой»: откройте меню «Поделиться» → «На экран Домой», затем запустите VoiceLink с новой иконки и нажмите «Включить уведомления». В обычной вкладке браузера iOS Web Push недоступен.";
-  els.invitePushHint.classList.remove("hidden");
-  els.enablePush?.classList.add("hidden");
-  return;
- }
- if(!( "Notification" in window)){
-  els.invitePushHint.textContent="Этот браузер не поддерживает push-уведомления.";
-  els.invitePushHint.classList.remove("hidden");
-  els.enablePush?.classList.add("hidden");
-  return;
- }
- const permission=Notification.permission;
- if(permission==="granted"){
-  els.invitePushHint.classList.add("hidden");
-  els.enablePush?.classList.add("hidden");
- }else if(permission==="denied"){
-  els.enablePush?.classList.add("hidden");
-  els.invitePushHint.textContent="Уведомления для VoiceLink запрещены. Чтобы получать оповещения о входящих звонках, разрешите их для этого сайта в настройках браузера.";
-  els.invitePushHint.classList.remove("hidden");
- }else{
-  els.invitePushHint.textContent="Push-уведомления необязательны. Нажмите «Включить уведомления», чтобы разрешить их в браузере.";
-  els.invitePushHint.classList.remove("hidden");
-  els.enablePush?.classList.remove("hidden");
- }
-}
 let oneSignalIdentityReady=false;
 const ownPushTargetPreparationByIdentity=new Map();
 async function ensureOwnSignedEncryptedPushTarget(subscriptionId){
@@ -380,7 +345,7 @@ async function requestPushPermissionForAction(action){
    debug("[OneSignal permission/registration] "+action+" did not complete; "+String(error?.name||"Error")+": "+String(error?.message||error).slice(0,180)+".");
    return null;
   }finally{
-   updateWebPushStatus();updateInvitePushHint();
+   updateWebPushStatus();
   }
  })();
  pushPermissionRequestInFlight=operation;
@@ -1285,60 +1250,48 @@ async function ensureQrCodeLibrary(){
  });
  if(!window.QRCode)throw new Error("Библиотека QR-кодов не инициализировалась.");
 }
-let profileInvitationCreationQueue=Promise.resolve();
-function createContactInvitation(options={}){
- const requestedRevision=Number.isInteger(options.expectedRevision)?options.expectedRevision:profileInviteRevision;
- const promise=profileInvitationCreationQueue.then(()=>{
-  if(requestedRevision!==profileInviteRevision)return false;
-  return createContactInvitationNow({...options,expectedRevision:requestedRevision});
- });
- // Serialize every generation so overlapping edits cannot race.
- profileInvitationCreationQueue=promise.catch(()=>false);
+let invitationCreationQueue=Promise.resolve();
+function createContactInvitation(){
+ const promise=invitationCreationQueue.then(()=>createContactInvitationNow());
+ invitationCreationQueue=promise.catch(()=>false);
  return promise;
 }
-async function createContactInvitationNow({expectedRevision=null,source="profile"}={}){
- const isMoreContacts=source==="more-contacts";
- const profileRevision=profileInviteRevision,profileNameAtStart=getProfileDisplayName();
- const responseName=isMoreContacts?String(els.moreContactsResponseDisplayName.value||"").trim().slice(0,40):"";
- const displayName=isMoreContacts?(profileNameAtStart||responseName):profileNameAtStart;
- const inviteContactName=isMoreContacts?String(els.moreContactsContactName.value||"").trim().slice(0,40):getInviteContactName();
- const createButton=isMoreContacts?els.moreContactsCreateInvite:els.createInvite;
- const statusElement=isMoreContacts?els.moreContactsInvitationStatus:els.inviteStatus;
+async function createContactInvitationNow(){
+ const profileNameAtStart=getProfileDisplayName();
+ const responseName=String(els.moreContactsResponseDisplayName.value||"").trim().slice(0,40);
+ const displayName=profileNameAtStart||responseName;
+ const inviteContactName=String(els.moreContactsContactName.value||"").trim().slice(0,40);
+ const createButton=els.moreContactsCreateInvite;
+ const statusElement=els.moreContactsInvitationStatus;
+ const isCurrentInput=()=>profileNameAtStart===getProfileDisplayName()&&
+  responseName===String(els.moreContactsResponseDisplayName.value||"").trim().slice(0,40)&&
+  inviteContactName===String(els.moreContactsContactName.value||"").trim().slice(0,40);
  createButton.disabled=true;createButton.setAttribute("aria-busy","true");
- if(isMoreContacts){els.moreContactsContactName.disabled=true;els.moreContactsResponseDisplayName.disabled=true;els.moreContactsSaveResponseDisplayName.disabled=true;}
- else{els.profileDisplayName.disabled=true;els.inviteContactName.disabled=true;}
+ els.moreContactsContactName.disabled=true;els.moreContactsResponseDisplayName.disabled=true;els.moreContactsSaveResponseDisplayName.disabled=true;
  setInlineStatus(statusElement,"Создаём одноразовое pairwise-приглашение…");clearError();
  try{
-  
   const subscriptionId=("Notification" in window&&Notification.permission==="granted")?await getOneSignalSubscriptionId():null;
   const ownSignedEncryptedPushTarget=subscriptionId?await getCachedOwnSignedEncryptedPushTarget(state.supabaseUserId,subscriptionId):null;
   if(!ownSignedEncryptedPushTarget&&("Notification" in window)&&Notification.permission==="granted"){
    debug("Render encrypted push target is not cached yet; creating invitation without push bootstrap.");
   }
   const invitationPackage=await createPairwiseInvitation(getSupabaseClient(),{display_name:displayName||undefined,signed_encrypted_push_target:ownSignedEncryptedPushTarget});
-  // A pairwise contact does not exist until the recipient redeems this invitation.
-  // Keep the one-time secret locally and resolve the directional surrogate only
-  // after the server confirms that redemption created the link.
   await saveIssuedPairwiseInvitation(invitationPackage.invitation_id,inviteContactName||undefined,invitationPackage.creator_key_material);
   const url=encodePairwiseInvitationUrl(window.location.origin+window.location.pathname,invitationPackage);
-  const isCurrentRevision=()=>isMoreContacts
-   ?profileRevision===profileInviteRevision&&profileNameAtStart===getProfileDisplayName()&&responseName===String(els.moreContactsResponseDisplayName.value||"").trim().slice(0,40)&&inviteContactName===String(els.moreContactsContactName.value||"").trim().slice(0,40)
-   :profileRevision===profileInviteRevision&&displayName===getProfileDisplayName()&&inviteContactName===getInviteContactName()&&(expectedRevision===null||expectedRevision===profileInviteRevision);
-  if(!isCurrentRevision())return false;
+  if(!isCurrentInput())return false;
   await saveMyInvitation(url);
   els.inviteUrl.textContent=url;updateInviteCopyButton();els.inviteQr.replaceChildren();
   try{
-   await ensureQrCodeLibrary();if(!isCurrentRevision())return false;
+   await ensureQrCodeLibrary();if(!isCurrentInput())return false;
    new window.QRCode(els.inviteQr,{text:url,width:220,height:220,colorDark:"#101827",colorLight:"#ffffff",correctLevel:window.QRCode.CorrectLevel.M});
    setInlineStatus(statusElement,"");
   }catch(qrError){setInlineStatus(els.invitationScreenStatus,"Ссылка создана. QR-код пока недоступен: "+(qrError.message||String(qrError)),true)}
-  if(isMoreContacts&&responseName&&els.moreContactsSaveResponseDisplayName.checked&&!profileNameAtStart){els.profileDisplayName.value=responseName;persistProfileDisplayName();updateMoreContactsResponseDisplayNameSection();}
+  if(responseName&&els.moreContactsSaveResponseDisplayName.checked&&!profileNameAtStart){els.profileDisplayName.value=responseName;persistProfileDisplayName();updateMoreContactsResponseDisplayNameSection();}
   debug("Создано одноразовое pairwise v2 приглашение; ожидается погашение получателем.");return true;
  }catch(error){setInlineStatus(statusElement,"Приглашение не создано. "+(error.message||String(error)),true);return false}
  finally{
   createButton.disabled=false;createButton.removeAttribute("aria-busy");
-  if(isMoreContacts){els.moreContactsContactName.disabled=false;els.moreContactsResponseDisplayName.disabled=false;els.moreContactsSaveResponseDisplayName.disabled=!els.moreContactsResponseDisplayName.value.trim();}
-  else{els.profileDisplayName.disabled=false;els.inviteContactName.disabled=false;}
+  els.moreContactsContactName.disabled=false;els.moreContactsResponseDisplayName.disabled=false;els.moreContactsSaveResponseDisplayName.disabled=!els.moreContactsResponseDisplayName.value.trim();
  }
 }
 function updateInviteCopyButton(){
@@ -2109,15 +2062,13 @@ els.moreContactsResponseDisplayName.addEventListener("input",updateMoreContactsS
 els.importContact.addEventListener("click",()=>{void importContactFromInput()});
 updateImportContactButton();
 let currentInvitationShareContent="";
-let invitationReturnTarget="profile";
-async function handleCreateInvitationClick(source="profile"){
+async function handleCreateInvitationClick(){
  currentInvitationShareContent="";els.shareInvite.disabled=true;
  await requestPushPermissionForAction("create_invitation");
- clearInlineStatus(els.inviteStatus);clearInlineStatus(els.moreContactsInvitationStatus);clearInlineStatus(els.invitationScreenStatus);
- const created=await createContactInvitation({expectedRevision:profileInviteRevision,source});
+ clearInlineStatus(els.moreContactsInvitationStatus);clearInlineStatus(els.invitationScreenStatus);
+ const created=await createContactInvitation();
  if(!created)return;
- invitationReturnTarget=source;
- (source==="more-contacts"?els.moreContactsScreen:els.profileScreen).classList.add("hidden");
+ els.moreContactsScreen.classList.add("hidden");
  els.invitationScreen.classList.remove("hidden");
  syncContactScreenOpenClass();
  els.invitationScreenBack.focus();
@@ -2168,37 +2119,15 @@ async function handleShareInvitationClick(){
   setInlineStatus(els.invitationScreenStatus,cancelled?"Отправка отменена.":"Не удалось открыть меню «Поделиться».",!cancelled);
  }
 }
-async function handleEnablePushClick(){
- if(!els.enablePush)return;
- els.enablePush.disabled=true;
- try{
-  const pushEnabled=await requestPushPermissionForAction("explicit_enable_push");
-  if(!pushEnabled)throw new Error("OneSignal не подтвердил Web Push Subscription для текущей Supabase identity.");
-  updateWebPushStatus();updateInvitePushHint();
-  showAppNotice("Push-уведомления включены.");
- }catch(error){
-  debug("[OneSignal permission] enable failed; "+String(error?.name||"Error")+": "+String(error?.message||error).slice(0,180)+".");
-  updateWebPushStatus();updateInvitePushHint();
-  showAppNotice(error.message||"Не удалось включить push-уведомления.",true);
- }finally{els.enablePush.disabled=false;}
-}
-els.enablePush?.addEventListener("click",handleEnablePushClick);
-els.createInvite.addEventListener("click",()=>handleCreateInvitationClick("profile"));
-els.moreContactsCreateInvite.addEventListener("click",()=>handleCreateInvitationClick("more-contacts"));
+els.moreContactsCreateInvite.addEventListener("click",handleCreateInvitationClick);
 els.shareInvite.addEventListener("click",handleShareInvitationClick);
 function openProfileScreen(){
- updateInvitePushHint();
- clearInlineStatus(els.inviteStatus);clearError();
- els.inviteContactName.value="";
- updateInviteUrlLabel();
+ clearError();
  els.profileScreen.classList.remove("hidden");
  syncContactScreenOpenClass();
  els.profileScreenBack.focus();
 }
 function closeProfileScreen(){
- clearInlineStatus(els.inviteStatus);clearError();
- profileInviteRevision++;
- els.inviteContactName.value="";
  els.profileScreen.classList.add("hidden");
  syncContactScreenOpenClass();
  els.profileDockButton.focus();
@@ -2207,20 +2136,16 @@ async function closeInvitationScreen(){
  const issuedUrl=els.inviteUrl.textContent.trim();
  currentInvitationShareContent="";els.shareInvite.disabled=true;
  els.invitationScreen.classList.add("hidden");
- if(invitationReturnTarget==="more-contacts")els.moreContactsScreen.classList.remove("hidden");
- else els.profileScreen.classList.remove("hidden");
- els.inviteContactName.value="";
+ els.moreContactsScreen.classList.remove("hidden");
  els.inviteUrl.textContent="";
  els.inviteQr.replaceChildren();
  clearInlineStatus(els.invitationScreenStatus);
- updateInviteUrlLabel();
  updateInviteCopyButton();
  syncContactScreenOpenClass();
- if(invitationReturnTarget==="more-contacts")els.moreContactsCreateInvite.focus();
- else els.profileScreenBack.focus();
+ els.moreContactsCreateInvite.focus();
  if(issuedUrl){
   try{await clearMyInvitation(issuedUrl)}catch(error){debug("Не удалось очистить указатель приглашения: "+(error.message||String(error)))}
- }
+ } 
 }
 let diagnosticReturnFocus=null;
 async function refreshCameraDevices(){
@@ -2355,8 +2280,6 @@ async function recordTypographyDiagnostics(){
 }
 function openDiagnosticScreen(){diagnosticReturnFocus=document.activeElement;els.diagnosticScreen.classList.remove("hidden");document.body.classList.add("contact-screen-open");resetDiagnosticLogAutoFollow();els.diagnosticScreenBack.focus();refreshCameraDevices();void recordTypographyDiagnostics().finally(()=>uploadAccumulatedDiagnostics());}
 function closeDiagnosticScreen(){els.diagnosticScreen.classList.add("hidden");syncContactScreenOpenClass();if(diagnosticReturnFocus?.isConnected&&!diagnosticReturnFocus.classList.contains("hidden"))diagnosticReturnFocus.focus();else els.brandAbout.focus();diagnosticReturnFocus=null;}
-window.addEventListener("focus",()=>{if(!els.profileScreen.classList.contains("hidden"))updateInvitePushHint();});
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&!els.profileScreen.classList.contains("hidden"))updateInvitePushHint();});
 els.profileDockButton.addEventListener("click",openProfileScreen);
 els.diagnosticDockButton.addEventListener("click",openDiagnosticScreen);
 els.contactDiagnosticButton.addEventListener("click",openDiagnosticScreen);
@@ -2367,7 +2290,6 @@ els.ownInvitationRevoke.addEventListener("click",openOwnInvitationRevokeConfirma
 els.ownInvitationRevokeCancel.addEventListener("click",cancelOwnInvitationRevokeConfirmation);
 els.ownInvitationRevokeConfirm.addEventListener("click",()=>{void confirmOwnInvitationRevocation()});
 els.profileDisplayName.addEventListener("input",persistProfileDisplayName);
-els.inviteContactName.addEventListener("input",updateInviteUrlLabel);
 els.diagnosticScreenBack.addEventListener("click",closeDiagnosticScreen);
 els.refreshCameraDevices.addEventListener("click",refreshCameraDevices);
 els.copyDebugLog.addEventListener("click",()=>copyDiagnosticLog(els.debugLog,els.copyDebugLog));

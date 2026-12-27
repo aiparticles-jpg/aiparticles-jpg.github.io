@@ -189,19 +189,17 @@ footer { display:flex; justify-content:space-between; gap:12px; padding:20px 3px
 .diagnostic-toggle small { color:var(--muted); font-size:10px; line-height:1.5; }
 .diagnostic-toggle input:disabled { opacity:.5; }
 
-.contact-tools,.invite-tools{margin-top:18px;padding:14px;border:1px solid var(--line);border-radius:12px;background:rgba(5,13,24,.25)}
-.contact-tools summary,.invite-tools summary{color:var(--accent);font-size:12px;font-weight:700;cursor:pointer}
-.invite-tools{position:relative}
+.contact-tools{margin-top:18px;padding:14px;border:1px solid var(--line);border-radius:12px;background:rgba(5,13,24,.25)}
+.contact-tools summary{color:var(--accent);font-size:12px;font-weight:700;cursor:pointer}
 .invite-summary{position:relative;padding-right:44px}
 .invite-copy-button{position:absolute;top:50%;right:0;transform:translateY(-50%);width:32px;height:30px;display:grid;place-items:center;padding:0;margin:0!important;z-index:1}
-.invite-tools[open] .invite-copy-button{display:none}
 .invite-url-row{position:relative;width:100%}
 .invite-url-display{display:block;box-sizing:border-box;width:100%;height:50px;min-height:50px;max-height:50px;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;padding:5px 58px 5px 10px;color:var(--text);background:#0c1727;border:1px solid rgba(139,224,194,.42);border-radius:10px;font:9px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere;white-space:normal;user-select:text;-webkit-user-select:text;cursor:default}
 .invite-url-row .invite-copy-inline{position:absolute;top:50%;right:9px;transform:translateY(-50%);display:grid;place-items:center;width:38px;height:38px;padding:0;margin:0!important;border-radius:50%;color:var(--accent);background:rgba(139,224,194,.12);border:1px solid rgba(139,224,194,.35);z-index:1}
 .invite-copy-inline:hover:not(:disabled){transform:translateY(-50%);background:rgba(139,224,194,.2)}
-.contact-tools textarea,.invite-tools textarea{display:block;width:100%;min-height:76px;resize:vertical;padding:12px;color:var(--text);background:#0c1727;border:1px solid var(--line);border-radius:10px;font:11px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}
-.contact-tools input,.invite-tools input{margin-bottom:12px}
-.contact-tools .button,.invite-tools .button{margin-top:10px}
+.contact-tools textarea{display:block;width:100%;min-height:76px;resize:vertical;padding:12px;color:var(--text);background:#0c1727;border:1px solid var(--line);border-radius:10px;font:11px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}
+.contact-tools input{margin-bottom:12px}
+.contact-tools .button{margin-top:10px}
 .qr-video{display:block;width:100%;max-height:280px;object-fit:cover;margin-top:12px;border-radius:10px;background:#000}
 
 .invite-generator{margin-top:18px;padding:14px;border:1px solid var(--line);border-radius:12px;background:rgba(5,13,24,.25)}
@@ -540,9 +538,6 @@ body.contact-screen-open{overflow:hidden;overscroll-behavior:none}
 .profile-display-name .field-label{margin:0 0 8px}
 .profile-display-name input{display:block;width:100%;margin:0}
 .profile-display-name .hint{margin-top:8px}
-.profile-screen-content #invite-tools{display:block;max-width:640px;margin:0 auto;padding:14px;border:1px solid var(--line);border-radius:12px;background:rgba(5,13,24,.25)}
-.profile-screen-content #invite-tools>summary{display:none}
-.invite-section-title{margin:0 0 14px;color:var(--text);font:700 15px Manrope,sans-serif;letter-spacing:-.2px}
 .diagnostic-screen-content .diagnostic-content,.diagnostic-screen-content .event-log-panel{margin-top:0}
 .call-system-panel{display:contents}
 @media(max-width:520px){.shell{padding-bottom:calc(128px + env(safe-area-inset-bottom))}.utility-dock{height:calc(100px + env(safe-area-inset-bottom));min-height:calc(100px + env(safe-area-inset-bottom));gap:8px}}
@@ -1049,7 +1044,6 @@ body{
 .call-screen>.call-screen-content{grid-row:2;min-height:0;overflow:hidden}
 
 /* Primary form actions remain reachable while longer screen content scrolls. */
-#profile-screen #create-invite,
 #add-contact-screen #import-contact,
 #contact-edit-screen #save-contact-name,
 #contact-delete-screen .contact-delete-actions{
@@ -1099,16 +1093,6 @@ body{
 }
 
 /* Keep the profile invitation action clearly visible above the safe-area inset. */
-#profile-screen #create-invite.button-primary{
-  color:#092019;
-  background:var(--accent);
-  opacity:1;
-}
-#profile-screen #create-invite.button-primary:hover:not(:disabled){
-  background:#a2efd4;
-}
-
-
 /* Unified call controls: consistent round geometry, state icons and two-line captions. */
 .call-screen-stage .contact-call-actions .call-round-action,
 .call-screen-stage .contact-call-actions .call-control-action,
@@ -1324,7 +1308,6 @@ textarea {
 
 /* Payload editors intentionally use a monospace face for readable codes/logs. */
 .contact-tools textarea,
-.invite-tools textarea,
 .invite-generator textarea {
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
 }
@@ -1378,17 +1361,14 @@ textarea {
 .call-screen-stage .contact-call-actions #mic-toggle:disabled[data-muted="true"]{background:#26364d!important;color:#c4cfdd!important;opacity:1;}
 
 /* Sticky primary actions must keep their primary/disabled button fill; the footer fade must not paint over the button itself. */
-#profile-screen #create-invite.button-primary,
 #add-contact-screen #import-contact.button-primary,
 #contact-edit-screen #save-contact-name.button-primary{background:var(--accent);color:#092019;border:1px solid rgba(139,224,194,.55);opacity:1;}
-#profile-screen #create-invite.button-primary:disabled,
 #add-contact-screen #import-contact.button-primary:disabled,
 #contact-edit-screen #save-contact-name.button-primary:disabled{background:#26364d;color:#c4cfdd;border:1px solid rgba(185,207,235,.28);opacity:1;box-shadow:none;}
 
 
 /* Disabled actions keep the color identity of their action family. */
 .button-primary:not(.call-round-action):not(.invite-copy-inline):disabled,
-#profile-screen #create-invite.button-primary:disabled,
 #add-contact-screen #import-contact.button-primary:disabled,
 #contact-edit-screen #save-contact-name.button-primary:disabled {
   color: #d5f1e7 !important;
@@ -1462,14 +1442,12 @@ button.button-danger:disabled {
 }
 
 /* Sticky action selectors have ID specificity; keep the same global 50% disabled rule. */
-#profile-screen #create-invite.button-primary:disabled,
 #add-contact-screen #import-contact.button-primary:disabled,
 #contact-edit-screen #save-contact-name.button-primary:disabled {
   opacity: .5 !important;
 }
 
 /* Preserve the enabled primary skin on the three sticky primary actions too. */
-#profile-screen #create-invite.button-primary:disabled,
 #add-contact-screen #import-contact.button-primary:disabled,
 #contact-edit-screen #save-contact-name.button-primary:disabled {
   background: var(--accent) !important;
@@ -1517,7 +1495,6 @@ button:disabled{opacity:.3!important;}
 button.button-primary:not(.call-round-action):not(.invite-copy-inline):disabled,
 button.button-secondary:not(.call-round-action):not(.invite-copy-inline):disabled,
 button.button-danger:not(.call-round-action):not(.invite-copy-inline):disabled,
-#profile-screen #create-invite.button-primary:disabled,
 #add-contact-screen #import-contact.button-primary:disabled,
 #contact-edit-screen #save-contact-name.button-primary:disabled,
 .call-screen-stage .contact-call-actions .call-control-action:disabled,

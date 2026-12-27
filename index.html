@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
   <meta name="description" content="Приватный голосовой звонок через WebRTC с TCP-резервом.">
   <title>Voice Link — голосовой звонок</title>
-  <link rel="stylesheet" href="./css/style.css?v=156">
+  <link rel="stylesheet" href="./css/style.css?v=157">
   <style>.more-contacts-option{width:100%;max-width:420px}</style>
   
 <style>
@@ -44,7 +44,7 @@
     <header class="topbar">
       <button id="brand-about" class="brand brand-button" type="button" aria-label="О приложении Voice Link">
         <span class="brand-mark">V</span>
-        <span class="brand-copy"><span class="brand-name">voice<span class="brand-light">link</span></span><small id="app-version" class="brand-version">Версия 2026.12.27-1410</small></span>
+        <span class="brand-copy"><span class="brand-name">voice<span class="brand-light">link</span></span><small id="app-version" class="brand-version">Версия 2026.12.27-1530</small></span>
       </button>
       <div class="topbar-actions">
         <details id="header-menu" class="header-menu">
@@ -283,20 +283,7 @@
            <input id="profile-display-name" type="text" maxlength="40" autocomplete="nickname" placeholder="Например, Алексей">
            <p class="hint">Это имя будет отправляться вместе с приглашением, чтобы показать от кого оно.</p>
          </div>
-         <div id="invite-tools" class="contact-tools invite-tools">
-           <h3 class="invite-section-title">Как пригласить собеседника</h3>
-           <p class="hint">Поделитесь приглашением с собеседником.</p>
-           <br>
-           <div class="profile-display-name">
-             <label class="field-label" for="invite-contact-name">Как назвать собеседника у себя? (необязательно)</label>
-             <input id="invite-contact-name" type="text" maxlength="40" autocomplete="off" placeholder="Например, Иван">
-             <p class="hint">Если собеседник воспользуется приглашением, вы потом узнаете его в списке контактов по этому имени.</p>
-           </div>
-           <p id="invite-push-hint" class="hint">Push-уведомления необязательны. Разрешите их отдельно, чтобы получать оповещения, когда приложение закрыто.</p>
-           <button id="enable-push" class="button button-secondary" type="button"><svg class="button-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span class="button-label">Включить уведомления</span></button>
-           <button id="create-invite" class="button button-primary" type="button"><svg class="button-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20v-1a6.5 6.5 0 0 1 13 0v1M19 8v6m-3-3h6"/></svg><span class="button-label">Создать приглашение</span></button>
-           <p id="invite-status" class="hint" aria-live="polite"></p>
-         </div>
+         
        </div>
      </section>
      <section id="invitation-screen" class="contact-edit-screen hidden" role="dialog" aria-modal="true" aria-labelledby="invitation-screen-title">
@@ -453,6 +440,6 @@
     })();
   </script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script type="module" src="./js/bootstrap.js?v=143"></script>
+  <script type="module" src="./js/bootstrap.js?v=144"></script>
 </body>
 </html>
