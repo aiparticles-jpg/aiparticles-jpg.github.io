@@ -7,6 +7,7 @@ const shared = await readFile(new URL("../js/sharedworker-inbox-entry.js", impor
 const dedicated = await readFile(new URL("../js/dedicatedworker-inbox-runtime.js", import.meta.url), "utf8");
 const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
 const bootstrap = await readFile(new URL("../js/bootstrap.js", import.meta.url), "utf8");
+const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
 
 test("SharedWorker and DedicatedWorker attach the same Inbox runtime", () => {
   assert.match(core, /export function attachInboxPort\(port\)/);
@@ -25,6 +26,12 @@ test("app selects SharedWorker when available and DedicatedWorker otherwise", ()
   assert.match(app, /else if\(typeof Worker==="function"\)[\s\S]*?new Worker\("\.\/js\/dedicatedworker-inbox-runtime\.js/);
   assert.match(app, /sharedInboxPort\.start\?\.\(\)/);
   assert.match(app, /sharedInboxWorkerKind==="dedicated"\)sharedInboxWorker\?\.terminate/);
+});
+
+test("diagnostics expose the active Inbox Worker mode", () => {
+  assert.match(html, /Inbox Worker: <strong id="inbox-worker-status">Ожидает запуска<\/strong>/);
+  assert.match(app, /inboxWorkerStatus:\$\("inbox-worker-status"\)/);
+  assert.match(app, /setServiceStatus\(els\.inboxWorkerStatus,sharedInboxWorkerKind==="shared"\?"SharedWorker":"DedicatedWorker"\)/);
 });
 
 test("DedicatedWorker startup remains protected by the existing Web Lock", () => {
