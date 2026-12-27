@@ -2106,8 +2106,46 @@ els.moreContactsResponseDisplayName.addEventListener("input",updateMoreContactsS
 els.importContact.addEventListener("click",()=>{void importContactFromInput()});
 updateImportContactButton();
 let currentInvitationShareContent="";
+let currentInvitationShareImage=null;
+async function createInvitationShareImage(){
+ const canvas=document.createElement("canvas");
+ canvas.width=1200;canvas.height=630;
+ const context=canvas.getContext("2d");
+ if(!context)throw new Error("Canvas недоступен");
+ const gradient=context.createLinearGradient(0,0,1200,630);
+ gradient.addColorStop(0,"#10233d");gradient.addColorStop(1,"#1b4770");
+ context.fillStyle=gradient;context.fillRect(0,0,1200,630);
+ context.fillStyle="rgba(255,255,255,.08)";
+ context.beginPath();context.arc(1060,90,260,0,Math.PI*2);context.fill();
+ context.beginPath();context.arc(120,620,260,0,Math.PI*2);context.fill();
+ context.lineCap="round";context.lineJoin="round";
+ context.fillStyle="#ffffff";
+ context.font="600 74px system-ui, sans-serif";
+ context.fillText("VoiceLink",88,142);
+ context.fillStyle="#dcecff";
+ context.font="500 48px system-ui, sans-serif";
+ context.fillText("Давай общаться",88,230);
+ context.font="400 31px system-ui, sans-serif";
+ context.fillStyle="#b9d4f1";
+ context.fillText("Голосовая связь без регистрации",88,286);
+ // Simple conversation illustration: two chat bubbles and a sound wave.
+ context.fillStyle="#ffffff";
+ context.beginPath();context.roundRect(720,190,310,190,42);context.fill();
+ context.beginPath();context.moveTo(790,365);context.lineTo(760,425);context.lineTo(855,380);context.fill();
+ context.fillStyle="#4e8dcc";
+ context.beginPath();context.roundRect(850,300,260,160,38);context.fill();
+ context.beginPath();context.moveTo(1030,445);context.lineTo(1080,500);context.lineTo(1080,440);context.fill();
+ context.strokeStyle="#ffffff";context.lineWidth=15;
+ context.beginPath();context.moveTo(800,280);context.lineTo(800,305);context.moveTo(850,250);context.lineTo(850,335);context.moveTo(900,270);context.lineTo(900,315);context.stroke();
+ context.fillStyle="#ffffff";
+ context.font="500 25px system-ui, sans-serif";
+ context.fillText("ПРИСОЕДИНЯЙСЯ",88,535);
+ const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
+ if(!blob)throw new Error("Не удалось подготовить картинку");
+ return new File([blob],"voicelink-invite.png",{type:"image/png"});
+}
 async function handleCreateInvitationClick(){
- currentInvitationShareContent="";els.shareInvite.disabled=true;
+ currentInvitationShareContent="";currentInvitationShareImage=null;els.shareInvite.disabled=true;
  await requestPushPermissionForAction("create_invitation");
  clearInlineStatus(els.moreContactsInvitationStatus);clearInlineStatus(els.invitationScreenStatus);
  const created=await createContactInvitation();
@@ -2120,6 +2158,8 @@ async function handleCreateInvitationClick(){
  if(!value)return;
  const shareText="Ссылка для связи со мной через VoiceLink:";
  currentInvitationShareContent=shareText+"\n"+value;
+ try{currentInvitationShareImage=await createInvitationShareImage();}
+ catch(error){debug("[Share image] "+String(error?.message||error));}
  const qrNote=els.inviteQr.childElementCount?"":" QR-код пока недоступен.";
  let copied=false;
  try{
@@ -2140,7 +2180,8 @@ async function handleShareInvitationClick(){
   setInlineStatus(els.invitationScreenStatus,"Системное меню «Поделиться» не поддерживается этим браузером. Используйте ссылку или QR-код.");
   return;
  }
- const shareData={title:"Связь через VoiceLink",text:shareContent};
+ const shareData={title:"Связь через VoiceLink",text:shareContent,url:els.inviteUrl.textContent.trim()};
+ if(currentInvitationShareImage)shareData.files=[currentInvitationShareImage];
  if(navigator.canShare&&!navigator.canShare(shareData)){
   setInlineStatus(els.invitationScreenStatus,"Системное меню не поддерживает это содержимое.",true);
   return;
