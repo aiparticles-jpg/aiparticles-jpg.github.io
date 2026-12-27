@@ -1290,7 +1290,7 @@ async function createContactInvitationNow(){
   inviteContactName===String(els.moreContactsContactName.value||"").trim().slice(0,40);
  createButton.disabled=true;createButton.setAttribute("aria-busy","true");
  els.moreContactsContactName.disabled=true;els.moreContactsResponseDisplayName.disabled=true;els.moreContactsSaveResponseDisplayName.disabled=true;
- setInlineStatus(statusElement,"Создаём одноразовое pairwise-приглашение…");clearError();
+ setInlineStatus(statusElement,"Создаём приглашение…");clearError();
  try{
   const subscriptionId=("Notification" in window&&Notification.permission==="granted")?await getOneSignalSubscriptionId():null;
   const ownSignedEncryptedPushTarget=subscriptionId?await getCachedOwnSignedEncryptedPushTarget(state.supabaseUserId,subscriptionId):null;

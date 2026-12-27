@@ -37,6 +37,9 @@ const addError=html.indexOf('id="import-contact-status"');
 assert.ok(urlField<urlError&&urlError<nameField&&nameField<nameError&&nameError<addButton&&addButton<addError,"each validation message must immediately follow its owning control in the markup");
 assert.ok(architecture.includes("first candidate")&&architecture.includes("Later links are ignored"),"architecture must document first-link selection");
 
+assert.ok(app.includes('setInlineStatus(statusElement,"Создаём приглашение…")'),"invitation creation status must use concise wording");
+assert.ok(css.includes("#more-contacts-invitation-status{margin:6px 0 16px}"),"creation status must sit closer to its own button and leave space before the next action");
+
 console.log("Contact invitation UI flow, pasted-text extraction, and error placement tests passed.");
 
 assert.ok(app.includes('invitation_invalid_or_already_used:"Приглашение уже недействительно."'),"revoked and used invitations share a neutral status without telling the user to request another link");

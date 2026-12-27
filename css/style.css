@@ -1550,3 +1550,7 @@ button.button-danger:not(.call-round-action):not(.invite-copy-inline):disabled,
 .own-invitation-content>.hint{margin:0}
 .own-invitation-action{width:100%;max-width:420px}
 .own-invitation-confirmation{display:grid;gap:10px;padding:14px;border:1px solid rgba(225,171,82,.34);border-radius:12px;background:rgba(225,171,82,.07)}
+
+
+/* Keep invitation creation feedback visually grouped with its button. */
+#more-contacts-invitation-status{margin:6px 0 16px}
