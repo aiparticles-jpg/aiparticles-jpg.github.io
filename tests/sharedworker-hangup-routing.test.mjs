@@ -44,7 +44,8 @@ test("index cache-busts bootstrap after its app import changes", () => {
 
 test("normal startup enables multiple pairwise tabs when SharedWorker and Web Locks are available", () => {
   const bootstrap = readFileSync(new URL("../js/bootstrap.js", import.meta.url), "utf8");
-  assert.match(bootstrap, /const sharedMultiTabSupported = typeof SharedWorker === "function" && !!navigator\.locks\?\.request/);
+  assert.match(bootstrap, /const forceDedicated = search.get\("worker"\) === "dedicated"/);
+  assert.match(bootstrap, /const sharedMultiTabSupported = !forceDedicated && typeof SharedWorker === "function" && !!navigator\.locks\?\.request/);
   assert.match(bootstrap, /if \(testMultiTab \|\| sharedMultiTabSupported\)/);
   assert.match(bootstrap, /if \(!navigator\.locks\?\.request\)/);
 });
