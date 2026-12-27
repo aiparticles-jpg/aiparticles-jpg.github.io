@@ -1522,6 +1522,7 @@ async function startSupabaseInbox(){
   sharedInboxPort=null;sharedInboxWorker=null;sharedInboxWorkerKind=null;
   throw new Error("Не удалось запустить Inbox Worker v2: "+(error.message||String(error)));
  }
+}
 function formatInvitationAge(timestamp){
  const elapsed=Math.max(0,Date.now()-Number(timestamp));
  if(elapsed<30000)return "только что";
