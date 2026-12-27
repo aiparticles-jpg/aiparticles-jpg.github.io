@@ -9,6 +9,7 @@ on:
       - "js/**"
       - "tests/browser-startup-smoke.mjs"
       - "tests/browser-multitab-smoke.mjs"
+      - "tests/inbox-worker-entrypoints.test.mjs"
       - "tests/multitab-harness.html"
       - "tests/sharedworker-supabase-client-mock.mjs"
       - "tests/sharedworker-supabase-realtime-mock.mjs"
@@ -52,6 +53,8 @@ jobs:
           done
           cat /tmp/voicelink-http.log
           exit 1
+      - name: Verify Inbox Worker entrypoints and tab ownership rules
+        run: node --test tests/inbox-worker-entrypoints.test.mjs
       - name: Launch app and verify browser startup
         run: node tests/browser-startup-smoke.mjs
       - name: Verify DedicatedWorker fallback startup
