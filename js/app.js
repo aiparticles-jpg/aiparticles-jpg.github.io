@@ -1414,7 +1414,7 @@ async function startSupabaseInbox(){
     sharedInboxWorker=new Worker("./js/dedicatedworker-inbox-runtime.js?v=1",{type:"module"});
     sharedInboxPort=sharedInboxWorker;
    }else{
-    throw new Error("Этот браузер не поддерживает Worker.");
+    throw new Error("Этот браузер не поддерживает Worker. Старый UUID-транспорт отключён.");
    }
    sharedInboxTransportActive=true;
    sharedInboxPort.addEventListener("message",async event=>{
