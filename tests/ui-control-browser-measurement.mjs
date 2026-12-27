@@ -275,9 +275,9 @@ async function measure(name, browserType) {
     });
     const creationStatusSpacing = await page.locator("#more-contacts-invitation-status").evaluate(el => {
       const cs = getComputedStyle(el);
-      return { marginTop: cs.marginTop, marginBottom: cs.marginBottom };
+      return { marginTop: cs.marginTop, marginBottom: cs.marginBottom, stackGap: getComputedStyle(el.parentElement).rowGap };
     });
-    assert.deepEqual(creationStatusSpacing, { marginTop: "8px", marginBottom: "18px" }, name + ": invitation-creation feedback spacing");
+    assert.deepEqual(creationStatusSpacing, { marginTop: "0px", marginBottom: "0px", stackGap: "16px" }, name + ": shared action-stack spacing");
     await captureScreen("#more-contacts-screen", "invitation-creation-status");
 
     // Two real browser tabs race to save the same display name. Exactly one
