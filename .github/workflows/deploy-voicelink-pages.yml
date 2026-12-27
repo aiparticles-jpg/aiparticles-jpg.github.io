@@ -13,7 +13,6 @@ on:
       - "OneSignalSDKWorker.js"
       - ".well-known/**"
       - ".nojekyll"
-      - "share-test.html"
       - ".github/workflows/deploy-voicelink-pages.yml"
 
 permissions:
