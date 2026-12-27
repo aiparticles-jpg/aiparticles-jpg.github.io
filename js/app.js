@@ -2165,7 +2165,8 @@ els.moreContactsCreateInvite.addEventListener("click",handleCreateInvitationClic
 async function handleEnablePushClick(){
  if(!els.enablePush)return;
  if(("Notification" in window)&&Notification.permission==="denied"){
-  showAppNotice("Откройте настройки сайта в Chrome: нажмите значок слева от адреса → Разрешения → Уведомления → Разрешить. Затем вернитесь в VoiceLink и нажмите «Включить уведомления».");
+  els.pushPermissionHint.textContent="Разрешение заблокировано браузером. Чтобы включить уведомления, откройте меню значка слева от адреса сайта → Разрешения сайта → Уведомления → Разрешить. В Firefox Android это меню защиты/замка сайта; в Chrome — значок настроек сайта. После изменения вернитесь сюда: статус обновится автоматически.";
+  els.pushPermissionHint.classList.remove("hidden");
   return;
  }
  els.enablePush.disabled=true;
