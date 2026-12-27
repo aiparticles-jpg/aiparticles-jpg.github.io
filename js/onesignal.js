@@ -173,9 +173,22 @@ export async function getOneSignalPushDiagnostics() {
   const permission = "Notification" in window ? Notification.permission : "unsupported";
   const result = {
     permission,
+    permissionsApiState: "unavailable",
+    permissionsApiError: null,
+    origin: location.origin,
+    topLevel: window.top === window.self,
+    standalone: window.matchMedia?.("(display-mode: standalone)")?.matches === true,
     supported: "serviceWorker" in navigator && "PushManager" in window,
     optedIn: null
   };
+  if (navigator.permissions?.query) {
+    try {
+      const permissionStatus = await navigator.permissions.query({ name: "notifications" });
+      result.permissionsApiState = permissionStatus.state;
+    } catch (error) {
+      result.permissionsApiError = String(error?.name || "Error") + ": " + String(error?.message || error);
+    }
+  }
   try {
     const OneSignal = await initializeOneSignal();
     const subscription = OneSignal.User?.PushSubscription;
