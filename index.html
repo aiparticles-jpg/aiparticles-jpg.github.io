@@ -5,6 +5,21 @@
   <style>html.vl-positioning body{visibility:hidden}</style>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <script>
+    (() => {
+      const root = document.documentElement;
+      const viewport = window.visualViewport;
+      const syncViewportHeight = () => {
+        const height = viewport?.height || window.innerHeight;
+        if (height > 0) root.style.setProperty("--vl-app-viewport-height", height + "px");
+      };
+      syncViewportHeight();
+      window.addEventListener("resize", syncViewportHeight, { passive: true });
+      window.addEventListener("orientationchange", syncViewportHeight, { passive: true });
+      viewport?.addEventListener("resize", syncViewportHeight, { passive: true });
+      requestAnimationFrame(() => requestAnimationFrame(syncViewportHeight));
+    })();
+  </script>
   <meta name="theme-color" content="#101827">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="VoiceLink">
@@ -13,7 +28,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
   <meta name="description" content="Приватный голосовой звонок через WebRTC с TCP-резервом.">
   <title>Voice Link — голосовой звонок</title>
-  <link rel="stylesheet" href="./css/style.css?v=157">
+  <link rel="stylesheet" href="./css/style.css?v=158">
   <style>.more-contacts-option{width:100%;max-width:420px}</style>
   
 <style>
