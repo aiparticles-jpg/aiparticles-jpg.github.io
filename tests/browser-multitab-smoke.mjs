@@ -9,7 +9,7 @@ async function makeContext({ hideSharedWorker = true } = {}) {
   await context.addInitScript(({ hideSharedWorker }) => {
     if (hideSharedWorker) Object.defineProperty(window, "SharedWorker", { configurable: true, value: undefined });
   }, { hideSharedWorker });
-  await context.route("**/js/app.js?*", route => route.fulfill({
+  await context.route(/\\/js\\/app\\.js\\?/, route => route.fulfill({
     status: 200,
     contentType: "text/javascript",
     body: `
@@ -57,6 +57,21 @@ try {
     const next = await open(context);
     await next.waitForFunction(() => window.__voiceLinkAppStarted === 1);
     assert.equal(await next.evaluate(() => window.__voiceLinkAppStarted), 1);
+    await context.close();
+  }
+
+  // A browser that supports SharedWorker must still honor the lock when DedicatedWorker is forced.
+  {
+    const context = await makeContext({ hideSharedWorker: false });
+    const first = await open(context, "?worker=dedicated");
+    const sharedWorkerAvailable = await first.evaluate(() => typeof SharedWorker === "function");
+    if (sharedWorkerAvailable) {
+      await first.waitForFunction(() => window.__voiceLinkAppStarted === 1);
+      const second = await open(context, "?worker=dedicated");
+      await second.locator("#vl-startup-failure").waitFor({ state: "visible" });
+      assert.equal(await second.evaluate(() => window.__voiceLinkAppStarted || 0), 0,
+        "Forced DedicatedWorker must not bypass the lock when SharedWorker exists");
+    }
     await context.close();
   }
 
