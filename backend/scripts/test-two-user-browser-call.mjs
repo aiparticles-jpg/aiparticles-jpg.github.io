@@ -566,6 +566,7 @@ try {
   // A has not yet received B's encrypted contact-link message, so B's reverse
   // invitation is the first valid way for A to create this local contact.
   await userA.page.locator("#add-contact-fab").click();
+  await userA.page.locator("#more-contacts-add-by-invitation").click();
   await userA.page.locator("#contact-package").fill(reverseInviteUrl);
   await userA.page.locator("#contact-invitation-details").waitFor({ state: "visible", timeout: 15000 });
   await userA.page.locator("#contact-name").fill("CI User B");
@@ -595,6 +596,7 @@ try {
   // B now pastes A's already-redeemed invitation. Since this pair is already
   // saved locally, B must open its contact directly without showing the name form.
   await userB.page.locator("#add-contact-fab").click();
+  await userB.page.locator("#more-contacts-add-by-invitation").click();
   await userB.page.locator("#contact-package").fill(invitationUrl);
   await userB.page.locator("#contact-screen").waitFor({ state: "visible", timeout: 15000 });
   await userB.page.waitForFunction(() => document.querySelector("#add-contact-screen")?.classList.contains("hidden"), null, { timeout: 10000 });
@@ -936,6 +938,7 @@ try {
   );
   await userA.page.locator("#contact-screen-back").click();
   await userA.page.locator("#add-contact-fab").click();
+  await userA.page.locator("#more-contacts-add-by-invitation").click();
   await userA.page.locator("#contact-package").fill(repeatInvitationUrl);
   await userA.page.locator("#contact-screen").waitFor({ state: "visible", timeout: 15000 });
   assert.equal((await userA.page.locator("#contact-screen-name").textContent()).trim(),
