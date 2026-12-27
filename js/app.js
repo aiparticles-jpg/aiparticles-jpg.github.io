@@ -2107,7 +2107,7 @@ async function handleCreateInvitationClick(){
  }catch{copied=copyInviteFallback(currentInvitationShareContent)}
  els.shareInvite.disabled=!value||!currentInvitationShareContent||typeof navigator.share!=="function";
  const message=copied
-  ?"Приглашение скопировано."
+  ?"Ссылка скопирована."
   :"Не удалось скопировать автоматически. Используйте кнопку копирования или выделите ссылку вручную.";
  setInlineStatus(els.invitationScreenStatus,message+qrNote,!copied||!!qrNote);
 }
