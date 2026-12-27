@@ -39,8 +39,8 @@ assert.ok(urlField<urlError&&urlError<nameField&&nameField<nameError&&nameError<
 assert.ok(architecture.includes("first candidate")&&architecture.includes("Later links are ignored"),"architecture must document first-link selection");
 
 assert.ok(app.includes('setInlineStatus(statusElement,"Создаём приглашение…")'),"invitation creation status must use concise wording");
-assert.ok(css.includes(".ui-feedback:empty{min-height:10px;margin:0!important}")&&css.includes(".ui-feedback:not(:empty){min-height:0;margin:8px 0 9px!important}\n.ui-feedback-roomy:not(:empty){margin-bottom:18px!important}"),"all inline feedback must use one shared 8px/9px spacing rule when visible and add no gap when empty");
-assert.ok(css.includes(".action-stack{display:grid;gap:16px}")&&css.includes(".action-stack > .ui-feedback:empty{display:none}"),"button/status groups use shared grid spacing instead of local margins");
+assert.ok(css.includes(".ui-feedback:empty{min-height:10px;margin:0!important}")&&css.includes(".ui-feedback:not(:empty){min-height:0;margin:8px 0 9px!important}"),"all inline feedback must use one shared 8px/9px spacing rule when visible and add no gap when empty");
+assert.ok(css.includes(".action-stack{display:grid;gap:18px}")&&css.includes(".action-stack > .ui-feedback:empty{display:none}"),"button/status groups use shared grid spacing instead of local margins");
 for (const id of ["contact-package-status","more-contacts-invitation-status","invitation-screen-status"]) {
   const tag=html.match(new RegExp('<p id="'+id+'" class="([^"]+)"'));
   assert.ok(tag&&tag[1].split(/\s+/).includes("ui-feedback"),id+" must use the shared inline-feedback class");
