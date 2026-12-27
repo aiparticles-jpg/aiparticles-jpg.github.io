@@ -423,7 +423,9 @@
               innerWidth:window.innerWidth,innerHeight:window.innerHeight,outerWidth:window.outerWidth,outerHeight:window.outerHeight,
               documentClientWidth:document.documentElement.clientWidth,documentClientHeight:document.documentElement.clientHeight,
               documentScrollWidth:document.documentElement.scrollWidth,documentScrollHeight:document.documentElement.scrollHeight,
-              scrollX:round(window.scrollX),scrollY:round(window.scrollY),devicePixelRatio:window.devicePixelRatio,
+              scrollX:round(window.scrollX),scrollY:round(window.scrollY),
+              scrollingElement:document.scrollingElement?{tag:document.scrollingElement.tagName,id:document.scrollingElement.id||null,scrollTop:round(document.scrollingElement.scrollTop),scrollHeight:document.scrollingElement.scrollHeight,clientHeight:document.scrollingElement.clientHeight}:null,
+              htmlScrollTop:round(document.documentElement.scrollTop),bodyScrollTop:round(document.body?.scrollTop||0),devicePixelRatio:window.devicePixelRatio,
               visualViewport:vv?{width:round(vv.width),height:round(vv.height),offsetLeft:round(vv.offsetLeft),offsetTop:round(vv.offsetTop),pageLeft:round(vv.pageLeft),pageTop:round(vv.pageTop),scale:round(vv.scale)}:null,
               screen:{width:screen.width,height:screen.height,availWidth:screen.availWidth,availHeight:screen.availHeight,orientation:screen.orientation?.type||null,angle:screen.orientation?.angle??null},
               safeAreaBottom:safeArea?getComputedStyle(safeArea).paddingBottom:null,
@@ -466,18 +468,42 @@
           visualViewport.addEventListener("resize",()=>eventSnapshot("visual-viewport-resize"),{passive:true});
           visualViewport.addEventListener("scroll",()=>eventSnapshot("visual-viewport-scroll"),{passive:true});
         }
+        let gestureCaptured=false;
+        let touchMoveCaptured=false;
         document.addEventListener("touchstart",event=>{
-          if(!report.snapshots.some(s=>s.stage==="first-touch"))eventSnapshot("first-touch",{touches:event.touches?.length||0});
+          eventSnapshot("touch-start",{touches:event.touches?.length||0,changedTouches:event.changedTouches?.length||0});
+        },{passive:true});
+        document.addEventListener("touchmove",event=>{
+          if(touchMoveCaptured)return;
+          touchMoveCaptured=true;
+          const touch=event.changedTouches?.[0];
+          eventSnapshot("first-touch-move",{touches:event.touches?.length||0,x:round(touch?.clientX),y:round(touch?.clientY),scrollY:round(window.scrollY)});
+        },{passive:true});
+        const captureGestureEnd=(stage,event)=>{
+          if(gestureCaptured)return;
+          gestureCaptured=true;
+          const touch=event?.changedTouches?.[0];
+          const pointer=event?.pointerType?{pointerType:event.pointerType,pointerId:event.pointerId}:null;
+          const detail={touches:event?.touches?.length??null,x:round(touch?.clientX??event?.clientX),y:round(touch?.clientY??event?.clientY),pointer,scrollY:round(window.scrollY)};
+          eventSnapshot(stage,detail);
+          [100,300,700,1500].forEach(delay=>setTimeout(()=>eventSnapshot(stage+"-plus-"+delay+"ms",{...detail,delayMs:delay}),delay));
+        };
+        document.addEventListener("touchend",event=>captureGestureEnd("touch-end",event),{passive:true,once:true});
+        document.addEventListener("pointerup",event=>{
+          if(event.pointerType==="touch")captureGestureEnd("touch-pointer-up",event);
         },{passive:true,once:true});
         document.addEventListener("scroll",event=>{
           if(report.snapshots.some(s=>s.stage==="first-document-scroll"))return;
           const target=event.target;
           eventSnapshot("first-document-scroll",{
             target:target===document?"document":target?.id?("#"+target.id):target?.className||target?.tagName||"unknown",
-            targetScrollTop:round(target?.scrollTop||0),targetScrollHeight:target?.scrollHeight||null,targetClientHeight:target?.clientHeight||null
+            targetScrollTop:round(target?.scrollTop||0),targetScrollHeight:target?.scrollHeight||null,targetClientHeight:target?.clientHeight||null,
+            windowScrollY:round(window.scrollY),htmlScrollTop:round(document.documentElement.scrollTop),bodyScrollTop:round(document.body?.scrollTop||0)
           });
           requestAnimationFrame(()=>requestAnimationFrame(()=>eventSnapshot("after-first-scroll-2raf")));
         },{capture:true,passive:true});
+        document.addEventListener("scrollend",()=>eventSnapshot("document-scrollend"),{capture:true,passive:true});
+        window.addEventListener("scrollend",()=>eventSnapshot("window-scrollend"),{passive:true});
         if("PerformanceObserver" in window){
           try{
             const observer=new PerformanceObserver(list=>{
@@ -566,6 +592,6 @@
     })();
   </script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script type="module" src="./js/bootstrap.js?v=152"></script>
+  <script type="module" src="./js/bootstrap.js?v=153"></script>
 </body>
 </html>
