@@ -288,13 +288,13 @@ begin
   select * into v_first
   from public.submit_pairwise_message_v1(
     v_a_surrogate, 0,
-    jsonb_build_object('v', 2, 'data', 'a-to-b-1')
+    jsonb_build_object('v', 3, 'items', jsonb_build_array(jsonb_build_object('type', 'text', 'v', 1, 'data', repeat('A', 80))))
   );
 
   select * into v_duplicate
   from public.submit_pairwise_message_v1(
     v_a_surrogate, 0,
-    jsonb_build_object('v', 2, 'data', 'a-to-b-1')
+    jsonb_build_object('v', 3, 'items', jsonb_build_array(jsonb_build_object('type', 'text', 'v', 1, 'data', repeat('A', 80))))
   );
 
   if v_first.message_id <> v_duplicate.message_id
@@ -305,7 +305,7 @@ begin
   begin
     perform public.submit_pairwise_message_v1(
       v_a_surrogate, 0,
-      jsonb_build_object('v', 2, 'data', 'different-payload')
+      jsonb_build_object('v', 3, 'items', jsonb_build_array(jsonb_build_object('type', 'text', 'v', 1, 'data', repeat('B', 80))))
     );
     raise exception 'expected idempotency conflict was not raised';
   exception when sqlstate '23505' then
@@ -316,7 +316,7 @@ begin
   begin
     perform public.submit_pairwise_message_v1(
       v_a_surrogate, 2,
-      jsonb_build_object('v', 2, 'data', 'a-to-b-gap')
+      jsonb_build_object('v', 3, 'items', jsonb_build_array(jsonb_build_object('type', 'text', 'v', 1, 'data', repeat('A', 80))))
     );
     raise exception 'expected sender sequence gap was not raised';
   exception when sqlstate '22023' then
@@ -326,7 +326,7 @@ begin
   select * into v_second
   from public.submit_pairwise_message_v1(
     v_a_surrogate, 1,
-    jsonb_build_object('v', 2, 'data', 'a-to-b-2')
+    jsonb_build_object('v', 3, 'items', jsonb_build_array(jsonb_build_object('type', 'text', 'v', 1, 'data', repeat('A', 80))))
   );
 
   if v_second.inbox_seq <> v_first.inbox_seq + 1 then
@@ -351,7 +351,7 @@ begin
   begin
     perform public.submit_pairwise_message_v1(
       v_d_surrogate, 16777216,
-      jsonb_build_object('v', 2, 'data', 'invalid-initial-origin')
+      jsonb_build_object('v', 3, 'items', jsonb_build_array(jsonb_build_object('type', 'text', 'v', 1, 'data', repeat('A', 80))))
     );
     raise exception 'expected invalid initial sender origin was not raised';
   exception when sqlstate '22023' then
@@ -443,7 +443,7 @@ begin
   select * into v_reverse
   from public.submit_pairwise_message_v1(
     v_b_surrogate, 16777215,
-    jsonb_build_object('v', 2, 'data', 'b-to-a-1')
+    jsonb_build_object('v', 3, 'items', jsonb_build_array(jsonb_build_object('type', 'text', 'v', 1, 'data', repeat('A', 80))))
   );
 
   -- After a uint24 origin at the upper boundary, the stream continues at
@@ -451,7 +451,7 @@ begin
   select * into v_second
   from public.submit_pairwise_message_v1(
     v_b_surrogate, 16777216,
-    jsonb_build_object('v', 2, 'data', 'b-to-a-2')
+    jsonb_build_object('v', 3, 'items', jsonb_build_array(jsonb_build_object('type', 'text', 'v', 1, 'data', repeat('A', 80))))
   );
   if v_second.inbox_seq <> v_reverse.inbox_seq + 1 then
     raise exception 'reverse sender stream or recipient Inbox sequence did not increment';
@@ -490,7 +490,7 @@ begin
     perform set_config('request.jwt.claims', jsonb_build_object('sub', v_c, 'is_anonymous', true)::text, true);
     perform public.submit_pairwise_message_v1(
       v_a_surrogate, 0,
-      jsonb_build_object('v', 2, 'data', 'unauthorized')
+      jsonb_build_object('v', 3, 'items', jsonb_build_array(jsonb_build_object('type', 'text', 'v', 1, 'data', repeat('A', 80))))
     );
     raise exception 'unlinked C unexpectedly sent a pairwise message';
   exception when sqlstate 'P0002' then
@@ -672,13 +672,13 @@ begin
   select * into v_first
   from public.submit_pairwise_message_v1(
     v_a_surrogate, 0,
-    jsonb_build_object('v', 2, 'data', 'a-to-b-1')
+    jsonb_build_object('v', 3, 'items', jsonb_build_array(jsonb_build_object('type', 'text', 'v', 1, 'data', repeat('A', 80))))
   );
 
   select * into v_duplicate
   from public.submit_pairwise_message_v1(
     v_a_surrogate, 0,
-    jsonb_build_object('v', 2, 'data', 'a-to-b-1')
+    jsonb_build_object('v', 3, 'items', jsonb_build_array(jsonb_build_object('type', 'text', 'v', 1, 'data', repeat('A', 80))))
   );
 
   if v_first.message_id <> v_duplicate.message_id
@@ -689,7 +689,7 @@ begin
   begin
     perform public.submit_pairwise_message_v1(
       v_a_surrogate, 0,
-      jsonb_build_object('v', 2, 'data', 'different-payload')
+      jsonb_build_object('v', 3, 'items', jsonb_build_array(jsonb_build_object('type', 'text', 'v', 1, 'data', repeat('B', 80))))
     );
     raise exception 'expected idempotency conflict was not raised';
   exception when sqlstate '23505' then
@@ -700,7 +700,7 @@ begin
   begin
     perform public.submit_pairwise_message_v1(
       v_a_surrogate, 2,
-      jsonb_build_object('v', 2, 'data', 'a-to-b-gap')
+      jsonb_build_object('v', 3, 'items', jsonb_build_array(jsonb_build_object('type', 'text', 'v', 1, 'data', repeat('A', 80))))
     );
     raise exception 'expected sender sequence gap was not raised';
   exception when sqlstate '22023' then
@@ -710,7 +710,7 @@ begin
   select * into v_second
   from public.submit_pairwise_message_v1(
     v_a_surrogate, 1,
-    jsonb_build_object('v', 2, 'data', 'a-to-b-2')
+    jsonb_build_object('v', 3, 'items', jsonb_build_array(jsonb_build_object('type', 'text', 'v', 1, 'data', repeat('A', 80))))
   );
 
   if v_second.inbox_seq <> v_first.inbox_seq + 1 then
@@ -729,7 +729,7 @@ begin
   begin
     perform public.submit_pairwise_message_v1(
       v_d_surrogate, 16777216,
-      jsonb_build_object('v', 2, 'data', 'invalid-initial-origin')
+      jsonb_build_object('v', 3, 'items', jsonb_build_array(jsonb_build_object('type', 'text', 'v', 1, 'data', repeat('A', 80))))
     );
     raise exception 'expected invalid initial sender origin was not raised';
   exception when sqlstate '22023' then
@@ -821,7 +821,7 @@ begin
   select * into v_reverse
   from public.submit_pairwise_message_v1(
     v_b_surrogate, 16777215,
-    jsonb_build_object('v', 2, 'data', 'b-to-a-1')
+    jsonb_build_object('v', 3, 'items', jsonb_build_array(jsonb_build_object('type', 'text', 'v', 1, 'data', repeat('A', 80))))
   );
 
   -- After a uint24 origin at the upper boundary, the stream continues at
@@ -829,7 +829,7 @@ begin
   select * into v_second
   from public.submit_pairwise_message_v1(
     v_b_surrogate, 16777216,
-    jsonb_build_object('v', 2, 'data', 'b-to-a-2')
+    jsonb_build_object('v', 3, 'items', jsonb_build_array(jsonb_build_object('type', 'text', 'v', 1, 'data', repeat('A', 80))))
   );
   if v_second.inbox_seq <> v_reverse.inbox_seq + 1 then
     raise exception 'reverse sender stream or recipient Inbox sequence did not increment';
@@ -868,7 +868,7 @@ begin
     perform set_config('request.jwt.claims', jsonb_build_object('sub', v_c, 'is_anonymous', true)::text, true);
     perform public.submit_pairwise_message_v1(
       v_a_surrogate, 0,
-      jsonb_build_object('v', 2, 'data', 'unauthorized')
+      jsonb_build_object('v', 3, 'items', jsonb_build_array(jsonb_build_object('type', 'text', 'v', 1, 'data', repeat('A', 80))))
     );
     raise exception 'unlinked C unexpectedly sent a pairwise message';
   exception when sqlstate 'P0002' then
@@ -1063,13 +1063,13 @@ begin
   select * into v_first
   from public.submit_pairwise_message_v1(
     v_a_surrogate, 0,
-    jsonb_build_object('v', 2, 'data', 'a-to-b-1')
+    jsonb_build_object('v', 3, 'items', jsonb_build_array(jsonb_build_object('type', 'text', 'v', 1, 'data', repeat('A', 80))))
   );
 
   select * into v_duplicate
   from public.submit_pairwise_message_v1(
     v_a_surrogate, 0,
-    jsonb_build_object('v', 2, 'data', 'a-to-b-1')
+    jsonb_build_object('v', 3, 'items', jsonb_build_array(jsonb_build_object('type', 'text', 'v', 1, 'data', repeat('A', 80))))
   );
 
   if v_first.message_id <> v_duplicate.message_id
@@ -1080,7 +1080,7 @@ begin
   begin
     perform public.submit_pairwise_message_v1(
       v_a_surrogate, 0,
-      jsonb_build_object('v', 2, 'data', 'different-payload')
+      jsonb_build_object('v', 3, 'items', jsonb_build_array(jsonb_build_object('type', 'text', 'v', 1, 'data', repeat('B', 80))))
     );
     raise exception 'expected idempotency conflict was not raised';
   exception when sqlstate '23505' then
@@ -1091,7 +1091,7 @@ begin
   begin
     perform public.submit_pairwise_message_v1(
       v_a_surrogate, 2,
-      jsonb_build_object('v', 2, 'data', 'a-to-b-gap')
+      jsonb_build_object('v', 3, 'items', jsonb_build_array(jsonb_build_object('type', 'text', 'v', 1, 'data', repeat('A', 80))))
     );
     raise exception 'expected sender sequence gap was not raised';
   exception when sqlstate '22023' then
@@ -1101,7 +1101,7 @@ begin
   select * into v_second
   from public.submit_pairwise_message_v1(
     v_a_surrogate, 1,
-    jsonb_build_object('v', 2, 'data', 'a-to-b-2')
+    jsonb_build_object('v', 3, 'items', jsonb_build_array(jsonb_build_object('type', 'text', 'v', 1, 'data', repeat('A', 80))))
   );
 
   if v_second.inbox_seq <> v_first.inbox_seq + 1 then
@@ -1120,7 +1120,7 @@ begin
   begin
     perform public.submit_pairwise_message_v1(
       v_d_surrogate, 16777216,
-      jsonb_build_object('v', 2, 'data', 'invalid-initial-origin')
+      jsonb_build_object('v', 3, 'items', jsonb_build_array(jsonb_build_object('type', 'text', 'v', 1, 'data', repeat('A', 80))))
     );
     raise exception 'expected invalid initial sender origin was not raised';
   exception when sqlstate '22023' then
@@ -1212,7 +1212,7 @@ begin
   select * into v_reverse
   from public.submit_pairwise_message_v1(
     v_b_surrogate, 16777215,
-    jsonb_build_object('v', 2, 'data', 'b-to-a-1')
+    jsonb_build_object('v', 3, 'items', jsonb_build_array(jsonb_build_object('type', 'text', 'v', 1, 'data', repeat('A', 80))))
   );
 
   -- After a uint24 origin at the upper boundary, the stream continues at
@@ -1220,7 +1220,7 @@ begin
   select * into v_second
   from public.submit_pairwise_message_v1(
     v_b_surrogate, 16777216,
-    jsonb_build_object('v', 2, 'data', 'b-to-a-2')
+    jsonb_build_object('v', 3, 'items', jsonb_build_array(jsonb_build_object('type', 'text', 'v', 1, 'data', repeat('A', 80))))
   );
   if v_second.inbox_seq <> v_reverse.inbox_seq + 1 then
     raise exception 'reverse sender stream or recipient Inbox sequence did not increment';
@@ -1259,7 +1259,7 @@ begin
     perform set_config('request.jwt.claims', jsonb_build_object('sub', v_c, 'is_anonymous', true)::text, true);
     perform public.submit_pairwise_message_v1(
       v_a_surrogate, 0,
-      jsonb_build_object('v', 2, 'data', 'unauthorized')
+      jsonb_build_object('v', 3, 'items', jsonb_build_array(jsonb_build_object('type', 'text', 'v', 1, 'data', repeat('A', 80))))
     );
     raise exception 'unlinked C unexpectedly sent a pairwise message';
   exception when sqlstate 'P0002' then
