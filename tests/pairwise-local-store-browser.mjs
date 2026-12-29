@@ -228,17 +228,18 @@ try{
     retryRotationSecretAfterAck=afterAcceptedRotation.current_outgoing_secret;
     const rebuiltEnvelope=retryRotationEnvelopes[1];
     const rebuiltSenderSeq=retryRotationSenderSeqs[1];
-    const rebuiltHeader=await rotationEnvelope.decryptPairwiseRotationHeaderV2({
+    const rebuiltHeader=await rotationEnvelope.decryptPairwiseRotationHeaderV3({
       symmetricKey:retryRotationSecret,localIsCanonicalA:false,
-      senderSeq:rebuiltSenderSeq,envelope:rebuiltEnvelope
+      senderSeq:rebuiltSenderSeq,item:rebuiltEnvelope.items[0]
     });
     const rebuiltSecret=await rotationKeys.unwrapPairwiseRotationKey(
       retryRotationPeer.privateKey,rebuiltHeader.wrapped_symmetric_key
     );
-    retryRotationMessage=await rotationEnvelope.decryptPairwiseRotationBodyV2({
+    retryRotationMessage=(await rotationEnvelope.decryptPairwisePayloadItemsV3({
       symmetricKey:rebuiltSecret,localIsCanonicalA:false,
-      senderSeq:rebuiltSenderSeq,envelope:rebuiltEnvelope
-    });
+      senderSeq:rebuiltSenderSeq,envelope:rebuiltEnvelope,
+      rotationCiphertext:rebuiltEnvelope.items[0].data
+    })).message;
     retryRotationSecretAfterAck=rebuiltSecret;
     retryRotationFinalSecretMatches=rebuiltSecret===afterAcceptedRotation.current_outgoing_secret;
   } finally {
