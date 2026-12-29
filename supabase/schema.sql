@@ -459,7 +459,7 @@ begin
     raise exception 'invalid_sender_sequence' using errcode = '22023';
   end if;
   if p_payload is null or jsonb_typeof(p_payload) <> 'object' or octet_length(p_payload::text) > 65536
-     or p_payload->>'v' <> '3' or jsonb_typeof(p_payload->'items') <> 'array'
+     or p_payload->>'v' is distinct from '3' or jsonb_typeof(p_payload->'items') is distinct from 'array'
      or (p_payload - 'v' - 'items') <> '{}'::jsonb
      or p_payload ?| array['sender_id','recipient_id','from','to','user_id','peer_id','subscription_id','recipient_subscription_id'] then
     raise exception 'invalid_pairwise_envelope' using errcode = '22023';
@@ -485,9 +485,9 @@ begin
   v_item_index := 0;
   for v_item in select value from jsonb_array_elements(p_payload->'items') loop
     v_item_index := v_item_index + 1;
-    if jsonb_typeof(v_item) <> 'object'
+    if jsonb_typeof(v_item) is distinct from 'object'
        or (v_item - 'type' - 'v' - 'data') <> '{}'::jsonb
-       or jsonb_typeof(v_item->'type') <> 'string'
+       or jsonb_typeof(v_item->'type') is distinct from 'string'
        or (v_item->>'type') !~ '^[A-Za-z][A-Za-z0-9_]{0,63}
   select
     case when p.user_a = v_sender_id then p.user_b else p.user_a end as peer_id,
@@ -757,9 +757,9 @@ grant execute on function public.delete_pairwise_contact_v1(text) to authenticat
 revoke all on function public.submit_pairwise_message_v1(text, bigint, jsonb) from public, anon, authenticated, service_role;
 grant execute on function public.submit_pairwise_message_v1(text, bigint, jsonb) to authenticated;
 
-       or jsonb_typeof(v_item->'v') <> 'number'
+       or jsonb_typeof(v_item->'v') is distinct from 'number'
        or v_item->>'v' <> '1'
-       or jsonb_typeof(v_item->'data') <> 'string'
+       or jsonb_typeof(v_item->'data') is distinct from 'string'
        or (v_item->>'data') !~ '^[A-Za-z0-9_-]{40,60000}
   select
     case when p.user_a = v_sender_id then p.user_b else p.user_a end as peer_id,
