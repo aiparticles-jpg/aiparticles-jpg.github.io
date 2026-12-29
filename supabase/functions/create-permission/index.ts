@@ -22,7 +22,7 @@ Deno.serve(async req=>{
  const {data:{user},error:userError}=await userClient.auth.getUser();
  if(userError||!user||user.is_anonymous!==true)return json({ok:false,error:"anonymous_authentication_required"},401);
  let body:any;try{body=await req.json()}catch{return json({ok:false,error:"invalid_json"},400)}
- if(body?.permission_name!=="push_permission"||!surrogate.test(body?.contact_surrogate)||body.sender_user_id!==undefined||body.encrypted_push_target!==undefined)
+ if(!body||typeof body!=="object"||Array.isArray(body)||Object.keys(body).sort().join(",")!=="contact_surrogate,permission_name,signed_encrypted_push_target"||body.permission_name!=="push_permission"||!surrogate.test(body.contact_surrogate))
   return json({ok:false,error:"invalid_permission_request"},400);
  const encrypted=await verifyTarget(body.signed_encrypted_push_target,user.id);
  if(!encrypted)return json({ok:false,error:"invalid_signed_encrypted_push_target"},400);
