@@ -100,6 +100,30 @@ assert.equal(JSON.stringify(calls[1].args.body).includes(invitation.invitation_i
 assert.equal(JSON.stringify(url).includes(invitation.creator_key_material.compactPublicKey), false);
 assert.equal(JSON.stringify(redeemed).includes("user_id"), false);
 
+const existingPairWithoutLocalContactCalls = [];
+const existingPairWithoutLocalContactSupabase = { functions: { invoke: async (name, args) => {
+  existingPairWithoutLocalContactCalls.push({ name, args });
+  if (args.body.preview === true) return { data: { ok: true, contact_surrogate: null }, error: null };
+  return { data: { ok: true, contact_surrogate: "fedcba9876543210",
+    local_is_canonical_a: true, pair_created: false, permission_ciphertext: null,
+    creator_public_key: "C".repeat(342) }, error: null };
+} } };
+const recovered = await resolveRedeemedPairwiseContact(
+  existingPairWithoutLocalContactSupabase, invitation, "Recovered contact", [], null
+);
+assert.equal(recovered.contact_surrogate, "fedcba9876543210");
+assert.deepEqual(recovered.invitation_hashes, [await hashPairwiseInvitationId(invitation.invitation_id)]);
+assert.equal(recovered.local_is_canonical_a, true);
+assert.equal(recovered.current_outgoing_secret, invitation.invitation_id);
+assert.deepEqual(recovered.peer_proposed_keys, [invitation.invitation_id]);
+assert.equal(recovered.peer_rsa_public_key, "C".repeat(342));
+assert.equal(recovered.outgoing_rotation_required, true);
+assert.equal(recovered.pair_created, undefined);
+assert.equal(recovered.permission_ciphertext, undefined);
+assert.equal(recovered.display_name, "Recovered contact");
+assert.equal(existingPairWithoutLocalContactCalls.length, 2);
+assert.equal(existingPairWithoutLocalContactCalls[1].name, "redeem-pairwise-invitation");
+
 const dedupeCalls = [];
 const dedupeSupabase = { functions: { invoke: async (name, args) => {
   dedupeCalls.push({ name, args });
