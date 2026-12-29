@@ -175,18 +175,6 @@ try {
     // Push is optional for invitation creation. Keep the real app, Supabase Auth,
     // Edge Functions, invitation resolver, and IndexedDB; isolate only OneSignal
     // so its external refresh-user operation cannot stall this protocol scenario.
-    if (label === "creator") {
-      await page.route("**/js/onesignal.js*", route => route.fulfill({
-        status: 200,
-        contentType: "text/javascript; charset=utf-8",
-        body: `export async function loginOneSignalUser(){return true;}
-  export async function getOneSignalPushDiagnostics(){return {permission:"denied",optedIn:false};}
-  export async function getOneSignalSubscriptionId(){return null;}
-  export async function prepareOneSignalPushSubscription(){return true;}
-  export async function enableOneSignalPush(){return false;}`
-      }));
-  
-    }
     await page.route("**/js/pairwise-invitation-flow-v2.mjs*", route =>
       route.fulfill({ status: 200, contentType: "text/javascript; charset=utf-8", body: baselineInvitationFlow }));
     page.on("pageerror", error => record(label, { type: "pageerror", message: error.message }));
@@ -209,6 +197,14 @@ try {
 
   await Promise.all([creator.goto(baseURL, { waitUntil: "domcontentloaded" }), recipient.goto(baseURL, { waitUntil: "domcontentloaded" })]);
   await Promise.all([ready(creator), ready(recipient)]);
+  for (const [label, page] of [["creator", creator], ["recipient", recipient]]) {
+    const permission = await page.evaluate(async () => {
+      const notification = typeof Notification === "undefined" ? "unsupported" : Notification.permission;
+      const api = await navigator.permissions.query({ name: "notifications" }).then(value => value.state).catch(() => "unavailable");
+      return { notification, permissionsApi: api };
+    });
+    record(label, { type: "notification-permission", ...permission });
+  }
 
   // Recreate the diagnostic starting state: Chrome keeps two real contacts and
   // eight issued invitations; Firefox starts with an empty profile and creates the
