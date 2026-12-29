@@ -729,7 +729,7 @@ export async function fetchPairwiseInboxV2(supabase, contacts, afterInboxSeq = "
       const permission = row.payload.push_permission_ciphertext;
       if (permission !== undefined &&
           (typeof permission !== "string" ||
-           !/^v2\.push_permission\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{86}$/.test(permission))) {
+           !/^v2(?:\.push_permission)?\.[A-Za-z0-9_-]{1,8192}\.[A-Za-z0-9_-]{86}$/.test(permission))) {
         throw new Error("Malformed legacy Pairwise push permission.");
       }
       payload = Object.freeze({ ...legacy, ...(permission ? { push_permission_ciphertext: permission } : {}) });
