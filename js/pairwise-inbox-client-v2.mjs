@@ -13,7 +13,7 @@ import {
   addPairwiseConversationEvent,
   updatePairwiseConversationDeliveryStatus,
   markPairwisePushBootstrapSent
-} from "./local-store.js?v=88";
+} from "./local-store.js?v=89";
 import {
   encryptPairwiseRotationEnvelopeV2,
   decryptPairwiseRotationHeaderV2,
@@ -62,44 +62,20 @@ function decimal(value, label, allowZero = false, allowMinusOne = false) {
   return text;
 }
 
-async function submitEnvelope(supabase, contact, senderSeq, envelope, pushBootstrap = null) {
-  let data, error;
-  if (pushBootstrap?.signedEncryptedPushTarget) {
-    if (typeof supabase?.functions?.invoke !== "function" ||
-        typeof pushBootstrap.accessToken !== "string" || pushBootstrap.accessToken.length < 20) {
-      throw new Error("Trusted pairwise message Edge Function is not available.");
-    }
-    ({ data, error } = await supabase.functions.invoke("submit-pairwise-message", {
-      body: {
-        contact_surrogate: contact.contact_surrogate,
-        sender_seq: senderSeq,
-        payload: envelope,
-        signed_encrypted_push_target: pushBootstrap.signedEncryptedPushTarget
-      },
-      headers: { Authorization: "Bearer " + pushBootstrap.accessToken }
-    }));
-    if (!error && data?.ok !== true) throw new Error(data?.error || "pairwise_message_submit_failed");
-    if (!error) data = { message_id: data.message_id, inbox_seq: data.inbox_seq, created_at: data.created_at };
-  } else {
-    ({ data, error } = await supabase.rpc("submit_pairwise_message_v1", {
-      p_contact_surrogate: contact.contact_surrogate,
-      p_sender_seq: senderSeq,
-      p_payload: envelope
-    }));
-  }
-  if (error) throw error;
-  const row = Array.isArray(data) ? data[0] : data;
-  if (!row || row.message_id == null || row.inbox_seq == null ||
-      typeof row.created_at !== "string" || Number.isNaN(Date.parse(row.created_at))) {
-    const failure = new Error("Invalid pairwise submit acknowledgement.");
-    failure.pairwiseSubmitAmbiguous = true;
+async function submitEnvelope(supabase, contact, senderSeq, envelope) {
+  const { data, error } = await supabase.rpc("submit_pairwise_message_v1", {
+    p_contact_surrogate: contact.contact_surrogate, p_sender_seq: senderSeq, p_payload: envelope
+  });
+  if (error) {
+    const failure = error instanceof Error ? error : new Error(String(error?.message || "pairwise_message_submit_failed"));
+    failure.pairwiseSubmitAmbiguous = classifyPairwiseSubmitError(error) === "ambiguous";
     throw failure;
   }
-  return Object.freeze({
-    message_id: String(row.message_id),
-    inbox_seq: decimal(row.inbox_seq, "Inbox sequence", true),
-    created_at: row.created_at
-  });
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row || row.message_id == null || row.inbox_seq == null || typeof row.created_at !== "string" || Number.isNaN(Date.parse(row.created_at))) {
+    const failure = new Error("Invalid pairwise submit acknowledgement."); failure.pairwiseSubmitAmbiguous = true; throw failure;
+  }
+  return Object.freeze({ message_id: String(row.message_id), inbox_seq: decimal(row.inbox_seq, "Inbox sequence", true), created_at: row.created_at });
 }
 
 /** Encrypt and submit through the surrogate-only server RPC (non-durable convenience path). */
@@ -163,7 +139,7 @@ const rotationPreparationByContact = new Map();
 
 const PAIRWISE_OUTGOING_ROTATION_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
-async function preparePairwiseOutboxEnvelope(contact, queued) {
+async function preparePairwiseOutboxEnvelope(contact, queued, preparePermission = null) {
   if (queued.status !== "preparing") return queued;
   if (!queued.body || typeof queued.body !== "object") {
     throw new Error("pairwise_outbox_preparing_body_missing");
@@ -273,7 +249,12 @@ async function preparePairwiseOutboxEnvelope(contact, queued) {
         rotation: rotating, sender_seq: String(queued.sender_seq)
       }));
     } catch {}
-    return savePairwiseOutboxEnvelope(queued.id, envelope);
+    let payload = envelope;
+    if (typeof preparePermission === "function") {
+      const permissionCiphertext = await preparePermission();
+      if (typeof permissionCiphertext === "string" && permissionCiphertext) payload = { ...envelope, push_permission_ciphertext: permissionCiphertext };
+    }
+    return savePairwiseOutboxEnvelope(queued.id, payload);
   });
   const settled = operation.finally(() => {
     if (rotationPreparationByContact.get(contactId) === settled) {
@@ -287,7 +268,7 @@ async function preparePairwiseOutboxEnvelope(contact, queued) {
 
 /** Send the head item only. Its exact ciphertext, sender_seq and optional push
  * target are persisted before the request and reused unchanged after ambiguity. */
-export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queuedInput, pushBootstrap = null, isContactBeingDeleted = () => false) {
+export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queuedInput, isContactBeingDeleted = () => false) {
   validateRpcClient(supabase);
   const contact = validateContactAddress(contactInput);
   if (!queuedInput || typeof queuedInput !== "object" ||
@@ -306,18 +287,9 @@ export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queu
   if (!queued.payload || queued.payload.v !== 2 || typeof queued.payload.data !== "string") {
     throw new Error("pairwise_outbox_sending_envelope_missing");
   }
-  const storedTarget = typeof queued.signed_encrypted_push_target === "string"
-    ? queued.signed_encrypted_push_target : null;
   let acknowledgement;
-  try {
-    acknowledgement = await submitEnvelope(
-      supabase, contact, senderSeq, queued.payload,
-      storedTarget ? { signedEncryptedPushTarget: storedTarget, accessToken: pushBootstrap?.accessToken } : null
-    );
-  } catch (error) {
-    error.pairwiseSubmitAmbiguous = classifyPairwiseSubmitError(error) === "ambiguous";
-    throw error;
-  }
+  try { acknowledgement = await submitEnvelope(supabase, contact, senderSeq, queued.payload); }
+  catch (error) { error.pairwiseSubmitAmbiguous = classifyPairwiseSubmitError(error) === "ambiguous"; throw error; }
   try {
     if (!isContactBeingDeleted() && typeof queued.payload.rotation === "string") {
       const latestContact = await getPairwiseContact(contact.contact_surrogate);
@@ -333,7 +305,7 @@ export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queu
       }
     }
     if (!isContactBeingDeleted()) {
-      if (storedTarget) await markPairwisePushBootstrapSent(contact.contact_surrogate);
+      if (typeof queued.payload.push_permission_ciphertext === "string") await markPairwisePushBootstrapSent(contact.contact_surrogate);
       if (queued.type === "text" && typeof queued.message_id === "string") {
         await updatePairwiseConversationDeliveryStatus(
           contact.contact_surrogate, queued.message_id, "sent", acknowledgement.created_at
@@ -428,16 +400,22 @@ export async function retryPairwiseOutboxMessagesV2(supabase, contactInput, requ
         // Message assembly decides whether this real outgoing message carries
         // a rotation. The resulting key state and exact envelope are durable
         // before the separate immutable sending boundary.
-        sendRecord = await preparePairwiseOutboxEnvelope(sendContact, sendRecord);
-        let signedEncryptedPushTarget = null;
-        if (!bootstrapSent && typeof requestPushTarget === "function") {
-          signedEncryptedPushTarget = await requestPushTarget();
-        }
+        sendRecord = await preparePairwiseOutboxEnvelope(sendContact, sendRecord, async () => {
+          if (bootstrapSent || typeof requestPushTarget !== "function") return null;
+          const signedEncryptedPushTarget = await requestPushTarget();
+          if (typeof signedEncryptedPushTarget !== "string" || !signedEncryptedPushTarget) return null;
+          if (typeof supabase?.functions?.invoke !== "function" || typeof accessTokenValue !== "string" || accessTokenValue.length < 20)
+            throw new Error("Permission creation Edge Function is not available.");
+          const { data, error } = await supabase.functions.invoke("create-permission", {
+            body: { permission_name: "push_permission", contact_surrogate: contact.contact_surrogate, signed_encrypted_push_target: signedEncryptedPushTarget },
+            headers: { Authorization: "Bearer " + accessTokenValue }
+          });
+          if (error) throw error;
+          if (data?.ok !== true) throw new Error(data?.error || "push_permission_creation_failed");
+          return data.permission_ciphertext ?? null;
+        });
         if (!isSubscribed()) break;
-        sendRecord = await markPairwiseOutboxSending(
-          sendRecord.id,
-          typeof signedEncryptedPushTarget === "string" ? signedEncryptedPushTarget : null
-        );
+        sendRecord = await markPairwiseOutboxSending(sendRecord.id);
       } catch (error) {
         results.push({
           id: record.id,
@@ -452,11 +430,8 @@ export async function retryPairwiseOutboxMessagesV2(supabase, contactInput, requ
     }
     if (!isSubscribed()) break;
     try {
-      const acknowledgement = await submitPairwiseOutboxMessageV2(
-        supabase, sendContact, sendRecord, { accessToken: accessTokenValue },
-        isContactBeingDeleted
-      );
-      if (sendRecord.signed_encrypted_push_target) bootstrapSent = true;
+      const acknowledgement = await submitPairwiseOutboxMessageV2(supabase, sendContact, sendRecord, isContactBeingDeleted);
+      if (typeof sendRecord.payload?.push_permission_ciphertext === "string") bootstrapSent = true;
       results.push({ id: record.id, status: "sent", acknowledgement });
     } catch (error) {
       const ambiguous = error?.pairwiseSubmitAmbiguous === true;

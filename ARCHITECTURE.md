@@ -50,6 +50,15 @@ The active local database is `voicelink-local-pairwise-v2`. Startup does not mig
 - Both entrypoints use the same Auth handoff, message protocol, Inbox recovery, Outbox, delivery receipts, key handling, and call signaling. DedicatedWorker changes only the worker lifetime and single-tab ownership; it does not introduce another transport or server protocol.
 - On a fresh installation, the first normal local-store access creates the current Pairwise v2 IndexedDB schema. The Inbox runtime opens that database read/write but deliberately aborts if it would need to create or upgrade it. There is no import of a retired database, no local-data migration, and no SQL/Edge Function migration in this worker compatibility change.
 
+### Permission creation and durable message preparation
+
+- The `create-permission` Edge Function creates only permissions that the authenticated caller issues to a peer. Its public contract accepts `permission_name` (currently `push_permission`), `contact_surrogate`, and the caller's `signed_encrypted_push_target`. It resolves the peer and recipient-side surrogate through the existing resolver and returns the signed permission ciphertext. It has no recipient-direction selector or service-role/internal mode.
+- For a normal outgoing message, the SharedWorker prepares the encrypted Pairwise envelope, obtains this device's signed encrypted push target, and calls `create-permission`. The returned permission ciphertext is added to the same Outbox payload before the item crosses the immutable `preparing → sending` boundary.
+- The final payload, including any `push_permission_ciphertext`, is persisted in the existing IndexedDB Outbox record. An ambiguous send retries that exact payload; a definitive rejection returns the item to preparation and permits a fresh permission to be prepared with the new envelope.
+- Message submission performs no permission creation or signing. It sends the already prepared payload through the existing `submit_pairwise_message_v1` RPC.
+- The permission included in an invitation payload was issued by the inviter to the redeemer. Its private handling remains inside `redeem-pairwise-invitation`, which signs it for the authenticated redeemer using the redeemer-side surrogate. It is never passed to `create-permission` and is never created by the redeemer's browser.
+- `create-permission` signs only caller-issued permissions. `redeem-pairwise-invitation` separately signs the peer-issued permission it receives. No database tables, columns, SQL functions, RPCs, or migrations are added.
+
 ### Database function scope and push-key ownership
 
 - Invitation creation is performed by the service-only SQL RPC `create_pairwise_invitation_with_payload_v1(uuid, text, jsonb)`. The browser creates the raw 256-bit invitation bootstrap key and its SHA-256 hash; the Edge Function passes only the lowercase 64-character hash to SQL. SQL decodes that hash into the 32-byte `token_hash` primary key and stores the payload. SQL does not generate, receive, or return the raw invitation bootstrap key.
