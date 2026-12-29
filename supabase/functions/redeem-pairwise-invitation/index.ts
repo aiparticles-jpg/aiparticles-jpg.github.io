@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { signPairwisePushPermission } from "../_shared/push-permission.ts";
+
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const surrogate=/^[0-9a-f]{16}$/;
 const corsHeaders={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Vary":"Origin"};
@@ -61,10 +61,10 @@ Deno.serve(async req=>{
  let permissionCiphertext:string|null=null;
  if(row.pair_created&&encryptedPushTarget!==null){
   try{
-   permissionCiphertext=await signPairwisePushPermission(encryptedPushTarget,row.redeemer_surrogate_for_owner,user.id);
-  }catch{
-   // Contact redemption is independent of optional push permission issuance.
-  }
+   const permissionResponse=await fetch(url+"/functions/v1/create-permission",{method:"POST",headers:{"Authorization":"Bearer "+service,"apikey":anon,"Content-Type":"application/json"},body:JSON.stringify({permission_name:"push_permission",contact_surrogate:row.contact_surrogate,encrypted_push_target:encryptedPushTarget,sender_user_id:user.id})});
+   const permissionResult=await permissionResponse.json();
+   if(permissionResponse.ok&&permissionResult?.ok===true&&typeof permissionResult.permission_ciphertext==="string")permissionCiphertext=permissionResult.permission_ciphertext;
+  }catch{}
  }
  return json({ok:true,contact_surrogate:row.contact_surrogate,local_is_canonical_a:row.local_is_canonical_a,pair_created:row.pair_created,permission_ciphertext:permissionCiphertext,creator_public_key:redeemedPayload.creator_public_key});
 });
