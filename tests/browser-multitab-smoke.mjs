@@ -47,7 +47,7 @@ try {
     const inviteUrl = "https://aiparticles-jpg.github.io/#invitation=test-invitation";
     const inviteTab = await open(context, "#invitation=test-invitation");
     await inviteTab.locator("#vl-startup-failure").waitFor({ state: "visible" });
-    assert.equal(await inviteTab.locator("#vl-startup-failure h1").innerText(), "Приглашение передано");
+    assert.equal(await inviteTab.locator("#vl-startup-failure h1").innerText(), "VoiceLink уже открыт");
     await first.waitForFunction(() => !!window.__receivedInvitationUrl);
     assert.equal(await first.evaluate(() => window.__receivedInvitationUrl), new URL("#invitation=test-invitation", baseURL).href);
     assert.equal(await inviteTab.evaluate(() => window.__voiceLinkAppStarted || 0), 0);
