@@ -18,8 +18,7 @@ export async function runPairwiseContactImportStep(phase,operation,log=()=>{}){
   const status=Number.isFinite(Number(rawStatus))?String(Number(rawStatus)):"",cause=safeDiagnosticValue(error?.cause?.message||"");
   const stack=safeStack(error);
   if(error&&typeof error==="object"){try{Object.defineProperty(error,"contactImportPhase",{value:phase,configurable:true})}catch{}}
-  emit(log,"[contact import] phase="+phase+" failed; error_name="+name+"; error_message="+message+
-   "; error_code="+code+"; http_status="+status+(cause?"; cause="+cause:"")+(stack?"; stack="+stack:"")+".");
+  emit(log,"[contact import] phase="+phase+" failed; error_name="+name+"; error_message="+message+"; error_code="+code+"; http_status="+status+(cause?"; cause="+cause:"")+(stack?"; stack="+stack:"")+".");
   throw error;
  }
 }
