@@ -17,9 +17,26 @@ async function ready(page) {
 async function createInvitation(page, name) {
   if (await page.locator("#invitation-screen").isVisible().catch(() => false)) {
     await page.locator("#invitation-screen-back").click();
-    await page.locator("#more-contacts-screen").waitFor({ state: "visible", timeout });
-  } else {
+    await page.locator("#invitation-screen").waitFor({ state: "hidden", timeout });
+  }
+  if (!(await page.locator("#more-contacts-screen").isVisible().catch(() => false))) {
+    const beforeOpen = await page.evaluate(() => Object.fromEntries(
+      ["contact-screen","contact-delete-screen","contact-edit-screen","invitation-screen","more-contacts-screen","add-by-invitation-screen","add-contact-screen"]
+        .map(id => [id, document.getElementById(id)?.className ?? "missing"])
+    ));
+    if (!await page.locator("#add-contact-fab").isVisible().catch(() => false)) {
+      throw new Error("Add-contact button is not visible before opening invite flow: " + JSON.stringify(beforeOpen));
+    }
     await page.locator("#add-contact-fab").click();
+    try {
+      await page.locator("#more-contacts-screen").waitFor({ state: "visible", timeout });
+    } catch (error) {
+      const afterOpen = await page.evaluate(() => Object.fromEntries(
+        ["contact-screen","contact-delete-screen","contact-edit-screen","invitation-screen","more-contacts-screen","add-by-invitation-screen","add-contact-screen"]
+          .map(id => [id, document.getElementById(id)?.className ?? "missing"])
+      ));
+      throw new Error("More contacts screen did not open after clicking add-contact: " + JSON.stringify({beforeOpen,afterOpen}) + "; " + error.message);
+    }
   }
   await page.locator("#more-contacts-contact-name").fill(name);
   await page.locator("#more-contacts-create-invite").click();
