@@ -1293,13 +1293,9 @@ export async function savePairwiseOutboxEnvelope(messageId, payload, keyMetadata
   return record;
 }
 
-/** Atomically freeze the push target at the only permitted preparing -> sending transition. */
-export async function markPairwiseOutboxSending(messageId, signedEncryptedPushTarget = null) {
+/** Atomically freeze the complete encrypted v3 payload at preparing -> sending. */
+export async function markPairwiseOutboxSending(messageId) {
   if (typeof messageId !== "string" || !messageId) throw new TypeError("A pairwise Outbox message ID is required.");
-  if (signedEncryptedPushTarget !== null &&
-      (typeof signedEncryptedPushTarget !== "string" || !/^v2\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(signedEncryptedPushTarget))) {
-    throw new TypeError("Invalid signed encrypted push target.");
-  }
   const tx = await openTransaction("pairwise_outbox", "readwrite");
   const done = transactionDone(tx);
   const store = tx.objectStore("pairwise_outbox");
@@ -1309,11 +1305,6 @@ export async function markPairwiseOutboxSending(messageId, signedEncryptedPushTa
     throw new Error("Pairwise outbox reservation no longer exists.");
   }
   if (record.status === "sending") {
-    if (signedEncryptedPushTarget !== null &&
-        record.signed_encrypted_push_target !== signedEncryptedPushTarget) {
-      tx.abort(); try { await done; } catch {}
-      throw new Error("A sending Outbox item's push target is immutable.");
-    }
     await done;
     return record;
   }
@@ -1324,8 +1315,7 @@ export async function markPairwiseOutboxSending(messageId, signedEncryptedPushTa
     tx.abort(); try { await done; } catch {}
     throw new Error("Only a fully prepared pairwise Outbox item can transition to sending.");
   }
-  if (signedEncryptedPushTarget !== null) record.signed_encrypted_push_target = signedEncryptedPushTarget;
-  else delete record.signed_encrypted_push_target;
+  delete record.signed_encrypted_push_target;
   record.status = "sending";
   record.sending_at = Date.now();
   store.put(record);
