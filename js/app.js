@@ -3,7 +3,7 @@ import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
 import { initializeLocalStore, saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, getPairwiseCallState, getLocalPairwiseContacts, listIssuedPairwiseInvitations, deleteIssuedPairwiseInvitation, savePairwiseContact, appendPairwiseInvitationHash, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=102";
 import { createPairwiseInvitation, hashPairwiseInvitationId, inspectPairwiseInvitation, revokePairwiseInvitation } from "./pairwise-identity-client.mjs?v=28";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=5";
-import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact, redeemExistingPairwiseInvitation } from "./pairwise-invitation-flow-v2.mjs?v=31";
+import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact, redeemExistingPairwiseInvitation } from "./pairwise-invitation-flow-v2.mjs?v=32";
 import { loginOneSignalUser, getOneSignalPushDiagnostics, getOneSignalSubscriptionId, prepareOneSignalPushSubscription, enableOneSignalPush } from "./onesignal.js?v=14";
 import { registerOwnSignedEncryptedPushTarget, getCachedOwnSignedEncryptedPushTarget } from "./signed-encrypted-push-target-client.mjs?v=5";
 import { getSupabaseIdentity, getSupabaseClient, submitSupabaseDiagnosticSnapshot } from "./supabase-client.js?v=22";
@@ -1674,9 +1674,11 @@ async function refreshContactNameState(){
    "; server_preview="+(targetSurrogate?"matched":"none")+
    "; match="+matchMethod+".");
   matchingPairwiseContact=existingLocalContact&&!invitationHashAlreadyKnown?existingLocalContact:null;
-  pairwiseNameConflict=(!existingLocalContact&&pairAlreadyExists)||(!pairAlreadyExists&&state.nameConflict);
-  if(!existingLocalContact&&pairAlreadyExists){
-   setContactNameStatus("Не удалось открыть контакт: его локальные данные отсутствуют.",true);
+  pairwiseNameConflict=!existingLocalContact&&!!state.nameConflict;
+  if(!existingLocalContact&&pairAlreadyExists&&state.nameConflict){
+   setContactNameStatus("Контакт с таким именем уже существует.",true);
+  }else if(!existingLocalContact&&pairAlreadyExists){
+   setContactNameStatus("Связь уже существует на сервере. Нажмите «Добавить», чтобы восстановить контакт.",false);
   }else if(existingLocalContact&&!invitationHashAlreadyKnown){
    setContactNameStatus("Этот контакт уже существует: "+(existingLocalContact.display_name||"Без имени"),false);
   }else if(!pairAlreadyExists&&state.nameConflict){
@@ -1752,10 +1754,12 @@ async function importContactFromInput(){
   if(previewSurrogate!==null){
    if(!/^[0-9a-f]{16}$/.test(previewSurrogate))throw Error("invalid_pairwise_invitation_preview");
    const existingByPair=contacts.find(contact=>contact?.contact_surrogate===previewSurrogate)||null;
-   if(!existingByPair)throw Error("pairwise_existing_contact_local_state_missing");
-   await runPairwiseContactImportStep("redeem_existing_invitation",()=>redeemExistingPairwiseInvitation(getSupabaseClient(),invitation,existingByPair),debug);
-   const refreshed=await runPairwiseContactImportStep("append_invitation_fingerprint",()=>appendPairwiseInvitationHash(existingByPair.contact_surrogate,invitationHash),debug);
-   await runPairwiseContactImportStep("open_existing_contact",()=>openExistingPairwiseContact(refreshed||existingByPair),debug);return;
+   if(existingByPair){
+    await runPairwiseContactImportStep("redeem_existing_invitation",()=>redeemExistingPairwiseInvitation(getSupabaseClient(),invitation,existingByPair),debug);
+    const refreshed=await runPairwiseContactImportStep("append_invitation_fingerprint",()=>appendPairwiseInvitationHash(existingByPair.contact_surrogate,invitationHash),debug);
+    await runPairwiseContactImportStep("open_existing_contact",()=>openExistingPairwiseContact(refreshed||existingByPair),debug);return;
+   }
+   debug("Server pair already exists but local contact is absent; recovering local contact from this invitation.");
   }
   let contact=pendingRedeemedPairwiseContact;
   if(!contact){

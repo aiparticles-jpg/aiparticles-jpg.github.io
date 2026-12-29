@@ -68,13 +68,16 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
   }
   if (previewSurrogate !== null) {
     const existing = localContacts.find(contact => contact?.contact_surrogate === previewSurrogate);
-    if (!existing) fail("pairwise_existing_contact_local_state_missing");
-    const association = await redeemExistingPairwiseInvitation(supabase, invitation, existing);
-    return Object.freeze({
-      contact_surrogate: association.contact_surrogate,
-      invitation_hash: association.invitation_hash,
-      pair_created: false
-    });
+    if (existing) {
+      const association = await redeemExistingPairwiseInvitation(supabase, invitation, existing);
+      return Object.freeze({
+        contact_surrogate: association.contact_surrogate,
+        invitation_hash: association.invitation_hash,
+        pair_created: false
+      });
+    }
+    // The server pair exists but this browser has no local half. Redeem this
+    // fresh invitation normally below to reconstruct the local contact.
   }
 
   // The creator public key is sourced from the server-stored invitation payload
@@ -93,7 +96,7 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
   // secret, so reconstruct the redeemer's local half from this redemption.
   // The first real message performs the normal directional key rotation.
   const bootstrap = invitation.invitation_id;
-  return Object.freeze({
+  const contact = {
     contact_surrogate: redemption.contact_surrogate,
     invitation_hashes: [invitationHash],
     local_is_canonical_a: redemption.local_is_canonical_a,
@@ -103,7 +106,11 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
     outgoing_rotation_required: true,
     ...(redemption.pair_created && redemption.permission_ciphertext ? { permission_ciphertext: redemption.permission_ciphertext } : {}),
     ...(typeof displayName === "string" && displayName ? { display_name: displayName } : {})
-  });
+  };
+  // Keep server operation metadata available to the Add flow without making it
+  // part of the local contact record accepted by savePairwiseContact().
+  Object.defineProperty(contact, "pair_created", { value: redemption.pair_created });
+  return Object.freeze(contact);
 }
 export async function redeemExistingPairwiseInvitation(supabase, invitationInput, localContact) {
   const invitation = typeof invitationInput === "string"

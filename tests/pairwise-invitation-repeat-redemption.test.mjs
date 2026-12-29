@@ -18,12 +18,23 @@ function mockSupabase({ previewSurrogate = null, redemption = null } = {}) {
   } } };
 }
 
-test("an invitation for an existing pair requires its local contact and is redeemed only through the existing-pair path", async () => {
-  const supabase = mockSupabase({ previewSurrogate: alias(1) });
-  await assert.rejects(resolveRedeemedPairwiseContact(supabase, await invitation("N".repeat(43)), "Имя", []),
-    /pairwise_existing_contact_local_state_missing/);
-  assert.equal(supabase.calls.length, 1);
+test("an invitation for an existing server pair reconstructs a missing local contact", async () => {
+  const id = "N".repeat(43);
+  const supabase = mockSupabase({
+    previewSurrogate: alias(1),
+    redemption: { data: { ok: true, contact_surrogate: alias(1), local_is_canonical_a: false,
+      pair_created: false, creator_public_key: creatorPublicKey }, error: null }
+  });
+  const result = await resolveRedeemedPairwiseContact(supabase, await invitation(id), "Имя", []);
+  assert.equal(result.contact_surrogate, alias(1));
+  assert.equal(result.pair_created, false);
+  assert.equal(result.current_outgoing_secret, id);
+  assert.deepEqual(result.peer_proposed_keys, [id]);
+  assert.equal(result.peer_rsa_public_key, creatorPublicKey);
+  assert.equal(result.outgoing_rotation_required, true);
+  assert.equal(supabase.calls.length, 2);
   assert.equal(supabase.calls[0].preview, true);
+  assert.equal(supabase.calls[1].preview, undefined);
 });
 
 test("an invitation preview resolving to a local pair is redeemed and returned as an association", async () => {
@@ -61,11 +72,17 @@ test("a new invitation creates a new pair and retains the first-message rotation
   assert.equal(supabase.calls.length, 2);
 });
 
-test("the atomic redemption race resolves to the existing local contact or reports missing local state", async () => {
-  const supabase = mockSupabase({ redemption: { data: { ok: true, contact_surrogate: alias(2), local_is_canonical_a: true, pair_created: false, creator_public_key: creatorPublicKey }, error: null } });
-  await assert.rejects(resolveRedeemedPairwiseContact(supabase, await invitation("R".repeat(43)), "Имя", []),
-    /pairwise_existing_contact_local_state_missing/);
+test("an atomic redemption race also reconstructs the local half when preview saw no pair", async () => {
+  const id = "R".repeat(43);
+  const supabase = mockSupabase({ redemption: { data: { ok: true, contact_surrogate: alias(2),
+    local_is_canonical_a: true, pair_created: false, creator_public_key: creatorPublicKey }, error: null } });
+  const result = await resolveRedeemedPairwiseContact(supabase, await invitation(id), "Имя", []);
+  assert.equal(result.contact_surrogate, alias(2));
+  assert.equal(result.pair_created, false);
+  assert.equal(result.current_outgoing_secret, id);
+  assert.equal(result.peer_rsa_public_key, creatorPublicKey);
   assert.equal(supabase.calls.length, 2);
+  assert.equal(supabase.calls[0].preview, true);
   assert.equal(supabase.calls[1].preview, undefined);
 });
 
