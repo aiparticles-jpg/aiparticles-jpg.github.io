@@ -111,6 +111,8 @@ test("reverse push permission is signed locally by Supabase and verified by Rend
  assert.match(createPermission,/permission_name/);
  assert.match(createPermission,/signPairwisePushPermission/);
  assert.match(createPermission,/resolve_pairwise_push_permission_target_v1/);
+ assert.match(createPermission,/permission_recipient==="caller"\?senderId:target\.recipient_id/);
+ assert.match(redeem,/permission_recipient:"caller"/);
  assert.doesNotMatch(redeem,/signPairwisePushPermission/);
  assert.match(redeem,/functions\/v1\/create-permission/);
  assert.doesNotMatch(redeem,/signal-backend-9tai\.onrender\.com|v2\/permission|validate-invitation-credential/);
