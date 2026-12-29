@@ -1117,6 +1117,12 @@ try {
   );
   assert.ok(recoveredPairInbox.rows[0].count >= 1,
     "Recovery must send the normal encrypted PAIRWISE_CONTACT_LINKED message.");
+  const creatorSurrogateAfterWriteFailure = await waitForPairwiseContact(userC.page,
+    "Fault creator C after local-save recovery");
+  assert.equal(await readPairwiseContactCount(userC.page), 1,
+    "The invitation creator must reconstruct its local contact after decrypting the recovery link.");
+  assert.equal((await readPairwiseContactRecord(userC.page, creatorSurrogateAfterWriteFailure))?.display_name,
+    "Fault creator C second invite");
   await screenshot(userD.page, "recovery-02-indexeddb-write-failure-recovered");
   console.log("PASS: after an injected local IndexedDB write failure, a second invitation restored the local contact and sent the normal encrypted link message.");
   // Reproduce the same split transaction through a real page interruption:
@@ -1188,6 +1194,12 @@ try {
   );
   assert.ok(interruptedInboxAfterRetry.rows[0].count >= 1,
     "Recovery after page interruption must send the normal encrypted contact-link message.");
+  const creatorSurrogateAfterInterruption = await waitForPairwiseContact(userE.page,
+    "Interrupted creator E after recovery");
+  assert.equal(await readPairwiseContactCount(userE.page), 1,
+    "The invitation creator must reconstruct its local contact after the interrupted redemption is retried.");
+  assert.equal((await readPairwiseContactRecord(userE.page, creatorSurrogateAfterInterruption))?.display_name,
+    "Interrupted creator E second invite");
   await screenshot(userFReloaded.page, "recovery-03-page-interruption-restored-local-contact");
   console.log("PASS: after closing the page between server commit and response, reopening and redeeming a second invitation restored the local contact and sent the normal encrypted link message.");
   console.log("ALL TWO-USER VOICELINK INVITATION, DELETION, RE-INVITATION, REPEAT-INVITATION AND CALL E2E CHECKS PASSED.");
