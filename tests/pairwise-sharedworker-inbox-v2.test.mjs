@@ -97,18 +97,20 @@ test("Realtime INSERT payload is processed directly without an Inbox fetch", asy
   assert.equal(f.pending.size, 0);
 });
 
-test("Realtime INSERT extracts directional push permission from the payload", async () => {
-  const permission = "v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA";
-  const incoming = {
-    ...row(0, a, 0, 1),
-    message: undefined,
-    payload: { v: 2, data: "encrypted-envelope", push_permission_ciphertext: permission }
-  };
+test("Realtime INSERT saves a permission only after the encrypted permissions item is decrypted", async () => {
+  const permission = "v2.push_permission." + "A".repeat(44) + "." + "B".repeat(86);
+  const incoming = { ...row(0, a, 0, 1), message: undefined, payload: { v: 3, items: [
+    { type: "permissions", v: 1, data: "A".repeat(80) },
+    { type: "text", v: 1, data: "B".repeat(80) }
+  ] } };
   const f = fixture([incoming], {
-    decryptMessage: async () => ({
-      type: "text", seq: "1",
-      body: { message_id: "m0", text: "hello 0" }
-    })
+    decryptMessage: async () => {
+      const message = { type: "text", seq: "1", body: { message_id: "m0", text: "hello 0" } };
+      Object.defineProperty(message, "__pairwise_permissions", {
+        value: [{ type: "push_permission", token: permission }]
+      });
+      return message;
+    }
   });
   const result = await f.processor.processRealtimeRows([incoming]);
   assert.equal(result.status, "ok");
@@ -310,10 +312,11 @@ test("transport sender sequence is independent from the encrypted inner message.
 });
 
 test("transport is durably accepted before inner processing and survives processing failure", async () => {
-  const f = fixture([{
-    ...row(0, a, 7000000, 1),
-    push_permission_ciphertext: "v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA"
-  }], { failOnce: true });
+  const message = row(0, a, 7000000, 1);
+  Object.defineProperty(message.message, "__pairwise_permissions", {
+    value: [{ type: "push_permission", token: "v2.push_permission." + "A".repeat(44) + "." + "B".repeat(86) }]
+  });
+  const f = fixture([message], { failOnce: true });
   const first = await f.processor.drain();
   assert.equal(first.processed, 0);
   assert.equal(f.cursor, "0");
