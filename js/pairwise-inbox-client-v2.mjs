@@ -66,7 +66,11 @@ async function submitEnvelope(supabase, contact, senderSeq, envelope) {
   const { data, error } = await supabase.rpc("submit_pairwise_message_v1", {
     p_contact_surrogate: contact.contact_surrogate, p_sender_seq: senderSeq, p_payload: envelope
   });
-  if (error) throw error;
+  if (error) {
+    const failure = error instanceof Error ? error : new Error(String(error?.message || "pairwise_message_submit_failed"));
+    failure.pairwiseSubmitAmbiguous = classifyPairwiseSubmitError(error) === "ambiguous";
+    throw failure;
+  }
   const row = Array.isArray(data) ? data[0] : data;
   if (!row || row.message_id == null || row.inbox_seq == null || typeof row.created_at !== "string" || Number.isNaN(Date.parse(row.created_at))) {
     const failure = new Error("Invalid pairwise submit acknowledgement."); failure.pairwiseSubmitAmbiguous = true; throw failure;
