@@ -1,0 +1,1542 @@
+@font-face {
+  font-family: "DM Sans";
+  src: url("../assets/fonts/dm-sans-variable.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Manrope";
+  src: url("../assets/fonts/manrope-variable.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  --bg: #0b1220;
+  --panel: #121d2e;
+  --panel-2: #172438;
+  --line: rgba(183, 203, 230, .13);
+  --text: #edf4ff;
+  --muted: #91a2bb;
+  --accent: #8be0c2;
+  --accent-strong: #50cba2;
+  --danger: #ff777e;
+  --contact-field-action-gap: 10px;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  color: var(--text);
+  background: var(--bg);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+button, input, select, textarea { font: inherit; }
+.shell { width: min(100% - 36px, 680px); margin: 0 auto; padding: 26px 0 30px; }
+.topbar { display:flex; align-items:center; justify-content:space-between; margin-bottom:64px; position:relative; }
+ .brand-button{border:0;padding:0;background:transparent;cursor:pointer;text-align:left}
+.brand { display:flex; align-items:center; gap:10px; color:var(--text); text-decoration:none; font:800 19px Manrope,sans-serif; letter-spacing:-.8px; }
+.brand-mark { display:grid; place-items:center; width:31px; height:31px; border-radius:10px; color:#0b1a1a; background:var(--accent); font-weight:800; }
+.brand-light { color:var(--accent); }
+.dot { width:7px; height:7px; border-radius:50%; background:var(--accent); box-shadow:0 0 12px rgba(139,224,194,.7); }
+.hero { margin-bottom:30px; }
+.eyebrow,.step { color:var(--accent); font-size:10px; font-weight:700; letter-spacing:1.7px; }
+h1,h2,p { margin-top:0; }
+h1 { margin:13px 0 14px; font:800 clamp(38px,8vw,58px)/1.08 Manrope,sans-serif; letter-spacing:-2.7px; }
+h1 span { color:var(--accent); }
+.intro { max-width:580px; color:var(--muted); line-height:1.7; font-size:14px; margin:0; }
+.panel-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:22px; }
+h2 { font:700 20px Manrope,sans-serif; letter-spacing:-.5px; margin:7px 0 0; }
+.lock-icon { color:var(--accent); font-size:27px; }
+.button { border:0; border-radius:11px; padding:12px 17px; cursor:pointer; font-weight:700; font-size:13px; transition:transform .15s,opacity .15s,background .15s; }
+/* Consistent tactile feedback for every button, including touch screens. */
+button:not(:disabled){transition:transform .12s ease,filter .12s ease,box-shadow .12s ease;}
+button:active:not(:disabled){
+ transform:translateY(1px) scale(.985);
+ filter:brightness(.88);
+ box-shadow:inset 0 2px 5px rgba(0,0,0,.22);
+}
+button[aria-busy="true"]{
+ transform:translateY(1px) scale(.985);
+ filter:brightness(.88);
+ box-shadow:inset 0 2px 5px rgba(0,0,0,.22);
+ cursor:progress;
+}
+.button:hover:not(:disabled) { transform:translateY(-1px); }
+.button:disabled { cursor:not-allowed; opacity:.4; }
+.button-primary { width:100%; padding:15px; color:#092019; background:var(--accent); font-size:14px; }
+.button-primary:hover { background:#a2efd4; }
+.button-secondary { color:var(--text); background:#26364d; border:1px solid rgba(185,207,235,.13); }
+.button-copy { color:var(--accent); background:rgba(139,224,194,.1); white-space:nowrap; }
+.button-danger { color:#ffd9dc; background:rgba(255,119,126,.12); border:1px solid rgba(255,119,126,.22); }
+.separator { display:flex; align-items:center; gap:13px; color:#71839d; font-size:9px; font-weight:700; letter-spacing:1.4px; margin:22px 0 17px; }
+.separator:before,.separator:after { content:""; height:1px; background:var(--line); flex:1; }
+.field-label { display:block; color:#aebed2; font-size:11px; font-weight:600; margin:13px 0 8px; }
+.join-row,.copy-row { display:flex; gap:9px; }
+input, select { width:100%; min-width:0; color:var(--text); background:#0c1727; border:1px solid var(--line); border-radius:10px; padding:12px 13px; outline:none; font-size:12px; }
+select { color-scheme:dark; }
+select:focus { border-color:rgba(139,224,194,.65); box-shadow:0 0 0 3px rgba(139,224,194,.08); }
+input:focus { border-color:rgba(139,224,194,.65); box-shadow:0 0 0 3px rgba(139,224,194,.08); }
+input::placeholder { color:#60738d; }
+.invite-panel { margin-top:20px; padding:16px; border-radius:13px; border:1px solid rgba(139,224,194,.2); background:rgba(139,224,194,.045); }
+.invite-title { color:var(--accent); font-size:13px; font-weight:700; margin-bottom:12px; }
+.hint { color:var(--muted); font-size:11px; line-height:1.55; margin:12px 0 0; }
+.hint-error { color:#ffabb0; }
+.call-panel { margin-top:16px; }
+.status-pill { border-radius:30px; padding:6px 10px; font-size:10px; font-weight:700; white-space:nowrap; }
+.status-idle { color:#aab8cb; background:#26364d; }
+.status-wait { color:#f4d99a; background:rgba(244,217,154,.1); }
+.status-live { color:var(--accent); background:rgba(139,224,194,.12); }
+.status-error { color:#ffabb0; background:rgba(255,119,126,.12); }
+.status-card { display:flex; align-items:center; gap:14px; padding:17px; border-radius:13px; background:rgba(5,13,24,.34); border:1px solid var(--line); }
+.status-icon { display:grid; place-items:center; flex:0 0 42px; height:42px; border-radius:13px; color:var(--accent); background:rgba(139,224,194,.1); font-size:25px; }
+.status-copy { display:flex; flex-direction:column; gap:4px; min-width:0; }
+.status-copy strong { font-size:13px; }
+.status-copy span { color:var(--muted); font-size:11px; line-height:1.5; }
+.transport-row { display:flex; justify-content:space-between; gap:10px; padding:17px 2px 5px; color:var(--muted); font-size:11px; }
+.transport-row strong { color:var(--text); font-weight:600; }
+.actions { display:flex; flex-wrap:wrap; gap:9px; margin-top:16px; }
+.error-message { margin:14px 0 0; color:#ffabb0; font-size:12px; line-height:1.55; }
+footer { display:flex; justify-content:space-between; gap:12px; padding:20px 3px; color:#64758e; font-size:10px; }
+.hidden { display:none !important; }
+@media (max-width:520px) {
+  .shell { width:min(100% - 24px,680px); padding-top:18px; }
+  .topbar { margin-bottom:48px; }
+  .panel { padding:19px; }
+  .join-row { flex-direction:column; }
+  .join-row .button { width:100%; }
+  .copy-row { flex-direction:column; }
+  .copy-row .button { width:100%; }
+  footer { flex-direction:column; }
+}
+
+
+.diagnostic-summary {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  cursor:pointer;
+  list-style:none;
+}
+.diagnostic-summary::-webkit-details-marker { display:none; }
+.diagnostic-summary h2 { margin:7px 0 0; }
+.diagnostic-content { margin-top:22px; }
+.event-log-panel { margin-top:22px; }
+.event-log-panel .panel-heading { margin-bottom:0; }
+
+.debug-panel {
+  margin-top: 18px;
+  padding: 13px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(5,13,24,.38);
+}
+.debug-panel summary {
+  color: var(--accent);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+}
+.debug-meta {
+  margin-top: 11px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.debug-meta code, .debug-meta strong { color: var(--text); }
+.debug-log {
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 12px 0 0;
+  padding: 11px;
+  border-radius: 8px;
+  background: #08111e;
+  color: #c8d6e8;
+  font: 11px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+.diagnostic-toggle {
+  display:flex;
+  align-items:flex-start;
+  gap:10px;
+  margin-top:16px;
+  padding:13px;
+  border:1px solid rgba(139,224,194,.22);
+  border-radius:11px;
+  background:rgba(139,224,194,.045);
+  cursor:pointer;
+}
+.diagnostic-toggle input {
+  width:18px;
+  min-width:18px;
+  height:18px;
+  margin:2px 0 0;
+  accent-color:var(--accent);
+}
+.diagnostic-toggle span { display:flex; flex-direction:column; gap:5px; }
+.diagnostic-toggle strong { color:var(--text); font-size:12px; }
+.diagnostic-toggle small { color:var(--muted); font-size:10px; line-height:1.5; }
+.diagnostic-toggle input:disabled { opacity:.5; }
+
+.contact-tools{margin-top:18px;padding:14px;border:1px solid var(--line);border-radius:12px;background:rgba(5,13,24,.25)}
+.contact-tools summary{color:var(--accent);font-size:12px;font-weight:700;cursor:pointer}
+.invite-summary{position:relative;padding-right:44px}
+.invite-copy-button{position:absolute;top:50%;right:0;transform:translateY(-50%);width:32px;height:30px;display:grid;place-items:center;padding:0;margin:0!important;z-index:1}
+.invite-url-row{position:relative;width:100%}
+.invite-url-display{display:block;box-sizing:border-box;width:100%;height:50px;min-height:50px;max-height:50px;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;padding:5px 58px 5px 10px;color:var(--text);background:#0c1727;border:1px solid rgba(139,224,194,.42);border-radius:10px;font:9px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere;white-space:normal;user-select:text;-webkit-user-select:text;cursor:default}
+.invite-url-row .invite-copy-inline{position:absolute;top:50%;right:9px;transform:translateY(-50%);display:grid;place-items:center;width:38px;height:38px;padding:0;margin:0!important;border-radius:50%;color:var(--accent);background:rgba(139,224,194,.12);border:1px solid rgba(139,224,194,.35);z-index:1}
+.invite-copy-inline:hover:not(:disabled){transform:translateY(-50%);background:rgba(139,224,194,.2)}
+.contact-tools textarea{display:block;width:100%;min-height:76px;resize:vertical;padding:12px;color:var(--text);background:#0c1727;border:1px solid var(--line);border-radius:10px;font:11px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}
+.contact-tools input{margin-bottom:12px}
+.contact-tools .button{margin-top:10px}
+.qr-video{display:block;width:100%;max-height:280px;object-fit:cover;margin-top:12px;border-radius:10px;background:#000}
+
+.invite-generator{margin-top:18px;padding:14px;border:1px solid var(--line);border-radius:12px;background:rgba(5,13,24,.25)}
+.invite-generator textarea{display:block;width:100%;min-height:76px;resize:vertical;padding:12px;color:var(--text);background:#0c1727;border:1px solid var(--line);border-radius:10px;font:11px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}
+.invite-generator .button{margin-top:10px}
+.invite-qr{display:flex;justify-content:center;align-items:center;min-height:0;margin-top:14px}
+.invite-qr:empty{display:none}
+.invite-qr img,.invite-qr canvas{max-width:100%;height:auto!important;padding:8px;background:#fff;border-radius:8px}
+
+.contact-edit-tools .button-danger{display:block;width:100%}
+
+
+.reply-contact-invite{display:block;width:100%;margin-top:14px}
+.contact-summary{position:relative;padding-right:82px}
+.contact-paste-button{position:absolute;top:50%;right:0;transform:translateY(-50%);padding:7px 11px;margin:0!important;z-index:1;white-space:nowrap}
+.contact-tools[open] .contact-paste-button{display:none}
+#contact-invitation-entry > .hint{margin:12px 0 14px}
+.contact-package-row{display:flex;align-items:stretch;gap:9px}
+.contact-package-field{display:flex;flex:1 1 auto;flex-direction:column;min-width:0}.contact-package-field textarea{flex:1 1 auto;min-width:0;width:100%}.contact-package-field #contact-package-status{margin:0}
+.contact-package-actions{display:flex;align-items:stretch;gap:9px;flex:0 0 248px;width:248px}
+.contact-package-actions .button{flex:1;min-width:0;margin-top:0!important;white-space:normal;text-align:center;line-height:1.2}
+.contact-paste-inline{flex:0 0 auto;align-self:stretch}
+@media(max-width:520px){.contact-package-row{flex-direction:column}.contact-package-actions{width:100%;flex:0 0 auto}}
+
+/* Messenger-style contacts list */
+.topbar{margin-bottom:24px}
+.contacts-list-panel{
+ width:100vw;height:50vh;min-height:190px;max-height:520px;
+ margin:0 0 16px calc(50% - 50vw);padding:15px 0 0;
+ display:flex;flex-direction:column;overflow:hidden;
+ border-top:1px solid var(--line);border-bottom:1px solid var(--line);
+ background:rgba(18,29,46,.88);
+}
+.contacts-list-heading{display:flex;align-items:center;justify-content:space-between;padding:0 17px 11px}
+.contacts-list-heading h2{margin:0;font-size:17px}
+.contacts-count{min-width:24px;padding:3px 8px;border-radius:20px;background:#26364d;color:var(--muted);font-size:11px;text-align:center}
+.contacts-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.contact-list-item{
+ display:flex;align-items:center;gap:12px;width:100%;min-height:72px;padding:10px 17px;
+ border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;color:var(--text);
+ text-align:left;cursor:pointer;
+}
+.contact-list-item:last-child{border-bottom:1px solid var(--line)}
+.contact-list-item:active,.contact-list-item[aria-pressed="true"]{background:rgba(139,224,194,.075)}
+.contact-list-item:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+.contact-avatar{display:grid;place-items:center;flex:0 0 46px;width:46px;height:46px;border-radius:50%;color:#fff;font-size:15px;font-weight:700;letter-spacing:.2px}
+.contact-list-details{display:flex;flex:1;min-width:0;flex-direction:column;gap:4px}
+.contact-list-name{overflow:hidden;color:var(--text);font-size:14px;font-weight:600;text-overflow:ellipsis;white-space:nowrap}
+.contact-list-status{overflow:hidden;color:var(--muted);font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+.contact-list-last{flex:0 0 auto;align-self:flex-start;padding-top:4px;color:var(--muted);font-size:10px;white-space:nowrap}
+.contacts-list-empty{margin:auto;padding:18px 22px;color:var(--muted);font-size:12px;line-height:1.6;text-align:center}
+@media(max-width:520px){
+ .contacts-list-panel{height:50svh;min-height:190px}
+ .contact-list-item{padding-left:14px;padding-right:14px}
+ .contact-avatar{flex-basis:44px;width:44px;height:44px}
+}
+
+/* Compact sticky app header and overflow menu */
+.shell{padding-top:0}
+.topbar{
+ position:fixed;top:0;left:0;right:0;z-index:500;isolation:isolate;
+ width:100%;height:64px;min-height:64px;margin:0;
+ padding:7px max(12px,calc((100vw - 680px)/2));
+ background:var(--bg);
+ border-bottom:1px solid var(--line);
+ /* A fixed layer cannot be dragged out of view by a swipe on the header itself. */
+ backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+.shell{padding-top:64px}
+.topbar-actions{display:flex;align-items:center;gap:12px}
+.header-menu{position:relative}
+.header-menu>summary{list-style:none}
+.header-menu>summary::-webkit-details-marker{display:none}
+.header-menu-trigger{
+ display:grid;place-items:center;width:40px;height:40px;
+ border:0;border-radius:50%;
+ color:var(--text);background:transparent;cursor:pointer;
+ font-size:25px;line-height:1;
+}
+.header-menu-trigger:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.header-menu-content{
+ position:absolute;top:calc(100% + 9px);right:0;z-index:60;
+ display:grid;gap:3px;width:min(230px,calc(100vw - 24px));padding:7px;
+ border:1px solid var(--line);border-radius:13px;
+ background:#172438;box-shadow:0 16px 40px rgba(0,0,0,.4);
+}
+.header-menu-item{
+ display:flex;align-items:center;gap:10px;width:100%;padding:12px;border:0;border-radius:8px;
+ color:var(--text);background:transparent;text-align:left;
+ font:600 13px 'DM Sans',system-ui,sans-serif;cursor:pointer;
+}
+.header-menu-icon{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;color:var(--muted);flex:0 0 20px}
+.header-menu-icon svg{display:block}
+.header-menu-item:hover{background:rgba(139,224,194,.1)}
+.about-screen-content,.settings-screen-content{padding:18px 16px}
+.about-section{max-width:640px;margin:0 auto}
+.about-section h3{margin:0 0 14px;color:var(--text);font:700 17px Manrope,sans-serif}
+.about-section p{margin:0 0 14px;color:var(--muted);font-size:13px;line-height:1.65}
+.settings-section{max-width:640px;margin:0 auto}
+.settings-section-title{margin:0 0 12px;color:var(--text);font:700 15px Manrope,sans-serif}
+.settings-screen-content .diagnostic-toggle{max-width:none;margin:0}
+@media(max-width:520px){
+ .shell{padding-top:0}
+ .topbar{min-height:64px;margin-bottom:10px;padding:6px 12px}
+ .topbar-actions{gap:8px}
+ .header-menu-trigger{width:36px;height:36px}
+}
+
+
+/* Contacts header sits in the scrollable list and can be revealed with a short pull-down. */
+.topbar{margin-bottom:0}
+.contacts-list-panel{margin-top:0;padding-top:0;border-top:0}
+.contacts-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.contacts-list-heading{
+ position:relative;display:flex;align-items:center;gap:10px;margin-top:-52px;
+ min-height:54px;padding:7px 17px 9px;
+}
+.contacts-list-heading h2{flex:1;margin:0;font-size:17px}
+.contacts-search{display:flex;align-items:center;gap:7px;min-width:0;width:min(48%,230px);color:var(--muted)}
+.diagnostic-log-search{width:min(40%,160px);gap:5px;flex:0 1 auto}
+.diagnostic-log-search input{font-size:11px}
+.contacts-search input{
+ min-width:0;width:100%;height:34px;padding:7px 9px;
+ border:1px solid var(--line);border-radius:9px;background:#0c1727;
+ color:var(--text);font-size:12px;outline:none;
+}
+.contacts-search input:focus{border-color:rgba(139,224,194,.65);box-shadow:0 0 0 3px rgba(139,224,194,.08)}
+.contacts-search input::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none;display:none}
+.contacts-search-clear{
+ flex:0 0 22px;width:22px;height:26px;margin-left:-3px;padding:0;
+ border:0;border-radius:50%;background:transparent;color:var(--muted);
+ font:20px/1 Arial,sans-serif;cursor:pointer;
+}
+.contacts-search-clear:hover{background:rgba(255,255,255,.09);color:var(--text)}
+.contacts-search-clear:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.contacts-list-items{min-height:calc(100% + 48px)}
+.contacts-list-empty{min-height:70px}
+@media(max-width:520px){
+ .topbar{margin-bottom:0}
+ .contacts-list-panel{margin-top:0}
+ .contacts-list-heading{min-height:52px;padding-left:14px;padding-right:14px;gap:8px}
+ .contacts-search{width:min(52%,190px);gap:5px}
+ .contacts-search input{height:32px;padding:6px 8px}
+}
+
+
+/* Full-screen contact view */
+body.contact-screen-open{overflow:hidden;overscroll-behavior:none}
+.contact-screen{
+ position:fixed;inset:0;z-index:200;width:100%;height:var(--vl-chat-viewport-height,100dvh);top:var(--vl-chat-viewport-top,0px);bottom:auto;
+ display:flex;flex-direction:column;background:var(--bg);
+}
+.contact-screen.hidden{display:none}
+.contact-screen-header{
+ display:flex;align-items:center;gap:12px;flex:0 0 auto;
+ min-height:64px;padding:8px 14px;
+ padding-top:max(8px,env(safe-area-inset-top));
+ border-bottom:1px solid var(--line);
+ background:rgba(11,18,32,.98);
+}
+.contact-screen-back,.contact-screen-call,.contact-screen-menu summary{
+ display:grid;place-items:center;flex:0 0 40px;width:40px;height:40px;
+ border:0;border-radius:50%;background:transparent;color:var(--text);cursor:pointer;
+}
+.contact-screen-back{padding:0;line-height:0;-webkit-tap-highlight-color:transparent}
+.contact-screen-back:disabled{color:var(--muted);opacity:.42;cursor:not-allowed}
+.contact-screen-back svg{display:block;width:22px;height:22px;flex:0 0 22px}
+.contact-screen-avatar[role="button"],.contact-screen-name[role="button"]{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.contact-screen-avatar[role="button"]:focus-visible,.contact-screen-name[role="button"]:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:8px}
+.contact-screen-avatar[role="button"]:active,.contact-screen-name[role="button"]:active{opacity:.78}
+.contact-screen-avatar{
+ display:grid;place-items:center;flex:0 0 40px;width:40px;height:40px;
+ border-radius:50%;color:white;font-size:14px;font-weight:700;
+}
+.contact-screen-name{
+ flex:1;min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+ font:700 16px Manrope,sans-serif;
+}
+.contact-screen-call{color:var(--accent);background:rgba(139,224,194,.1)}
+.contact-screen-call:disabled{color:var(--muted);background:rgba(255,255,255,.045);border-color:var(--line);opacity:.55;cursor:not-allowed}
+.contact-screen-menu{position:relative;flex:0 0 40px}
+.contact-screen-menu summary{list-style:none;font-size:25px;line-height:1}
+.contact-screen-menu summary::-webkit-details-marker{display:none}
+.contact-screen-menu-empty{
+ position:absolute;right:0;top:calc(100% + 8px);width:180px;height:54px;
+ border:1px solid var(--line);border-radius:12px;background:#172438;
+ box-shadow:0 12px 32px rgba(0,0,0,.35);
+}
+.contact-screen-content{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column}
+.contact-call-content{flex:1;min-height:0;width:100%;max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
+.chat-events{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:10px;padding:14px 16px}
+.chat-empty{margin:auto;color:var(--muted);font-size:13px;text-align:center}
+.chat-event{display:flex;align-items:flex-end;gap:7px;max-width:100%;font-size:12px}
+.chat-event-message{width:100%}
+.chat-event-outgoing{justify-content:flex-end}
+.chat-event-incoming{justify-content:flex-start}
+.chat-message-bubble{max-width:min(82%,520px);padding:10px 12px;border:1px solid var(--line);border-radius:15px;background:var(--panel-2);box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.chat-event-outgoing .chat-message-bubble{background:rgba(80,203,162,.13);border-color:rgba(139,224,194,.22);border-bottom-right-radius:5px}
+.chat-event-incoming .chat-message-bubble{border-bottom-left-radius:5px}
+.chat-message-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.45}
+.chat-message-meta{display:flex;align-items:center;justify-content:flex-end;gap:5px;margin-top:5px}
+.chat-message-time{display:block;margin:0;color:var(--muted);font-size:10px;text-align:right}
+.chat-message-status{display:inline-block;color:var(--muted);font-size:12px;line-height:1;opacity:.38}
+.chat-message-status.is-delivered{color:var(--accent);opacity:1}
+.chat-event-system{justify-content:center;color:var(--muted);font-size:11px}
+.chat-event-system time{font-size:10px;opacity:.8}
+.chat-composer{flex:0 0 auto;display:grid;grid-template-columns:minmax(0,1fr) 46px;align-items:end;gap:9px;width:100%;max-width:640px;margin:0 auto;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:rgba(11,18,32,.98)}
+.chat-composer textarea{display:block;width:100%;min-height:44px;max-height:120px;resize:vertical;padding:11px 13px;border:1px solid var(--line);border-radius:14px;color:var(--text);background:#0c1727;font:14px/1.4 'DM Sans',system-ui,sans-serif;outline:none}
+.chat-composer textarea:focus{border-color:rgba(139,224,194,.55)}
+.chat-composer textarea:disabled{opacity:.55}
+.chat-send-button{display:grid;place-items:center;width:46px;height:44px;border:0;border-radius:13px;color:#092018;background:var(--accent);cursor:pointer}
+.chat-send-button:disabled{color:var(--muted);background:rgba(255,255,255,.08);cursor:not-allowed}
+@media(max-width:520px){.chat-events{padding:12px 12px}.chat-composer{padding-left:10px;padding-right:10px}}
+@media(max-width:520px){
+ .contact-screen-header{min-height:58px;gap:9px;padding-left:10px;padding-right:10px}
+ .contact-screen-back,.contact-screen-menu summary{flex-basis:36px;width:36px;height:36px}
+ .contact-screen-call{flex-basis:38px;width:38px;height:38px}
+ .contact-screen-avatar{flex-basis:38px;width:38px;height:38px}
+ .contact-screen-name{font-size:15px}
+}
+
+
+/* Incoming contact requests open above the current screen. */
+.contact-request-screen{
+ position:fixed;inset:0;z-index:230;width:100%;height:100%;height:100dvh;
+ display:flex;flex-direction:column;background:var(--bg);
+}
+.contact-request-screen.hidden{display:none}
+.contact-request-screen-content{padding:22px 18px}
+.contact-request-screen-content #contact-request-panel{
+ display:block;max-width:640px;margin:0 auto;padding:0;border:0;border-radius:0;background:transparent;
+}
+.contact-request-screen-content #contact-request-panel .field-label{display:block;margin:18px 0 8px}
+.contact-request-screen-content #contact-request-name{
+ display:block;width:100%;margin:0 0 18px;padding:13px;
+ color:var(--text);background:#0c1727;border:1px solid var(--line);
+ border-radius:10px;font:inherit;font-family:'DM Sans',sans-serif;
+}
+.contact-request-screen-content #contact-request-panel .actions{display:grid;gap:10px;margin-top:22px}
+.contact-request-screen-content #contact-request-panel .button{width:100%}
+@media(max-width:520px){.contact-request-screen-content{padding:18px 14px}}
+
+/* Contact editing is a second full-screen layer above the contact view */
+.contact-screen-menu-content{
+ position:absolute;right:0;top:calc(100% + 8px);z-index:70;width:210px;
+ padding:6px;border:1px solid var(--line);border-radius:13px;
+ background-color:#172438;opacity:1;
+ box-shadow:0 16px 40px rgba(0,0,0,.4);
+ backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+/* Both overflow menus use the same fully opaque surface. */
+.header-menu-content,.contact-screen-menu-content{
+ background-color:#172438!important;
+ opacity:1!important;
+ backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+}
+.contact-screen-menu-item{
+ display:block;width:100%;padding:12px;border:0;border-radius:8px;
+ color:var(--text);background:transparent;text-align:left;
+ font:600 13px 'DM Sans',system-ui,sans-serif;cursor:pointer;
+}
+.contact-screen-menu-item:hover{background:rgba(139,224,194,.1)}
+.contact-edit-screen{
+ position:fixed;inset:0;z-index:210;width:100%;height:100%;height:100dvh;
+ display:flex;flex-direction:column;background:var(--bg);
+}
+.contact-edit-screen.hidden{display:none}
+.contact-edit-screen-header{
+ display:flex;align-items:center;gap:12px;flex:0 0 auto;
+ min-height:64px;padding:8px 14px;
+ padding-top:max(8px,env(safe-area-inset-top));
+ border-bottom:1px solid var(--line);background:rgba(11,18,32,.98);
+}
+.contact-edit-screen-title{
+ flex:1;margin:0;font:700 16px Manrope,sans-serif;letter-spacing:-.3px;
+}
+.contact-edit-screen-content{flex:1;min-height:0;overflow:auto;padding:22px 18px}
+.contact-edit-tools{max-width:640px;margin:0 auto}
+.contact-edit-tools .field-label{display:block;margin:0 0 8px}
+.contact-edit-tools input{
+ display:block;width:100%;margin:0 0 16px;padding:13px;
+ color:var(--text);background:#0c1727;border:1px solid var(--line);
+ border-radius:10px;font:inherit;font-family:'DM Sans',sans-serif;
+}
+.contact-edit-tools .button{margin-top:10px}
+.contact-edit-tools .button-danger{display:block;width:100%}
+@media(max-width:520px){
+ .contact-edit-screen-header{min-height:58px;gap:9px;padding-left:10px;padding-right:10px}
+ .contact-edit-screen-title{font-size:15px}
+ .contact-edit-screen-content{padding:18px 14px}
+}
+
+.contact-screen-menu-item{display:flex;align-items:center;gap:10px}
+.contact-menu-icon{display:inline-grid;place-items:center;width:18px;flex:0 0 18px;font-size:17px;line-height:1}
+.contact-screen-menu-item-danger{color:#ff9292}
+.contact-screen-menu-item-danger:hover{background:rgba(255,110,110,.1)}
+.contact-delete-content{max-width:640px;margin:0 auto;text-align:center}
+.contact-delete-icon{display:grid;place-items:center;width:64px;height:64px;margin:10px auto 20px;border-radius:50%;color:#ff9292;background:rgba(255,110,110,.1)}
+.contact-delete-name{margin:0 0 12px;color:var(--text);font:700 19px Manrope,sans-serif}
+.contact-delete-content .hint{max-width:440px;margin:0 auto 24px;line-height:1.6}
+.contact-delete-content .button{width:100%;max-width:360px}
+.contact-delete-actions{display:grid;gap:10px;justify-items:center}
+
+/* Call controls are shown inside the selected contact screen. */
+.call-internal-controls{display:none!important}
+.contact-call-actions{display:grid;gap:9px;flex:0 0 auto}
+.contact-call-actions .button{width:100%}
+.contact-call-content .transport-row{margin-top:0}
+
+/* Floating add-contact action and its full-screen form */
+.add-contact-fab{touch-action:pan-y}
+.add-contact-dock-icon{background:var(--accent);color:#092018;border-color:transparent}
+.add-contact-fab:active .dock-icon{transform:scale(.96)}
+.add-contact-screen{position:fixed;inset:0;z-index:210;display:flex;flex-direction:column;background:var(--bg)}
+.add-contact-screen.hidden{display:none}
+.add-contact-screen-content{flex:1;min-height:0;overflow:auto;padding:18px 16px calc(24px + env(safe-area-inset-bottom))}
+.add-contact-screen-content #contact-tools{display:block;margin:0;padding:0;border:0;border-radius:0;background:transparent}
+
+
+/* Brand version and bottom utility dock */
+.brand{align-items:center}
+.brand-copy{display:flex;flex-direction:column;gap:1px;line-height:1.05}
+.brand-name{font:800 19px Manrope,sans-serif;letter-spacing:-.8px}
+.brand-version{font:500 9px/1.2 'DM Sans',system-ui,sans-serif;letter-spacing:0;color:var(--muted)}
+.shell{padding-bottom:calc(132px + env(safe-area-inset-bottom))}
+.utility-dock{position:fixed;left:0;right:0;bottom:0;z-index:100;width:100%;height:calc(104px + env(safe-area-inset-bottom));min-height:calc(104px + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:space-evenly;gap:12px;margin:0;padding:8px 16px calc(8px + env(safe-area-inset-bottom));border:1px solid var(--line);border-bottom:0;border-radius:18px 18px 0 0;background:rgba(18,29,46,.97);box-shadow:0 -8px 24px rgba(0,0,0,.22);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.dock-action{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-width:84px;padding:0;border:0;background:transparent;color:var(--text);cursor:pointer;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.dock-icon{display:grid;place-items:center;width:54px;height:54px;border:1px solid rgba(139,224,194,.28);border-radius:50%;background:#1a2a3e;color:var(--accent);box-shadow:0 4px 12px rgba(0,0,0,.2)}
+.dock-label{font-size:11px;line-height:1.2;color:var(--muted)}
+.dock-action:active .dock-icon{transform:scale(.96);background:#243b50}
+.dock-action:focus-visible{outline:2px solid var(--accent);outline-offset:5px;border-radius:12px}
+.profile-display-name{max-width:640px;margin:0 auto 18px}
+#invite-content > .hint:first-child + .profile-display-name{margin-top:18px;}
+.profile-display-name .field-label{margin:0 0 8px}
+.profile-display-name input{display:block;width:100%;margin:0}
+.profile-display-name .hint{margin-top:8px}
+.diagnostic-screen-content .diagnostic-content,.diagnostic-screen-content .event-log-panel{margin-top:0}
+.call-system-panel{display:contents}
+@media(max-width:520px){.shell{padding-bottom:calc(128px + env(safe-area-inset-bottom))}.utility-dock{height:calc(100px + env(safe-area-inset-bottom));min-height:calc(100px + env(safe-area-inset-bottom));gap:8px}}
+
+
+/* Fill the available viewport with the contacts area above the fixed dock. */
+.shell{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}
+.contacts-list-panel{flex:1 1 auto;height:auto;min-height:190px;max-height:none;margin-bottom:0}
+
+
+/* Let the contacts list grow naturally; the document, not an inner panel, scrolls. */
+.shell{display:block;min-height:0}
+.contacts-list-panel{display:block;flex:none;height:auto;min-height:0;max-height:none;overflow:visible;margin-bottom:0}
+.contacts-list{display:block;flex:none;height:auto;min-height:0;overflow:visible;overscroll-behavior:auto;scrollbar-width:auto}
+.contacts-list-items{min-height:0}
+.contacts-list-empty{min-height:70px}
+@media(max-width:520px){.topbar{min-height:58px}}
+
+
+/* The diagnostics log occupies the remaining viewport height and scrolls internally. */
+.diagnostic-screen-content{
+ display:flex;flex-direction:column;overflow:hidden;min-height:0;
+ padding:12px 14px calc(12px + env(safe-area-inset-bottom));
+}
+.diagnostic-screen-content .diagnostic-content{
+ display:flex;flex:1 1 auto;flex-direction:column;min-height:0;width:100%;
+ margin:0;
+}
+.diagnostic-screen-content .actions{flex:0 0 auto;margin:0}
+.diagnostic-screen-content .event-log-panel{
+ display:flex;flex-direction:column;min-height:0;min-width:0;
+ margin:0;padding:0;border:0;border-radius:0;background:transparent;
+}
+.diagnostic-screen-content .primary-event-log{flex:3 1 0}
+.diagnostic-screen-content .secondary-event-log{flex:1 1 0}
+.diagnostic-screen-content .primary-event-log .debug-log,
+.diagnostic-screen-content .secondary-event-log .debug-log{flex:1 1 0}
+.diagnostic-screen-content .event-log-panel .panel-heading{flex:0 0 auto;padding:0 2px 10px}
+.diagnostic-screen-content .debug-log{
+ flex:1 1 auto;min-height:0;max-height:none;overflow:auto;
+ margin:0;padding:12px;border:1px solid var(--line);border-radius:10px;
+ overscroll-behavior:contain;
+}
+
+
+
+.contact-menu-icon svg{display:block;width:18px;height:18px;}
+
+
+/* Incoming requests are visible in the list and handled from their contact card. */
+.contact-list-item-pending{background:rgba(225,171,82,.09)}
+.contact-list-item-pending:active,.contact-list-item-pending[aria-pressed="true"]{background:rgba(225,171,82,.16)}
+.contact-list-item-pending .contact-list-status{color:#e8bd72;font-weight:600}
+.contact-request-actions{display:grid;gap:10px;margin-top:18px;padding:16px;border:1px solid rgba(225,171,82,.35);border-radius:13px;background:rgba(225,171,82,.06)}
+.contact-request-actions .hint{margin:0 0 4px;line-height:1.55}
+.contact-request-actions .button{width:100%}
+
+/* Contact name and sender profile name use matching section containers. */
+.contact-name-section{margin:18px 0 16px;padding:14px;border:1px solid var(--line);border-radius:12px;background:rgba(5,13,24,.24)}
+.contact-name-section .field-label{display:block;margin:0 0 8px}
+.contact-name-section input[type="text"]{display:block;width:100%;margin:0;padding:13px;color:var(--text);background:#0c1727;border:1px solid var(--line);border-radius:10px;font:inherit;font-family:'DM Sans',sans-serif;}
+.contact-name-section .hint{margin:8px 0 0}
+
+/* Optional sender name when replying to a newly imported invitation. */
+.response-display-name-section{margin:18px 0 16px;padding:14px;border:1px solid var(--line);border-radius:12px;background:rgba(5,13,24,.24)}
+.response-display-name-section .field-label{display:block;margin:0 0 8px}
+.response-display-name-section input[type="text"]{display:block;width:100%;margin:0;padding:13px;color:var(--text);background:#0c1727;border:1px solid var(--line);border-radius:10px;font:inherit;font-family:'DM Sans',sans-serif;}
+.response-display-name-section .hint{margin:8px 0 12px}
+.response-display-name-save{display:flex;align-items:center;gap:9px;color:var(--text);font-size:13px;line-height:1.4}
+.response-display-name-save input{width:18px;height:18px;margin:0;accent-color:var(--accent)}
+
+/* Welcome message shown while the address book is empty. */
+.first-contact-welcome{margin:0 0 18px;padding:16px;border:1px solid rgba(105,190,165,.28);border-radius:14px;background:rgba(35,120,99,.12)}
+.first-contact-welcome h3{margin:0 0 8px;color:var(--text);font:700 17px/1.3 Manrope,sans-serif;letter-spacing:-.25px}
+.first-contact-welcome p{margin:0;color:var(--muted);font-size:13px;line-height:1.55}
+
+
+/* One-use invitation warning */
+.invitation-one-use-warning{margin:12px 0;padding:10px 12px;border:1px solid rgba(225,171,82,.38);border-radius:10px;background:rgba(225,171,82,.08);color:var(--text)}
+
+
+.contact-list-status[data-status-type="error"]{color:#ffabb0!important;font-weight:700}
+
+
+/* Call UI is an independent modal layer; the screen underneath is never hidden or rearranged. */
+.call-screen{
+ position:fixed;inset:0;z-index:300;width:100%;height:100%;height:100dvh;
+ display:flex;flex-direction:column;background:var(--bg);
+}
+.call-screen.hidden{display:none}
+.call-screen .call-screen-header{width:100%;}
+.call-screen .call-screen-header .contact-screen-name{margin-right:8px}
+.call-screen-status{margin:0;color:var(--muted);font-size:14px;font-weight:600;text-align:center;letter-spacing:.1px}
+body.call-screen-open{overflow:hidden}
+.call-screen-content{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;justify-content:center;padding:24px 16px}
+.call-screen-stage{width:100%;max-width:420px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+.call-screen-stage .contact-call-actions{width:100%;gap:12px}
+.call-screen-stage .contact-call-actions .button{min-height:48px}
+.call-screen-stage .error-message{margin:0}
+@media(max-width:520px){
+ .call-screen-content{padding:18px 12px}
+ .call-screen-stage{gap:14px}
+}
+
+
+/* The call overlay stays above every application screen. */
+#diagnostic-screen{z-index:230}
+
+.log-copy-button{padding:7px 10px;font-size:11px;flex:0 0 auto}
+.diagnostic-screen-content .event-log-panel .panel-heading{align-items:center}
+
+
+/* Compact service status: primary providers first, remaining transports on the second row. */
+.diagnostic-screen-content .service-availability-panel{flex:0 0 auto;display:flex;flex-direction:column;gap:7px;padding-top:8px}
+.service-status-row{display:grid;gap:10px;min-width:0}
+.service-status-primary{grid-template-columns:repeat(2,minmax(0,1fr))}
+.service-status-secondary{grid-template-columns:repeat(3,minmax(0,1fr))}
+.service-status-row .debug-meta{min-width:0;margin:0;font-size:10px;line-height:1.4}
+.service-status-row .debug-meta strong{overflow-wrap:anywhere}
+@media(max-width:380px){.service-status-row{gap:6px}.service-status-row .debug-meta{font-size:9px}}
+
+
+/* Incoming-call actions: familiar round answer/reject controls. */
+.call-screen-stage .contact-call-actions{
+ display:flex;align-items:flex-start;justify-content:center;flex-wrap:wrap;gap:30px 96px;
+}
+.call-screen-stage .contact-call-actions .call-round-action{
+ position:relative;display:grid;place-items:center;flex:0 0 68px;width:68px;height:68px;min-height:68px;
+ padding:0;border:0;border-radius:50%;color:#fff;box-shadow:0 5px 18px rgba(0,0,0,.24);
+}
+.call-screen-stage .contact-call-actions .call-round-action::after{
+ position:absolute;top:76px;left:50%;transform:translateX(-50%);color:var(--text);
+ font-size:12px;font-weight:600;white-space:nowrap;content:attr(aria-label);
+}
+.call-screen-stage .contact-call-actions #answer-incoming.call-round-action{
+ background:#20b45a;
+}
+.call-screen-stage .contact-call-actions #answer-incoming.call-round-action:hover:not(:disabled){
+ background:#17994a;
+}
+.call-screen-stage .contact-call-actions #reject-incoming.call-round-action{
+ background:#e5484d;
+}
+.call-screen-stage .contact-call-actions #reject-incoming.call-round-action:hover:not(:disabled){
+ background:#cf343b;
+}
+.call-action-icon{width:29px;height:29px}
+.call-reject-action .call-action-icon{transform:rotate(135deg)}
+@media(max-width:520px){
+ .call-screen-stage .contact-call-actions{gap:30px 96px}
+}
+
+/* Override legacy ID-based fixed widths for the dedicated call-screen controls. */
+.call-screen-stage .contact-call-actions #reject-incoming.call-round-action{width:68px;flex:0 0 68px}
+
+/* The legacy mobile #hangup rule sets width:100%; keep the active-call button circular. */
+.call-screen-stage .contact-call-actions #hangup.call-hangup-action{width:68px!important;flex:0 0 68px!important;margin-left:0;margin-right:0;order:3}
+.call-screen-stage .contact-call-actions:has(#hangup:not(.hidden)){row-gap:64px}
+
+
+/* Active-call controls: microphone, audio output and hang up. */
+.call-screen-stage .contact-call-actions .call-control-action,
+.call-screen-stage .contact-call-actions .call-hangup-action{
+ position:relative;display:grid;place-items:center;flex:0 0 68px;width:68px;height:68px;min-height:68px;
+ padding:0;border:0;border-radius:50%;color:#fff;box-shadow:0 5px 18px rgba(0,0,0,.24);
+}
+.call-screen-stage .contact-call-actions .call-control-action{background:#34445b}
+.call-screen-stage .contact-call-actions .call-control-action:hover:not(:disabled){background:#435873}
+.call-screen-stage .contact-call-actions .call-control-action:disabled{opacity:.48;box-shadow:none}
+.call-screen-stage .contact-call-actions .call-hangup-action{background:#e5484d}
+.call-screen-stage .contact-call-actions .call-hangup-action:hover:not(:disabled){background:#cf343b}
+.call-control-action::after,.call-hangup-action::after{
+ position:absolute;top:76px;left:50%;transform:translateX(-50%);color:var(--text);
+ font-size:12px;font-weight:600;white-space:nowrap;content:attr(aria-label);
+}
+.call-control-action .mic-off-icon{display:none}
+.call-control-action[data-muted="true"] .mic-on-icon{display:none}
+.call-control-action[data-muted="true"] .mic-off-icon{display:block}
+.call-screen-stage .contact-call-actions .call-speaker-action[aria-pressed="true"]{background:#177e70;color:#fff}
+.call-screen-stage .contact-call-actions .call-hangup-action .call-action-icon{transform:rotate(135deg)}
+@media(max-width:520px){.call-screen-stage .contact-call-actions{gap:30px 96px}}
+
+
+/* Incoming-call dismiss control: round button on its own row, spaced like hangup. */
+.call-screen-stage .contact-call-actions .call-dismiss-action{
+ background:#34445b;
+}
+.call-screen-stage .contact-call-actions .call-dismiss-action:hover:not(:disabled){background:#435873}
+
+.call-screen-stage .contact-call-actions:has(#dismiss-incoming:not(.hidden)){row-gap:64px}
+
+/* Cross-browser control normalization: keep VoiceLink's visual language consistent. */
+button,
+input,
+select,
+textarea,
+summary {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+select,
+summary {
+  touch-action: manipulation;
+}
+
+button:focus-visible,
+summary:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+button:disabled,
+input:disabled,
+select:disabled,
+textarea:disabled {
+  cursor: not-allowed;
+}
+
+input,
+select,
+textarea {
+  color-scheme: dark;
+}
+
+textarea {
+  font-family: inherit;
+}
+
+select {
+  -webkit-appearance: none;
+  appearance: none;
+  min-height: 42px;
+  padding-right: 40px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2391a2bb' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 13px center;
+  background-size: 15px 15px;
+}
+
+select:disabled {
+  opacity: .55;
+}
+
+input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  flex: 0 0 18px;
+  width: 18px;
+  min-width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid rgba(183,203,230,.42);
+  border-radius: 5px;
+  background: #0c1727;
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+input[type="checkbox"]::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  transform: scale(0);
+  transition: transform .12s ease-in-out;
+  background: var(--accent);
+  clip-path: polygon(14% 44%, 0 59%, 40% 100%, 100% 18%, 84% 4%, 38% 68%);
+}
+
+input[type="checkbox"]:checked {
+  border-color: var(--accent-strong);
+  background: rgba(139,224,194,.14);
+}
+
+input[type="checkbox"]:checked::before {
+  transform: scale(1);
+}
+
+input[type="checkbox"]:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+details > summary {
+  -webkit-user-select: none;
+  user-select: none;
+  list-style: none;
+}
+
+details > summary::-webkit-details-marker {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button,
+  input[type="checkbox"]::before {
+    transition: none !important;
+  }
+}
+
+
+
+/* Three independent contact layers: fixed app header, revealable search strip, scrollable contacts. */
+:root{--vl-topbar-height:64px;--vl-search-height:54px;--vl-search-reveal:0px;--vl-dock-height:104px}
+.contacts-list-panel{
+ position:fixed;top:var(--vl-topbar-height);right:0;bottom:calc(var(--vl-dock-height) + env(safe-area-inset-bottom));left:0;
+ z-index:1;width:100%;height:auto;min-height:0;max-height:none;margin:0;padding:0;
+ display:block;overflow:hidden;border:0;border-bottom:1px solid var(--line);
+}
+.contacts-search-strip{
+ position:absolute;top:calc(-1 * var(--vl-search-height));left:0;right:0;height:var(--vl-search-height);
+ z-index:3;display:flex;align-items:stretch;overflow:hidden;
+ transform:translateY(var(--vl-search-reveal));will-change:transform;
+ background:rgba(18,29,46,.98);border-bottom:1px solid var(--line);
+}
+.contacts-list-heading{width:100%;height:100%;min-height:var(--vl-search-height);margin:0;padding:7px 17px 9px}
+.contacts-list{
+ display:block;width:100%;height:100%;min-height:0;max-height:100%;
+ padding-top:var(--vl-search-reveal);box-sizing:border-box;
+ overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;overflow-anchor:none;
+ -webkit-overflow-scrolling:auto;scrollbar-width:thin;touch-action:none;
+}
+.contacts-list-items{min-height:100%}
+.contacts-list-empty{min-height:70px}
+body.contact-screen-open .topbar,
+body.contact-screen-open .contacts-list-panel,
+body.contact-screen-open .utility-dock{display:none!important}
+@media(max-width:520px){
+ :root{--vl-dock-height:100px}
+ .contacts-list-panel{margin:0}
+ .contacts-list-heading{padding-left:14px;padding-right:14px;gap:8px}
+ .contacts-search{width:min(52%,190px);gap:5px}
+ .contacts-search input{height:32px;padding:6px 8px}
+}
+
+
+/* Call mode: remove the application brand bar and pin all three call controls to one bottom row. */
+body.call-screen-open .topbar{display:none!important}
+.call-screen-content{justify-content:stretch!important;overflow:hidden;padding:12px 12px calc(8px + env(safe-area-inset-bottom))!important}
+.call-screen-stage{flex:1;min-height:0;width:100%;height:100%;max-width:420px;margin:0 auto;display:flex;flex-direction:column;justify-content:space-between;gap:12px;padding-bottom:calc(18px + env(safe-area-inset-bottom))}
+.call-screen-stage .contact-call-actions{
+ display:flex!important;flex:0 0 auto;flex-wrap:nowrap!important;align-items:center;justify-content:space-around;gap:clamp(8px,4vw,20px)!important;
+ width:100%;margin-top:auto;padding:0 4px 4px;
+}
+.call-screen-stage .contact-call-actions .call-round-action,
+.call-screen-stage .contact-call-actions .call-dismiss-action,
+.call-screen-stage .contact-call-actions .call-control-action,
+.call-screen-stage .contact-call-actions .call-hangup-action,
+.call-screen-stage .contact-call-actions .call-dismiss-action{
+ flex:0 1 68px!important;width:68px!important;min-width:0;max-width:68px;height:68px!important;min-height:68px!important;
+ margin:0!important;padding:0!important;border-radius:50%!important;
+}
+.call-screen-stage .contact-call-actions .call-dismiss-action{order:0!important}
+.call-screen-stage .contact-call-actions #answer-incoming,
+.call-screen-stage .contact-call-actions #reject-incoming,
+.call-screen-stage .contact-call-actions #mic-toggle,
+.call-screen-stage .contact-call-actions #speaker-toggle,
+.call-screen-stage .contact-call-actions #hangup{order:0}
+.call-screen-stage .contact-call-actions .call-round-action::after,
+.call-screen-stage .contact-call-actions .call-control-action::after,
+.call-screen-stage .contact-call-actions .call-hangup-action::after{top:76px;font-size:11px}
+@media(max-width:360px){
+ .call-screen-stage .contact-call-actions{gap:6px!important;padding-left:0;padding-right:0}
+ .call-screen-stage .contact-call-actions .call-round-action,
+ .call-screen-stage .contact-call-actions .call-control-action,
+ .call-screen-stage .contact-call-actions .call-hangup-action,
+ .call-screen-stage .contact-call-actions .call-dismiss-action{flex-basis:62px!important;width:62px!important;height:62px!important;min-height:62px!important}
+}
+
+
+/* Keep call-control captions above the rounded bottom screen corners. Match the main dock's bottom breathing room. */
+.call-screen-stage{padding-bottom:17px!important}
+
+
+/* Move the complete call-control row, including its captions, upward together. */
+.call-screen-stage{padding-bottom:calc(18px + env(safe-area-inset-bottom))!important}
+.call-screen-stage .contact-call-actions{transform:translateY(-8px)}
+
+
+/* Keep the chat screen aligned to the visible viewport while the mobile keyboard is open. */
+body.contact-screen-open .contact-screen{height:var(--vl-chat-viewport-height,100dvh);top:var(--vl-chat-viewport-top,0px);bottom:auto}
+
+
+/* WebRTC video: remote picture fills the call stage; local preview floats above it. */
+.call-video-stage{position:relative;flex:1 1 auto;min-height:150px;max-height:calc(100dvh - 270px);width:100%;overflow:hidden;border:1px solid var(--line);border-radius:16px;background:#050a12}
+.call-video-stage.hidden{display:none}
+.call-remote-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#050a12}
+.call-remote-video.hidden{display:none}
+.call-remote-video-placeholder{position:absolute;inset:0;display:grid;place-items:center;padding:24px;color:#a9b8ce;text-align:center;font-size:14px;background:radial-gradient(ellipse at center,#17253a 0%,#080e18 72%)}
+.call-remote-video-placeholder.hidden{display:none}
+.call-local-video{position:absolute;right:12px;bottom:12px;z-index:2;width:clamp(88px,28%,150px);aspect-ratio:3/4;object-fit:cover;border:2px solid rgba(255,255,255,.82);border-radius:12px;background:#101827;box-shadow:0 4px 16px rgba(0,0,0,.45)}
+.call-local-video.hidden{display:none}
+.call-local-video.is-front-camera{transform:scaleX(-1)}
+.call-control-action .camera-off-icon{display:none}
+.call-control-action[data-enabled="false"] .camera-on-icon{display:none}
+.call-control-action[data-enabled="false"] .camera-off-icon{display:block}
+.call-screen-stage .contact-call-actions .call-camera-action,.call-screen-stage .contact-call-actions .call-camera-switch{position:relative;display:grid;place-items:center;flex:0 1 68px;width:68px;height:68px;min-height:68px;padding:0;border:0;border-radius:50%;color:#fff;background:#34445b;box-shadow:0 5px 18px rgba(0,0,0,.24)}
+.call-screen-stage .contact-call-actions .call-camera-action:hover:not(:disabled),.call-screen-stage .contact-call-actions .call-camera-switch:hover:not(:disabled){background:#435873}
+.call-camera-action::after,.call-camera-switch::after{position:absolute;top:76px;left:50%;transform:translateX(-50%);color:var(--text);font-size:11px;font-weight:600;white-space:nowrap;content:attr(aria-label)}
+@media(max-width:420px){
+ .call-screen-stage .contact-call-actions{gap:6px!important}
+ .call-screen-stage .contact-call-actions .call-round-action,.call-screen-stage .contact-call-actions .call-dismiss-action,.call-screen-stage .contact-call-actions .call-control-action,.call-screen-stage .contact-call-actions .call-hangup-action,.call-screen-stage .contact-call-actions .call-camera-action,.call-screen-stage .contact-call-actions .call-camera-switch{flex:0 0 56px!important;width:56px!important;min-width:56px!important;max-width:56px!important;height:56px!important;min-height:56px!important}
+ .call-screen-stage .contact-call-actions .call-round-action::after,.call-screen-stage .contact-call-actions .call-control-action::after,.call-screen-stage .contact-call-actions .call-hangup-action::after,.call-screen-stage .contact-call-actions .call-camera-action::after,.call-screen-stage .contact-call-actions .call-camera-switch::after{top:64px;font-size:10px}
+}
+
+
+/* Main screen: three-row viewport layout with native browser pull-to-refresh. */
+html{
+ width:100%;min-height:100%;
+ overflow-x:hidden;overflow-y:auto;
+ overscroll-behavior-y:auto;
+}
+body{
+ width:100%;height:100%;min-height:0;
+ overflow:visible;
+}
+.shell{
+ width:100%;max-width:none;height:var(--vl-app-viewport-height,100dvh);min-height:0;
+ margin:0;padding:0;overflow:visible;
+}
+.main-layout{
+ display:grid;grid-template-rows:64px minmax(0,1fr) calc(100px + env(safe-area-inset-bottom));
+ width:100%;height:100%;min-height:0;overflow:visible;
+}
+.main-layout>.topbar{
+ position:relative;top:auto;right:auto;bottom:auto;left:auto;
+ width:100%;height:64px;min-height:64px;margin:0;
+}
+.main-layout>.contacts-list-panel{
+ position:relative;top:auto;right:auto;bottom:auto;left:auto;
+ width:100%;height:auto;min-height:0;max-height:none;margin:0;padding:0;
+ display:flex;flex-direction:column;overflow:hidden;
+}
+.main-layout>.contacts-list-panel>.contacts-list{
+ display:block;flex:1 1 auto;width:100%;height:auto;min-height:0;max-height:none;
+ overflow-x:hidden;overflow-y:auto;
+}
+.main-layout>.utility-dock{
+ position:relative;top:auto;right:auto;bottom:auto;left:auto;
+ width:100%;height:auto;min-height:0;margin:0;
+}
+@media(max-width:520px){
+ .main-layout{grid-template-rows:64px minmax(0,1fr) calc(100px + env(safe-area-inset-bottom))}
+ .main-layout>.topbar{height:64px;min-height:64px;margin:0}
+ .main-layout>.utility-dock{gap:8px}
+}
+
+
+/* Shared viewport grid for full-screen application views. */
+.contact-edit-screen,
+.add-contact-screen,
+.contact-screen,
+.call-screen{
+ height:100vh;height:100dvh;
+ display:grid;
+ grid-template-rows:auto minmax(0,1fr);
+ min-height:0;
+ overflow:hidden;
+}
+.contact-edit-screen.hidden,
+.add-contact-screen.hidden,
+.contact-screen.hidden,
+.call-screen.hidden{display:none!important}
+
+.contact-edit-screen>.contact-edit-screen-header,
+.add-contact-screen>.contact-edit-screen-header,
+.contact-screen>.contact-screen-header,
+.call-screen>.call-screen-header{grid-row:1;min-width:0}
+
+.contact-edit-screen>.contact-edit-screen-content,
+.add-contact-screen>.contact-edit-screen-content{grid-row:2;min-height:0;overflow:auto;overscroll-behavior:contain}
+
+.contact-screen{
+ grid-template-rows:auto minmax(0,1fr) auto auto;
+}
+#contact-screen-header-placeholder{display:none!important}
+.contact-screen>.contact-screen-header{grid-row:1}
+.contact-screen>.contact-screen-content{grid-row:2;min-height:0;overflow:hidden}
+.contact-screen>.chat-composer{grid-row:3;min-width:0}
+
+.call-screen{grid-template-rows:auto minmax(0,1fr)}
+.call-screen>.call-screen-content{grid-row:2;min-height:0;overflow:hidden}
+
+/* Primary form actions remain reachable while longer screen content scrolls. */
+#add-contact-screen #import-contact,
+#contact-edit-screen #save-contact-name,
+#contact-delete-screen .contact-delete-actions{
+ position:sticky;
+ bottom:calc(-18px - env(safe-area-inset-bottom));
+ z-index:2;
+ padding-top:12px;
+ padding-bottom:calc(12px + env(safe-area-inset-bottom));
+ background:linear-gradient(180deg,rgba(11,18,32,0),var(--bg) 18%);
+}
+.contact-edit-screen-content,
+.add-contact-screen-content{scroll-padding-block:18px calc(24px + env(safe-area-inset-bottom))}
+@media(max-width:520px){
+ .contact-edit-screen,
+ .add-contact-screen,
+ .contact-screen,
+ .call-screen{height:100vh;height:100dvh}
+ .contact-edit-screen>.contact-edit-screen-header,
+ .add-contact-screen>.contact-edit-screen-header{min-height:58px}
+}
+
+
+/* Keep the Add action's icon and label as one centered group in every state. */
+#add-contact-screen #import-contact.button-primary{
+  display:flex;
+  flex-direction:row;
+  align-items:center;
+  justify-content:center;
+  gap:10px;
+  min-height:52px;
+}
+#add-contact-screen #import-contact.button-primary:not(:disabled){
+  color:#092019;
+  background:var(--accent);
+  border:1px solid rgba(139,224,194,.55);
+  box-shadow:0 6px 18px rgba(80,203,162,.16);
+  opacity:1;
+}
+#add-contact-screen #import-contact .import-contact-icon{
+  display:block;
+  flex:0 0 20px;
+  width:20px;
+  height:20px;
+}
+#add-contact-screen #import-contact.button-primary:hover:not(:disabled){
+  background:#a2efd4;
+}
+
+/* Keep the profile invitation action clearly visible above the safe-area inset. */
+/* Unified call controls: consistent round geometry, state icons and two-line captions. */
+.call-screen-stage .contact-call-actions .call-round-action,
+.call-screen-stage .contact-call-actions .call-control-action,
+.call-screen-stage .contact-call-actions .call-hangup-action,
+.call-screen-stage .contact-call-actions .call-camera-action,
+.call-screen-stage .contact-call-actions .call-camera-switch {
+  flex: 0 0 68px !important;
+  width: 68px !important;
+  min-width: 68px !important;
+  max-width: 68px !important;
+  height: 68px !important;
+  min-height: 68px !important;
+  border-radius: 50% !important;
+}
+.call-screen-stage .contact-call-actions .call-hangup-action {
+  background: #e5484d !important;
+  color: #fff !important;
+}
+.call-screen-stage .contact-call-actions .call-control-action,
+.call-screen-stage .contact-call-actions .call-camera-action {
+  background: #34445b !important;
+  color: #fff !important;
+}
+.call-screen-stage .contact-call-actions .call-control-action:hover:not(:disabled),
+.call-screen-stage .contact-call-actions .call-camera-action:hover:not(:disabled) {
+  background: #435873 !important;
+}
+.call-screen-stage .contact-call-actions .call-speaker-action[aria-pressed="true"] {
+  background: #34445b !important;
+  color: #fff !important;
+}
+.call-control-action .speaker-off-icon { display: none; }
+.call-control-action[data-enabled="false"] .speaker-on-icon { display: none; }
+.call-control-action[data-enabled="false"] .speaker-off-icon { display: block; }
+.call-control-action .camera-on-icon { display: block; }
+.call-control-action .camera-off-icon { display: none; }
+.call-control-action[data-enabled="false"] .camera-on-icon { display: none; }
+.call-control-action[data-enabled="false"] .camera-off-icon { display: block; }
+.call-control-action[data-muted="true"] .mic-on-icon { display: none; }
+.call-control-action[data-muted="true"] .mic-off-icon { display: block; }
+.call-control-action::after,
+.call-hangup-action::after,
+.call-camera-action::after {
+  top: 76px !important;
+  width: 88px;
+  max-width: 88px;
+  white-space: pre-line !important;
+  line-height: 1.15;
+  text-align: center;
+  overflow-wrap: anywhere;
+  content: attr(data-caption) !important;
+}
+@media(max-width:420px) {
+  .call-screen-stage .contact-call-actions .call-round-action,
+  .call-screen-stage .contact-call-actions .call-dismiss-action,
+  .call-screen-stage .contact-call-actions .call-control-action,
+  .call-screen-stage .contact-call-actions .call-hangup-action,
+  .call-screen-stage .contact-call-actions .call-camera-action,
+  .call-screen-stage .contact-call-actions .call-camera-switch {
+    flex: 0 0 56px !important;
+    width: 56px !important;
+    min-width: 56px !important;
+    max-width: 56px !important;
+    height: 56px !important;
+    min-height: 56px !important;
+  }
+  .call-control-action::after,
+  .call-hangup-action::after,
+  .call-camera-action::after {
+    top: 64px !important;
+    width: 76px;
+    max-width: 76px;
+    font-size: 10px !important;
+  }
+}
+
+@media(max-width:420px) {
+  .call-screen-stage .contact-call-actions #hangup.call-hangup-action {
+    flex: 0 0 56px !important;
+    width: 56px !important;
+    min-width: 56px !important;
+    max-width: 56px !important;
+    height: 56px !important;
+    min-height: 56px !important;
+  }
+}
+
+.call-screen-stage .contact-call-actions .call-speaker-action:disabled {
+  opacity: 1 !important;
+  box-shadow: 0 5px 18px rgba(0,0,0,.24) !important;
+}
+
+
+/* Call controls: state is communicated by the same label and contrast system. */
+.call-screen-stage .contact-call-actions .call-control-action {
+  transition: background-color .12s ease, box-shadow .12s ease !important;
+  transform: none !important;
+}
+.call-screen-stage .contact-call-actions .call-control-action:active,
+.call-screen-stage .contact-call-actions .call-control-action:hover {
+  transform: none !important;
+}
+.call-screen-stage .contact-call-actions #mic-toggle[data-muted="true"],
+.call-screen-stage .contact-call-actions #speaker-toggle[data-enabled="false"],
+.call-screen-stage .contact-call-actions #camera-toggle[data-enabled="false"] {
+  background: #26364d !important;
+  color: #c4cfdd !important;
+}
+.call-screen-stage .contact-call-actions #mic-toggle[data-muted="false"],
+.call-screen-stage .contact-call-actions #speaker-toggle[data-enabled="true"],
+.call-screen-stage .contact-call-actions #camera-toggle[data-enabled="true"] {
+  background: #526b89 !important;
+  color: #ffffff !important;
+}
+@media (hover:hover) and (pointer:fine) {
+  .call-screen-stage .contact-call-actions #mic-toggle[data-muted="true"]:hover:not(:disabled),
+  .call-screen-stage .contact-call-actions #speaker-toggle[data-enabled="false"]:hover:not(:disabled),
+  .call-screen-stage .contact-call-actions #camera-toggle[data-enabled="false"]:hover:not(:disabled) {
+    background: #344b66 !important;
+  }
+  .call-screen-stage .contact-call-actions #mic-toggle[data-muted="false"]:hover:not(:disabled),
+  .call-screen-stage .contact-call-actions #speaker-toggle[data-enabled="true"]:hover:not(:disabled),
+  .call-screen-stage .contact-call-actions #camera-toggle[data-enabled="true"]:hover:not(:disabled) {
+    background: #607d9f !important;
+  }
+}
+
+
+/* Camera selector caption displays the currently active camera name. */
+.call-camera-switch::after{content:attr(data-caption)!important;max-width:92px;white-space:normal;text-align:center;line-height:1.15}
+
+
+/* Place the camera flip control inside the floating local preview. */
+.call-video-stage .call-camera-switch{
+ position:absolute!important;right:18px!important;bottom:18px!important;z-index:5!important;
+ display:grid;place-items:center;width:36px!important;height:36px!important;min-height:36px!important;
+ padding:0!important;border:1px solid rgba(255,255,255,.72)!important;border-radius:50%!important;
+ color:#fff!important;background:rgba(12,22,36,.78)!important;box-shadow:0 2px 8px rgba(0,0,0,.4)!important;
+}
+.call-video-stage .call-camera-switch::after{content:none!important}
+.call-video-stage .call-camera-switch.hidden{display:none!important}
+.call-video-stage .call-camera-switch .call-action-icon{width:19px;height:19px}
+
+
+
+
+
+/* Camera inventory in diagnostics. */
+.camera-devices-list{margin:10px 0 0;padding:0 0 0 20px;color:var(--text);font-size:12px;line-height:1.7}
+.camera-devices-list li{padding:2px 0;overflow-wrap:anywhere}
+
+/* A hidden incoming-call dismiss button must remain hidden outside incoming-call state. */
+.call-screen-stage .contact-call-actions #dismiss-incoming.call-dismiss-action.hidden{display:none!important}
+
+/* Prevent Firefox Android's native text-selection handles from triggering
+   horizontal layout expansion. Keep every application screen root within the
+   viewport, not just the chat, so selection cannot widen the page. */
+html, body, .shell{
+ width:100%;
+ max-width:100vw;
+ min-width:0;
+ box-sizing:border-box;
+}
+.contact-request-screen,
+.contact-edit-screen,
+.add-contact-screen,
+.contact-screen,
+.call-screen{
+ width:100vw;
+ max-width:100vw;
+ min-width:0;
+ left:0;
+ right:auto;
+ box-sizing:border-box;
+}
+
+/* Diagnostics: scroll the whole screen instead of squeezing every panel into the viewport. */
+.diagnostic-screen-content{
+ display:block;flex:1 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto;
+ padding:12px 14px calc(16px + env(safe-area-inset-bottom));
+ -webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+}
+.diagnostic-screen-content .diagnostic-content{display:block;width:100%;min-height:0;margin:0}
+.diagnostic-screen-content .actions{margin:0 0 12px}
+.diagnostic-screen-content .event-log-panel{
+ display:block;min-width:0;min-height:0;margin:0 0 18px;padding:0;
+ border:0;border-radius:0;background:transparent;
+}
+.diagnostic-screen-content .primary-event-log,
+.diagnostic-screen-content .secondary-event-log{flex:none}
+.diagnostic-screen-content .event-log-panel .panel-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 2px 8px}
+.diagnostic-screen-content .debug-log{display:block;width:100%;max-height:240px;min-height:72px;overflow:auto;margin:0;padding:11px;overscroll-behavior:contain}
+.diagnostic-screen-content .secondary-event-log .debug-log{max-height:180px}
+.diagnostic-screen-content .service-availability-panel{display:block;padding-top:0}
+.diagnostic-screen-content .service-status-row{grid-template-columns:minmax(0,1fr);gap:10px;margin-bottom:12px}
+.diagnostic-screen-content .service-status-item{min-width:0}
+.diagnostic-screen-content .service-status-note{display:block;margin:2px 0 0;color:var(--muted);font-size:10px;line-height:1.4}
+.diagnostic-screen-content .microphone-devices-panel{margin-top:4px}
+.diagnostic-screen-content .camera-devices-list{margin-top:6px}
+
+
+/* Explicit typography baseline for native controls in Chromium and Firefox. */
+button,
+input,
+select,
+textarea {
+  font-family: 'DM Sans', sans-serif;
+  font-size: inherit;
+  line-height: inherit;
+  font-kerning: normal;
+  font-synthesis: none;
+}
+
+/* Payload editors intentionally use a monospace face for readable codes/logs. */
+.contact-tools textarea,
+.invite-generator textarea {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+
+/* Disabled Add contact action: keep the control legible without implying it is active. */
+#add-contact-screen #import-contact.button-primary:disabled {
+  color: #c4cfdd;
+  background: #26364d;
+  border: 1px solid rgba(185,207,235,.28);
+  box-shadow: none;
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+
+/* Unified action-button icon contract: 18px stroke icons, consistent baseline and spacing. */
+.button:not(.call-round-action){display:inline-flex;align-items:center;justify-content:center;gap:8px;}
+.button-icon{display:block;width:18px;height:18px;min-width:18px;flex:0 0 18px;stroke:currentColor;}
+.button-label{display:inline-block;min-width:0;}
+.header-menu-item .button-icon,.contact-screen-menu-item .button-icon{width:18px;height:18px;min-width:18px;flex:0 0 18px;}
+.header-menu-icon,.contact-menu-icon{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;flex:0 0 18px;}
+.header-menu-icon svg,.contact-menu-icon svg{width:18px;height:18px;}
+.header-menu-trigger{font-size:0;}
+.header-menu-trigger .button-icon{width:20px;height:20px;min-width:20px;flex-basis:20px;}
+.dock-icon svg{width:24px;height:24px;}
+.chat-send-button svg{width:20px;height:20px;}
+.call-action-icon,.call-dismiss-icon{width:22px;height:22px;}
+#startup-reload{display:inline-flex;align-items:center;justify-content:center;gap:8px;}
+.contacts-search-clear .button-icon{width:16px;height:16px;min-width:16px;flex-basis:16px;}
+
+/* Unified rectangular action buttons: consistent geometry, readable states and predictable widths. */
+.button:not(.call-round-action):not(.invite-copy-inline){box-sizing:border-box;min-height:48px;width:100%;padding:12px 16px;border-radius:11px;display:inline-flex;align-items:center;justify-content:center;gap:8px;line-height:1.25;text-align:center;}
+.button-primary:not(.call-round-action):not(.invite-copy-inline){min-height:52px;color:#092019;background:var(--accent);border:1px solid rgba(139,224,194,.55);font-size:14px;}
+.button-secondary:not(.call-round-action):not(.invite-copy-inline){color:#e7edf5;background:#26364d;border:1px solid rgba(185,207,235,.28);font-size:13px;}
+.button-danger:not(.call-round-action):not(.invite-copy-inline){color:#ffd9dc;background:rgba(255,119,126,.14);border:1px solid rgba(255,119,126,.38);font-size:13px;}
+.button-primary:not(.call-round-action):not(.invite-copy-inline):hover:not(:disabled){background:#a2efd4;}
+.button-secondary:not(.call-round-action):not(.invite-copy-inline):hover:not(:disabled){background:#30445f;border-color:rgba(185,207,235,.42);}
+.button-danger:not(.call-round-action):not(.invite-copy-inline):hover:not(:disabled){background:rgba(255,119,126,.22);border-color:rgba(255,119,126,.55);}
+.button-primary:not(.call-round-action):not(.invite-copy-inline):disabled,.button-secondary:not(.call-round-action):not(.invite-copy-inline):disabled{color:#c4cfdd;background:#202d40;border:1px solid rgba(185,207,235,.28);box-shadow:none;opacity:1;cursor:not-allowed;}
+.button-danger:not(.call-round-action):not(.invite-copy-inline):disabled{color:#d7aeb2;background:rgba(255,119,126,.07);border:1px solid rgba(255,119,126,.24);box-shadow:none;opacity:1;cursor:not-allowed;}
+.contact-package-actions .button:not(.call-round-action):not(.invite-copy-inline){width:auto;min-width:0;flex:1 1 0;padding:10px 8px;}
+.button.log-copy-button:not(.call-round-action){width:128px;min-width:128px;max-width:128px;min-height:40px;padding:8px 10px;flex:0 0 128px;}
+.transport-unavailable-status{display:inline-flex;align-items:center;gap:8px;width:fit-content;max-width:100%;min-height:40px;padding:9px 12px;border:1px solid rgba(255,190,120,.32);border-radius:10px;color:#ffd7a6;background:rgba(255,176,90,.09);font-size:12px;font-weight:600;}
+.transport-unavailable-status svg{flex:0 0 18px;}
+#vl-startup-failure #startup-reload.button-primary{width:100%;max-width:100%;margin-top:12px;}
+
+/* Compact icon-only buttons are reserved for the developer Diagnostics screen. */
+.button.log-copy-button.diagnostic-icon-button{box-sizing:border-box;width:40px;min-width:40px;max-width:40px;height:40px;min-height:40px;padding:8px;flex:0 0 40px;gap:0;border-radius:10px;}
+.button.log-copy-button.diagnostic-icon-button .button-icon{width:18px;height:18px;flex:0 0 18px;}
+.call-screen-stage .contact-call-actions #mic-toggle:disabled[data-muted="true"]{background:#26364d!important;color:#c4cfdd!important;opacity:1;}
+
+/* Sticky primary actions must keep their primary/disabled button fill; the footer fade must not paint over the button itself. */
+#add-contact-screen #import-contact.button-primary,
+#contact-edit-screen #save-contact-name.button-primary{background:var(--accent);color:#092019;border:1px solid rgba(139,224,194,.55);opacity:1;}
+#add-contact-screen #import-contact.button-primary:disabled,
+#contact-edit-screen #save-contact-name.button-primary:disabled{background:#26364d;color:#c4cfdd;border:1px solid rgba(185,207,235,.28);opacity:1;box-shadow:none;}
+
+
+/* Disabled actions keep the color identity of their action family. */
+.button-primary:not(.call-round-action):not(.invite-copy-inline):disabled,
+#add-contact-screen #import-contact.button-primary:disabled,
+#contact-edit-screen #save-contact-name.button-primary:disabled {
+  color: #d5f1e7 !important;
+  background: #285b4b !important;
+  border: 1px solid #4b927b !important;
+  opacity: 1 !important;
+  box-shadow: none !important;
+}
+.button-secondary:not(.call-round-action):not(.invite-copy-inline):disabled {
+  color: #a8b5c6 !important;
+  background: #1c2a3d !important;
+  border: 1px solid #53657c !important;
+  opacity: 1 !important;
+  box-shadow: none !important;
+}
+.button-danger:not(.call-round-action):not(.invite-copy-inline):disabled {
+  color: #f1c4c7 !important;
+  background: #63343a !important;
+  border: 1px solid #99545a !important;
+  opacity: 1 !important;
+  box-shadow: none !important;
+}
+
+/* The share action has the same breathing room as other field/action pairs. */
+#invitation-screen #share-invite { margin-top: 10px; }
+
+
+
+/* Speaker-off is intentionally more subdued; microphone styling is unchanged. */
+.call-screen-stage .contact-call-actions #speaker-toggle[data-enabled="false"] {
+  background: #26364d !important;
+  color: #91a2bb !important;
+}
+.call-screen-stage .contact-call-actions #speaker-toggle[data-enabled="false"] .speaker-off-icon {
+  color: #91a2bb !important;
+}
+
+
+
+
+/* Disabled means the unchanged enabled appearance at exactly 50% opacity. */
+button:disabled {
+  opacity: .5 !important;
+}
+button.button-primary:disabled {
+  background: var(--accent) !important;
+  color: #092019 !important;
+  border-color: rgba(139,224,194,.55) !important;
+  box-shadow: none !important;
+}
+button.button-secondary:disabled {
+  background: #26364d !important;
+  color: #e7edf5 !important;
+  border-color: rgba(185,207,235,.28) !important;
+  box-shadow: none !important;
+}
+button.button-danger:disabled {
+  background: rgba(255,119,126,.14) !important;
+  color: #ffd9dc !important;
+  border-color: rgba(255,119,126,.38) !important;
+  box-shadow: none !important;
+}
+
+/* Off toggles are not disabled actions: darken only the control surface by ~10%.
+   Keep the glyph color unchanged so the state remains recognizable. */
+.call-screen-stage .contact-call-actions #mic-toggle[data-muted="true"],
+.call-screen-stage .contact-call-actions #speaker-toggle[data-enabled="false"],
+.call-screen-stage .contact-call-actions #camera-toggle[data-enabled="false"] {
+  background: #223045 !important;
+  color: #c4cfdd !important;
+}
+
+/* Sticky action selectors have ID specificity; keep the same global 50% disabled rule. */
+#add-contact-screen #import-contact.button-primary:disabled,
+#contact-edit-screen #save-contact-name.button-primary:disabled {
+  opacity: .5 !important;
+}
+
+/* Preserve the enabled primary skin on the three sticky primary actions too. */
+#add-contact-screen #import-contact.button-primary:disabled,
+#contact-edit-screen #save-contact-name.button-primary:disabled {
+  background: var(--accent) !important;
+  color: #092019 !important;
+  border: 1px solid rgba(139,224,194,.55) !important;
+  opacity: .5 !important;
+  box-shadow: none !important;
+}
+
+/* Match the specificity of the legacy disabled selectors and replace their color overrides. */
+.button-primary:not(.call-round-action):not(.invite-copy-inline):disabled {
+  background: var(--accent) !important;
+  color: #092019 !important;
+  border: 1px solid rgba(139,224,194,.55) !important;
+  opacity: .5 !important;
+}
+.button-secondary:not(.call-round-action):not(.invite-copy-inline):disabled {
+  background: #26364d !important;
+  color: #e7edf5 !important;
+  border: 1px solid rgba(185,207,235,.28) !important;
+  opacity: .5 !important;
+}
+.button-danger:not(.call-round-action):not(.invite-copy-inline):disabled {
+  background: rgba(255,119,126,.14) !important;
+  color: #ffd9dc !important;
+  border: 1px solid rgba(255,119,126,.38) !important;
+  opacity: .5 !important;
+}
+
+
+/* Call toggles: explicit ON/OFF contrast, including captions. */
+.call-control-action::after,.call-hangup-action::after{color:inherit;}
+.call-screen-stage .contact-call-actions #mic-toggle[data-muted="true"],
+.call-screen-stage .contact-call-actions #speaker-toggle[data-enabled="false"],
+.call-screen-stage .contact-call-actions #camera-toggle[data-enabled="false"]{background:#223045!important;color:#91a2bb!important;}
+.call-screen-stage .contact-call-actions #mic-toggle[data-muted="false"],
+.call-screen-stage .contact-call-actions #camera-toggle[data-enabled="true"]{background:#435873!important;color:#fff!important;}
+.call-screen-stage .contact-call-actions #speaker-toggle[data-enabled="true"]{background:#177e70!important;color:#fff!important;}
+.contact-edit-tools input{margin:0 0 9px;}
+.contact-edit-tools .button{margin-top:0;}
+.contact-edit-tools .hint{margin:0 0 9px;}
+button:disabled{opacity:.3!important;}
+
+/* Final disabled-state override: 70% transparency (30% opacity) for every disabled action. */
+button.button-primary:not(.call-round-action):not(.invite-copy-inline):disabled,
+button.button-secondary:not(.call-round-action):not(.invite-copy-inline):disabled,
+button.button-danger:not(.call-round-action):not(.invite-copy-inline):disabled,
+#add-contact-screen #import-contact.button-primary:disabled,
+#contact-edit-screen #save-contact-name.button-primary:disabled,
+.call-screen-stage .contact-call-actions .call-control-action:disabled,
+.call-screen-stage .contact-call-actions .call-hangup-action:disabled{opacity:.3!important;}
+
+#mic-toggle:disabled[data-muted="true"],#speaker-toggle:disabled,#camera-toggle:disabled{opacity:.3!important;}
+
+/* Mobile call controls use a three-column grid so all six controls fit on screen. */
+@media(max-width:520px){
+ .call-screen-stage .contact-call-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));justify-items:center;align-items:start;column-gap:0;row-gap:64px;}
+}
+
+/* Final call-control state contract: labels must follow the same ON/OFF foreground as their icons. */
+.call-screen-stage .contact-call-actions #mic-toggle[data-muted="true"]::after,
+.call-screen-stage .contact-call-actions #speaker-toggle[data-enabled="false"]::after,
+.call-screen-stage .contact-call-actions #camera-toggle[data-enabled="false"]::after{color:#91a2bb!important;}
+.call-screen-stage .contact-call-actions #mic-toggle[data-muted="false"]::after,
+.call-screen-stage .contact-call-actions #speaker-toggle[data-enabled="true"]::after,
+.call-screen-stage .contact-call-actions #camera-toggle[data-enabled="true"]::after{color:#fff!important;}
+@media(max-width:520px){
+ .call-screen-stage .contact-call-actions{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;justify-items:center;align-items:start;gap:64px 0!important;}
+}
+
+
+/* Keep the field-to-primary-action distance identical on all three contact flows. */
+#contact-edit-screen #edit-contact-name {
+  margin-bottom: var(--contact-field-action-gap) !important;
+}
+#contact-edit-screen #save-contact-name {
+  margin-top: 0 !important;
+}
+#add-contact-screen .contact-name-section {
+  padding-bottom: 4px !important;
+  margin-bottom: 5px !important;
+}
+#add-contact-screen #import-contact {
+  margin-top: 0 !important;
+}
+#invitation-screen .invite-url-row {
+  margin-bottom: 0 !important;
+}
+#invitation-screen #share-invite {
+  margin-top: 0 !important;
+}
+
+
+/* Own invitation management uses the same full-screen layout as profile and contact editing. */
+.own-invitation-content{display:flex;flex-direction:column;align-items:stretch;gap:14px}
+.own-invitation-state{display:flex;align-items:flex-start;gap:12px;padding:14px;border:1px solid rgba(105,190,165,.3);border-radius:12px;background:rgba(35,120,99,.10)}
+.own-invitation-state-icon{display:grid;place-items:center;flex:0 0 42px;width:42px;height:42px;border-radius:50%;background:rgba(105,190,165,.14);color:var(--accent)}
+.own-invitation-state h3{margin:1px 0 5px;color:var(--text);font:700 16px/1.3 Manrope,sans-serif}
+.own-invitation-state p,.own-invitation-confirmation p{margin:0;color:var(--muted);font-size:13px;line-height:1.55}
+.own-invitation-content>.hint{margin:0}
+.own-invitation-action{width:100%;max-width:420px}
+.own-invitation-confirmation{display:grid;gap:10px;padding:14px;border:1px solid rgba(225,171,82,.34);border-radius:12px;background:rgba(225,171,82,.07)}
+
+
+/* Shared spacing for inline feedback below fields and action buttons. */
+.ui-feedback:empty{min-height:10px;margin:0!important}
+.ui-feedback:not(:empty){min-height:0;margin:8px 0 9px!important}
+.action-stack{display:grid;gap:18px}
+.action-stack > .ui-feedback{margin:0!important;min-height:0}
+.action-stack > .ui-feedback:empty{display:none}

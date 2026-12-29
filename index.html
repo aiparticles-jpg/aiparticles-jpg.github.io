@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <script>document.documentElement.classList.add("vl-positioning");</script>
+  <style>html.vl-positioning body{visibility:hidden}</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <script>
+    (() => {
+      const root = document.documentElement;
+      const viewport = window.visualViewport;
+      const syncViewportHeight = () => {
+        const height = viewport?.height || window.innerHeight;
+        if (height > 0) root.style.setProperty("--vl-app-viewport-height", height + "px");
+      };
+      syncViewportHeight();
+      window.addEventListener("resize", syncViewportHeight, { passive: true });
+      window.addEventListener("orientationchange", syncViewportHeight, { passive: true });
+      viewport?.addEventListener("resize", syncViewportHeight, { passive: true });
+      requestAnimationFrame(() => requestAnimationFrame(syncViewportHeight));
+    })();
+  </script>
+  <meta name="theme-color" content="#101827">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="VoiceLink">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
+  <meta name="description" content="Приватный голосовой звонок через WebRTC с TCP-резервом.">
+  <title>Voice Link — голосовой звонок</title>
+  <link rel="stylesheet" href="./css/style.css?v=158">
+  <style>.more-contacts-option{width:100%;max-width:420px}</style>
+  
+<style>
+.join-row .button{width:190px;flex:0 0 190px}
+#connect,#hangup,#dismiss-incoming,#reject-incoming{width:145px;flex:0 0 145px}
+@media (max-width:520px){.join-row .button{width:100%;flex:0 0 auto}#connect,#hangup,#dismiss-incoming,#reject-incoming{width:100%;flex:0 0 auto}}
+</style><style>
+#vl-startup-failure{position:fixed;z-index:99999;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;background:#101827;color:#f8fafc;font:16px/1.5 system-ui,sans-serif}
+#vl-startup-failure[hidden]{display:none}
+#vl-startup-failure .vl-startup-card{width:min(100%,440px);padding:24px;border:1px solid #475569;border-radius:16px;background:#1e293b;box-shadow:0 18px 60px #0008}
+#vl-startup-failure h1{margin:0 0 12px;font-size:20px;line-height:1.3;letter-spacing:normal;word-spacing:normal}
+#vl-startup-failure p{margin:8px 0;color:#cbd5e1}
+#vl-startup-failure-message{white-space:pre-line}
+#vl-startup-failure pre{max-height:180px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:#fca5a5;font-size:12px}
+</style>
+</head>
+<body>
+  <div id="vl-startup-failure" hidden role="alert">
+    <div class="vl-startup-card">
+      <h1>Не удалось запустить VoiceLink</h1>
+      <p id="vl-startup-failure-message">Приложение не завершило загрузку.</p>
+      <pre id="vl-startup-failure-details"></pre>
+    </div>
+  </div>
+  <main class="shell">
+    <div class="main-layout">
+    <header class="topbar">
+      <button id="brand-about" class="brand brand-button" type="button" aria-label="О приложении Voice Link">
+        <span class="brand-mark">V</span>
+        <span class="brand-copy"><span class="brand-name">voice<span class="brand-light">link</span></span><small id="app-version" class="brand-version">Версия 2026.12.27-1652</small></span>
+      </button>
+      <div class="topbar-actions">
+        <details id="header-menu" class="header-menu">
+          <summary class="header-menu-trigger" aria-label="Открыть меню" title="Меню"><svg class="button-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5h.01M12 12h.01M12 19h.01" stroke-width="3"/></svg></summary>
+          <div class="header-menu-content">
+            <button id="open-about-screen" class="header-menu-item" type="button"><span class="header-menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg></span><span>О приложении</span></button>
+            <button id="open-settings-screen" class="header-menu-item" type="button"><span class="header-menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="#172438"/><circle cx="15" cy="12" r="2" fill="#172438"/><circle cx="10" cy="18" r="2" fill="#172438"/></svg></span><span>Настройки</span></button>
+          </div>
+        </details>
+      </div>
+    </header>
+
+    <section class="contacts-list-panel" aria-label="Контакты">
+      <p id="app-notice" class="app-notice hidden" role="status" aria-live="polite"></p>
+      <div class="contacts-search-strip" aria-label="Поиск контактов"><div class="contacts-list-heading">
+          <h2 id="contacts-list-title">Контакты</h2>
+          <span class="contacts-search">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg>
+            <input id="contact-search" type="search" placeholder="Поиск" aria-label="Поиск контактов" autocomplete="off">
+            <button id="contact-search-clear" class="contacts-search-clear hidden" type="button" aria-label="Очистить поиск" title="Очистить поиск"><svg class="button-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+          </span>
+          <span id="contacts-count" class="contacts-count">0</span>
+        </div></div>
+    <div id="contacts-list" class="contacts-list" aria-label="Список контактов">
+      <div id="contacts-list-items" class="contacts-list-items" role="list"></div>
+      <p id="contacts-list-empty" class="contacts-list-empty hidden">Пока нет контактов. Нажмите «+», чтобы добавить собеседника или создать приглашение.</p>
+    </div>
+    </section>
+    <section class="utility-dock" aria-label="Основные действия">
+      <button id="diagnostic-dock-button" class="dock-action hidden" type="button" aria-label="Открыть диагностику" title="Диагностика"><span class="dock-icon"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2.2-6 4.6 12 2.2-6H21"/><path d="M4 4h16v16H4z" opacity=".35"/></svg></span><span class="dock-label">Диагностика</span></button>
+      <button id="profile-dock-button" class="dock-action" type="button" aria-label="Открыть профиль" title="Профиль"><span class="dock-icon"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></svg></span><span id="profile-dock-label" class="dock-label">Профиль</span></button>
+      <button id="add-contact-fab" class="dock-action" type="button" aria-label="Ещё контакт" title="Ещё контакт"><span class="dock-icon add-contact-dock-icon"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><span class="dock-label">Ещё контакт</span></button>
+    </section>
+    </div>
+    <section id="more-contacts-screen" class="add-contact-screen hidden" role="dialog" aria-modal="true" aria-labelledby="more-contacts-screen-title">
+      <header class="contact-edit-screen-header">
+        <button id="more-contacts-screen-back" class="contact-screen-back" type="button" aria-label="Вернуться к контактам"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg></button>
+        <h2 id="more-contacts-screen-title" class="contact-edit-screen-title">Ещё контакт</h2>
+      </header>
+      <div class="contact-edit-screen-content add-contact-screen-content">
+        <div class="contact-name-section">
+          <label class="field-label" for="more-contacts-contact-name">Как назвать новый контакт в вашем списке?</label>
+          <input id="more-contacts-contact-name" type="text" maxlength="40" autocomplete="off" placeholder="Например, Иван">
+        </div>
+          <div id="more-contacts-response-display-name-section" class="response-display-name-section hidden">
+            <label class="field-label" for="more-contacts-response-display-name">Как вас увидит собеседник?</label>
+            <input id="more-contacts-response-display-name" type="text" maxlength="40" autocomplete="nickname" placeholder="Например, Алексей">
+            <p class="hint">Так собеседнику будет проще понять, с кем идёт обмен контактами.</p>
+            <label id="more-contacts-save-response-display-name-label" class="response-display-name-save hidden" for="more-contacts-save-response-display-name">
+              <input id="more-contacts-save-response-display-name" type="checkbox" disabled>
+              <span>Сохранить как имя в вашем профиле</span>
+            </label>
+          </div>
+        <div class="action-stack">
+        <button id="more-contacts-create-invite" class="button button-primary more-contacts-option" type="button"><svg class="button-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20v-1a6.5 6.5 0 0 1 13 0v1M19 8v6m-3-3h6"/></svg><span>Создать приглашение</span></button>
+        <p id="more-contacts-invitation-status" class="hint ui-feedback" aria-live="polite"></p>
+        <button id="more-contacts-add-by-invitation" class="button button-primary more-contacts-option" type="button"><svg class="button-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.1 0l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1"/><path d="M14 11a5 5 0 0 0-7.1 0l-2 2a5 5 0 0 0 7.1 7.1l1.1-1.1"/></svg><span>Принять приглашение</span></button>
+        </div>
+      </div>
+    </section>
+
+    <section id="add-by-invitation-screen" class="add-contact-screen hidden" role="dialog" aria-modal="true" aria-labelledby="add-by-invitation-screen-title">
+      <header class="contact-edit-screen-header">
+        <button id="add-by-invitation-screen-back" class="contact-screen-back" type="button" aria-label="Вернуться к дополнительным способам добавления контактов"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg></button>
+        <h2 id="add-by-invitation-screen-title" class="contact-edit-screen-title">Принять приглашение</h2>
+      </header>
+      <div class="contact-edit-screen-content add-contact-screen-content">
+        <div id="contact-tools" class="contact-tools">
+          <div id="contact-invitation-entry">
+            <p class="hint">Вставьте сюда ссылку-приглашение, полученную от собеседника, или отсканируйте его QR-код.</p>
+            <div class="contact-package-row">
+              <div class="contact-package-field">
+                <textarea id="contact-package" rows="3" autocomplete="off" spellcheck="false" placeholder="Вставьте ссылку-приглашение"></textarea>
+                <p id="contact-package-status" class="hint ui-feedback" aria-live="polite"></p>
+              </div>
+              <div class="contact-package-actions">
+                <button id="paste-contact" class="button button-secondary contact-paste-inline" type="button"><svg class="button-icon paste-contact-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="4" width="12" height="16" rx="2"/><path d="M16 4V3a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h3"/></svg><svg class="button-icon paste-contact-clear-icon hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg><span class="button-label">Вставить</span></button>
+                <button id="scan-qr" class="button button-secondary hidden" type="button"><svg class="button-icon scan-qr-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx=".6"/><rect x="5.2" y="5.2" width="2.6" height="2.6" fill="currentColor" stroke="none"/><rect x="14" y="3" width="7" height="7" rx=".6"/><rect x="16.2" y="5.2" width="2.6" height="2.6" fill="currentColor" stroke="none"/><rect x="3" y="14" width="7" height="7" rx=".6"/><rect x="5.2" y="16.2" width="2.6" height="2.6" fill="currentColor" stroke="none"/><path d="M14 14h3v3h-3zM19 14h2v2h-2zM14 19h2v2h-2zM18 18h3v3h-3z"/></svg><svg class="button-icon scan-qr-stop-icon hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg><span class="button-label">Сканировать QR-код</span></button>
+              </div>
+            </div>
+            <video id="qr-video" class="qr-video hidden" playsinline muted></video>
+          </div>
+          <p id="qr-status" class="hint" aria-live="polite"></p>
+        </div>
+      </div>
+    </section>
+
+    <section id="add-contact-screen" class="add-contact-screen hidden" role="dialog" aria-modal="true" aria-labelledby="add-contact-screen-title">
+      <header class="contact-edit-screen-header">
+        <button id="add-contact-screen-back" class="contact-screen-back" type="button" aria-label="Вернуться к ссылке-приглашению"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg></button>
+        <h2 id="add-contact-screen-title" class="contact-edit-screen-title">Добавить контакт</h2>
+      </header>
+      <div class="contact-edit-screen-content add-contact-screen-content">
+        <div id="contact-invitation-details" class="hidden">
+          <div id="first-contact-welcome" class="first-contact-welcome hidden" aria-live="polite">
+            <h3>Добро пожаловать в VoiceLink!</h3>
+            <p>Добавьте первый контакт и начинайте общаться!</p>
+          </div>
+          <div class="contact-name-section">
+            <label class="field-label" for="contact-name">Как назвать новый контакт в вашем списке?</label>
+            <input id="contact-name" type="text" maxlength="40" autocomplete="off" placeholder="Например, Иван">
+            <p id="contact-name-status" class="hint hidden" role="status" aria-live="polite"></p>
+          </div>
+          <div id="response-display-name-section" class="response-display-name-section hidden">
+            <label class="field-label" for="response-display-name">Как вас увидит собеседник?</label>
+            <input id="response-display-name" type="text" maxlength="40" autocomplete="nickname" placeholder="Например, Алексей">
+            <p class="hint">Так собеседнику будет проще понять, с кем идёт обмен контактами.</p>
+            <label id="save-response-display-name-label" class="response-display-name-save hidden" for="save-response-display-name">
+              <input id="save-response-display-name" type="checkbox" disabled>
+              <span>Сохранить как имя в вашем профиле</span>
+            </label>
+          </div>
+          <button id="import-contact" class="button button-primary" type="button"><svg class="import-contact-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20v-1.2A5.8 5.8 0 0 1 8.8 13h.4a5.8 5.8 0 0 1 5.8 5.8V20M19 8v6m-3-3h6"/></svg><span>Сохранить</span></button>
+          <p id="import-contact-status" class="hint" role="status" aria-live="polite"></p>
+          <p class="hint">После добавления вы сможете начать общаться.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="contact-screen" class="contact-screen hidden" role="dialog" aria-modal="true" aria-labelledby="contact-screen-name">
+      <div id="contact-screen-header-placeholder"></div>
+      <header id="contact-screen-header" class="contact-screen-header">
+        <button id="contact-screen-back" class="contact-screen-back" type="button" aria-label="Вернуться к контактам"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg></button>
+        <span id="contact-screen-avatar" class="contact-screen-avatar" role="button" tabindex="0" aria-label="Редактировать контакт"></span>
+        <span id="contact-screen-name" class="contact-screen-name" role="button" tabindex="0" aria-label="Редактировать контакт"></span>
+        <button id="contact-screen-call" class="contact-screen-call" type="button" aria-label="Позвонить" title="Позвонить">
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.4 19.4 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.5 2.1L8 10a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2z"/></svg>
+        </button>
+        <details id="contact-screen-menu" class="contact-screen-menu">
+          <summary aria-label="Дополнительные действия" title="Дополнительные действия">⋮</summary>
+          <div class="contact-screen-menu-content">
+            <button id="open-contact-edit" class="contact-screen-menu-item" type="button"><span class="contact-menu-icon" aria-hidden="true"><svg class="button-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4"/><path d="M4 20l4.5-1 10.8-10.8a2.1 2.1 0 0 0-3-3L5.5 16 4 20Z"/></svg></span>Редактировать контакт</button>
+            <button id="open-contact-delete" class="contact-screen-menu-item contact-screen-menu-item-danger" type="button"><span class="contact-menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2m-11 0 1 14h12l1-14M10 11v5m4-5v5"/></svg></span>Удалить контакт</button>
+          </div>
+        </details>
+      </header>
+      <div class="contact-screen-content">
+        <div class="contact-call-content">
+          <div id="chat-events" class="chat-events" role="log" aria-live="polite" aria-relevant="additions text"></div>
+          <p id="error-message" class="error-message hidden" role="alert"></p>
+        </div>
+      </div>
+      <form id="chat-composer" class="chat-composer">
+        <textarea id="chat-message" rows="1" maxlength="2000" placeholder="Сообщение…" aria-label="Текст сообщения"></textarea>
+        <button id="send-chat-message" class="chat-send-button" type="submit" aria-label="Отправить сообщение" title="Отправить сообщение" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4Z"/></svg></button>
+      </form>
+    </section>
+
+    <section id="call-screen" class="call-screen hidden" role="dialog" aria-modal="true" aria-labelledby="call-screen-name" tabindex="-1">
+      <header class="contact-screen-header call-screen-header">
+        <span id="call-screen-avatar" class="contact-screen-avatar"></span>
+        <h2 id="call-screen-name" class="contact-screen-name">Контакт</h2>
+      </header>
+      <div class="call-screen-content">
+        <div class="call-screen-stage">
+          <p id="call-screen-status" class="call-screen-status" aria-live="polite">Вызов</p>
+          <div id="call-video-stage" class="call-video-stage hidden">
+            <video id="remote-video" class="call-remote-video hidden" autoplay muted playsinline></video>
+            <div id="remote-video-placeholder" class="call-remote-video-placeholder">Ожидаем видео собеседника</div>
+            <video id="local-video" class="call-local-video hidden" autoplay muted playsinline></video>
+            <button id="camera-switch" class="button call-round-action call-control-action call-camera-switch hidden" type="button" aria-label="Переключить камеру" title="Переключить камеру"><svg class="call-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7h-9a4 4 0 0 0-4 4v1"/><path d="m4 9 3 3 3-3M4 17h9a4 4 0 0 0 4-4v-1"/><path d="m20 15-3-3-3 3"/></svg></button>
+          </div>
+          <div class="contact-call-actions">
+            <button id="answer-incoming" class="button button-primary call-round-action hidden" type="button" aria-label="Ответить" title="Ответить"><svg class="call-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.8a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.9.34 1.84.58 2.8.7A2 2 0 0 1 22 16.92Z"/></svg></button>
+            <button id="dismiss-incoming" class="button call-round-action call-dismiss-action hidden" type="button" aria-label="Скрыть звонок" title="Скрыть звонок"><svg class="call-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.58 10.59a2 2 0 0 0 2.83 2.83"/><path d="M9.88 5.09A10.94 10.94 0 0 1 12 4.9c5 0 9.27 3.11 11 7.1a11.8 11.8 0 0 1-4.04 5.07"/><path d="M6.61 6.61A11.7 11.7 0 0 0 1 12c1.73 3.99 6 7.1 11 7.1 1.26 0 2.47-.2 3.59-.57"/></svg></button>
+            <button id="reject-incoming" class="button button-danger call-round-action call-reject-action hidden" type="button" aria-label="Отклонить" title="Отклонить"><svg class="call-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.8a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.9.34 1.84.58 2.8.7A2 2 0 0 1 22 16.92Z"/></svg></button>
+            <button id="mic-toggle" class="button call-round-action call-control-action hidden" type="button" aria-label="Выключить микрофон" title="Выключить микрофон" aria-pressed="false"><svg class="call-action-icon mic-on-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/></svg><svg class="call-action-icon mic-off-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9V5a3 3 0 0 0-5.83-.9M5 10v2a7 7 0 0 0 11.95 4.95M19 10v2a7 7 0 0 1-.6 2.85M12 19v3m-4 0h8M2 2l20 20"/></svg></button>
+            <button id="speaker-toggle" class="button call-round-action call-control-action call-speaker-action hidden" type="button" aria-label="Динамик" title="Выбрать устройство вывода звука" aria-pressed="false" disabled><svg class="call-action-icon speaker-on-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg><svg class="call-action-icon speaker-off-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="m16 9 5 6m0-6-5 6"/></svg></button>
+            <button id="camera-toggle" class="button call-round-action call-control-action call-camera-action hidden" type="button" aria-label="Включить камеру" title="Включить камеру" aria-pressed="false"><svg class="call-action-icon camera-on-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg><svg class="call-action-icon camera-off-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 3 18 18M10.6 6H14a2 2 0 0 1 2 2v1l5-3v10l-3-1.8M6 6H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h11"/></svg></button>
+            
+            <button id="hangup" class="button button-danger call-round-action call-hangup-action hidden" type="button" aria-label="Завершить звонок" title="Завершить звонок" disabled><svg class="call-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.8a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.9.34 1.84.58 2.8.7A2 2 0 0 1 22 16.92Z"/></svg></button>
+          </div>
+          <audio id="remote-audio" autoplay playsinline></audio>
+          <p id="call-error-message" class="error-message hidden" role="alert"></p>
+        </div>
+      </div>
+    </section>
+
+    <section id="contact-edit-screen" class="contact-edit-screen hidden" role="dialog" aria-modal="true" aria-labelledby="contact-edit-screen-title">
+      <header class="contact-edit-screen-header">
+        <button id="contact-edit-screen-back" class="contact-screen-back" type="button" aria-label="Назад"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg></button>
+        <h2 id="contact-edit-screen-title" class="contact-edit-screen-title">Редактировать контакт</h2>
+      </header>
+      <div class="contact-edit-screen-content">
+        <div id="contact-edit-tools" class="contact-edit-tools hidden">
+          <label class="field-label" for="edit-contact-name">Как назвать контакт?</label>
+          <input id="edit-contact-name" type="text" maxlength="40" autocomplete="off" placeholder="Например, Иван">
+          <p id="edit-contact-name-status" class="hint hint-error hidden" aria-live="polite"></p>
+          <button id="save-contact-name" class="button button-primary" type="button" disabled><svg class="button-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h12l4 4v14H3V3h2Z"/><path d="M7 3v6h10V3M7 21v-8h10v8"/></svg><span class="button-label">Сохранить</span></button>
+          <p id="save-contact-name-status" class="hint hint-error hidden" aria-live="polite"></p>
+        </div>
+      </div>
+    </section>
+
+    <section id="contact-delete-screen" class="contact-edit-screen hidden" role="dialog" aria-modal="true" aria-labelledby="contact-delete-screen-title">
+      <header class="contact-edit-screen-header">
+        <button id="contact-delete-screen-back" class="contact-screen-back" type="button" aria-label="Назад"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg></button>
+        <h2 id="contact-delete-screen-title" class="contact-edit-screen-title">Удалить контакт</h2>
+      </header>
+      <div class="contact-edit-screen-content">
+        <div class="contact-delete-content">
+          <div class="contact-delete-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2m-11 0 1 14h12l1-14M10 11v5m4-5v5"/></svg></div>
+          <h3 id="contact-delete-name" class="contact-delete-name"></h3>
+          <p class="hint">Контакт и все сохранённые данные о нём будут удалены с этого устройства. Чтобы снова связаться, придётся заново обменяться приглашениями.</p>
+          <div class="contact-delete-actions">
+            <button id="confirm-delete-contact" class="button button-danger" type="button"><svg class="button-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m-11 0 1 14h12l1-14M10 11v5m4-5v5"/></svg><span class="button-label">Подтвердить удаление</span></button>
+            <button id="cancel-delete-contact" class="button button-secondary" type="button"><svg class="button-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg><span class="button-label">Отменить удаление</span></button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+ 
+     <section id="profile-screen" class="contact-edit-screen hidden" role="dialog" aria-modal="true" aria-labelledby="profile-screen-title">
+       <header class="contact-edit-screen-header"><button id="profile-screen-back" class="contact-screen-back" type="button" aria-label="Назад"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg></button><h2 id="profile-screen-title" class="contact-edit-screen-title">Профиль</h2></header>
+       <div class="contact-edit-screen-content profile-screen-content">
+         <div class="profile-display-name">
+           <label class="field-label" for="profile-display-name">Ваше имя</label>
+           <input id="profile-display-name" type="text" maxlength="40" autocomplete="nickname" placeholder="Например, Алексей">
+           <p class="hint">Это имя будет отправляться вместе с приглашением, чтобы показать от кого оно.</p>
+         </div>
+         <section id="profile-notifications-section" class="settings-section" aria-labelledby="profile-notifications-title">
+           <h3 id="profile-notifications-title" class="settings-section-title">Уведомления</h3>
+           <p id="push-permission-hint" class="hint">Push-уведомления необязательны. Разрешите их, чтобы получать оповещения о входящих звонках, когда приложение закрыто.</p>
+           <button id="enable-push" class="button button-secondary" type="button"><svg class="button-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span class="button-label">Включить уведомления</span></button>
+         </section>
+       </div>
+     </section>
+     <section id="invitation-screen" class="contact-edit-screen hidden" role="dialog" aria-modal="true" aria-labelledby="invitation-screen-title">
+       <header class="contact-edit-screen-header"><button id="invitation-screen-back" class="contact-screen-back" type="button" aria-label="Назад"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg></button><h2 id="invitation-screen-title" class="contact-edit-screen-title">Ваше приглашение</h2></header>
+       <div class="contact-edit-screen-content profile-screen-content">
+         <p class="hint">Приглашение готово. Поделитесь им или дайте отсканировать QR-код, чтобы начать обмен контактами.</p>
+         <label id="invite-url-label" class="field-label" for="invite-url">Ваша ссылка-приглашение</label>
+         <div class="invite-url-row">
+           <div id="invite-url" class="invite-url-display" aria-label="Ваша ссылка-приглашение">Приглашение создаётся…</div>
+           <button id="copy-invite-inline" class="button button-secondary invite-copy-inline" type="button" aria-label="Скопировать приглашение" title="Скопировать приглашение" disabled><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9"/></svg></button>
+         </div>
+         <p id="invitation-screen-status" class="hint ui-feedback" aria-live="polite"></p>
+         <button id="share-invite" class="button button-primary" type="button" disabled><svg class="button-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5"/><path d="M5 13v7h14v-7"/></svg><span class="button-label">Поделиться</span></button>
+         <div id="invite-qr" class="invite-qr" aria-label="QR-код моего приглашения"></div>
+         <p class="hint invitation-one-use-warning">Важно: приглашение можно использовать только один раз. Передавайте ссылку лично тому, кого хотите добавить в контакты, чтобы ею не смогли воспользоваться посторонние.</p>
+       </div>
+     </section>
+     <section id="own-invitation-screen" class="contact-edit-screen hidden" role="dialog" aria-modal="true" aria-labelledby="own-invitation-screen-title">
+       <header class="contact-edit-screen-header"><button id="own-invitation-screen-back" class="contact-screen-back" type="button" aria-label="Назад к ссылке-приглашению"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg></button><h2 id="own-invitation-screen-title" class="contact-edit-screen-title">Ваше приглашение</h2></header>
+       <div class="contact-edit-screen-content profile-screen-content own-invitation-content">
+         <div class="own-invitation-state" role="status" aria-live="polite">
+           <span class="own-invitation-state-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.2 10.7 15 16.5 9"/></svg></span>
+           <div><h3 id="own-invitation-status-title">Ожидает принятия</h3><p id="own-invitation-status-description">Это ваше собственное приглашение, и оно ещё действует. Его может принять только другой пользователь.</p></div>
+         </div>
+         
+         <button id="own-invitation-revoke" class="button button-danger own-invitation-action" type="button"><svg class="button-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m-11 0 1 14h12l1-14M10 11v5m4-5v5"/></svg><span class="button-label">Аннулировать приглашение</span></button>
+         <div id="own-invitation-revoke-confirmation" class="own-invitation-confirmation hidden">
+           <p>Если вы уже передали это приглашение кому-то, то после аннулирования им не получится воспользоваться.</p>
+           <button id="own-invitation-revoke-confirm" class="button button-danger own-invitation-action" type="button"><svg class="button-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m-11 0 1 14h12l1-14"/></svg><span class="button-label">Да, аннулировать</span></button>
+           <button id="own-invitation-revoke-cancel" class="button button-secondary own-invitation-action" type="button"><svg class="button-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg><span class="button-label">Отмена</span></button>
+         </div>
+         <p id="own-invitation-action-status" class="hint" role="status" aria-live="polite"></p>
+       </div>
+     </section>
+    <section id="diagnostic-screen" class="contact-edit-screen hidden" role="dialog" aria-modal="true" aria-labelledby="diagnostic-screen-title">
+      <header class="contact-edit-screen-header"><button id="diagnostic-screen-back" class="contact-screen-back" type="button" aria-label="Назад"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg></button><h2 id="diagnostic-screen-title" class="contact-edit-screen-title">Диагностика</h2><span id="connection-indicator" class="status-pill status-idle">Не подключено</span></header>
+      <div class="contact-edit-screen-content diagnostic-screen-content">
+      <div class="diagnostic-content">
+        <p id="diagnostic-upload-status" class="debug-meta" role="status" aria-live="polite">Диагностические записи накапливаются локально; при открытии этого экрана они автоматически отправляются в Supabase.</p>
+        <div class="actions">
+          <div id="tcp-fallback" class="transport-unavailable-status hidden" role="status" aria-live="polite"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2.8 19h18.4L12 3Z"/><path d="M12 9v4m0 3h.01"/></svg><span>TCP-аудио недоступно</span></div>
+        </div>
+
+        <section class="event-log-panel camera-devices-panel" aria-labelledby="camera-devices-title">
+          <div class="panel-heading"><h2 id="camera-devices-title" class="contact-edit-screen-title">Камеры</h2><button id="refresh-camera-devices" class="button button-secondary log-copy-button diagnostic-icon-button" type="button" aria-label="Обновить список устройств" title="Обновить список устройств"><svg class="button-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.6-2L20 12M4 12l2.8 5a7 7 0 0 0 11.6-2"/></svg></button></div>
+          <p id="camera-devices-status" class="debug-meta" aria-live="polite">Список ещё не проверялся.</p>
+          <ul id="camera-devices-list" class="camera-devices-list"><li>Нажмите «Обновить».</li></ul>
+        </section>
+        <section class="event-log-panel primary-event-log" aria-labelledby="event-log-title">
+          <div class="panel-heading"><h2 id="event-log-title" class="contact-edit-screen-title">Журнал событий</h2><span class="contacts-search diagnostic-log-search"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg><input id="debug-log-search" type="search" placeholder="Поиск" aria-label="Поиск по журналу событий" autocomplete="off"><button id="debug-log-search-clear" class="contacts-search-clear hidden" type="button" aria-label="Очистить поиск" title="Очистить поиск"><svg class="button-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></span><button id="copy-debug-log" class="button button-secondary log-copy-button diagnostic-icon-button" type="button" aria-label="Скопировать журнал событий" title="Скопировать журнал событий"><svg class="button-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h3"/></svg></button></div>
+          <div class="debug-meta" hidden>Канал: <code id="debug-url">Supabase</code></div>
+          <div class="debug-meta" hidden>Состояние: <strong id="debug-state">—</strong></div>
+          <pre id="debug-log" class="debug-log">Ожидаем подключения. Здесь появятся события защищённого канала.</pre>
+        </section>
+        <section class="event-log-panel secondary-event-log" aria-labelledby="sw-event-log-title">
+          <div class="panel-heading"><h2 id="sw-event-log-title" class="contact-edit-screen-title">Журнал фонового обработчика</h2><span class="contacts-search diagnostic-log-search"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg><input id="sw-debug-log-search" type="search" placeholder="Поиск" aria-label="Поиск по журналу фонового обработчика" autocomplete="off"><button id="sw-debug-log-search-clear" class="contacts-search-clear hidden" type="button" aria-label="Очистить поиск" title="Очистить поиск"><svg class="button-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></span><button id="copy-sw-debug-log" class="button button-secondary log-copy-button diagnostic-icon-button" type="button" aria-label="Скопировать журнал фонового обработчика" title="Скопировать журнал фонового обработчика"><svg class="button-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h3"/></svg></button></div>
+          <pre id="sw-debug-log" class="debug-log">Ожидаем событий Service Worker.</pre>
+        </section>
+        <section class="event-log-panel service-availability-panel" aria-label="Статусы сервисов">
+          <div class="service-status-row service-status-primary">
+            <div class="debug-meta">OneSignal: <strong id="onesignal-status">Не запускался</strong></div>
+            <div class="service-status-item"><div class="debug-meta">Push-сервис (Render): <strong id="render-status">Не проверялся</strong></div><small class="service-status-note">Отправка push-уведомлений.</small></div>
+          </div>
+          <div class="service-status-row service-status-secondary">
+            <div class="service-status-item"><div class="debug-meta">Supabase Realtime: <strong id="supabase-status">Ожидает запуска</strong></div><small class="service-status-note">Подписка на входящие события; отсутствие новых сообщений — нормально.</small></div>
+            <div class="debug-meta">Inbox Worker: <strong id="inbox-worker-status">Ожидает запуска</strong></div>
+            <div class="debug-meta">Service Worker: <strong id="service-worker-status">Проверяем…</strong></div>
+            <div class="debug-meta">Web Push: <strong id="web-push-status">Проверяем…</strong></div>
+          </div>
+        </section>
+        <section class="event-log-panel microphone-devices-panel" aria-labelledby="microphone-devices-title">
+          <div class="panel-heading"><h2 id="microphone-devices-title" class="contact-edit-screen-title">Микрофоны</h2></div>
+          <p id="microphone-devices-status" class="debug-meta" aria-live="polite">Список ещё не проверялся.</p>
+          <ul id="microphone-devices-list" class="camera-devices-list"><li>Обновите список устройств в разделе «Камеры».</li></ul>
+        </section>
+      </div>
+      </div>
+    </section>
+    <section id="about-screen" class="contact-edit-screen hidden" role="dialog" aria-modal="true" aria-labelledby="about-screen-title">
+      <header class="contact-edit-screen-header"><button id="about-screen-back" class="contact-screen-back" type="button" aria-label="Назад"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg></button><h2 id="about-screen-title" class="contact-edit-screen-title">О приложении</h2></header>
+      <div class="contact-edit-screen-content about-screen-content">
+        <section class="about-section">
+          <h3>VoiceLink — общение без регистрации</h3>
+          <p>Для быстрой и конфиденциальной связи.</p>
+        </section>
+      </div>
+    </section>
+    <section id="settings-screen" class="contact-edit-screen hidden" role="dialog" aria-modal="true" aria-labelledby="settings-screen-title">
+      <header class="contact-edit-screen-header"><button id="settings-screen-back" class="contact-screen-back" type="button" aria-label="Назад"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg></button><h2 id="settings-screen-title" class="contact-edit-screen-title">Настройки</h2></header>
+      <div class="contact-edit-screen-content settings-screen-content">
+        <section class="settings-section" aria-labelledby="settings-testing-title">
+          <h3 id="settings-testing-title" class="settings-section-title">Тестирование</h3>
+          <label class="diagnostic-toggle"><input id="debug-mode" type="checkbox"> <span><strong>Режим отладки</strong><small>Включает техническую запись событий и сбор диагностической информации.</small></span></label>
+          <label class="diagnostic-toggle"><input id="diagnostic-pilot" type="checkbox"> <span><strong>Симуляция микрофона</strong><small>Вместо физического микрофона отправляется тестовый тон 997 Гц.</small></span></label>
+          <label class="diagnostic-toggle"><input id="diagnostic-camera-pilot" type="checkbox"> <span><strong>Симуляция камеры</strong><small>Вместо настоящей камеры передаётся тестовое движущееся изображение.</small></span></label>
+        </section>
+      </div>
+    </section>
+    <section class="call-system-panel" aria-label="Системные действия">
+      <div class="call-internal-controls hidden" aria-hidden="true"><select id="peer-contact" autocomplete="off" aria-label="Выбранный контакт"><option value="">Загрузка контактов…</option></select><button id="connect" class="button button-primary" type="button" tabindex="-1"><svg class="button-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.4 19.4 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7l.5 3a2 2 0 0 1-.6 1.8L7.2 10a16 16 0 0 0 6.8 6.8l1.5-1.8a2 2 0 0 1 1.8-.6l3 .5a2 2 0 0 1 1.7 2Z"/></svg><span class="button-label">Подключиться</span></button></div>
+    </section>
+  </main>
+
+  <script>
+    // Keep the document stationary; use the contacts scroller for the pull-to-reveal header.
+    (() => {
+      const root = document.documentElement;
+      const initializeContactsReveal = () => {
+        const header = document.querySelector(".topbar");
+        const list = document.querySelector(".contacts-list");
+        if (header && list) {
+          root.style.setProperty("--vl-topbar-height", header.getBoundingClientRect().height + "px");
+          list.scrollTop = 0;
+          root.style.setProperty("--vl-search-reveal", "0px");
+        }
+      };
+      requestAnimationFrame(() => {
+        initializeContactsReveal();
+        requestAnimationFrame(() => {
+          initializeContactsReveal();
+          root.classList.remove("vl-positioning");
+        });
+      });
+    })();
+  </script>
+  <script>
+    (() => {
+      const showFailure = (message, details) => {
+        const panel = document.getElementById("vl-startup-failure");
+        if (!panel) return;
+        document.getElementById("vl-startup-failure-message").textContent = message;
+        document.getElementById("vl-startup-failure-details").textContent = String(details || "").slice(0, 1200);
+        panel.hidden = false;
+      };
+      const appScript = document.querySelector('script[type="module"][src*="/js/bootstrap.js"]');
+      appScript?.addEventListener("error", () => showFailure(
+        "Не удалось загрузить основной JavaScript-файл или один из его модулей.",
+        "Проверьте интернет-соединение и повторите загрузку. Если ошибка повторится, сообщите об этом."
+      ));
+      window.addEventListener("error", event => {
+        if (event.filename && event.filename.includes("/js/")) {
+          showFailure("Во время запуска произошла ошибка JavaScript.", event.message + "\n" + event.filename + ":" + event.lineno);
+        }
+      });
+      window.addEventListener("unhandledrejection", event => {
+        showFailure("Во время запуска произошла необработанная ошибка.", event.reason?.stack || event.reason?.message || String(event.reason));
+      });
+      setTimeout(() => {
+        if (document.documentElement.dataset.voicelinkBooted !== "true") {
+          showFailure("Приложение слишком долго запускается.", "Инициализация не завершилась за 15 секунд. Контакты и локальная идентичность не удалялись.");
+        }
+      }, 15000);
+    })();
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script type="module" src="./js/bootstrap.js?v=176"></script>
+</body>
+</html>

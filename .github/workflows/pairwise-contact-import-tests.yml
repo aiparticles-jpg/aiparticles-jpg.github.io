@@ -1,0 +1,115 @@
+name: Pairwise contact import regression tests
+# Runs domain, app-function integration, and Chromium UI interaction coverage.
+# Exercises blank-name creation, concurrent atomic suffix assignment, and localized import errors.
+
+on:
+  push:
+    paths:
+      - "index.html"
+      - "js/app.js"
+      - "js/sharedworker-inbox-runtime.js"
+      - "js/pairwise-unlinked-contact-v2.mjs"
+      - "js/pairwise-inbox-client-v2.mjs"
+      - "js/pairwise-sharedworker-inbox-v2.mjs"
+      - "js/pairwise-identity-client.mjs"
+      - "js/pairwise-invitation-flow-v2.mjs"
+      - "js/pairwise-rotation-keys-v2.mjs"
+      - "js/pairwise-key-state-v2.mjs"
+      - "js/pairwise-rotation-envelope-v2.mjs"
+      - "js/local-store.js"
+      - "supabase/functions/redeem-pairwise-invitation/**"
+      - "supabase/functions/submit-pairwise-message/**"
+      - "supabase/schema.sql"
+      - "js/pairwise-contact-name-domain.mjs"
+      - "js/bootstrap.js"
+      - "tests/**"
+      - ".github/workflows/pairwise-contact-import-tests.yml"
+  pull_request:
+    paths:
+      - "index.html"
+      - "js/app.js"
+      - "js/sharedworker-inbox-runtime.js"
+      - "js/pairwise-inbox-client-v2.mjs"
+      - "js/pairwise-sharedworker-inbox-v2.mjs"
+      - "js/pairwise-identity-client.mjs"
+      - "js/pairwise-invitation-flow-v2.mjs"
+      - "js/pairwise-rotation-keys-v2.mjs"
+      - "js/pairwise-key-state-v2.mjs"
+      - "js/pairwise-rotation-envelope-v2.mjs"
+      - "js/local-store.js"
+      - "supabase/functions/redeem-pairwise-invitation/**"
+      - "supabase/functions/submit-pairwise-message/**"
+      - "supabase/schema.sql"
+      - "js/pairwise-contact-name-domain.mjs"
+      - "js/bootstrap.js"
+      - "tests/**"
+      - ".github/workflows/pairwise-contact-import-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  contact-import:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Chromium browser test dependencies
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium firefox
+
+      - name: Check application JavaScript syntax
+        run: |
+          node --check js/app.js
+          node --check js/sharedworker-inbox-runtime.js
+          node --check js/pairwise-unlinked-contact-v2.mjs
+          node --check js/pairwise-inbox-client-v2.mjs
+          node --check js/pairwise-rotation-envelope-v2.mjs
+          node --check js/pairwise-rotation-keys-v2.mjs
+          node --check js/pairwise-key-state-v2.mjs
+          node --check js/pairwise-sharedworker-inbox-v2.mjs
+          node --check js/local-store.js
+          node --check js/pairwise-contact-name-domain.mjs
+
+      - name: Run complete repository test suite
+        run: node --test tests/*.test.mjs
+
+      - name: Measure Add Contact controls in Chromium and Firefox
+        run: |
+          python3 -m http.server 4173 >/tmp/voicelink-ui-http.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:4173/ >/dev/null; then break; fi
+            sleep 1
+          done
+          VOICELINK_BASE_URL=http://127.0.0.1:4173/ SCREENSHOT_DIR=artifacts/ui-control node tests/ui-control-browser-measurement.mjs
+
+      - name: Upload cross-browser UI screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: voicelink-button-ui-screenshots
+          path: artifacts/ui-control/*.png
+          if-no-files-found: warn
+
+      - name: Run contact import browser UI scenarios
+        run: |
+          python3 -m http.server 4173 >/tmp/voicelink-http.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:4173/ >/dev/null; then break; fi
+            sleep 1
+          done
+          VOICELINK_BASE_URL=http://127.0.0.1:4173/ node tests/contact-import-ui.browser.mjs
+          VOICELINK_BASE_URL=http://127.0.0.1:4173/ node tests/pairwise-local-store-browser.mjs
+          VOICELINK_BASE_URL=http://127.0.0.1:4173/ node tests/pairwise-invitation-outbox-browser.mjs

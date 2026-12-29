@@ -1,0 +1,68 @@
+name: VoiceLink Chromium startup smoke test
+# Clean-install gate: browser startup with a fresh pairwise v2 IndexedDB.
+
+on:
+  push:
+    paths:
+      - "index.html"
+      - "css/**"
+      - "js/**"
+      - "tests/browser-startup-smoke.mjs"
+      - "tests/browser-multitab-smoke.mjs"
+      - "tests/inbox-worker-entrypoints.test.mjs"
+      - "tests/sharedworker-hangup-routing.test.mjs"
+      - "tests/multitab-harness.html"
+      - "tests/sharedworker-supabase-client-mock.mjs"
+      - "tests/sharedworker-supabase-realtime-mock.mjs"
+      - "tests/pairwise-local-store-browser.mjs"
+      - "tests/pairwise-local-store-harness.html"
+      - ".github/workflows/voicelink-browser-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: voicelink-browser-smoke-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  chromium-startup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Serve VoiceLink
+        run: |
+          python3 -m http.server 4173 --bind 127.0.0.1 > /tmp/voicelink-http.log 2>&1 &
+          echo $! > /tmp/voicelink-http.pid
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4173/ > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/voicelink-http.log
+          exit 1
+      - name: Verify Inbox Worker entrypoints and tab ownership rules
+        run: node --test tests/inbox-worker-entrypoints.test.mjs
+      - name: Verify SharedWorker and DedicatedWorker startup selection
+        run: node --test tests/sharedworker-hangup-routing.test.mjs
+      - name: Launch app and verify browser startup
+        run: node tests/browser-startup-smoke.mjs
+      - name: Verify DedicatedWorker fallback startup
+        run: VOICELINK_WORKER_MODE=dedicated node tests/browser-startup-smoke.mjs
+      - name: Verify DedicatedWorker multi-tab ownership and invitation handoff
+        run: node tests/browser-multitab-smoke.mjs
+      - name: Verify fresh Pairwise local store initialization, activity, and deletion
+        run: node tests/pairwise-local-store-browser.mjs
