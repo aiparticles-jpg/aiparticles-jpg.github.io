@@ -23,7 +23,8 @@ Deno.serve(async req=>{
  else{const userClient=createClient(url,anon,{global:{headers:{Authorization:auth}},auth:{persistSession:false}});const {data:{user},error}=await userClient.auth.getUser();if(error||!user||user.is_anonymous!==true)return json({ok:false,error:"anonymous_authentication_required"},401);senderId=user.id;}
  let body:any;try{body=await req.json()}catch{return json({ok:false,error:"invalid_json"},400)}
  if(body?.permission_name!=="push_permission"||!surrogate.test(body?.contact_surrogate)||
-    (body.permission_recipient!==undefined&&!["caller","peer"].includes(body.permission_recipient)))return json({ok:false,error:"invalid_permission_request"},400);
+    (body.permission_recipient!==undefined&&!["caller","peer"].includes(body.permission_recipient))||
+    (internal&&body.permission_recipient!=="caller")||(!internal&&body.permission_recipient==="caller"))return json({ok:false,error:"invalid_permission_request"},400);
  let encrypted:string|null=null;
  if(internal){if(typeof body.sender_user_id!=="string"||!uuid.test(body.sender_user_id)||typeof body.encrypted_push_target!=="string"||!/^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{70}$/.test(body.encrypted_push_target))return json({ok:false,error:"invalid_internal_permission_request"},400);senderId=body.sender_user_id;encrypted=body.encrypted_push_target;}
  else{if(body.sender_user_id!==undefined||body.encrypted_push_target!==undefined)return json({ok:false,error:"invalid_permission_request"},400);encrypted=await verifyTarget(body.signed_encrypted_push_target,senderId);if(!encrypted)return json({ok:false,error:"invalid_signed_encrypted_push_target"},400);}
