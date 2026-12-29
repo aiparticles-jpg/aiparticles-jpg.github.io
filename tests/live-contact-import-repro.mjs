@@ -83,6 +83,18 @@ async function waitForContact(page, name) {
       .some(node => (node.innerText || "").includes(expected));
   }, name, { timeout });
 }
+async function returnToMainScreen(page) {
+  if (await page.locator("#add-contact-screen").isVisible().catch(() => false)) {
+    await page.locator("#add-contact-screen-back").click();
+  }
+  if (await page.locator("#add-by-invitation-screen").isVisible().catch(() => false)) {
+    await page.locator("#add-by-invitation-screen-back").click();
+  }
+  if (await page.locator("#more-contacts-screen").isVisible().catch(() => false)) {
+    await page.locator("#more-contacts-screen-back").click();
+  }
+  await page.locator("#contacts-list-items .contact-list-item").first().waitFor({ state: "visible", timeout });
+}
 
 try {
   // Match the real cross-browser sequence: Chrome and Firefox use separate engines and Auth identities.
@@ -131,6 +143,9 @@ try {
   await acceptInvitation(recipient, firstInvite, "Создатель");
   await waitForContact(recipient, "Создатель");
   await waitForContact(creator, "Первый контакт");
+
+  // Return from the import flow to the visible contact list before deleting through the UI.
+  await returnToMainScreen(recipient);
 
   // Delete the contact in Firefox through the actual VoiceLink UI. Do not wipe IndexedDB.
   await recipient.locator("#contacts-list-items .contact-list-item").filter({ hasText: "Создатель" }).click();
