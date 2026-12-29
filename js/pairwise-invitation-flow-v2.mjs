@@ -86,30 +86,22 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
       typeof redemption.pair_created !== "boolean") {
     fail("invalid_resolved_pairwise_contact");
   }
-  if (!redemption.pair_created) {
-    const existing = localContacts.find(contact => contact?.contact_surrogate === redemption.contact_surrogate);
-    if (!existing) fail("pairwise_existing_contact_local_state_missing");
-    return Object.freeze({
-      contact_surrogate: existing.contact_surrogate,
-      invitation_hash: invitationHash,
-      pair_created: false
-    });
-  }
   if (!creatorPublicKey) fail("invalid_resolved_pairwise_contact");
+  // A server-side pair can already exist even when this browser has no local
+  // contact (for example, a previous redemption succeeded but local persistence
+  // did not). The invitation creator still knows this invitation's bootstrap
+  // secret, so reconstruct the redeemer's local half from this redemption.
+  // The first real message performs the normal directional key rotation.
   const bootstrap = invitation.invitation_id;
   return Object.freeze({
     contact_surrogate: redemption.contact_surrogate,
     invitation_hashes: [invitationHash],
     local_is_canonical_a: redemption.local_is_canonical_a,
-    // Keep the invitation bootstrap key as the only known outgoing key until the
-    // first real message is prepared. Outbox creates and advertises the fresh
-    // directional key in that message; redemption itself does not pre-generate
-    // a candidate that preparation would immediately replace.
     current_outgoing_secret: bootstrap,
     peer_proposed_keys: [bootstrap],
     peer_rsa_public_key: creatorPublicKey,
     outgoing_rotation_required: true,
-    ...(redemption.permission_ciphertext ? { permission_ciphertext: redemption.permission_ciphertext } : {}),
+    ...(redemption.pair_created && redemption.permission_ciphertext ? { permission_ciphertext: redemption.permission_ciphertext } : {}),
     ...(typeof displayName === "string" && displayName ? { display_name: displayName } : {})
   });
 }
