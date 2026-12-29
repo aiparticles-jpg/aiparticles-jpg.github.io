@@ -100,7 +100,6 @@ try {
     }, []);
     if (inboxRows.length !== 1) throw new Error("Production Inbox adapter did not return the rotation row.");
     const receivedPayloadKeys = Object.keys(inboxRows[0].payload).sort();
-    const messagePermissions = message.__pairwise_permissions || [];
     const resolverDiagnostics = [];
     const resolvedContact = await resolver.resolveUnlinkedPairwiseContactV2(inboxRows[0], {
       listIssuedPairwiseInvitations: () => store.listIssuedPairwiseInvitations(),
@@ -111,6 +110,7 @@ try {
     });
     if (!resolvedContact) throw new Error("Production unknown-sender resolver did not create the contact.");
     const message = await client.decryptPairwiseInboxRowV2(resolvedContact, inboxRows[0]);
+    const messagePermissions = message.__pairwise_permissions || [];
     const finalContact = await store.getPairwiseContact(receiverSurrogate);
     return {
       initialState,
