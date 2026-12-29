@@ -235,7 +235,8 @@ export async function enableOneSignalPush(){return false;}`
   const attempts = [];
   let dropNextRedemptionResponse = true;
   await recipient.route("**/functions/v1/redeem-pairwise-invitation", async route => {
-    if (!dropNextRedemptionResponse) return route.continue();
+    const requestBody = route.request().postDataJSON?.() || {};
+    if (!dropNextRedemptionResponse || requestBody.preview === true || requestBody.revoke === true) return route.continue();
     dropNextRedemptionResponse = false;
     const response = await route.fetch();
     let data = null;
