@@ -12,7 +12,7 @@ try{
   const store=await import("/js/local-store.js?fresh-install-test=1");
   const contactsBefore=await store.getLocalPairwiseContacts();
   const invitationsBefore=await store.listIssuedPairwiseInvitations();
-  const db=await req(indexedDB.open("voicelink-local-pairwise-v2"));
+  const db=await req(indexedDB.open("voicelink-local-pairwise-v2", 2));
   const expected=["invitations","meta","pairwise_call_history","pairwise_contacts","pairwise_conversation","pairwise_inbox_pending","pairwise_meta","pairwise_outbox","pairwise_pending_call_cancel","pairwise_sequence","pairwise_transport_sequence"];
   const names=[...db.objectStoreNames].sort();
   const tx=db.transaction(names,"readonly");
@@ -50,7 +50,7 @@ try{
   const customName=await store.savePairwiseContact({contact_surrogate:"1000000000000005",display_name:"Без имени 10",current_outgoing_secret:"5".repeat(43)});
   const afterCustom=await store.savePairwiseContact({contact_surrogate:"1000000000000006",current_outgoing_secret:"6".repeat(43)},{generateDisplayNameIfEmpty:true});
   // Simulate a pre-counter/manual contact occupying the next candidate.
-  const dbForOccupiedName=await req(indexedDB.open("voicelink-local-pairwise-v2"));
+  const dbForOccupiedName=await req(indexedDB.open("voicelink-local-pairwise-v2", 2));
   const occupiedTx=dbForOccupiedName.transaction("pairwise_contacts","readwrite");
   occupiedTx.objectStore("pairwise_contacts").put({contact_surrogate:"1000000000000007",display_name:"Без имени 12"});
   await new Promise((resolve,reject)=>{occupiedTx.oncomplete=resolve;occupiedTx.onerror=()=>reject(occupiedTx.error);occupiedTx.onabort=()=>reject(occupiedTx.error)});
@@ -58,7 +58,7 @@ try{
   const afterOccupied=await store.savePairwiseContact({contact_surrogate:"1000000000000008",current_outgoing_secret:"8".repeat(43)},{generateDisplayNameIfEmpty:true});
   const generatedOneDeleted=await store.deletePairwiseContact(generatedOne.contact_surrogate);
   const afterGeneratedDelete=await store.savePairwiseContact({contact_surrogate:"1000000000000009",current_outgoing_secret:"9".repeat(43)},{generateDisplayNameIfEmpty:true});
-  const dbForGeneratedCleanup=await req(indexedDB.open("voicelink-local-pairwise-v2"));
+  const dbForGeneratedCleanup=await req(indexedDB.open("voicelink-local-pairwise-v2", 2));
   const cleanupTx=dbForGeneratedCleanup.transaction(["pairwise_contacts","pairwise_outbox"],"readwrite");
   for(const id of ["1000000000000001","1000000000000002","1000000000000003","1000000000000004","1000000000000005","1000000000000006","1000000000000007","1000000000000008","1000000000000009"])cleanupTx.objectStore("pairwise_contacts").delete(id);
   cleanupTx.objectStore("pairwise_outbox").delete("contact-delete:1000000000000001");
