@@ -1308,8 +1308,9 @@ export async function markPairwiseOutboxSending(messageId, signedEncryptedPushTa
     await done;
     return record;
   }
-  if (record.status !== "preparing" || !record.payload || record.payload.v !== 2 ||
-      typeof record.payload.data !== "string" || !record.body ||
+  if (record.status !== "preparing" || !record.payload || record.payload.v !== 3 ||
+      !Array.isArray(record.payload.items) || record.payload.items.length < 1 ||
+      record.payload.items.length > 3 || !record.body ||
       typeof record.body !== "object" || Array.isArray(record.body)) {
     tx.abort(); try { await done; } catch {}
     throw new Error("Only a fully prepared pairwise Outbox item can transition to sending.");
@@ -1373,8 +1374,11 @@ export async function persistPairwiseInboxPending(row) {
   const contact = validatePairwiseSurrogate(row?.sender_surrogate);
   const inboxSeq = validatePairwiseSequence(row?.inbox_seq, true);
   const senderSeq = validatePairwiseSequence(row?.sender_seq, true);
+  const validLegacyPayload = row?.payload?.v === 2 && typeof row.payload.data === "string";
+  const validCurrentPayload = row?.payload?.v === 3 && Array.isArray(row.payload.items) &&
+    row.payload.items.length >= 1 && row.payload.items.length <= 3;
   if (!row || row.message_id == null || !row.payload || typeof row.payload !== "object" ||
-      Array.isArray(row.payload) || row.payload.v !== 2 || typeof row.payload.data !== "string" ||
+      Array.isArray(row.payload) || (!validLegacyPayload && !validCurrentPayload) ||
       !Number.isFinite(Date.parse(row.created_at))) {
     throw new TypeError("A complete encrypted pairwise Inbox row is required.");
   }
