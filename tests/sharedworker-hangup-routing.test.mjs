@@ -54,7 +54,9 @@ test("pairwise contact import uses stable identity, normalized names, and fail-c
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   assert.doesNotMatch(html, /Обновить, не меняя имя/);
   assert.match(app, /resolvePairwiseContactNameState\(\{invitation,invitationHash,contacts,name,targetSurrogate\}\)/);
-  assert.match(app, /pairwiseNameConflict=\(!existingLocalContact&&pairAlreadyExists\)/);
+  assert.match(app, /pairwiseNameConflict=!existingLocalContact&&!!state\.nameConflict/);
+  assert.match(app, /else if\(!existingLocalContact&&pairAlreadyExists\)\{/);
+  assert.match(app, /Связь уже существует на сервере/);
   assert.match(app, /else if\(!pairAlreadyExists&&state\.nameConflict\)\{/);
   assert.doesNotMatch(app, /if\(existing\)\{\s*const currentName=existing\.display_name/);
   assert.doesNotMatch(app, /choosePairwiseContactDisplayName/);
