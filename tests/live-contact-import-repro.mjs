@@ -175,6 +175,16 @@ try {
     // Push is optional for invitation creation. Keep the real app, Supabase Auth,
     // Edge Functions, invitation resolver, and IndexedDB; isolate only OneSignal
     // so its external refresh-user operation cannot stall this protocol scenario.
+    if (label === "creator") {
+      await page.route("**/js/onesignal.js*", route => route.fulfill({
+        status: 200, contentType: "text/javascript; charset=utf-8",
+        body: `export async function loginOneSignalUser(){return true;}
+export async function getOneSignalPushDiagnostics(){return {permission:"denied",optedIn:false};}
+export async function getOneSignalSubscriptionId(){return null;}
+export async function prepareOneSignalPushSubscription(){return true;}
+export async function enableOneSignalPush(){return false;}`
+      }));
+    }
     await page.route("**/js/pairwise-invitation-flow-v2.mjs*", route =>
       route.fulfill({ status: 200, contentType: "text/javascript; charset=utf-8", body: baselineInvitationFlow }));
     page.on("pageerror", error => record(label, { type: "pageerror", message: error.message }));
@@ -262,6 +272,73 @@ export async function enableOneSignalPush(){return false;}`
   });
   record("chrome-starting-state", { type: "local-state-counts", ...startingState });
 
+  // Recreate the preceding incomplete attempts from the old Firefox identity.
+  // The first redemption commits on Supabase but its response is lost; the next
+  // two invitations resolve to that server pair while Chrome has no local half.
+  const oldCreatorContext = await firefoxBrowser.newContext({
+    ignoreHTTPSErrors: true,
+    userAgent: "Mozilla/5.0 (Android 15; Mobile; rv:162.0) Gecko/162.0 Firefox/162.0",
+    viewport: { width: 396, height: 880 }, deviceScaleFactor: 2.727
+  });
+  contexts.push(oldCreatorContext);
+  const oldCreator = await oldCreatorContext.newPage();
+  await oldCreator.route("**/js/onesignal.js*", route => route.fulfill({
+    status: 200, contentType: "text/javascript; charset=utf-8",
+    body: `export async function loginOneSignalUser(){return true;}
+export async function getOneSignalPushDiagnostics(){return {permission:"denied",optedIn:false};}
+export async function getOneSignalSubscriptionId(){return null;}
+export async function prepareOneSignalPushSubscription(){return true;}
+export async function enableOneSignalPush(){return false;}`
+  }));
+  await oldCreator.route("**/js/pairwise-invitation-flow-v2.mjs*", route =>
+    route.fulfill({ status: 200, contentType: "text/javascript; charset=utf-8", body: baselineInvitationFlow }));
+  await oldCreator.goto(baseURL, { waitUntil: "domcontentloaded" });
+  await ready(oldCreator);
+
+  let dropOldCreatorRedemption = true;
+  await recipient.route("**/functions/v1/redeem-pairwise-invitation", async route => {
+    const requestBody = route.request().postDataJSON?.() || {};
+    if (!dropOldCreatorRedemption || requestBody.preview === true || requestBody.revoke === true) return route.continue();
+    dropOldCreatorRedemption = false;
+    const response = await route.fetch();
+    let data = null;
+    try { data = await response.json(); } catch {}
+    record("recipient", { type: "old-redemption-response-lost-after-commit",
+      status: response.status(), ok: data?.ok === true,
+      pair_created: typeof data?.pair_created === "boolean" ? data.pair_created : null,
+      has_surrogate: typeof data?.contact_surrogate === "string" });
+    await route.abort("failed");
+  });
+
+  const attempts = [];
+  const oldInvite1 = await createInvitation(oldCreator, "Старая попытка 1");
+  const oldResult1 = await acceptInvitation(recipient, oldInvite1, "Старая попытка 1");
+  const oldState1 = await recipient.evaluate(() => ({
+    nameError: document.querySelector("#contact-name-status")?.textContent || "",
+    addError: document.querySelector("#import-contact-status")?.textContent || "",
+    debugTail: (document.querySelector("#debug-log")?.textContent || "").slice(-3500)
+  }));
+  attempts.push({ step: "old_identity_attempt_1_response_lost", accept: oldResult1, state: oldState1 });
+
+  const oldInvite2 = await createInvitation(oldCreator, "Старая попытка 2");
+  const oldResult2 = await acceptInvitation(recipient, oldInvite2, "Старая попытка 2");
+  const oldState2 = await recipient.evaluate(() => ({
+    nameError: document.querySelector("#contact-name-status")?.textContent || "",
+    addError: document.querySelector("#import-contact-status")?.textContent || ""
+  }));
+  attempts.push({ step: "old_identity_attempt_2", accept: oldResult2, state: oldState2 });
+
+  const oldInvite3 = await createInvitation(oldCreator, "Старая попытка 3");
+  const oldResult3 = await acceptInvitation(recipient, oldInvite3, "Старая попытка 3");
+  const oldState3 = await recipient.evaluate(() => ({
+    nameError: document.querySelector("#contact-name-status")?.textContent || "",
+    addError: document.querySelector("#import-contact-status")?.textContent || ""
+  }));
+  attempts.push({ step: "old_identity_attempt_3", accept: oldResult3, state: oldState3 });
+  await oldCreatorContext.close();
+
+  // Firefox's old profile is now gone. The clean replacement identity creates
+  // the final invitation, while Chrome retains its contacts and invitation list.
   const targetInvite = await createInvitation(creator, "Новый контакт Firefox");
   const targetResult = await acceptInvitation(recipient, targetInvite, "Новый контакт Firefox");
   const targetState = await recipient.evaluate(() => ({
@@ -272,8 +349,8 @@ export async function enableOneSignalPush(){return false;}`
     contactNames: [...document.querySelectorAll("#contacts-list-items .contact-list-name")].map(node => node.textContent),
     debugTail: (document.querySelector("#debug-log")?.textContent || "").slice(-7000)
   }));
-  const attempts = [{ step: "firefox-clean_invitation_into_chrome_with_two_contacts_and_eight_issued_invites",
-    accept: targetResult, state: targetState, startingState }];
+  attempts.push({ step: "new_clean_firefox_identity_after_old_incomplete_attempts",
+    accept: targetResult, state: targetState, startingState });
 
   const finalState = await recipient.evaluate(() => ({
     addScreenVisible: !document.querySelector("#add-contact-screen")?.classList.contains("hidden"),
