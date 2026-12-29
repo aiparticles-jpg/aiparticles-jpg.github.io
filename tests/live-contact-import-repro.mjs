@@ -100,11 +100,16 @@ async function acceptInvitation(page, url, name) {
       throw new Error("Add Contact was disabled before click: " + JSON.stringify({ beforeClick, events }));
     }
     await page.locator("#import-contact").click();
-    await page.waitForFunction(() => {
-      const status = document.querySelector("#import-contact-status")?.textContent || "";
-      const list = document.querySelector("#contacts-list-items");
-      return status.trim() || (list?.querySelectorAll(".contact-list-item").length || 0) > 0;
-    }, null, { timeout });
+    await page.waitForFunction(expectedName => {
+      const statuses = [
+        document.querySelector("#import-contact-status")?.textContent || "",
+        document.querySelector("#contact-name-status")?.textContent || "",
+        document.querySelector("#contact-package-status")?.textContent || ""
+      ].join(" ").trim();
+      const names = [...document.querySelectorAll("#contacts-list-items .contact-list-name")]
+        .map(node => node.textContent.trim());
+      return statuses || names.includes(expectedName);
+    }, name, { timeout });
   }
 }
 async function waitForContact(page, name) {
