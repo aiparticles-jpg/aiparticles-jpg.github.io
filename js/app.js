@@ -13,6 +13,7 @@ import { normalizePairwiseContactName, resolvePairwiseContactNameState, hasPairw
 import { acquirePairwiseCallTabLock } from "./pairwise-call-lock-v2.mjs?v=3";
 import { createPairwiseOutgoingCallState, isRestorableIncomingCallState } from "./pairwise-call-domain-v2.mjs?v=4";
 import { createDiagnosticEventQueue, DIAGNOSTIC_EVENT_QUEUE_LIMIT } from "./diagnostic-event-queue.mjs?v=1";
+import { runPairwiseContactImportStep } from "./pairwise-contact-import-diagnostics.mjs?v=1";
 
 const $=id=>document.getElementById(id);
 const els={
@@ -1710,119 +1711,87 @@ async function openExistingPairwiseContact(contact,expectedRevision=null,expecte
  return true;
 }
 async function saveImportedPairwiseContact(contact,displayName,invitationId,responseDisplayName=""){
- const invitationHash=await hashPairwiseInvitationId(invitationId);
- if(Array.isArray(contact.invitation_hashes)&&!contact.invitation_hashes.includes(invitationHash))
-  throw Error("pairwise_invitation_fingerprint_mismatch");
- const record={contact_surrogate:contact.contact_surrogate,display_name:displayName,
-  invitation_hashes:[invitationHash]};
- for(const key of [
-  "permission_ciphertext","current_outgoing_secret","local_is_canonical_a",
-  "peer_proposed_keys","own_rsa_public_key","own_rsa_private_key","own_rsa_private_keys",
-  "peer_rsa_public_key","pending_rotation_secret","pending_rotation_header",
-  "pending_outgoing_secret","pending_outgoing_rsa_public_key","pending_outgoing_rsa_private_key","outgoing_rotation_required",
-  "invitation_hashes"
- ]){
+ const invitationHash=await runPairwiseContactImportStep("hash_invitation_fingerprint",()=>hashPairwiseInvitationId(invitationId),debug);
+ if(Array.isArray(contact.invitation_hashes)&&!contact.invitation_hashes.includes(invitationHash))throw Error("pairwise_invitation_fingerprint_mismatch");
+ const record={contact_surrogate:contact.contact_surrogate,display_name:displayName,invitation_hashes:[invitationHash]};
+ for(const key of ["permission_ciphertext","current_outgoing_secret","local_is_canonical_a","peer_proposed_keys","own_rsa_public_key","own_rsa_private_key","own_rsa_private_keys","peer_rsa_public_key","pending_rotation_secret","pending_rotation_header","pending_outgoing_secret","pending_outgoing_rsa_public_key","pending_outgoing_rsa_private_key","outgoing_rotation_required","invitation_hashes"]){
   if(Object.prototype.hasOwnProperty.call(contact,key))record[key]=contact[key];
  }
  debug("[pairwise contact link] saving local contact; surrogate="+contact.contact_surrogate+"; displayNamePresent="+!!displayName+"; displayNameLength="+String(displayName||"").length+".");
- const savedContact=await savePairwiseContact(record,{generateDisplayNameIfEmpty:true});
+ const savedContact=await runPairwiseContactImportStep("save_local_contact",()=>savePairwiseContact(record,{generateDisplayNameIfEmpty:true}),debug);
  if(els.saveResponseDisplayName.checked&&responseDisplayName){
   els.profileDisplayName.value=responseDisplayName;
-  persistProfileDisplayName();
+  await runPairwiseContactImportStep("save_profile_display_name",async()=>persistProfileDisplayName(),debug);
  }
  debug("[pairwise contact link] local save verified; displayNamePresent="+(typeof savedContact.display_name==="string"&&!!savedContact.display_name.trim())+"; displayNameLength="+String(savedContact.display_name||"").length+"; matchesRequested="+(savedContact.display_name===displayName)+".");
- const linkBody={invitation_id:invitationId};
- if(responseDisplayName)linkBody.display_name=responseDisplayName;
- const linkResult=await publishPairwiseTypedMessageInWorker(savedContact,"PAIRWISE_CONTACT_LINKED",linkBody,"pairwise-contact-linked:"+invitationId);
+ const linkBody={invitation_id:invitationId};if(responseDisplayName)linkBody.display_name=responseDisplayName;
+ const linkResult=await runPairwiseContactImportStep("enqueue_pairwise_contact_linked",()=>publishPairwiseTypedMessageInWorker(savedContact,"PAIRWISE_CONTACT_LINKED",linkBody,"pairwise-contact-linked:"+invitationId),debug);
  debug("[pairwise contact link] encrypted link message acknowledged; surrogate="+contact.contact_surrogate+"; resultPresent="+!!linkResult+".");
  const peerId=pairwiseUiPeerId(contact.contact_surrogate);
- await refreshContactOptions(peerId);
+ await runPairwiseContactImportStep("refresh_contact_options",()=>refreshContactOptions(peerId),debug);
  els.contactPackage.value="";updatePasteContactButton();els.contactName.value="";
  currentPairwiseInvitation=null;matchingPairwiseContact=null;pairwiseNameConflict=false;pendingRedeemedPairwiseContact=null;
- setContactNameStatus("");
- closeAddContactScreen();clearError();
+ setContactNameStatus("");closeAddContactScreen();clearError();
  debug("Pairwise v2 контакт добавлен: "+savedContact.display_name+"; contact_surrogate="+contact.contact_surrogate.slice(0,12)+"…");
  const item=Array.from(els.contactList.querySelectorAll(".contact-list-item[data-peer]")).find(node=>node.dataset.peer===peerId);
- if(item)openContactScreen(item,false,{returnTo:"main"});
- else debug("Pairwise-контакт сохранён, но карточку не удалось открыть автоматически.");
+ if(item)openContactScreen(item,false,{returnTo:"main"});else debug("Pairwise-контакт сохранён, но карточку не удалось открыть автоматически.");
 }
 async function importContactFromInput(){
  if(importingContact)return;
- clearInlineStatus(els.importContactStatus);
- importingContact=true;updateImportContactButton();
+ clearInlineStatus(els.importContactStatus);importingContact=true;updateImportContactButton();
  try{
-  const invitation=currentPairwiseInvitation||extractPairwiseInvitationFromText(els.contactPackage.value);
+  const invitation=await runPairwiseContactImportStep("read_invitation_input",async()=>currentPairwiseInvitation||extractPairwiseInvitationFromText(els.contactPackage.value),debug);
   if(!invitation)throw Error("invitation_link_not_found");
   const name=els.contactName.value.trim();
   if(!matchingPairwiseContact&&!invitationHashAlreadyKnown)void requestPushPermissionForAction("add_contact");
-  const contacts=await getLocalPairwiseContacts();
-  const invitationHash=await hashPairwiseInvitationId(invitation.invitation_id);
-  const existingByInvitation=contacts.find(contact=>
-   Array.isArray(contact?.invitation_hashes)&&contact.invitation_hashes.includes(invitationHash))||null;
-  if(existingByInvitation){
-   await openExistingPairwiseContact(existingByInvitation);
-   return;
-  }
-  const previewSurrogate=await inspectPairwiseInvitation(getSupabaseClient(),invitation);
+  const contacts=await runPairwiseContactImportStep("load_local_contacts",()=>getLocalPairwiseContacts(),debug);
+  const invitationHash=await runPairwiseContactImportStep("hash_invitation",()=>hashPairwiseInvitationId(invitation.invitation_id),debug);
+  const existingByInvitation=contacts.find(contact=>Array.isArray(contact?.invitation_hashes)&&contact.invitation_hashes.includes(invitationHash))||null;
+  if(existingByInvitation){await runPairwiseContactImportStep("open_existing_contact",()=>openExistingPairwiseContact(existingByInvitation),debug);return;}
+  const previewSurrogate=await runPairwiseContactImportStep("preview_invitation",()=>inspectPairwiseInvitation(getSupabaseClient(),invitation),debug);
   if(previewSurrogate!==null){
    if(!/^[0-9a-f]{16}$/.test(previewSurrogate))throw Error("invalid_pairwise_invitation_preview");
    const existingByPair=contacts.find(contact=>contact?.contact_surrogate===previewSurrogate)||null;
    if(!existingByPair)throw Error("pairwise_existing_contact_local_state_missing");
-   await redeemExistingPairwiseInvitation(getSupabaseClient(),invitation,existingByPair);
-   const refreshed=await appendPairwiseInvitationHash(existingByPair.contact_surrogate,invitationHash);
-   await openExistingPairwiseContact(refreshed||existingByPair);
-   return;
+   await runPairwiseContactImportStep("redeem_existing_invitation",()=>redeemExistingPairwiseInvitation(getSupabaseClient(),invitation,existingByPair),debug);
+   const refreshed=await runPairwiseContactImportStep("append_invitation_fingerprint",()=>appendPairwiseInvitationHash(existingByPair.contact_surrogate,invitationHash),debug);
+   await runPairwiseContactImportStep("open_existing_contact",()=>openExistingPairwiseContact(refreshed||existingByPair),debug);return;
   }
   let contact=pendingRedeemedPairwiseContact;
   if(!contact){
-   contact=await resolveRedeemedPairwiseContact(getSupabaseClient(),invitation,name,contacts,previewSurrogate);
+   contact=await runPairwiseContactImportStep("redeem_new_invitation",()=>resolveRedeemedPairwiseContact(getSupabaseClient(),invitation,name,contacts,previewSurrogate),debug);
    pendingRedeemedPairwiseContact=contact;
-   if(contact.pair_created!==false)await saveIssuedPairwiseInvitation(invitation.invitation_id);
+   if(contact.pair_created!==false)await runPairwiseContactImportStep("save_issued_invitation",()=>saveIssuedPairwiseInvitation(invitation.invitation_id),debug);
   }
-  const latestContacts=await getLocalPairwiseContacts();
+  const latestContacts=await runPairwiseContactImportStep("reload_local_contacts",()=>getLocalPairwiseContacts(),debug);
   const localMatches=latestContacts.filter(item=>item?.contact_surrogate===contact.contact_surrogate);
   if(localMatches.length>1)throw Error("duplicate_local_pairwise_contact");
   const latestExisting=localMatches[0]||null;
   if(latestExisting){
    if(contact.pair_created===false&&typeof contact.invitation_hash==="string"){
-    const refreshed=await appendPairwiseInvitationHash(latestExisting.contact_surrogate,contact.invitation_hash);
-    await openExistingPairwiseContact(refreshed||latestExisting);
-   }else{
-    await openExistingPairwiseContact(latestExisting);
-   }
+    const refreshed=await runPairwiseContactImportStep("append_invitation_fingerprint",()=>appendPairwiseInvitationHash(latestExisting.contact_surrogate,contact.invitation_hash),debug);
+    await runPairwiseContactImportStep("open_existing_contact",()=>openExistingPairwiseContact(refreshed||latestExisting),debug);
+   }else await runPairwiseContactImportStep("open_existing_contact",()=>openExistingPairwiseContact(latestExisting),debug);
    return;
   }
-  if(typeof contact.current_outgoing_secret!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(contact.current_outgoing_secret)){
-   throw Error("existing_pairwise_contact_not_found_locally");
-  }
-  const duplicate=hasPairwiseContactNameConflict(latestContacts,name,contact.contact_surrogate);
-  if(duplicate){
-   pairwiseNameConflict=true;
-   matchingPairwiseContact=null;
-   setContactNameStatus("Контакт с таким именем уже существует.",true);
-   updateImportContactButton();
-   return;
+  if(typeof contact.current_outgoing_secret!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(contact.current_outgoing_secret))throw Error("existing_pairwise_contact_not_found_locally");
+  if(hasPairwiseContactNameConflict(latestContacts,name,contact.contact_surrogate)){
+   pairwiseNameConflict=true;matchingPairwiseContact=null;setContactNameStatus("Контакт с таким именем уже существует.",true);updateImportContactButton();return;
   }
   const responseDisplayName=String(els.responseDisplayName.value||getProfileDisplayName()||"").trim().slice(0,40);
   await saveImportedPairwiseContact(contact,name,invitation.invitation_id,responseDisplayName);
  }catch(error){
   const raw=String(error?.message||error);
+  debug("[contact import] terminal failure; phase="+String(error?.contactImportPhase||"before_or_between_steps")+"; name="+String(error?.name||"Error")+"; message="+raw.slice(0,240)+".");
   if(raw==="cannot_redeem_own_invitation"&&currentPairwiseInvitation){showOwnInvitationScreen();return;}
   const invitationErrors=new Set(["invitation_link_not_found","invitation_invalid_or_already_used","cannot_redeem_own_invitation","invalid_invitation_link","invalid_invitation_payload","invitation_requires_https","pairwise_invitation_preview_changed","pairwise_existing_contact_local_state_missing"]);
   if(invitationErrors.has(raw)){
-   els.contactInvitationEntry.classList.remove("hidden");
-   els.contactInvitationDetails.classList.add("hidden");
-   els.firstContactWelcome.classList.add("hidden");
-   setInlineStatus(els.contactPackageStatus,raw==="invitation_link_not_found"?"Введённый текст не содержит ссылки-приглашения.":formatPairwiseContactError(error,"Приглашение недействительно."),true);
-   els.contactPackage.focus();
+   els.contactInvitationEntry.classList.remove("hidden");els.contactInvitationDetails.classList.add("hidden");els.firstContactWelcome.classList.add("hidden");
+   setInlineStatus(els.contactPackageStatus,raw==="invitation_link_not_found"?"Введённый текст не содержит ссылки-приглашения.":formatPairwiseContactError(error,"Приглашение недействительно."),true);els.contactPackage.focus();
   }else if(raw==="duplicate_local_pairwise_contact"||raw==="pairwise_contact_deletion_pending"){
    setContactNameStatus(formatPairwiseContactError(error,"Не удалось проверить контакт."),true);
-  }else{
-   setInlineStatus(els.importContactStatus,formatPairwiseContactError(error,"Не удалось добавить контакт. Повторите попытку."),true);
-  }
- }finally{
-  importingContact=false;updateImportContactButton();
- }
+  }else setInlineStatus(els.importContactStatus,formatPairwiseContactError(error,"Не удалось добавить контакт. Повторите попытку."),true);
+ }finally{importingContact=false;updateImportContactButton();}
 }
 function updateScanQrButton(active){
  const label=els.scanQr.querySelector(".button-label");

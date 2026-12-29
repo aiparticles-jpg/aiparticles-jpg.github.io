@@ -427,3 +427,10 @@ No database schema, SQL function, RPC, Edge Function, or server protocol change 
 ## Local microphone level diagnostics
 
 When the existing audio-diagnostics mode is enabled, VoiceLink measures the physical local microphone stream with a Web Audio analyser before it enters the WebRTC sender. Every five-second media-statistics record includes a `local-mic` measurement with RMS and peak levels in dBFS, an approximate zero-crossing frequency, and clipping sample count. This distinguishes a granted/live microphone track that actually contains voice from a track that is live but delivering silence. The measurement is diagnostic-only: it does not alter the captured stream, sender track, gain, or call audio path. No raw audio samples are stored or transmitted; only aggregate measurements are written to the existing diagnostic log.
+
+
+## Contact-import failure diagnostics
+
+- Add Contact logs a start/completion/failure event for local reads, invitation preview/redemption, issued-invitation persistence, local contact save, profile-name persistence, PAIRWISE_CONTACT_LINKED enqueue, and contact-list refresh.
+- Failure events include exact phase, exception name/message, optional error code, HTTP status, and cause message. Invitation tokens and SHA-256 fingerprints are redacted. Diagnostic logging is best-effort.
+- The generic Add Contact UI error remains unchanged. Existing diagnostics identify whether the failure occurred during local IndexedDB save, first encrypted link enqueue, or a later step. No database objects, migrations, RPCs, Edge Functions, or data cleanup are introduced.
