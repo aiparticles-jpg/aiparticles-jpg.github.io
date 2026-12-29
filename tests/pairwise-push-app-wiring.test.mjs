@@ -79,7 +79,7 @@ test("App has no legacy UUID Inbox fallback or page-triggered recovery request",
 });
 
 
-test("reverse push permission is signed locally by Supabase and verified by Render", async () => {
+test("create-permission issues only our outgoing permission; redemption privately handles the peer-issued permission", async () => {
  const app=await readFile(new URL("../js/app.js",import.meta.url),"utf8");
  const runtime=await readFile(new URL("../js/sharedworker-inbox-runtime.js",import.meta.url),"utf8");
  const resolver=await readFile(new URL("../js/pairwise-unlinked-contact-v2.mjs",import.meta.url),"utf8");
