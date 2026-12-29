@@ -1111,6 +1111,13 @@ try {
   assert.ok(recoveredAfterWriteFailure,
     "Second invitation must reconstruct the local contact after the injected IndexedDB failure.");
   assert.equal(await readPairwiseContactCount(userD.page), 1);
+  const recoveryAddress = await db.query(
+    "select peer_id,sender_surrogate from private.resolve_pairwise_contact_v1($1::uuid,$2::text)",
+    [userD.userId, recoveredAfterWriteFailure.contact_surrogate]
+  );
+  assert.equal(recoveryAddress.rowCount, 1,
+    "The recovered contact surrogate must still resolve to the original server pair.");
+  assert.equal(recoveryAddress.rows[0].peer_id, userC.userId);
   const recoveredPairInbox = await db.query(
     "select count(*)::int as count from private.pairwise_inbox_messages where (sender_id=$1::uuid and recipient_id=$2::uuid) or (sender_id=$2::uuid and recipient_id=$1::uuid)",
     [userC.userId, userD.userId]
@@ -1188,6 +1195,13 @@ try {
   assert.ok(interruptedRecoveredContact,
     "A second invitation must restore the local contact after the page was interrupted before the first redemption response.");
   assert.equal(await readPairwiseContactCount(userFReloaded.page), 1);
+  const interruptedRecoveryAddress = await db.query(
+    "select peer_id,sender_surrogate from private.resolve_pairwise_contact_v1($1::uuid,$2::text)",
+    [userF.userId, interruptedRecoveredContact.contact_surrogate]
+  );
+  assert.equal(interruptedRecoveryAddress.rowCount, 1,
+    "The contact restored after page interruption must resolve to the original server pair.");
+  assert.equal(interruptedRecoveryAddress.rows[0].peer_id, userE.userId);
   const interruptedInboxAfterRetry = await db.query(
     "select count(*)::int as count from private.pairwise_inbox_messages where (sender_id=$1::uuid and recipient_id=$2::uuid) or (sender_id=$2::uuid and recipient_id=$1::uuid)",
     [userE.userId, userF.userId]
