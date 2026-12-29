@@ -5,7 +5,7 @@ import {
   createPairwiseRsaKeyPair,
   createPairwiseRotationMaterial
 } from "../js/pairwise-rotation-keys-v2.mjs";
-import { encryptPairwiseRotationEnvelopeV2 } from "../js/pairwise-rotation-envelope-v2.mjs";
+import { encryptPairwisePayloadV3 } from "../js/pairwise-rotation-envelope-v2.mjs";
 import { decryptPairwiseInboxRowV2 } from "../js/pairwise-inbox-client-v2.mjs";
 import {
   applyPairwiseIncomingKeyTransition,
@@ -42,7 +42,7 @@ function makeContact({ role, outgoing, inbound, ownKeys, peerPublicKey }) {
 async function prepareRotation(sender, senderSeq, innerSeq, text) {
   const previousSecret = sender.current_outgoing_secret;
   const material = await createPairwiseRotationMaterial(sender.peer_rsa_public_key);
-  const envelope = await encryptPairwiseRotationEnvelopeV2({
+  const envelope = await encryptPairwisePayloadV3({
     symmetricKey: material.symmetricKey,
     previousSymmetricKey: previousSecret,
     rotationHeader: {
@@ -85,7 +85,7 @@ async function deliver(receiver, envelope, senderSeq) {
 }
 
 async function prepareOrdinary(sender, senderSeq, innerSeq, text) {
-  return encryptPairwiseRotationEnvelopeV2({
+  return encryptPairwisePayloadV3({
     symmetricKey: sender.current_outgoing_secret,
     localIsCanonicalA: sender.local_is_canonical_a,
     senderSeq: String(senderSeq),
@@ -97,13 +97,13 @@ async function prepareOrdinary(sender, senderSeq, innerSeq, text) {
   });
 }
 
-test("two-party Pairwise v2 rotation survives simultaneous rotations and safely retires superseded RSA keys", async () => {
+test("two-party Pairwise v3 rotation survives simultaneous rotations and safely retires superseded RSA keys", async () => {
   const invitationSecret = randomSecret();
   const creatorIdentity = await createPairwiseRsaKeyPair();
   // Redeemer's first real outgoing message bootstraps its fresh symmetric key
   // and publishes its first RSA public key to the invitation creator.
   const redeemerBootstrap = await createPairwiseRotationMaterial(creatorIdentity.compactPublicKey);
-  const redeemerFirstEnvelope = await encryptPairwiseRotationEnvelopeV2({
+  const redeemerFirstEnvelope = await encryptPairwisePayloadV3({
     symmetricKey: redeemerBootstrap.symmetricKey,
     previousSymmetricKey: invitationSecret,
     rotationHeader: {
