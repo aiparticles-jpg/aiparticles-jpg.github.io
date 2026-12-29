@@ -565,7 +565,7 @@ test("issued invitation local contact name is stored and applied when the peer l
   assert.match(runtime, /local-store\.js\?v=101/);
   assert.match(app, /sharedworker-inbox-entry\.js\?v=14/);
   assert.match(app, /dedicatedworker-inbox-runtime\.js\?v=13/);
-  assert.match(app, /pairwise-invitation-flow-v2\\.mjs\\?v=32/);
+  assert.match(app, /pairwise-invitation-flow-v2\.mjs\?v=32/);
 });
 
 test("actual app import accepts an empty name and defers its generated name to local save", async () => {
