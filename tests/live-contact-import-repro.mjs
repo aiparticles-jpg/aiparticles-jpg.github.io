@@ -70,7 +70,9 @@ async function acceptInvitation(page, url, name) {
       const add = document.querySelector("#add-contact-screen");
       const entryError = document.querySelector("#contact-package-status");
       const contact = document.querySelector("#contact-screen");
-      return (add && !add.classList.contains("hidden")) || (contact && !contact.classList.contains("hidden")) || (entryError && entryError.textContent.trim());
+      const nameError = document.querySelector("#contact-name-status");
+      return (add && !add.classList.contains("hidden")) || (contact && !contact.classList.contains("hidden")) ||
+        (entryError && entryError.textContent.trim()) || (nameError && nameError.textContent.trim());
     }, null, { timeout });
   } catch (error) {
     const state = await page.evaluate(() => ({
@@ -88,6 +90,8 @@ async function acceptInvitation(page, url, name) {
   if (await page.locator("#contact-screen").isVisible().catch(() => false)) return { outcome: "EXISTING_CONTACT_OPENED" };
   if (await addScreen.isVisible()) {
     await page.locator("#contact-name").fill(name);
+    const preAddStatus = await page.locator("#contact-name-status").textContent().catch(() => "");
+    if (/локальн.*данн.*отсутств/i.test(preAddStatus)) return { outcome: "LOCAL_STATE_MISSING", nameStatus: preAddStatus };
     await page.waitForFunction(() => {
       const button = document.querySelector("#import-contact");
       const nameStatus = document.querySelector("#contact-name-status")?.textContent || "";
@@ -98,9 +102,7 @@ async function acceptInvitation(page, url, name) {
       nameStatus: document.querySelector("#contact-name-status")?.textContent,
       packageStatus: document.querySelector("#contact-package-status")?.textContent
     }));
-    if (beforeClick.disabled) {
-      throw new Error("Add Contact was disabled before click: " + JSON.stringify({ beforeClick, events }));
-    }
+    if (beforeClick.disabled) return { outcome: "ADD_DISABLED", ...beforeClick };
     await page.locator("#import-contact").click();
     await page.waitForFunction(expectedName => {
       const statuses = [
@@ -112,8 +114,12 @@ async function acceptInvitation(page, url, name) {
         .map(node => node.textContent.trim());
       return statuses || names.includes(expectedName);
     }, name, { timeout });
+    return await page.evaluate(() => ({ outcome: "ADD_FLOW_FINISHED",
+      nameStatus: document.querySelector("#contact-name-status")?.textContent || "",
+      addError: document.querySelector("#import-contact-status")?.textContent || "",
+      packageError: document.querySelector("#contact-package-status")?.textContent || "" }));
   }
-  return { outcome: "ADD_FLOW_FINISHED" };
+  return { outcome: "ADD_SCREEN_NOT_OPENED" };
 }
 async function waitForContact(page, name) {
   await page.waitForFunction(expected => {
@@ -223,47 +229,57 @@ export async function enableOneSignalPush(){return false;}`
   record("firefox-after-delete", { type: "ui-contact-deleted" });
   await recipient.waitForTimeout(2500);
 
-  // Repeat the real delete -> invite -> accept lifecycle several times with the
-  // same two browser identities and their accumulated local state. This exercises
-  // the history of incomplete/retried pairings rather than a single clean retry.
+  // Reproduce an interrupted redemption: let the real Supabase Edge Function
+  // commit the redemption, then drop only its HTTP response before the browser sees it.
+  // This models a mobile connection loss at the exact server/client boundary.
   const attempts = [];
-  for (let index = 1; index <= 4; index++) {
-    const creatorName = index === 1 ? "Первый контакт" : index === 2 ? "Повторное приглашение" : `Повторная попытка ${index - 1}`;
-    if (await creator.locator("#contacts-list-items .contact-list-item").filter({ hasText: creatorName }).count()) {
-      await returnToMainScreen(creator);
-      await creator.locator("#contacts-list-items .contact-list-item").filter({ hasText: creatorName }).click();
-      await creator.locator("#contact-screen").waitFor({ state: "visible", timeout });
-      await creator.locator("#contact-screen-menu summary").click();
-      await creator.locator("#open-contact-delete").click();
-      await creator.locator("#contact-delete-screen").waitFor({ state: "visible", timeout });
-      await creator.locator("#confirm-delete-contact").click();
-      await creator.waitForFunction(name => ![...document.querySelectorAll("#contacts-list-items .contact-list-item")]
-        .some(node => (node.innerText || "").includes(name)), creatorName, { timeout });
-      record("firefox-retry-" + index, { type: "ui-contact-deleted", name: creatorName });
-    }
-    const inviteName = index === 1 ? "Повторное приглашение" : `Повторная попытка ${index}`;
-    const recipientName = index === 1 ? "Создатель снова" : `Создатель снова ${index}`;
-    const invite = await createInvitation(creator, inviteName);
-    const acceptResult = await acceptInvitation(recipient, invite, recipientName);
-    const state = await recipient.evaluate(expectedName => ({
-      addScreenVisible: !document.querySelector("#add-contact-screen")?.classList.contains("hidden"),
-      contactScreenVisible: !document.querySelector("#contact-screen")?.classList.contains("hidden"),
-      activeContactName: document.querySelector("#contact-screen-header")?.textContent?.trim() || "",
-      nameError: document.querySelector("#contact-name-status")?.textContent || "",
-      addError: document.querySelector("#import-contact-status")?.textContent || "",
-      invitationError: document.querySelector("#contact-package-status")?.textContent || "",
-      contactNames: [...document.querySelectorAll("#contacts-list-items .contact-list-name")].map(node => node.textContent),
-      expectedAdded: [...document.querySelectorAll("#contacts-list-items .contact-list-name")].some(node => node.textContent.trim() === expectedName)
-    }), recipientName);
-    attempts.push({ index, acceptResult, ...state });
-    record("recipient-retry-" + index, { type: "retry-result", expectedName: recipientName,
-      added: state.expectedAdded, errors: [state.nameError,state.addError,state.invitationError].filter(Boolean) });
-    if (!state.expectedAdded && !state.contactScreenVisible && ![state.nameError,state.addError,state.invitationError].some(Boolean)) {
-      throw new Error("Retry " + index + " did not produce a contact or a visible error: " + JSON.stringify({state,events}));
-    }
-    if (/Не удалось добавить контакт\. Повторите попытку\./i.test([state.nameError,state.addError,state.invitationError].join(" "))) break;
-    if (state.expectedAdded) await waitForContact(creator, inviteName);
-  }
+  let dropNextRedemptionResponse = true;
+  await recipient.route("**/functions/v1/redeem-pairwise-invitation", async route => {
+    if (!dropNextRedemptionResponse) return route.continue();
+    dropNextRedemptionResponse = false;
+    const response = await route.fetch();
+    let data = null;
+    try { data = await response.json(); } catch {}
+    record("recipient", { type: "redemption-response-dropped-after-commit",
+      status: response.status(), ok: data?.ok === true,
+      pair_created: typeof data?.pair_created === "boolean" ? data.pair_created : null,
+      has_surrogate: typeof data?.contact_surrogate === "string" });
+    await route.abort("failed");
+  });
+
+  const interruptedInvite = await createInvitation(creator, "Прерванное приглашение");
+  const interruptedResult = await acceptInvitation(recipient, interruptedInvite, "После обрыва");
+  const interruptedState = await recipient.evaluate(() => ({
+    addError: document.querySelector("#import-contact-status")?.textContent || "",
+    nameError: document.querySelector("#contact-name-status")?.textContent || "",
+    contactNames: [...document.querySelectorAll("#contacts-list-items .contact-list-name")].map(node => node.textContent),
+    debugTail: (document.querySelector("#debug-log")?.textContent || "").slice(-5000)
+  }));
+  attempts.push({ step: "response_lost_after_server_commit", accept: interruptedResult, state: interruptedState });
+
+  // A fresh invite from the same Firefox identity is then attempted by the same
+  // Chrome identity, retaining all real IndexedDB state from the interrupted try.
+  const retryInvite = await createInvitation(creator, "Повтор после обрыва");
+  const retryResult = await acceptInvitation(recipient, retryInvite, "Повторный контакт");
+  const retryState = await recipient.evaluate(() => ({
+    addScreenVisible: !document.querySelector("#add-contact-screen")?.classList.contains("hidden"),
+    nameError: document.querySelector("#contact-name-status")?.textContent || "",
+    addError: document.querySelector("#import-contact-status")?.textContent || "",
+    packageError: document.querySelector("#contact-package-status")?.textContent || "",
+    contactNames: [...document.querySelectorAll("#contacts-list-items .contact-list-name")].map(node => node.textContent),
+    debugTail: (document.querySelector("#debug-log")?.textContent || "").slice(-5000)
+  }));
+  attempts.push({ step: "second_invitation_after_interrupted_redemption", accept: retryResult, state: retryState });
+
+  const thirdInvite = await createInvitation(creator, "Третья попытка после обрыва");
+  const thirdResult = await acceptInvitation(recipient, thirdInvite, "Третий контакт");
+  const thirdState = await recipient.evaluate(() => ({
+    nameError: document.querySelector("#contact-name-status")?.textContent || "",
+    addError: document.querySelector("#import-contact-status")?.textContent || "",
+    packageError: document.querySelector("#contact-package-status")?.textContent || "",
+    contactNames: [...document.querySelectorAll("#contacts-list-items .contact-list-name")].map(node => node.textContent)
+  }));
+  attempts.push({ step: "third_invitation_after_interrupted_redemption", accept: thirdResult, state: thirdState });
 
   const finalState = await recipient.evaluate(() => ({
     addScreenVisible: !document.querySelector("#add-contact-screen")?.classList.contains("hidden"),
@@ -278,7 +294,7 @@ export async function enableOneSignalPush(){return false;}`
   const otherFailure = /Не удалось открыть контакт|локальн.*отсутств/i.test(messages);
   const succeeded = finalState.contactNames.includes("Создатель снова");
   console.log(JSON.stringify({
-    result: reproduced ? "ORIGINAL_ERROR_REPRODUCED" : succeeded ? "CONTACT_ADDED" : otherFailure ? "DIFFERENT_FAILURE" : "INCOMPLETE",
+    result: reproduced ? "ORIGINAL_ERROR_REPRODUCED" : attempts.some(item => /LOCAL_STATE_MISSING/.test(item.accept?.outcome || "")) ? "FOLLOWUP_LOCAL_STATE_MISSING" : succeeded ? "CONTACT_ADDED" : otherFailure ? "DIFFERENT_FAILURE" : "INCOMPLETE",
     attempts, finalState, events
   }, null, 2));
   assert.ok(reproduced || succeeded || otherFailure, "the staged scenario did not reach a classified outcome");
