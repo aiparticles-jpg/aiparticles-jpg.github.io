@@ -49,7 +49,7 @@ async function measure(name, browserType) {
     assert.equal((await page.locator("#more-contacts-add-by-invitation span").textContent()).trim(), "Принять приглашение", name + ": invitation acceptance action label");
     assert.equal(await page.locator("#more-contacts-create-invite").evaluate(button => (button.compareDocumentPosition(document.querySelector("#more-contacts-add-by-invitation")) & 4) !== 0), true, name + ": create invitation action appears before add by invitation");
     assert.equal(await page.locator("#more-contacts-response-display-name-section").isVisible(), true, name + ": sender-name block shown when profile is empty");
-    assert.equal((await page.locator('label[for="more-contacts-response-display-name"]').textContent()).trim(), "Как вас увидит собеседник? (необязательно)", name + ": sender-name label");
+    assert.equal((await page.locator('label[for="more-contacts-response-display-name"]').textContent()).trim(), "Как вас увидит собеседник?", name + ": sender-name label");
     assert.equal((await page.locator("#more-contacts-save-response-display-name-label span").textContent()).trim(), "Сохранить как имя в вашем профиле", name + ": save-to-profile checkbox label");
     await page.locator("#more-contacts-response-display-name").fill("Имя для собеседника");
     assert.equal(await page.locator("#more-contacts-save-response-display-name").isChecked(), true, name + ": save-to-profile checkbox is selected for entered name");

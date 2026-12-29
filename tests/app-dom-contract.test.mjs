@@ -214,6 +214,13 @@ test("startup has no one-time legacy storage reset or schema migration path", as
 });
 
 
+test("WebRTC lifecycle tolerates the removed transport label", async () => {
+  const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+  assert.match(app, /if\(els\.transport\)els\.transport\.textContent="Прямой WebRTC \/ P2P"/);
+  assert.match(app, /if\(els\.transport\)els\.transport\.textContent="WebRTC: соединение не установлено"/);
+  assert.match(app, /if\(els\.transport\)els\.transport\.textContent="Не выбран"/);
+});
+
 test("contact chat has no inline diagnostics section; diagnostics remain on the main screen", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
