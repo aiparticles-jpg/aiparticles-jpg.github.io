@@ -1752,10 +1752,12 @@ async function importContactFromInput(){
   if(previewSurrogate!==null){
    if(!/^[0-9a-f]{16}$/.test(previewSurrogate))throw Error("invalid_pairwise_invitation_preview");
    const existingByPair=contacts.find(contact=>contact?.contact_surrogate===previewSurrogate)||null;
-   if(!existingByPair)throw Error("pairwise_existing_contact_local_state_missing");
-   await runPairwiseContactImportStep("redeem_existing_invitation",()=>redeemExistingPairwiseInvitation(getSupabaseClient(),invitation,existingByPair),debug);
-   const refreshed=await runPairwiseContactImportStep("append_invitation_fingerprint",()=>appendPairwiseInvitationHash(existingByPair.contact_surrogate,invitationHash),debug);
-   await runPairwiseContactImportStep("open_existing_contact",()=>openExistingPairwiseContact(refreshed||existingByPair),debug);return;
+   if(existingByPair){
+    await runPairwiseContactImportStep("redeem_existing_invitation",()=>redeemExistingPairwiseInvitation(getSupabaseClient(),invitation,existingByPair),debug);
+    const refreshed=await runPairwiseContactImportStep("append_invitation_fingerprint",()=>appendPairwiseInvitationHash(existingByPair.contact_surrogate,invitationHash),debug);
+    await runPairwiseContactImportStep("open_existing_contact",()=>openExistingPairwiseContact(refreshed||existingByPair),debug);return;
+   }
+   debug("Server pair already exists but local contact is absent; recovering local contact from this invitation.");
   }
   let contact=pendingRedeemedPairwiseContact;
   if(!contact){
