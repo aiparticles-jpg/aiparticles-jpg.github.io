@@ -80,7 +80,7 @@ try{
   const sendingQueue=(await store.listPairwiseOutboxMessages(saved.contact_surrogate))[0];
   const rePreparing=await store.markPairwiseOutboxPreparing(queued.id);
   const resetQueue=(await store.listPairwiseOutboxMessages(saved.contact_surrogate))[0];
-  const preparedAgain=await store.savePairwiseOutboxEnvelope(queued.id,{v:2,data:"D".repeat(64)});
+  const preparedAgain=await store.savePairwiseOutboxEnvelope(queued.id,{v:3,items:[{type:"text",v:1,data:"D".repeat(64)}]});
   const sendingAgain=await store.markPairwiseOutboxSending(queued.id,null);
   const finalLifecycleQueue=(await store.listPairwiseOutboxMessages(saved.contact_surrogate))[0];
   await store.deletePairwiseOutboxMessage(queued.id);
