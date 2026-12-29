@@ -96,7 +96,7 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
   // secret, so reconstruct the redeemer's local half from this redemption.
   // The first real message performs the normal directional key rotation.
   const bootstrap = invitation.invitation_id;
-  return Object.freeze({
+  const contact = {
     contact_surrogate: redemption.contact_surrogate,
     invitation_hashes: [invitationHash],
     local_is_canonical_a: redemption.local_is_canonical_a,
@@ -104,10 +104,13 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
     peer_proposed_keys: [bootstrap],
     peer_rsa_public_key: creatorPublicKey,
     outgoing_rotation_required: true,
-    pair_created: redemption.pair_created,
     ...(redemption.pair_created && redemption.permission_ciphertext ? { permission_ciphertext: redemption.permission_ciphertext } : {}),
     ...(typeof displayName === "string" && displayName ? { display_name: displayName } : {})
-  });
+  };
+  // Keep server operation metadata available to the Add flow without making it
+  // part of the local contact record accepted by savePairwiseContact().
+  Object.defineProperty(contact, "pair_created", { value: redemption.pair_created });
+  return Object.freeze(contact);
 }
 export async function redeemExistingPairwiseInvitation(supabase, invitationInput, localContact) {
   const invitation = typeof invitationInput === "string"
