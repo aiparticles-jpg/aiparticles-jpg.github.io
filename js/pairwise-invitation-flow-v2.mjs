@@ -68,13 +68,16 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
   }
   if (previewSurrogate !== null) {
     const existing = localContacts.find(contact => contact?.contact_surrogate === previewSurrogate);
-    if (!existing) fail("pairwise_existing_contact_local_state_missing");
-    const association = await redeemExistingPairwiseInvitation(supabase, invitation, existing);
-    return Object.freeze({
-      contact_surrogate: association.contact_surrogate,
-      invitation_hash: association.invitation_hash,
-      pair_created: false
-    });
+    if (existing) {
+      const association = await redeemExistingPairwiseInvitation(supabase, invitation, existing);
+      return Object.freeze({
+        contact_surrogate: association.contact_surrogate,
+        invitation_hash: association.invitation_hash,
+        pair_created: false
+      });
+    }
+    // The server pair exists but this browser has no local half. Redeem this
+    // fresh invitation normally below to reconstruct the local contact.
   }
 
   // The creator public key is sourced from the server-stored invitation payload
@@ -101,6 +104,7 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
     peer_proposed_keys: [bootstrap],
     peer_rsa_public_key: creatorPublicKey,
     outgoing_rotation_required: true,
+    pair_created: redemption.pair_created,
     ...(redemption.pair_created && redemption.permission_ciphertext ? { permission_ciphertext: redemption.permission_ciphertext } : {}),
     ...(typeof displayName === "string" && displayName ? { display_name: displayName } : {})
   });
