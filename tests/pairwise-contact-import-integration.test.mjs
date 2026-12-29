@@ -367,20 +367,15 @@ test("actual app redeems a new invitation for an existing pair and stores only i
   assert.deepEqual(ui.pushActions || [], []);
 });
 
-test("actual app reproduces generic Add Contact failure after successful redemption when local save fails", async () => {
-  const newContact = { contact_surrogate: "new-surrogate", display_name: "Новый контакт", local_is_canonical_a: false, current_outgoing_secret: "N".repeat(43) };
-  const { context, ui } = makeImportContext({
-    contacts: [],
-    redeemedContact: newContact,
-    saveFailure: new DOMException("The quota has been exceeded.", "QuotaExceededError")
-  });
+test("actual app records the precise missing-local-key failure after successful redemption", async () => {
+  const redeemed = { contact_surrogate: "0123456789abcdef", local_is_canonical_a: true, pair_created: false };
+  const { context, ui } = makeImportContext({ contacts: [], redeemedContact: redeemed });
   await runInContext(importSource, context, "importContactFromInput()");
-  assert.equal(ui.redemptionCalls, 1, "server redemption must have succeeded before the injected local-save failure");
+  assert.equal(ui.redemptionCalls, 1, "server redemption must have succeeded");
   assert.equal(ui.saved.length, 0);
   assert.equal(ui.status, "Не удалось добавить контакт. Повторите попытку.");
-  assert.ok(ui.debug.some(line => line.includes("phase=save_local_contact failed") &&
-    line.includes("error_name=QuotaExceededError") &&
-    line.includes("error_message=The quota has been exceeded.")));
+  assert.ok(ui.debug.some(line => line.includes("phase=validate_redeemed_contact failed") &&
+    line.includes("error_message=existing_pairwise_contact_not_found_locally")));
 });
 
 test("actual app import function redeems and saves a new contact when its name is free", async () => {
@@ -427,6 +422,7 @@ test("actual app refuses to save an existing pair when its local E2EE secret is 
   await runInContext(importSource, context, "importContactFromInput()");
   assert.equal(ui.saved.length, 0);
   assert.equal(ui.status, "Не удалось добавить контакт. Повторите попытку.");
+  assert.ok(ui.debug.some(line => line.includes("phase=validate_redeemed_contact failed")));
 });
 
 test("actual app import function refuses a name occupied after redemption and keeps the redeemed result pending", async () => {
