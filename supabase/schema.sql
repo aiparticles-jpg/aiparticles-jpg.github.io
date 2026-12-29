@@ -449,7 +449,6 @@ declare
   v_item jsonb;
   v_item_count integer;
   v_item_types text[];
-  v_item_index integer;
 begin
   if v_sender_id is null then raise exception 'authentication_required' using errcode = '28000'; end if;
   if coalesce(auth.jwt()->>'is_anonymous', 'false') <> 'true' then
@@ -458,8 +457,10 @@ begin
   if p_sender_seq is null or p_sender_seq < 0 or p_sender_seq > 9223372036854775807 then
     raise exception 'invalid_sender_sequence' using errcode = '22023';
   end if;
-  if p_payload is null or jsonb_typeof(p_payload) <> 'object' or octet_length(p_payload::text) > 65536
-     or p_payload->>'v' is distinct from '3' or jsonb_typeof(p_payload->'items') is distinct from 'array'
+  if p_payload is null or jsonb_typeof(p_payload) is distinct from 'object'
+     or octet_length(p_payload::text) > 65536
+     or p_payload->>'v' is distinct from '3'
+     or jsonb_typeof(p_payload->'items') is distinct from 'array'
      or (p_payload - 'v' - 'items') <> '{}'::jsonb
      or p_payload ?| array['sender_id','recipient_id','from','to','user_id','peer_id','subscription_id','recipient_subscription_id'] then
     raise exception 'invalid_pairwise_envelope' using errcode = '22023';
@@ -482,13 +483,18 @@ begin
   ) then
     raise exception 'invalid_pairwise_payload_item_order' using errcode = '22023';
   end if;
-  v_item_index := 0;
   for v_item in select value from jsonb_array_elements(p_payload->'items') loop
-    v_item_index := v_item_index + 1;
     if jsonb_typeof(v_item) is distinct from 'object'
        or (v_item - 'type' - 'v' - 'data') <> '{}'::jsonb
        or jsonb_typeof(v_item->'type') is distinct from 'string'
-       or (v_item->>'type') !~ '^[A-Za-z][A-Za-z0-9_]{0,63}
+       or (v_item->>'type') !~ '^[A-Za-z][A-Za-z0-9_]{0,63}$'
+       or jsonb_typeof(v_item->'v') is distinct from 'number'
+       or v_item->>'v' is distinct from '1'
+       or jsonb_typeof(v_item->'data') is distinct from 'string'
+       or (v_item->>'data') !~ '^[A-Za-z0-9_-]{40,60000}$' then
+      raise exception 'invalid_pairwise_payload_item' using errcode = '22023';
+    end if;
+  end loop;
   select
     case when p.user_a = v_sender_id then p.user_b else p.user_a end as peer_id,
     case when p.user_a = v_sender_id then p.user_a_surrogate_for_b else p.user_b_surrogate_for_a end as sender_surrogate
