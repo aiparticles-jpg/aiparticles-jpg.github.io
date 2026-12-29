@@ -4,6 +4,11 @@ This document describes the active Pairwise v2 application. Retired UUID-era con
 
 ## Design principles
 
+## Mandatory working rules
+
+- **No migrations by default.** Do not create or run database migrations, IndexedDB schema migrations/upgrades, legacy-data conversions, cleanup migrations, or one-time migration scripts. Implement requested behavior directly in application code against the existing schema and stored records. If a migration is genuinely indispensable, stop before changing anything, explain exactly why a code-only change is insufficient and what data/schema it would affect, and obtain the user's explicit approval. Without that approval, do not perform the migration.
+- **Diagnostics location.** The user generates diagnostics inside the VoiceLink app by opening the **«Диагностика»** screen/button. Opening that screen uploads the accumulated diagnostic logs to Supabase automatically. Inspect the resulting rows in the Supabase **`diagnostic_sessions`** table (including all chunks for the same captured diagnostic); do not look for a diagnostic attachment in chat or the file Library, and do not infer its contents from partial snippets.
+
 - **Absolute service boundary:** Render must never make requests to Supabase (including Supabase Auth). Supabase must never make requests to Render. Neither service may use the other as an identity-verification endpoint. This is a hard architectural invariant.
 - Render validates push requests locally using the supplied `user_id`, the signed permission, its configured cryptographic keys, and the request fields. It must not obtain or confirm that UUID by forwarding a Supabase access token to Supabase.
 - Supabase may verify a Render signature locally using the configured Render public key. This is cryptographic verification inside Supabase, not a request to Render.
