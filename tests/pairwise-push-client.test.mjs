@@ -4,7 +4,7 @@ import { sendPairwisePushEvent } from "../js/pairwise-push-client.mjs";
 
 const userId="11111111-1111-4111-8111-111111111111";
 const callId="22222222-2222-4222-8222-222222222222";
-const permission="v2."+ "A".repeat(32)+"."+ "B".repeat(86);
+const permission="v2.push_permission."+ "A".repeat(32)+"."+ "B".repeat(86);
 
 test("sends the secret user_id and signed v2 permission to Render without a Supabase access token",async()=>{
  let request;
@@ -28,6 +28,12 @@ test("supports pairwise incoming call push and rejects malformed or legacy ident
  assert.equal(request.event,"incoming_call");
  await assert.rejects(sendPairwisePushEvent({userId:"bad",permissionCiphertext:permission,event:"new_message",callId,expiresAt:200000,now:100000,fetchImpl:async()=>({ok:true,json:async()=>({})})}));
  await assert.rejects(sendPairwisePushEvent({userId,permissionCiphertext:permission,event:"legacy",callId,expiresAt:200000,now:100000,fetchImpl:async()=>({ok:true,json:async()=>({})})}));
+});
+
+test("continues to send an already stored legacy permission token",async()=>{
+ const legacyPermission="v2."+ "A".repeat(32)+"."+ "B".repeat(86);
+ await sendPairwisePushEvent({userId,permissionCiphertext:legacyPermission,event:"new_message",callId,expiresAt:200000,now:100000,
+  fetchImpl:async()=>({ok:true,json:async()=>({ok:true})})});
 });
 
 test("propagates Render rejection without claiming delivery",async()=>{
