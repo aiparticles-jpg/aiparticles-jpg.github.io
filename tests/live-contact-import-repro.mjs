@@ -69,7 +69,8 @@ async function acceptInvitation(page, url, name) {
     await page.waitForFunction(() => {
       const add = document.querySelector("#add-contact-screen");
       const entryError = document.querySelector("#contact-package-status");
-      return (add && !add.classList.contains("hidden")) || (entryError && entryError.textContent.trim());
+      const contact = document.querySelector("#contact-screen");
+      return (add && !add.classList.contains("hidden")) || (contact && !contact.classList.contains("hidden")) || (entryError && entryError.textContent.trim());
     }, null, { timeout });
   } catch (error) {
     const state = await page.evaluate(() => ({
@@ -84,6 +85,7 @@ async function acceptInvitation(page, url, name) {
     throw new Error("Pasted invitation did not reach the name stage: " + JSON.stringify({ state, events }) + "; " + error.message);
   }
   const addScreen = page.locator("#add-contact-screen");
+  if (await page.locator("#contact-screen").isVisible().catch(() => false)) return { outcome: "EXISTING_CONTACT_OPENED" };
   if (await addScreen.isVisible()) {
     await page.locator("#contact-name").fill(name);
     await page.waitForFunction(() => {
@@ -111,6 +113,7 @@ async function acceptInvitation(page, url, name) {
       return statuses || names.includes(expectedName);
     }, name, { timeout });
   }
+  return { outcome: "ADD_FLOW_FINISHED" };
 }
 async function waitForContact(page, name) {
   await page.waitForFunction(expected => {
@@ -225,7 +228,7 @@ export async function enableOneSignalPush(){return false;}`
   // the history of incomplete/retried pairings rather than a single clean retry.
   const attempts = [];
   for (let index = 1; index <= 4; index++) {
-    const creatorName = index === 1 ? "Первый контакт" : `Контакт ${index - 1}`;
+    const creatorName = index === 1 ? "Первый контакт" : index === 2 ? "Повторное приглашение" : `Повторная попытка ${index - 1}`;
     if (await creator.locator("#contacts-list-items .contact-list-item").filter({ hasText: creatorName }).count()) {
       await returnToMainScreen(creator);
       await creator.locator("#contacts-list-items .contact-list-item").filter({ hasText: creatorName }).click();
@@ -241,23 +244,25 @@ export async function enableOneSignalPush(){return false;}`
     const inviteName = index === 1 ? "Повторное приглашение" : `Повторная попытка ${index}`;
     const recipientName = index === 1 ? "Создатель снова" : `Создатель снова ${index}`;
     const invite = await createInvitation(creator, inviteName);
-    await acceptInvitation(recipient, invite, recipientName);
+    const acceptResult = await acceptInvitation(recipient, invite, recipientName);
     const state = await recipient.evaluate(expectedName => ({
       addScreenVisible: !document.querySelector("#add-contact-screen")?.classList.contains("hidden"),
+      contactScreenVisible: !document.querySelector("#contact-screen")?.classList.contains("hidden"),
+      activeContactName: document.querySelector("#contact-screen-header")?.textContent?.trim() || "",
       nameError: document.querySelector("#contact-name-status")?.textContent || "",
       addError: document.querySelector("#import-contact-status")?.textContent || "",
       invitationError: document.querySelector("#contact-package-status")?.textContent || "",
       contactNames: [...document.querySelectorAll("#contacts-list-items .contact-list-name")].map(node => node.textContent),
       expectedAdded: [...document.querySelectorAll("#contacts-list-items .contact-list-name")].some(node => node.textContent.trim() === expectedName)
     }), recipientName);
-    attempts.push({ index, ...state });
+    attempts.push({ index, acceptResult, ...state });
     record("recipient-retry-" + index, { type: "retry-result", expectedName: recipientName,
       added: state.expectedAdded, errors: [state.nameError,state.addError,state.invitationError].filter(Boolean) });
-    if (!state.expectedAdded && ![state.nameError,state.addError,state.invitationError].some(Boolean)) {
+    if (!state.expectedAdded && !state.contactScreenVisible && ![state.nameError,state.addError,state.invitationError].some(Boolean)) {
       throw new Error("Retry " + index + " did not produce a contact or a visible error: " + JSON.stringify({state,events}));
     }
-    if (/Не удалось добавить контакт\\. Повторите попытку\\./i.test([state.nameError,state.addError,state.invitationError].join(" "))) break;
-    await waitForContact(creator, inviteName);
+    if (/Не удалось добавить контакт\. Повторите попытку\./i.test([state.nameError,state.addError,state.invitationError].join(" "))) break;
+    if (state.expectedAdded) await waitForContact(creator, inviteName);
   }
 
   const finalState = await recipient.evaluate(() => ({
