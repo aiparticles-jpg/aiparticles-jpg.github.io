@@ -90,16 +90,23 @@ try{
   const secondTarget="v2."+"H".repeat(16)+"."+"I".repeat(70)+"."+"J".repeat(86);
   const thirdTarget="v2."+"K".repeat(16)+"."+"L".repeat(70)+"."+"M".repeat(86);
   const submissions=[];
+  const permissionCiphertexts=["v2.push_permission."+"P".repeat(40)+"."+"Q".repeat(86),"v2.push_permission."+"R".repeat(40)+"."+"S".repeat(86)];
   let submitCount=0;
+  let permissionCount=0;
   let targetRequests=0;
   const supabase={
-   rpc:async()=>({data:null,error:null}),
-   functions:{invoke:async(name,options)=>{
-    submissions.push({name,body:options.body});
+   rpc:async(name,args)=>{
+    submissions.push({name,args});
     submitCount++;
     if(submitCount===1)return {data:null,error:{status:400,message:"definitive test rejection"}};
     if(submitCount===2)return {data:null,error:{status:500,message:"ambiguous test response"}};
-    return {data:{ok:true,message_id:"server-retry-message",inbox_seq:"1",created_at:"2026-12-25T10:00:00.000Z"},error:null};
+    return {data:{message_id:"server-retry-message",inbox_seq:"1",created_at:"2026-12-25T10:00:00.000Z"},error:null};
+   },
+   functions:{invoke:async(name,options)=>{
+    assert.equal(name,"create-permission");
+    assert.equal(options.body.permission_name,"push_permission");
+    permissionCount++;
+    return {data:{ok:true,permission_ciphertext:permissionCiphertexts[permissionCount-1]},error:null};
    }}
   };
   const retryContact=await store.getPairwiseContact(saved.contact_surrogate);
@@ -305,7 +312,7 @@ try{
   return {version,names,expected,counts,signedEncryptedPushTargetRead,generatedNames,customName:customName.display_name,afterCustom:afterCustom.display_name,afterOccupied:afterOccupied.display_name,generatedOneDeleted,afterGeneratedDelete:afterGeneratedDelete.display_name,invitationFingerprintPreserved,contactsBefore:contactsBefore.length,invitationsBefore:invitationsBefore.length,
     saved:saved.contact_surrogate,invitationsWithContact:invitationsWithContact.length,savedInvitationName,creatorKeyStored,deletedCreatorInvitation,creatorInvitationAfterDelete,deleted,
     lifecycle:{initialStatus:initialQueue.status,initialBody:initialQueue.body.text,sendingFromPendingRejected,preparingStatus:preparing.status,preparedStatus:prepared.status,preparedBody:prepared.body.text,preparedHasPayload:!!prepared.payload,sendingStatus:sending.status,sendingBody:sendingQueue.body.text,sendingTarget:sendingQueue.signed_encrypted_push_target,rePreparingStatus:rePreparing.status,resetStatus:resetQueue.status,resetBody:resetQueue.body.text,resetHasPayload:!!resetQueue.payload,resetHasTarget:!!resetQueue.signed_encrypted_push_target,preparedAgainStatus:preparedAgain.status,sendingAgainStatus:sendingAgain.status,finalBody:finalLifecycleQueue.body.text,finalHasPayload:!!finalLifecycleQueue.payload,finalHasTarget:!!finalLifecycleQueue.signed_encrypted_push_target},
-    retryLifecycle:{queued:queuedForRetry.queued,firstStatus:firstAttempt[0]?.status,afterRejectStatus:afterDefinitiveReject.status,afterRejectBody:afterDefinitiveReject.body.text,afterRejectHasPayload:!!afterDefinitiveReject.payload,afterRejectHasTarget:!!afterDefinitiveReject.signed_encrypted_push_target,sequenceAfterReject:afterDefinitiveReject.sequence,senderSeqAfterReject:afterDefinitiveReject.sender_seq,secondStatus:secondAttempt[0]?.status,afterAmbiguousStatus:afterAmbiguous.status,afterAmbiguousBody:afterAmbiguous.body.text,afterAmbiguousHasPayload:!!afterAmbiguous.payload,afterAmbiguousTarget:afterAmbiguous.signed_encrypted_push_target,thirdStatus:thirdAttempt[0]?.status,targetRequests,submissions:submissions.map(item=>({name:item.name,payload:item.body.payload.data,sender_seq:item.body.sender_seq,target:item.body.signed_encrypted_push_target})),queueAfterSuccess:afterSuccessfulRetry.length},
+    retryLifecycle:{queued:queuedForRetry.queued,firstStatus:firstAttempt[0]?.status,afterRejectStatus:afterDefinitiveReject.status,afterRejectBody:afterDefinitiveReject.body.text,afterRejectHasPayload:!!afterDefinitiveReject.payload,afterRejectHasTarget:!!afterDefinitiveReject.signed_encrypted_push_target,sequenceAfterReject:afterDefinitiveReject.sequence,senderSeqAfterReject:afterDefinitiveReject.sender_seq,secondStatus:secondAttempt[0]?.status,afterAmbiguousStatus:afterAmbiguous.status,afterAmbiguousBody:afterAmbiguous.body.text,afterAmbiguousHasPayload:!!afterAmbiguous.payload,afterAmbiguousPermission:afterAmbiguous.payload?.push_permission_ciphertext,thirdStatus:thirdAttempt[0]?.status,targetRequests,permissionCount,submissions:submissions.map(item=>({name:item.name,payload:item.args.p_payload.data,sender_seq:item.args.p_sender_seq,permission:item.args.p_payload.push_permission_ciphertext})),queueAfterSuccess:afterSuccessfulRetry.length},
     retryRotationLifecycle:{firstStatus:retryRotationFirst?.[0]?.status,secondStatus:retryRotationSecond?.[0]?.status,
       firstEnvelope:retryRotationEnvelopes[0],secondEnvelope:retryRotationEnvelopes[1],
       timestampAfterReject:retryRotationTimestampAfterReject,timestampAfterAck:retryRotationTimestampAfterAck,
@@ -359,11 +366,12 @@ try{
  assert.equal(result.retryLifecycle.afterAmbiguousStatus,"sending");
  assert.equal(result.retryLifecycle.afterAmbiguousBody,"retry body");
  assert.equal(result.retryLifecycle.afterAmbiguousHasPayload,true);
- assert.equal(result.retryLifecycle.afterAmbiguousTarget,"v2."+"H".repeat(16)+"."+"I".repeat(70)+"."+"J".repeat(86));
+ assert.equal(result.retryLifecycle.afterAmbiguousPermission,"v2.push_permission."+"R".repeat(40)+"."+"S".repeat(86));
  assert.equal(result.retryLifecycle.thirdStatus,"sent");
- assert.equal(result.retryLifecycle.targetRequests,2,"the ambiguous sending retry must not request or replace its frozen push target");
+ assert.equal(result.retryLifecycle.targetRequests,2,"the ambiguous sending retry must not request a new push target");
+ assert.equal(result.retryLifecycle.permissionCount,2,"permission is recreated after a definitive rejection, but not after an ambiguous send");
  assert.equal(result.retryLifecycle.submissions.length,3);
- assert.ok(result.retryLifecycle.submissions.every(item=>item.name==="submit-pairwise-message"));
+ assert.ok(result.retryLifecycle.submissions.every(item=>item.name==="submit_pairwise_message_v1"));
  assert.notEqual(result.retryLifecycle.submissions[0].payload,result.retryLifecycle.submissions[1].payload,
   "a definitive rejection must re-encrypt from the latest key");
  assert.equal(result.retryLifecycle.submissions[0].sender_seq,result.retryLifecycle.submissions[1].sender_seq,
@@ -371,9 +379,9 @@ try{
  assert.equal(result.retryLifecycle.submissions[1].payload,result.retryLifecycle.submissions[2].payload,
   "an ambiguous retry must reuse the exact prepared envelope");
  assert.equal(result.retryLifecycle.submissions[1].sender_seq,result.retryLifecycle.submissions[2].sender_seq);
- assert.equal(result.retryLifecycle.submissions[1].target,result.retryLifecycle.submissions[2].target);
- assert.equal(result.retryLifecycle.submissions[0].target,"v2."+"E".repeat(16)+"."+"F".repeat(70)+"."+"G".repeat(86));
- assert.equal(result.retryLifecycle.submissions[1].target,"v2."+"H".repeat(16)+"."+"I".repeat(70)+"."+"J".repeat(86));
+ assert.equal(result.retryLifecycle.submissions[1].permission,result.retryLifecycle.submissions[2].permission);
+ assert.equal(result.retryLifecycle.submissions[0].permission,"v2.push_permission."+"P".repeat(40)+"."+"Q".repeat(86));
+ assert.equal(result.retryLifecycle.submissions[1].permission,"v2.push_permission."+"R".repeat(40)+"."+"S".repeat(86));
  assert.equal(result.retryLifecycle.queueAfterSuccess,0);
  assert.equal(result.retryRotationLifecycle.firstStatus,"preparing");
  assert.equal(result.retryRotationLifecycle.secondStatus,"sent");
