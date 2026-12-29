@@ -4,6 +4,8 @@ import vm from "node:vm";
 import { readFile } from "node:fs/promises";
 
 const storeSource = await readFile(new URL("../js/local-store.js", import.meta.url), "utf8");
+const pushStoreSource = await readFile(new URL("../js/pairwise-signed-encrypted-push-target-store.mjs", import.meta.url), "utf8");
+const pushClientSource = await readFile(new URL("../js/signed-encrypted-push-target-client.mjs", import.meta.url), "utf8");
 const runtime = await readFile(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
 const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
 const bootstrap = await readFile(new URL("../js/bootstrap.js", import.meta.url), "utf8");
@@ -76,6 +78,10 @@ test("local and SharedWorker IndexedDB versions and cache-bust chain match", () 
   assert.match(storeSource, /pairwise_transport_sequence/);
   assert.match(storeSource, /pairwise_inbox_pending/);
   assert.match(runtime, /const DB_VERSION = 2/);
+  assert.match(pushStoreSource, /const DB_VERSION = 2/);
+  assert.match(pushStoreSource, /await initializeLocalStore\(\)/);
+  assert.match(pushClientSource, /pairwise-signed-encrypted-push-target-store\.mjs\?v=4/);
+  assert.match(app, /signed-encrypted-push-target-client\.mjs\?v=4/);
   assert.match(runtime, /local-store\.js\?v=100/);
   assert.ok(runtime.includes("pairwise-inbox-client-v2.mjs?v=48"));
   assert.match(runtime, /pairwise-sharedworker-inbox-v2\.mjs\?v=29/);

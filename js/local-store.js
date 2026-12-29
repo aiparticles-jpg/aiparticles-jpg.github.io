@@ -21,8 +21,8 @@ function openDatabase() {
         if (db.objectStoreNames.contains("pairwise_quarantine")) db.deleteObjectStore("pairwise_quarantine");
         return;
       }
-      // This block creates the initial Pairwise v2 schema for a new database only.
-      // Existing databases are not transformed or imported here.
+      // This block creates the initial Pairwise v2 schema for a new database.
+      // Existing databases receive only the retired-store cleanup above; no application data is migrated or imported.
       db.createObjectStore("meta", { keyPath: "key" });
       db.createObjectStore("invitations", { keyPath: "id" });
       const contacts = db.createObjectStore("pairwise_contacts", { keyPath: "contact_surrogate" });

@@ -1,9 +1,12 @@
+import { initializeLocalStore } from "./local-store.js?v=100";
+
 const DB_NAME = "voicelink-local-pairwise-v2";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const USER_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SIGNED_ENCRYPTED_PUSH_TARGET_RE = /^v2\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{70}\.[A-Za-z0-9_-]{86}$/;
 
-function openDatabase() {
+async function openDatabase() {
+  await initializeLocalStore();
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
     request.onsuccess = () => resolve(request.result);

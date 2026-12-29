@@ -69,6 +69,8 @@ test("OneSignal change events provide this browser's Subscription ID; Render no 
  assert.ok(app.includes("prepareOneSignalPushSubscription(handleOneSignalSubscriptionReady)"));
  assert.ok(app.includes("getOneSignalSubscriptionId()"));
  assert.ok(store.includes('crypto.subtle.digest("SHA-256"'));
+ assert.match(store,/const DB_VERSION = 2/);
+ assert.match(store,/await initializeLocalStore\(\)/);
  assert.equal(store.includes("subscription_id:"),false);
  assert.equal(server.includes("createOneSignalUserLookup"),false);
  assert.equal(server.includes("isActiveWebPushSubscription"),false);
