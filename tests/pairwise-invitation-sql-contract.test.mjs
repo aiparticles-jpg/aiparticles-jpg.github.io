@@ -80,8 +80,8 @@ test("caller-issued permissions use create-permission while invitation-issued pe
   assert.match(permissionEdge, /signPairwisePushPermission/);
   assert.match(permissionEdge, /resolve_pairwise_push_permission_target_v1/);
   assert.match(submitEdge, /push_permission_ciphertext/);
-  assert.doesNotMatch(redeemEdge, /signPairwisePushPermission/);
-  assert.match(redeemEdge, /functions\/v1\/create-permission/);
+  assert.match(redeemEdge, /signPairwisePushPermission\(encryptedPushTarget,row\.redeemer_surrogate_for_owner,user\.id\)/);
+  assert.doesNotMatch(redeemEdge, /functions\/v1\/create-permission|permission_recipient/);
   assert.match(redeemEdge, /creator_public_key:redeemedPayload\.creator_public_key/);
   assert.match(redeemEdge, /row\.invitation_payload/);
 });
