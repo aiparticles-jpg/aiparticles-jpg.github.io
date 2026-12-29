@@ -141,6 +141,36 @@ test("actual app refresh resolves an existing pair by server preview when invita
   assert.equal(ui.error, false);
 });
 
+test("actual app refresh keeps Add enabled when the server pair exists but the local contact is missing", async () => {
+  const { context, ui } = makeRefreshContext({
+    contacts: [],
+    state: { existingContact: null, nameConflict: false },
+    invitation: { invitation_id: "fresh-recovery-invitation" },
+    previewSurrogate: "abcdef0123456789"
+  });
+  await runInContext(refreshSource, context, "refreshContactNameState()");
+  assert.equal(context.matchingPairwiseContact, null);
+  assert.equal(context.pairwiseNameConflict, false);
+  assert.equal(ui.status, "Связь уже существует на сервере. Нажмите «Добавить», чтобы восстановить контакт.");
+  assert.equal(ui.error, false);
+  assert.equal(ui.buttonUpdates, 1);
+});
+
+test("actual app refresh still blocks a conflicting name during local contact recovery", async () => {
+  const { context, ui } = makeRefreshContext({
+    contacts: [{ contact_surrogate: "other-surrogate", display_name: "Занятое имя" }],
+    state: { existingContact: null, nameConflict: true },
+    invitation: { invitation_id: "fresh-recovery-invitation" },
+    name: "Занятое имя",
+    previewSurrogate: "abcdef0123456789"
+  });
+  await runInContext(refreshSource, context, "refreshContactNameState()");
+  assert.equal(context.matchingPairwiseContact, null);
+  assert.equal(context.pairwiseNameConflict, true);
+  assert.equal(ui.status, "Контакт с таким именем уже существует.");
+  assert.equal(ui.error, true);
+});
+
 test("actual app refresh matches an existing contact by the invitation creator key when its fingerprint is absent", async () => {
   const invitation = {
     invitation_id: "same-invitation-without-local-fingerprint",
