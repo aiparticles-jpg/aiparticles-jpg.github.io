@@ -103,8 +103,7 @@ try{
     return {data:{message_id:"server-retry-message",inbox_seq:"1",created_at:"2026-12-25T10:00:00.000Z"},error:null};
    },
    functions:{invoke:async(name,options)=>{
-    assert.equal(name,"create-permission");
-    assert.equal(options.body.permission_name,"push_permission");
+    if(name!=="create-permission"||options.body.permission_name!=="push_permission")throw new Error("unexpected permission creation request");
     permissionCount++;
     return {data:{ok:true,permission_ciphertext:permissionCiphertexts[permissionCount-1]},error:null};
    }}
