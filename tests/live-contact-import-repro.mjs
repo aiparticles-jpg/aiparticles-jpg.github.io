@@ -104,15 +104,16 @@ async function returnToMainScreen(page) {
 
 try {
   // Match the real cross-browser sequence: Chrome and Firefox use separate engines and Auth identities.
-  const creatorContext = await chromeBrowser.newContext({
-    ignoreHTTPSErrors: true, serviceWorkers: "block",
-    userAgent: "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Mobile Safari/537.36",
-    viewport: { width: 393, height: 873 }, deviceScaleFactor: 2.75
-  });
-  const recipientContext = await firefoxBrowser.newContext({
+  // Firefox is the side that creates the invitation; Chrome is the accepting side.
+  const creatorContext = await firefoxBrowser.newContext({
     ignoreHTTPSErrors: true, serviceWorkers: "block",
     userAgent: "Mozilla/5.0 (Android 15; Mobile; rv:162.0) Gecko/162.0 Firefox/162.0",
     viewport: { width: 396, height: 880 }, deviceScaleFactor: 2.727
+  });
+  const recipientContext = await chromeBrowser.newContext({
+    ignoreHTTPSErrors: true, serviceWorkers: "block",
+    userAgent: "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Mobile Safari/537.36",
+    viewport: { width: 393, height: 873 }, deviceScaleFactor: 2.75
   });
   contexts.push(creatorContext, recipientContext);
   const creator = await creatorContext.newPage();
@@ -147,20 +148,20 @@ try {
   // Establish a real server-side pair and let both browsers save their local contact.
   const firstInvite = await createInvitation(creator, "Первый контакт");
   await acceptInvitation(recipient, firstInvite, "Создатель");
-  await waitForContact(recipient, "Создатель");
   await waitForContact(creator, "Первый контакт");
+  await waitForContact(recipient, "Создатель");
 
   // Return from the import flow to the visible contact list before deleting through the UI.
-  await returnToMainScreen(recipient);
+  await returnToMainScreen(creator);
 
   // Delete the contact in Firefox through the actual VoiceLink UI. Do not wipe IndexedDB.
-  await recipient.locator("#contacts-list-items .contact-list-item").filter({ hasText: "Создатель" }).click();
-  await recipient.locator("#contact-screen").waitFor({ state: "visible", timeout });
-  await recipient.locator("#contact-screen-menu summary").click();
-  await recipient.locator("#open-contact-delete").click();
-  await recipient.locator("#contact-delete-screen").waitFor({ state: "visible", timeout });
-  await recipient.locator("#confirm-delete-contact").click();
-  await recipient.waitForFunction(() =>
+  await creator.locator("#contacts-list-items .contact-list-item").filter({ hasText: "Первый контакт" }).click();
+  await creator.locator("#contact-screen").waitFor({ state: "visible", timeout });
+  await creator.locator("#contact-screen-menu summary").click();
+  await creator.locator("#open-contact-delete").click();
+  await creator.locator("#contact-delete-screen").waitFor({ state: "visible", timeout });
+  await creator.locator("#confirm-delete-contact").click();
+  await creator.waitForFunction(() =>
     document.querySelectorAll("#contacts-list-items .contact-list-item").length === 0 &&
     document.querySelector("#contact-screen")?.classList.contains("hidden"), null, { timeout });
   record("firefox-after-delete", { type: "ui-contact-deleted" });
