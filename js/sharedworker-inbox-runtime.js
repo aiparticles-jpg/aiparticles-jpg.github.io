@@ -9,7 +9,7 @@ import {
   listIssuedPairwiseInvitations, savePairwiseContact, deletePairwiseContact,
   getPairwiseContact, commitPairwiseInboxProcessing,
   listPairwiseContactDeletionOperations, listPairwiseOutboxMessages
-} from "./local-store.js?v=100";
+} from "./local-store.js?v=101";
 import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=48";
 import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=29";
 import { resolveUnlinkedPairwiseContactV2 } from "./pairwise-unlinked-contact-v2.mjs?v=7";
@@ -20,7 +20,7 @@ const INSTANCE_ID = crypto.randomUUID();
 const SUPABASE_URL = "https://lcmccpecmtnqknthtijl.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_GEu1s4k6b44_2km0_9w1gw_3RuiN_S9";
 const DB_NAME = "voicelink-local-pairwise-v2";
-const DB_VERSION = 2
+const DB_VERSION = 1
 const AUTH_KEY = "voicelink-supabase-auth-v1";
 const ports = new Set();
 const deletedPairwiseSurrogates = new Set();

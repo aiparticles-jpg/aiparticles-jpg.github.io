@@ -1,5 +1,5 @@
 const DB_NAME = "voicelink-local-pairwise-v2";
-const DB_VERSION = 2;
+const DB_VERSION = 1;
 const HISTORY_LIMIT = 10;
 
 let databasePromise;
@@ -15,14 +15,9 @@ function openDatabase() {
   openingPromise = new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
 
-    request.onupgradeneeded = event => {
+    request.onupgradeneeded = () => {
       const db = request.result;
-      if (event.oldVersion > 0) {
-        if (db.objectStoreNames.contains("pairwise_quarantine")) db.deleteObjectStore("pairwise_quarantine");
-        return;
-      }
-      // This block creates the initial Pairwise v2 schema for a new database.
-      // Existing databases receive only the retired-store cleanup above; no application data is migrated or imported.
+      // Create the initial Pairwise v2 schema only for a brand-new database.
       db.createObjectStore("meta", { keyPath: "key" });
       db.createObjectStore("invitations", { keyPath: "id" });
       const contacts = db.createObjectStore("pairwise_contacts", { keyPath: "contact_surrogate" });

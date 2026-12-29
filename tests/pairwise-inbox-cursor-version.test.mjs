@@ -73,24 +73,24 @@ test("legacy UUID Inbox cursor is not copied into pairwise metadata", () => {
 });
 
 test("local and SharedWorker IndexedDB versions and cache-bust chain match", () => {
-  assert.match(storeSource, /const DB_VERSION = 2/);
+  assert.match(storeSource, /const DB_VERSION = 1/);
   assert.match(storeSource, /indexedDB\.open\(DB_NAME, DB_VERSION\)/);
   assert.match(storeSource, /pairwise_transport_sequence/);
   assert.match(storeSource, /pairwise_inbox_pending/);
-  assert.match(runtime, /const DB_VERSION = 2/);
-  assert.match(pushStoreSource, /const DB_VERSION = 2/);
+  assert.match(runtime, /const DB_VERSION = 1/);
+  assert.match(pushStoreSource, /const DB_VERSION = 1/);
   assert.match(pushStoreSource, /await initializeLocalStore\(\)/);
-  assert.match(pushClientSource, /pairwise-signed-encrypted-push-target-store\.mjs\?v=4/);
-  assert.match(app, /signed-encrypted-push-target-client\.mjs\?v=4/);
-  assert.match(runtime, /local-store\.js\?v=100/);
+  assert.match(pushClientSource, /pairwise-signed-encrypted-push-target-store\.mjs\?v=5/);
+  assert.match(app, /signed-encrypted-push-target-client\.mjs\?v=5/);
+  assert.match(runtime, /local-store\.js\?v=101/);
   assert.ok(runtime.includes("pairwise-inbox-client-v2.mjs?v=48"));
   assert.match(runtime, /pairwise-sharedworker-inbox-v2\.mjs\?v=29/);
   assert.ok(app.includes("sharedworker-inbox-entry.js?v=14"));
   assert.ok(app.includes("dedicatedworker-inbox-runtime.js?v=13"));
   assert.match(app, /pairwise-invitation-flow-v2\.mjs\?v=30/);
-  assert.match(app, /local-store\.js\?v=100/);
-  assert.equal((bootstrap.match(/app\.js\?v=548/g) || []).length, 2);
-  assert.match(html, /bootstrap\.js\?v=\d+/);
+  assert.match(app, /local-store\.js\?v=101/);
+  assert.equal((bootstrap.match(/app\.js\?v=549/g) || []).length, 2);
+  assert.match(html, /bootstrap\.js\?v=176/);
 });
 
 test("Inbox recovery is triggered only by every successful SUBSCRIBED event", () => {

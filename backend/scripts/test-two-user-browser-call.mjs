@@ -39,7 +39,7 @@ function requireConfig() {
 async function readPairwiseContactRecord(page, contactSurrogate) {
   return page.evaluate(async surrogate => {
     const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open("voicelink-local-pairwise-v2", 2);
+      const request = indexedDB.open("voicelink-local-pairwise-v2", 1);
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
@@ -56,7 +56,7 @@ async function readPairwiseContactRecord(page, contactSurrogate) {
 async function readPairwiseContactCount(page) {
   return page.evaluate(async () => {
     const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open("voicelink-local-pairwise-v2", 2);
+      const request = indexedDB.open("voicelink-local-pairwise-v2", 1);
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
@@ -74,7 +74,7 @@ async function readPairwiseContactCount(page) {
 async function waitForContactDeletionOutboxDrain(page, label) {
   await page.waitForFunction(async () => {
     const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open("voicelink-local-pairwise-v2", 2);
+      const request = indexedDB.open("voicelink-local-pairwise-v2", 1);
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
@@ -93,7 +93,7 @@ async function waitForContactDeletionOutboxDrain(page, label) {
 async function readPairwiseContactSurrogate(page) {
   return page.evaluate(async () => {
     const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open("voicelink-local-pairwise-v2", 2);
+      const request = indexedDB.open("voicelink-local-pairwise-v2", 1);
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
@@ -114,7 +114,7 @@ async function readPairwiseContactSurrogate(page) {
 async function readPairwiseSequenceState(page, contactSurrogate) {
   return page.evaluate(async surrogate => {
     const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open("voicelink-local-pairwise-v2", 2);
+      const request = indexedDB.open("voicelink-local-pairwise-v2", 1);
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
@@ -140,7 +140,7 @@ async function waitForPairwiseContact(page, label) {
   while (Date.now() < deadline) {
     surrogate = await page.evaluate(async () => {
       const db = await new Promise((resolve, reject) => {
-        const request = indexedDB.open("voicelink-local-pairwise-v2", 2);
+        const request = indexedDB.open("voicelink-local-pairwise-v2", 1);
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
       });
@@ -296,7 +296,7 @@ async function dumpFailure(pages, pageErrors, rtpSnapshots) {
         sharedWorkerAvailable: typeof SharedWorker === "function",
         sharedWorkerEvents: window.__vlSharedWorkerEvents || [],
         pairwiseContacts: await new Promise((resolve, reject) => {
-          const request = indexedDB.open("voicelink-local-pairwise-v2", 2);
+          const request = indexedDB.open("voicelink-local-pairwise-v2", 1);
           request.onsuccess = () => {
             const db = request.result;
             if (!db.objectStoreNames.contains("pairwise_contacts")) { db.close(); resolve([]); return; }
@@ -325,7 +325,7 @@ async function dumpFailure(pages, pageErrors, rtpSnapshots) {
           const records = {};
           for (const name of names) {
             records[name] = await new Promise((resolve, reject) => {
-              const request = indexedDB.open("voicelink-local-pairwise-v2", 2);
+              const request = indexedDB.open("voicelink-local-pairwise-v2", 1);
               request.onsuccess = () => {
                 const db = request.result;
                 if (!db.objectStoreNames.contains(name)) { db.close(); resolve([]); return; }
@@ -652,7 +652,7 @@ try {
   for (const [label, page, peerAuthId] of [["A", userA.page, userB.userId], ["B", userB.page, userA.userId]]) {
     const serialized = await page.evaluate(async () => {
       const db = await new Promise((resolve, reject) => {
-        const request = indexedDB.open("voicelink-local-pairwise-v2", 2);
+        const request = indexedDB.open("voicelink-local-pairwise-v2", 1);
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
       });
@@ -820,7 +820,7 @@ try {
     await page.locator("#confirm-delete-contact").click();
     await page.waitForFunction(async value => {
       const db = await new Promise((resolve, reject) => {
-        const request = indexedDB.open("voicelink-local-pairwise-v2", 2);
+        const request = indexedDB.open("voicelink-local-pairwise-v2", 1);
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
       });
