@@ -131,7 +131,7 @@ try{
 
   // A directional rotation is prepared with the pending Outbox head, and an
   // ambiguous submit must retry the exact persisted envelope and sender_seq.
-  const rotationEnvelope=await import("/js/pairwise-rotation-envelope-legacy-v2.mjs?fresh-install-test=1");
+  const rotationEnvelope=await import("/js/pairwise-rotation-envelope-v2.mjs?fresh-install-test=1");
   const previousSymmetricKey="A".repeat(43);
   const rotationLocal=await rotationKeys.createPairwiseRsaKeyPair();
   const rotationPeer=await rotationKeys.createPairwiseRsaKeyPair();
@@ -166,17 +166,17 @@ try{
     rotationSupabase,rotationContact,null,null,()=>true
   );
   const rotationContactAfterAck=await store.getPairwiseContact(rotationContact.contact_surrogate);
-  const openedRotationHeader=await rotationEnvelope.decryptPairwiseRotationHeaderV2({
+  const openedRotationHeader=await rotationEnvelope.decryptPairwiseRotationHeaderV3({
     symmetricKey:previousSymmetricKey,localIsCanonicalA:false,senderSeq:rotationSenderSeq,
-    envelope:rotationEnvelopeStored
+    item:rotationEnvelopeStored.items[0]
   });
   const openedRotationSecret=await rotationKeys.unwrapPairwiseRotationKey(
     rotationPeer.privateKey,openedRotationHeader.wrapped_symmetric_key
   );
-  const openedRotationMessage=await rotationEnvelope.decryptPairwiseRotationBodyV2({
+  const openedRotationMessage=(await rotationEnvelope.decryptPairwisePayloadItemsV3({
     symmetricKey:openedRotationSecret,localIsCanonicalA:false,senderSeq:rotationSenderSeq,
-    envelope:rotationEnvelopeStored
-  });
+    envelope:rotationEnvelopeStored,rotationCiphertext:rotationEnvelopeStored.items[0].data
+  })).message;
 
   // A definitively rejected preparation may be rebuilt. If the local
   // rotation interval elapsed before that rebuild, the unsent candidate is
