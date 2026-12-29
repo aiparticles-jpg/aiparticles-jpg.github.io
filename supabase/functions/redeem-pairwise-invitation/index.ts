@@ -61,7 +61,7 @@ Deno.serve(async req=>{
  let permissionCiphertext:string|null=null;
  if(row.pair_created&&encryptedPushTarget!==null){
   try{
-   const permissionResponse=await fetch(url+"/functions/v1/create-permission",{method:"POST",headers:{"Authorization":"Bearer "+service,"apikey":anon,"Content-Type":"application/json"},body:JSON.stringify({permission_name:"push_permission",contact_surrogate:row.contact_surrogate,encrypted_push_target:encryptedPushTarget,sender_user_id:user.id})});
+   const permissionResponse=await fetch(url+"/functions/v1/create-permission",{method:"POST",headers:{"Authorization":"Bearer "+service,"apikey":anon,"Content-Type":"application/json"},body:JSON.stringify({permission_name:"push_permission",permission_recipient:"caller",contact_surrogate:row.contact_surrogate,encrypted_push_target:encryptedPushTarget,sender_user_id:user.id})});
    const permissionResult=await permissionResponse.json();
    if(permissionResponse.ok&&permissionResult?.ok===true&&typeof permissionResult.permission_ciphertext==="string")permissionCiphertext=permissionResult.permission_ciphertext;
   }catch{}
