@@ -1414,13 +1414,13 @@ async function startSupabaseInbox(){
    }
    if(!forceDedicatedInboxWorker&&typeof SharedWorker==="function"){
     sharedInboxWorkerKind="shared";
-    sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-entry.js?v=5",{
+    sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-entry.js?v=6",{
      name:"voicelink-pairwise-inbox-v2",type:"module"
     });
     sharedInboxPort=sharedInboxWorker.port;
    }else if(typeof Worker==="function"){
     sharedInboxWorkerKind="dedicated";
-    sharedInboxWorker=new Worker("./js/dedicatedworker-inbox-runtime.js?v=4",{type:"module"});
+    sharedInboxWorker=new Worker("./js/dedicatedworker-inbox-runtime.js?v=5",{type:"module"});
     sharedInboxPort=sharedInboxWorker;
    }else{
     throw new Error("Этот браузер не поддерживает Worker. Старый UUID-транспорт отключён.");
