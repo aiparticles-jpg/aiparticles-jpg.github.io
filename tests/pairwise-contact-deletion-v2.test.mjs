@@ -35,7 +35,7 @@ test("contact deletion keeps only an ambiguous sending head and appends a typed 
   const finalCleanup = localStore.slice(finalStart, finalEnd);
   for (const store of ["pairwise_contacts", "pairwise_conversation", "pairwise_call_history",
     "pairwise_outbox", "pairwise_sequence", "pairwise_transport_sequence",
-    "pairwise_inbox_pending", "pairwise_quarantine", "pairwise_pending_call_cancel", "pairwise_meta"]) {
+    "pairwise_inbox_pending", "pairwise_pending_call_cancel", "pairwise_meta"]) {
     assert.ok(finalCleanup.includes('"'+store+'"'), "final cleanup must include "+store);
   }
   assert.match(finalCleanup, /for \(const key of outboxKeys\) outbox\.delete\(key\)/);

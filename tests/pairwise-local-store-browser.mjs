@@ -13,7 +13,7 @@ try{
   const contactsBefore=await store.getLocalPairwiseContacts();
   const invitationsBefore=await store.listIssuedPairwiseInvitations();
   const db=await req(indexedDB.open("voicelink-local-pairwise-v2"));
-  const expected=["invitations","meta","pairwise_call_history","pairwise_contacts","pairwise_conversation","pairwise_inbox_pending","pairwise_meta","pairwise_outbox","pairwise_pending_call_cancel","pairwise_quarantine","pairwise_sequence","pairwise_transport_sequence"];
+  const expected=["invitations","meta","pairwise_call_history","pairwise_contacts","pairwise_conversation","pairwise_inbox_pending","pairwise_meta","pairwise_outbox","pairwise_pending_call_cancel","pairwise_sequence","pairwise_transport_sequence"];
   const names=[...db.objectStoreNames].sort();
   const tx=db.transaction(names,"readonly");
   const countRequests=names.map(name=>req(tx.objectStore(name).count()));
@@ -335,7 +335,7 @@ try{
     firstDeletionOperations,allDeletionOperations,readdRejected,
     contactsAfter:contactsAfter.length,invitationsAfter:invitationsAfter.length};
  });
- assert.equal(result.version,1);
+ assert.equal(result.version,2);
  assert.match(result.signedEncryptedPushTargetRead,/^v2\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{70}\.[A-Za-z0-9_-]{86}$/);
  assert.deepEqual(result.names,result.expected);
  assert.ok(result.counts.every(count=>count===0),"fresh database must start empty");

@@ -1,4 +1,5 @@
 const DB_NAME = "voicelink-local-pairwise-v2";
+const DB_VERSION = 2;
 const HISTORY_LIMIT = 10;
 
 let databasePromise;
@@ -12,10 +13,14 @@ function openDatabase() {
 
   let openingPromise;
   openingPromise = new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME);
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
 
-    request.onupgradeneeded = () => {
+    request.onupgradeneeded = event => {
       const db = request.result;
+      if (event.oldVersion > 0) {
+        if (db.objectStoreNames.contains("pairwise_quarantine")) db.deleteObjectStore("pairwise_quarantine");
+        return;
+      }
       // This block creates the initial Pairwise v2 schema for a new database only.
       // Existing databases are not transformed or imported here.
       db.createObjectStore("meta", { keyPath: "key" });
@@ -35,9 +40,6 @@ function openDatabase() {
       db.createObjectStore("pairwise_transport_sequence", { keyPath: "contact_surrogate" });
       const pending = db.createObjectStore("pairwise_inbox_pending", { keyPath: "id" });
       pending.createIndex("contact_surrogate", "contact_surrogate");
-      const quarantine = db.createObjectStore("pairwise_quarantine", { keyPath: "id" });
-      quarantine.createIndex("contact_surrogate", "contact_surrogate");
-      quarantine.createIndex("inbox_seq", "inbox_seq");
       const pendingCancel = db.createObjectStore("pairwise_pending_call_cancel", { keyPath: "id" });
       pendingCancel.createIndex("contact_surrogate", "contact_surrogate");
       pendingCancel.createIndex("valid_until", "valid_until");
@@ -756,7 +758,7 @@ export async function deletePairwiseContact(contactSurrogate, ownInvitationUrlTo
   }
   const stores = ["invitations", "meta", "pairwise_contacts", "pairwise_conversation", "pairwise_call_history",
     "pairwise_outbox", "pairwise_sequence", "pairwise_transport_sequence",
-    "pairwise_inbox_pending", "pairwise_quarantine",
+    "pairwise_inbox_pending",
     "pairwise_pending_call_cancel", "pairwise_meta"];
   const tx = await openTransaction(stores, "readwrite");
   const done = transactionDone(tx);
@@ -774,7 +776,7 @@ export async function deletePairwiseContact(contactSurrogate, ownInvitationUrlTo
   const existingDeletion = outboxRecords.find(record =>
     record.id === deletionId && record.operation === "delete_contact");
   for (const storeName of ["pairwise_conversation", "pairwise_call_history",
-    "pairwise_inbox_pending", "pairwise_quarantine", "pairwise_pending_call_cancel"]) {
+    "pairwise_inbox_pending", "pairwise_pending_call_cancel"]) {
     const store = tx.objectStore(storeName);
     const keys = await requestValue(store.index("contact_surrogate").getAllKeys(IDBKeyRange.only(contactSurrogate)));
     for (const key of keys) store.delete(key);
@@ -1166,7 +1168,7 @@ export async function deletePairwiseContactDeletionOperation(contactSurrogate) {
   const id = "contact-delete:" + contact;
   const stores = ["pairwise_contacts", "pairwise_conversation", "pairwise_call_history",
     "pairwise_outbox", "pairwise_sequence", "pairwise_transport_sequence",
-    "pairwise_inbox_pending", "pairwise_quarantine", "pairwise_pending_call_cancel", "pairwise_meta"];
+    "pairwise_inbox_pending", "pairwise_pending_call_cancel", "pairwise_meta"];
   const tx = await openTransaction(stores, "readwrite");
   const done = transactionDone(tx);
   const outbox = tx.objectStore("pairwise_outbox");
@@ -1177,7 +1179,7 @@ export async function deletePairwiseContactDeletionOperation(contactSurrogate) {
   }
   tx.objectStore("pairwise_contacts").delete(contact);
   for (const storeName of ["pairwise_conversation", "pairwise_call_history",
-    "pairwise_inbox_pending", "pairwise_quarantine", "pairwise_pending_call_cancel"]) {
+    "pairwise_inbox_pending", "pairwise_pending_call_cancel"]) {
     const store = tx.objectStore(storeName);
     const keys = await requestValue(store.index("contact_surrogate").getAllKeys(IDBKeyRange.only(contact)));
     for (const key of keys) store.delete(key);
@@ -1513,49 +1515,6 @@ export async function setPairwiseCallState(contactSurrogate, value) {
   tx.objectStore("pairwise_meta").put({ key, value, updated_at: Date.now() });
   await done;
   return value;
-}
-
-export async function savePairwiseInboxQuarantine({ contactSurrogate, inboxSeq, payload, reason }) {
-  const contact = validatePairwiseSurrogate(contactSurrogate);
-  const sequence = validatePairwiseSequence(inboxSeq, true);
-  if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
-      typeof reason !== "string" || !reason.trim()) {
-    throw new TypeError("A pairwise encrypted Inbox row and quarantine reason are required.");
-  }
-  const id = contact + ":" + sequence;
-  const tx = await openTransaction("pairwise_quarantine", "readwrite");
-  const done = transactionDone(tx);
-  const store = tx.objectStore("pairwise_quarantine");
-  const previous = await requestValue(store.get(id));
-  store.put({
-    id, contact_surrogate: contact, inbox_seq: sequence, payload,
-    reason: reason.trim(), first_seen_at: previous?.first_seen_at || Date.now(),
-    updated_at: Date.now(), attempts: Number(previous?.attempts || 0) + 1
-  });
-  await done;
-  return id;
-}
-
-export async function listPairwiseInboxQuarantine(contactSurrogate) {
-  const contact = validatePairwiseSurrogate(contactSurrogate);
-  const tx = await openTransaction("pairwise_quarantine", "readonly");
-  const done = transactionDone(tx);
-  const records = await requestValue(tx.objectStore("pairwise_quarantine").index("contact_surrogate").getAll(contact));
-  await done;
-  return records.sort((a, b) => BigInt(a.inbox_seq) < BigInt(b.inbox_seq) ? -1 : 1);
-}
-
-export async function deletePairwiseInboxQuarantine(contactSurrogate, inboxSeq) {
-  const contact = validatePairwiseSurrogate(contactSurrogate);
-  const sequence = validatePairwiseSequence(inboxSeq, true);
-  const tx = await openTransaction("pairwise_quarantine", "readwrite");
-  const done = transactionDone(tx);
-  const id = contact + ":" + sequence;
-  const store = tx.objectStore("pairwise_quarantine");
-  const exists = await requestValue(store.getKey(id));
-  if (exists !== undefined) store.delete(id);
-  await done;
-  return exists !== undefined;
 }
 
 export async function savePairwisePendingCallCancel({ contactSurrogate, sid, expiresAt, receivedAt, kind = "cancel" }) {

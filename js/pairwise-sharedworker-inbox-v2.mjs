@@ -14,7 +14,7 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
   const required = [
     "fetchInbox", "listContacts", "readCursor", "writeCursor",
     "persistPending", "acceptTransportRow", "listPending", "deletePending",
-    "advanceIncomingSequence", "persistConversationEvent", "sendDeliveryReceipt", "updateDelivery", "quarantine"
+    "advanceIncomingSequence", "persistConversationEvent", "sendDeliveryReceipt", "updateDelivery"
   ];
   for (const name of required) {
     if (typeof deps?.[name] !== "function") throw new TypeError("Missing pairwise Inbox dependency: " + name);
@@ -25,21 +25,10 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
     try { deps.onDiagnostic?.({ event, ...details }); } catch {}
   };
 
-  const processingFailureReason = error => {
-    const code = String(error?.code || error?.name || "processing_error")
-      .replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 48) || "processing_error";
-    const detail = String(error?.message || "").replace(/[\r\n\t]/g, " ").slice(0, 220);
-    return code + (detail ? ":" + detail : "");
-  };
-
   async function processAccepted(contact, row) {
     if (deps.isContactBlocked?.(contact.contact_surrogate)) return false;
     const inboxSeq = sequence(row.inbox_seq, true);
     const senderSeq = sequence(row.sender_seq, true);
-    const quarantine = async reason => {
-      if (!deps.isContactBlocked?.(contact.contact_surrogate)) await deps.quarantine(row, reason);
-      await deps.deletePending(inboxSeq);
-    };
     let linkedInvitationId = null;
     let message = row.message;
     diagnostic("decrypt_started", { inbox_seq: inboxSeq, sender_seq: senderSeq, contact_surrogate: contact.contact_surrogate });
@@ -53,15 +42,7 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
           key_slot: message?.__pairwise_key_diagnostic?.slot || null,
           rotation: message?.__pairwise_key_transition?.rotation === true
         });
-      } catch (error) {
-        if (deps.isContactBlocked?.(contact.contact_surrogate)) {
-          await deps.deletePending(inboxSeq);
-          return false;
-        }
-        // The transport row and both transport cursors are already durable.
-        // Keep the encrypted pending row for a later retry; never roll back
-        // transport acceptance because decryption or inner processing failed.
-        await deps.quarantine(row, processingFailureReason(error));
+      } catch {
         return false;
       }
     }
@@ -69,18 +50,16 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
     if (!message || typeof message !== "object" || Array.isArray(message) ||
         typeof message.type !== "string" || !message.body || typeof message.body !== "object" ||
         Array.isArray(message.body)) {
-      await quarantine("invalid_pairwise_message");
       return false;
     }
     let innerSeq;
     try { innerSeq = sequence(message.seq, false); }
-    catch { await quarantine("invalid_internal_message_sequence"); return false; }
+    catch { return false; }
     if (deps.isContactBlocked?.(contact.contact_surrogate)) return false;
     const permissions = Array.isArray(message.__pairwise_permissions) ? message.__pairwise_permissions : [];
     if (permissions.length && typeof deps.handlePushPermission === "function") {
       for (const permission of permissions) {
         if (permission?.type !== "push_permission" || typeof permission.token !== "string") {
-          await quarantine("invalid_pairwise_permission");
           return false;
         }
         await deps.handlePushPermission({
@@ -98,7 +77,6 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
       const text = typeof message.body.text === "string" ? message.body.text.trim() : "";
       const id = typeof message.body.message_id === "string" ? message.body.message_id : "";
       if (!id || !text || text.length > 2000) {
-        await quarantine("invalid_pairwise_text");
         return false;
       }
       if (deps.isContactBlocked?.(contact.contact_surrogate)) return false;
@@ -113,7 +91,6 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
     } else if (message.type === "delivered") {
       const id = typeof message.body.message_id === "string" ? message.body.message_id : "";
       if (!id) {
-        await quarantine("invalid_pairwise_delivery_receipt");
         return false;
       }
       if (deps.isContactBlocked?.(contact.contact_surrogate)) return false;
@@ -138,7 +115,6 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
           !validDisplayName ||
           typeof deps.handleContactLinked !== "function" ||
           await deps.handleContactLinked({ contact, row, message }) !== true) {
-        await quarantine("invalid_pairwise_contact_linked");
         diagnostic("contact_linked_rejected", { inbox_seq: inboxSeq, contact_surrogate: contact.contact_surrogate });
         return false;
       }
@@ -149,7 +125,6 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
       await deps.handleCallMessage({ contact, row, message, senderSeq, inboxSeq });
       deps.onCallUpdated?.(contact.contact_surrogate, message.type, message.body.call_id);
     } else {
-      await quarantine("unsupported_pairwise_message_type");
       return false;
     }
 
@@ -186,11 +161,7 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
       if (row.transport_accepted === true) continue;
       const status = await deps.acceptTransportRow(contactSurrogate, row.inbox_seq, row.sender_seq);
       if (status === "duplicate") continue;
-      if (status === "invalid_initial") {
-        await deps.quarantine(row, "invalid_initial_sender_sequence");
-        await deps.deletePending(row.inbox_seq);
-        continue;
-      }
+      if (status === "invalid_initial") break;
     }
     const accepted = await deps.listPending(contactSurrogate);
     const pendingGap = accepted.some(item => item.transport_accepted !== true);
@@ -202,9 +173,11 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
         if (await processAccepted(contact, row)) {
           processed++;
           diagnostic("message_processed", { inbox_seq: row.inbox_seq, sender_seq: row.sender_seq });
+        } else {
+          break;
         }
-      } catch (error) {
-        await deps.quarantine(row, processingFailureReason(error));
+      } catch {
+        break;
       }
     }
     return { pendingGap, processed };
@@ -223,23 +196,24 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
     }
     const affectedContacts = new Map();
     let maxInboxSeq = null;
+    let pendingGap = false;
     for (const row of [...rows].sort((a, b) => {
       const left = BigInt(sequence(a?.inbox_seq, true));
       const right = BigInt(sequence(b?.inbox_seq, true));
       return left < right ? -1 : left > right ? 1 : 0;
     })) {
       const inboxSeq = sequence(row?.inbox_seq, true);
-      if (maxInboxSeq === null || BigInt(inboxSeq) > BigInt(maxInboxSeq)) maxInboxSeq = inboxSeq;
       try {
         sequence(row.sender_seq, true);
       } catch {
-        await deps.quarantine(row, "invalid_sender_sequence");
-        continue;
+        pendingGap = true;
+        break;
       }
       if (!SURROGATE_RE.test(String(row.sender_surrogate || ""))) {
-        await deps.quarantine(row, "invalid_sender_surrogate");
-        continue;
+        pendingGap = true;
+        break;
       }
+      if (maxInboxSeq === null || BigInt(inboxSeq) > BigInt(maxInboxSeq)) maxInboxSeq = inboxSeq;
       if (deps.isContactDeleted?.(row.sender_surrogate)) {
         diagnostic("row_ignored_deleted_contact", { inbox_seq: inboxSeq, sender_surrogate: row.sender_surrogate });
         continue;
@@ -263,7 +237,6 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
     }
 
     let processed = 0;
-    let pendingGap = false;
     for (const contact of affectedContacts.values()) {
       const result = await processPendingForContact(contact);
       processed += result.processed;
@@ -331,6 +304,7 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
           min_inbox_seq: rowSequences.length ? rowSequences.reduce((a,b) => BigInt(a) < BigInt(b) ? a : b) : null,
           max_inbox_seq: rowSequences.length ? rowSequences.reduce((a,b) => BigInt(a) > BigInt(b) ? a : b) : null
         });
+        let blockedOnInvalidRow = false;
         for (const row of rows) {
           const inboxSeq = sequence(row?.inbox_seq, true);
           if (maxInboxSeq === null || BigInt(inboxSeq) > BigInt(maxInboxSeq)) maxInboxSeq = inboxSeq;
@@ -345,10 +319,12 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
           try {
             sequence(row.sender_seq, true);
           } catch {
-            await deps.quarantine(row, "invalid_sender_sequence");
-            cursor = inboxSeq;
-            await deps.writeCursor(cursor);
-            continue;
+            blockedOnInvalidRow = true;
+            break;
+          }
+          if (!SURROGATE_RE.test(String(row.sender_surrogate || ""))) {
+            blockedOnInvalidRow = true;
+            break;
           }
           if (deps.isContactDeleted?.(row.sender_surrogate)) {
             cursor = inboxSeq;
@@ -375,13 +351,13 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
           await deps.writeCursor(cursor);
         }
 
-        pendingGap = false;
+        pendingGap = blockedOnInvalidRow;
         for (const contact of contacts) {
           const result = await processPendingForContact(contact);
           processed += result.processed;
           pendingGap ||= result.pendingGap;
         }
-        if (rows.length >= 500) requested = true;
+        if (rows.length >= 500 && !blockedOnInvalidRow) requested = true;
         if (!requested) break;
       } while (requested);
       const finalCursor = await deps.readCursor();

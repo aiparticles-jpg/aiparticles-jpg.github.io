@@ -1,3 +1,3 @@
-import { attachInboxPort } from "./sharedworker-inbox-runtime.js?v=160";
+import { attachInboxPort } from "./sharedworker-inbox-runtime.js?v=161";
 
 attachInboxPort(self);

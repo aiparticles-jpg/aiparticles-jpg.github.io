@@ -12,7 +12,7 @@ function fixture(rows, options = {}) {
   const transport = new Map();
   const inner = new Map();
   const pending = new Map();
-  const events = [], deliveries = [], quarantine = [], receipts = [], pushPermissions = [];
+  const events = [], deliveries = [], receipts = [], pushPermissions = [];
   let fetchCount = 0;
   let failOnce = options.failOnce || false;
   const processor = createPairwiseSharedWorkerInboxProcessor({
@@ -63,7 +63,6 @@ function fixture(rows, options = {}) {
       receipts.push({ contact: contact.contact_surrogate, messageId });
     },
     updateDelivery: async (...args) => { deliveries.push(args); },
-    quarantine: async (row, reason) => { quarantine.push({ row, reason }); },
     handlePushPermission: async ({ contact, row }) => {
       pushPermissions.push({ contact: contact.contact_surrogate, permission: row.push_permission_ciphertext });
       if (failOnce) { failOnce = false; throw new Error("permission store unavailable"); }
@@ -75,7 +74,7 @@ function fixture(rows, options = {}) {
     ...(options.onContactLinked ? { onContactLinked: options.onContactLinked } : {})
   });
   return {
-    processor, events, deliveries, quarantine, receipts, pushPermissions, pending, transport, inner,
+    processor, events, deliveries, receipts, pushPermissions, pending, transport, inner,
     get cursor(){return inboxCursor;},
     get fetchCount(){return fetchCount;}
   };
@@ -196,7 +195,6 @@ test("a coalesced Inbox event arriving during a short page forces another durabl
   assert.equal(f.inner.get(a), "1");
   assert.equal(f.inner.get(b), "1");
   assert.equal(f.pending.size, 0);
-  assert.equal(f.quarantine.length, 0);
 });
 
 test("temporary deletion barrier persists encrypted Inbox rows without processing or receipts, then resumes on abort", async () => {
@@ -252,14 +250,13 @@ test("Inbox record sequence cannot use the -1 cursor sentinel", async () => {
   assert.equal(f.pending.size, 0);
 });
 
-test("malformed sender sequence is quarantined without blocking global Inbox recovery", async () => {
+test("malformed sender sequence leaves the server row in place and does not advance the Inbox cursor", async () => {
   const f = fixture([row(0, a, -1, 1)]);
   const result = await f.processor.drain();
-  assert.equal(result.status, "ok");
-  assert.equal(f.cursor, "0");
+  assert.equal(result.status, "pending_gap");
+  assert.equal(f.cursor, "-1");
   assert.equal(f.transport.has(a), false);
   assert.equal(f.pending.size, 0);
-  assert.equal(f.quarantine[0].reason, "invalid_sender_sequence");
 });
 
 test("global Inbox cursor skips holes left by permanent pair deletion", async () => {
@@ -270,7 +267,6 @@ test("global Inbox cursor skips holes left by permanent pair deletion", async ()
   assert.equal(f.transport.get(b), "0");
   assert.equal(f.inner.get(b), "1");
   assert.equal(f.events.length, 1);
-  assert.equal(f.quarantine.length, 0);
 });
 
 test("first surviving Inbox row may be above uint24 after earlier pair rows were deleted", async () => {
@@ -281,17 +277,16 @@ test("first surviving Inbox row may be above uint24 after earlier pair rows were
   assert.equal(f.transport.get(b), "0");
   assert.equal(f.inner.get(b), "1");
   assert.equal(f.events.length, 1);
-  assert.equal(f.quarantine.length, 0);
 });
 
-test("first sender sequence must be a uint24 origin", async () => {
+test("invalid initial sender sequence remains pending and blocks later processing", async () => {
   const f = fixture([row(0, a, 16777216, 1)]);
   const result = await f.processor.drain();
-  assert.equal(result.status, "ok");
+  assert.equal(result.status, "pending_gap");
   assert.equal(f.cursor, "0");
   assert.equal(f.transport.has(a), false);
-  assert.equal(f.pending.size, 0);
-  assert.equal(f.quarantine[0].reason, "invalid_initial_sender_sequence");
+  assert.equal(f.pending.size, 1);
+  assert.equal(f.pending.has("0"), true);
 });
 
 test("transport sender sequence is independent from the encrypted inner message.seq", async () => {
@@ -308,7 +303,6 @@ test("transport sender sequence is independent from the encrypted inner message.
   assert.equal(f.inner.get(a), "2");
   assert.equal(f.inner.get(b), "2");
   assert.equal(f.cursor, "3");
-  assert.equal(f.quarantine.length, 0);
 });
 
 test("transport is durably accepted before inner processing and survives processing failure", async () => {
@@ -329,6 +323,24 @@ test("transport is durably accepted before inner processing and survives process
   assert.equal(f.transport.get(a), "7000000");
   assert.equal(f.inner.get(a), "1");
   assert.equal(f.pending.size, 0);
+});
+
+test("Realtime malformed sender sequence does not persist the row or advance the cursor", async () => {
+  const f = fixture([]);
+  const result = await f.processor.processRealtimeRows([row(0, a, -1, 1)]);
+  assert.equal(result.status, "pending_gap");
+  assert.equal(f.cursor, "-1");
+  assert.equal(f.pending.size, 0);
+});
+
+test("a failed message stops processing later messages for the same contact", async () => {
+  const f = fixture([row(0, a, 0, 1), row(1, a, 1, 2)], { failPersist: true });
+  const result = await f.processor.drain();
+  assert.equal(result.processed, 0);
+  assert.equal(f.inner.has(a), false);
+  assert.equal(f.pending.size, 2);
+  assert.equal(f.pending.has("0"), true);
+  assert.equal(f.pending.has("1"), true);
 });
 
 test("sender gap stays in durable pending queue without blocking global Inbox cursor", async () => {
@@ -368,8 +380,6 @@ test("decryption failure leaves raw encrypted row pending after transport accept
   assert.equal(f.transport.get(a), "16700000");
   assert.equal(f.inner.has(a), false);
   assert.equal(f.pending.get("0").transport_accepted, true);
-  assert.equal(f.quarantine.length, 1);
-  assert.match(f.quarantine[0].reason, /pairwise_inbox_decrypt_failed/);
 
   failDecrypt = false;
   const second = await f.processor.drain();
@@ -382,7 +392,6 @@ test("call handler failure leaves the accepted transport row durable for retry",
   const callRow = { message_id: "call", inbox_seq: "0", sender_surrogate: a, sender_seq: "100",
     message: { type: "call_offer", seq: "1", body: { call_id: "call-1" } }, created_at: stamp };
   let pending = false, cursor = "-1", accepted = false;
-  const quarantined = [];
   const deps = {
     fetchInbox: async (_contacts, after) => [callRow].filter(r => BigInt(r.inbox_seq) > BigInt(after)),
     listContacts: async () => [contacts[0]],
@@ -396,7 +405,6 @@ test("call handler failure leaves the accepted transport row durable for retry",
     persistConversationEvent: async () => {},
     sendDeliveryReceipt: async () => {},
     updateDelivery: async () => {},
-    quarantine: async (row, reason) => { quarantined.push({ row, reason }); },
     handleCallMessage: async () => { throw new Error("call state write failed"); }
   };
   const processor = createPairwiseSharedWorkerInboxProcessor(deps);
@@ -405,7 +413,6 @@ test("call handler failure leaves the accepted transport row durable for retry",
   assert.equal(cursor, "0");
   assert.equal(accepted, true);
   assert.equal(pending, true);
-  assert.match(quarantined[0].reason, /call state write failed/);
 });
 test("unknown sender rows are retained until the encrypted contact-linked message bootstraps the contact", async () => {
   const sender = "c".repeat(16);
@@ -446,7 +453,6 @@ test("unknown sender rows are retained until the encrypted contact-linked messag
   assert.equal(f.events.length, 1);
   assert.equal(f.events[0].text, "earlier message");
   assert.equal(f.pending.size, 0);
-  assert.equal(f.quarantine.length, 0);
 });
 
 test("contact-linked messages accept the responder public display name", async () => {
@@ -485,7 +491,6 @@ test("contact-linked messages accept the responder public display name", async (
     body: { invitation_id: invitationId, display_name: responseDisplayName }
   });
   assert.deepEqual(linked, { contact: sender, invitationId });
-  assert.equal(f.quarantine.length, 0);
   assert.equal(f.pending.size, 0);
 });
 
@@ -504,25 +509,23 @@ test("contact-linked messages reject malformed responder display names", async (
   };
   const f = fixture([incoming], { handleContactLinked: async () => true });
   await f.processor.drain();
-  assert.equal(f.quarantine[0].reason, "invalid_pairwise_contact_linked");
-  assert.equal(f.pending.size, 0);
+  assert.equal(f.pending.size, 1);
 });
 
-test("contact-linked messages with extra body fields are quarantined", async () => {
+test("contact-linked messages with extra body fields remain pending", async () => {
   const f = fixture([{
     message_id: "bad-link", inbox_seq: "0", sender_surrogate: a, sender_seq: "10",
     message: { type: "PAIRWISE_CONTACT_LINKED", seq: "1",
       body: { invitation_id: "b".repeat(43), extra: "not-allowed" } }, created_at: stamp
   }], { handleContactLinked: async () => true });
   await f.processor.drain();
-  assert.equal(f.pending.size, 0);
-  assert.equal(f.quarantine[0].reason, "invalid_pairwise_contact_linked");
+  assert.equal(f.pending.size, 1);
 });
 
 test("runtime uses SUBSCRIBED as the only Inbox recovery trigger", () => {
   const runtime = readFileSync(new URL("../js/sharedworker-inbox-runtime.js", import.meta.url), "utf8");
   const processor = readFileSync(new URL("../js/pairwise-sharedworker-inbox-v2.mjs", import.meta.url), "utf8");
-  assert.match(runtime, /const DB_VERSION = 1/);
+  assert.match(runtime, /const DB_VERSION = 2/);
   assert.match(runtime, /persistPending: row => deletedPairwiseSurrogates\.has/);
   assert.match(runtime, /decryptMessage: decryptPairwiseInboxRowV2/);
   assert.match(runtime, /acceptTransportRow: acceptPairwiseInboxTransportRow/);
@@ -588,7 +591,6 @@ test("receipt submission failure retains the incoming row and retries receipt pr
       if (fail) throw new Error("receipt submit unavailable");
     },
     updateDelivery: async () => {},
-    quarantine: async () => {}
   });
   const first = await processor.drain();
   assert.equal(first.processed, 0);

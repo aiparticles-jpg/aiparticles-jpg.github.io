@@ -5,13 +5,13 @@ import {
   persistPairwiseInboxPending,
   acceptPairwiseInboxTransportRow, listPairwiseInboxPending, deletePairwiseInboxPending,
   addPairwiseConversationEvent, updatePairwiseConversationDeliveryStatus,
-  savePairwiseInboxQuarantine, getPairwiseCallState, setPairwiseCallState, savePairwisePushPermission,
+  getPairwiseCallState, setPairwiseCallState, savePairwisePushPermission,
   listIssuedPairwiseInvitations, savePairwiseContact, deletePairwiseContact,
   getPairwiseContact, commitPairwiseInboxProcessing,
   listPairwiseContactDeletionOperations, listPairwiseOutboxMessages
-} from "./local-store.js?v=99";
+} from "./local-store.js?v=100";
 import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwiseMessageV2, retryPairwiseOutboxMessagesV2 } from "./pairwise-inbox-client-v2.mjs?v=48";
-import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=28";
+import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=29";
 import { resolveUnlinkedPairwiseContactV2 } from "./pairwise-unlinked-contact-v2.mjs?v=7";
 import { applyPairwiseIncomingKeyTransition } from "./pairwise-key-state-v2.mjs?v=2";
 import { reducePairwiseCallSignal } from "./pairwise-call-domain-v2.mjs?v=3";
@@ -20,7 +20,7 @@ const INSTANCE_ID = crypto.randomUUID();
 const SUPABASE_URL = "https://lcmccpecmtnqknthtijl.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_GEu1s4k6b44_2km0_9w1gw_3RuiN_S9";
 const DB_NAME = "voicelink-local-pairwise-v2";
-const DB_VERSION = 1;
+const DB_VERSION = 2
 const AUTH_KEY = "voicelink-supabase-auth-v1";
 const ports = new Set();
 const deletedPairwiseSurrogates = new Set();
@@ -178,12 +178,6 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
     }
   },
   onCallUpdated: (contactSurrogate, kind) => broadcast("PAIRWISE_CONVERSATION_UPDATED", { contactSurrogate, kind }),
-  quarantine: (row, reason) => deletedPairwiseSurrogates.has(row.sender_surrogate)
-    ? Promise.resolve() : savePairwiseInboxQuarantine({
-    contactSurrogate: row.sender_surrogate, inboxSeq: row.inbox_seq,
-    payload: { sender_seq: row.sender_seq, conversation_context: row.conversation_context, payload: row.payload, created_at: row.created_at },
-    reason
-  }),
   onConversationUpdated: (contactSurrogate, kind) => broadcast("PAIRWISE_CONVERSATION_UPDATED", { contactSurrogate, kind }),
   onDiagnostic: event => broadcast("WORKER_DEBUG", { message: "[Pairwise trace] " + event.event + " " + JSON.stringify(Object.fromEntries(Object.entries(event).filter(([key]) => key !== "event"))) }),
   resolveUnknownContact: resolveUnlinkedPairwiseContact,
