@@ -73,7 +73,7 @@ try{
   let sendingFromPendingRejected=false;
   try{await store.markPairwiseOutboxSending(queued.id)}catch(error){sendingFromPendingRejected=/fully prepared/.test(error?.message||"")}
   const preparing=await store.markPairwiseOutboxPreparing(queued.id);
-  const prepared=await store.savePairwiseOutboxEnvelope(queued.id,{v:2,data:"A".repeat(64)});
+  const prepared=await store.savePairwiseOutboxEnvelope(queued.id,{v:3,items:[{type:"text",v:1,data:"A".repeat(64)}]});
   const preparedQueue=(await store.listPairwiseOutboxMessages(saved.contact_surrogate))[0];
   const pushTarget="v2."+"A".repeat(16)+"."+"B".repeat(70)+"."+"C".repeat(86);
   const sending=await store.markPairwiseOutboxSending(queued.id,pushTarget);
