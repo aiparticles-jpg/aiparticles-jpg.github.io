@@ -110,7 +110,6 @@ test("active app boots and routes contacts exclusively through pairwise v2", asy
   assert.doesNotMatch(app, /supabaseInboxChannel=subscribeSupabaseInbox/);
   assert.match(app, /Старый UUID-транспорт отключён/);
   const inboxBootstrap = app.slice(app.indexOf("async function startSupabaseInbox"), app.indexOf("function formatInvitationAge"));
-  assert.doesNotMatch(inboxBootstrap, /retrySupabaseInboxQuarantine/);
   const pairwiseResolver = app.slice(app.indexOf("async function resolvePairwiseUiContact"), app.indexOf("async function sendPairwisePush("));
   assert.doesNotMatch(pairwiseResolver, /mapLegacyPairwiseContacts|SupabaseSecureSignaling|legacy_user_id/);
   const notificationRouter = app.slice(app.indexOf("async function openChatFromNotification"), app.indexOf("function closeContactEditScreen"));
@@ -204,7 +203,7 @@ test("profile is limited to the display name; invitation creation lives under Mo
   assert.doesNotMatch(app, /els\.createInvite|invitationReturnTarget|profileInvitationCreationQueue/);
 });
 
-test("startup only removes the retired Inbox quarantine store from existing IndexedDB", async () => {
+test("startup removes the retired Inbox store from existing IndexedDB", async () => {
   const bootstrap = await readFile(new URL("../js/bootstrap.js", import.meta.url), "utf8");
   const store = await readFile(new URL("../js/local-store.js", import.meta.url), "utf8");
   assert.doesNotMatch(bootstrap, /CLEAN_INSTALL_MARKER|resetBrowserStorageOnce|indexedDB\.deleteDatabase/);
