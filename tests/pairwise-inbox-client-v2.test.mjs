@@ -116,7 +116,7 @@ test("durable Outbox stores and reuses sender_seq separately from encrypted mess
 
 test("retained v2 Inbox rows remain readable, including their already-issued legacy permission", async () => {
   const message = { type: "text", seq: "9", body: { text: "old message", message_id: "legacy-9" } };
-  const legacyPermission = "v2.push_permission." + "A".repeat(44) + "." + "B".repeat(86);
+  const legacyPermission = "v2." + "A".repeat(44) + "." + "B".repeat(86);
   const encrypted = await encryptPairwiseRotationEnvelopeV2({
     symmetricKey: secret, localIsCanonicalA: true, message, senderSeq: "998"
   });
