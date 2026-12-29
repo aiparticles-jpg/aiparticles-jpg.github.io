@@ -1253,7 +1253,16 @@ export async function savePairwiseOutboxEnvelope(messageId, payload, keyMetadata
       Array.isArray(payload) || payload.v !== 3 ||
       Object.keys(payload).sort().join(",") !== "items,v" ||
       !validItems || !validOrder) {
-    throw new TypeError("A valid typed Pairwise v3 encrypted payload is required.");
+    const details = {
+      version: payload?.v ?? null,
+      payload_keys: payload && typeof payload === "object" ? Object.keys(payload).sort() : [],
+      item_count: Array.isArray(items) ? items.length : null,
+      item_types: types,
+      valid_order: validOrder,
+      valid_items: validItems,
+      item_data_lengths: Array.isArray(items) ? items.map(item => typeof item?.data === "string" ? item.data.length : null) : []
+    };
+    throw new TypeError("A valid typed Pairwise v3 encrypted payload is required: " + JSON.stringify(details));
   }
   const tx = await openTransaction("pairwise_outbox", "readwrite");
   const done = transactionDone(tx);
