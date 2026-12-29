@@ -160,6 +160,7 @@ try{
     rotationSupabase,rotationContact,null,null,()=>true
   );
   const rotationPending=(await store.listPairwiseOutboxMessages(rotationContact.contact_surrogate))[0];
+  if(!rotationPending?.payload)throw new Error("Pairwise v3 rotation was not prepared: "+JSON.stringify({rotationFirst,rotationPending}));
   const rotationEnvelopeStored=rotationPending.payload;
   const rotationSenderSeq=rotationPending.sender_seq;
   const rotationSecond=await client.retryPairwiseOutboxMessagesV2(
