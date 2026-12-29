@@ -140,7 +140,7 @@ try {
   // Match the real cross-browser sequence: Chrome and Firefox use separate engines and Auth identities.
   // Firefox is the side that creates the invitation; Chrome is the accepting side.
   const creatorContext = await firefoxBrowser.newContext({
-    ignoreHTTPSErrors: true, serviceWorkers: "block",
+    ignoreHTTPSErrors: true,
     userAgent: "Mozilla/5.0 (Android 15; Mobile; rv:162.0) Gecko/162.0 Firefox/162.0",
     viewport: { width: 396, height: 880 }, deviceScaleFactor: 2.727
   });
@@ -150,6 +150,7 @@ try {
     viewport: { width: 393, height: 873 }, deviceScaleFactor: 2.75
   });
   contexts.push(creatorContext, recipientContext);
+  await Promise.all([creatorContext.grantPermissions(["notifications"]), recipientContext.grantPermissions(["notifications"])]);
   const creator = await creatorContext.newPage();
   const recipient = await recipientContext.newPage();
 
