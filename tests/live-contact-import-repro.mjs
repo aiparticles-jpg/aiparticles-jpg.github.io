@@ -165,7 +165,7 @@ try {
     viewport: { width: 393, height: 873 }, deviceScaleFactor: 2.75
   });
   contexts.push(creatorContext, recipientContext);
-  await Promise.all([creatorContext.grantPermissions(["notifications"]), recipientContext.grantPermissions(["notifications"])]);
+  await Promise.all([creatorContext.grantPermissions(["notifications"], { origin: baseURL }), recipientContext.grantPermissions(["notifications"], { origin: baseURL })]);
   const creator = await creatorContext.newPage();
   const recipient = await recipientContext.newPage();
 
