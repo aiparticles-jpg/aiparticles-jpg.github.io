@@ -89,7 +89,7 @@ test("local and SharedWorker IndexedDB versions and cache-bust chain match", () 
   assert.ok(app.includes("dedicatedworker-inbox-runtime.js?v=13"));
   assert.match(app, /pairwise-invitation-flow-v2\.mjs\?v=30/);
   assert.match(app, /local-store\.js\?v=100/);
-  assert.match(bootstrap, /app\.js\?v=\d+/);
+  assert.equal((bootstrap.match(/app\.js\?v=548/g) || []).length, 2);
   assert.match(html, /bootstrap\.js\?v=\d+/);
 });
 
