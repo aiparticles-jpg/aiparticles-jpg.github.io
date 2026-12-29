@@ -167,8 +167,8 @@ try {
   record("firefox-after-delete", { type: "ui-contact-deleted" });
   await recipient.waitForTimeout(2500);
 
-  // Chrome sends a new invitation; Firefox accepts it with the same Auth identity and its
-  // real local contact deletion already performed by the application.
+  // Firefox sends a new invitation; Chrome accepts it with the same Auth identity and its
+  // real local contact state preserved across the first acceptance.
   const secondInvite = await createInvitation(creator, "Повторное приглашение");
   await acceptInvitation(recipient, secondInvite, "Создатель снова");
 
