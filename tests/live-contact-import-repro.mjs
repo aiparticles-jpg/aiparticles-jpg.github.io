@@ -106,13 +106,19 @@ try {
     await page.route("**/js/pairwise-invitation-flow-v2.mjs*", route =>
       route.fulfill({ status: 200, contentType: "text/javascript; charset=utf-8", body: baselineInvitationFlow }));
     page.on("pageerror", error => record(label, { type: "pageerror", message: error.message }));
+    page.on("requestfailed", request => record(label, { type: "requestfailed",
+      url: new URL(request.url()).pathname, error: request.failure()?.errorText || "request_failed" }));
     page.on("console", message => { if (message.type() === "error") record(label, { type: "console", message: message.text() }); });
     page.on("response", async response => {
-      if (!response.url().includes("/functions/v1/redeem-pairwise-invitation")) return;
+      const url = new URL(response.url());
+      if (!url.pathname.includes("/functions/v1/")) return;
       let data = null;
       try { data = await response.json(); } catch {}
-      record(label, { type: "redeem-response", status: response.status(), ok: data?.ok, error: data?.error,
-        pair_created: data?.pair_created, has_surrogate: typeof data?.contact_surrogate === "string",
+      record(label, { type: "edge-response", function: url.pathname.split("/").pop(),
+        status: response.status(), ok: typeof data?.ok === "boolean" ? data.ok : null,
+        error: typeof data?.error === "string" ? data.error : null,
+        pair_created: typeof data?.pair_created === "boolean" ? data.pair_created : null,
+        has_surrogate: typeof data?.contact_surrogate === "string",
         has_creator_public_key: typeof data?.creator_public_key === "string" });
     });
   }
