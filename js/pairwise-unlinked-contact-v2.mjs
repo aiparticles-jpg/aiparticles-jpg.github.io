@@ -3,6 +3,11 @@ import {
   decryptPairwisePayloadItemsV3,
   extractPairwiseCryptoEnvelopeV3
 } from "./pairwise-rotation-envelope-v2.mjs?v=4";
+import {
+  decryptPairwiseRotationHeaderV2,
+  decryptPairwiseRotationBodyV2,
+  extractPairwiseCryptoEnvelopeV2
+} from "./pairwise-rotation-envelope-legacy-v2.mjs?v=1";
 import { unwrapPairwiseRotationKey } from "./pairwise-rotation-keys-v2.mjs?v=2";
 import { hashPairwiseInvitationId } from "./pairwise-identity-client.mjs?v=26";
 
@@ -49,11 +54,18 @@ export async function resolveUnlinkedPairwiseContactV2(row, {
       typeof deletePairwiseContact !== "function") {
     return null;
   }
-  let envelope;
-  try { envelope = extractPairwiseCryptoEnvelopeV3(row.payload); }
-  catch { return null; }
-  const rotationItem = envelope.items[0];
-  if (rotationItem?.type !== "rotation") return null;
+  let envelope, legacyV2 = false, rotationItem = null;
+  try {
+    if (row.payload?.v === 2) {
+      envelope = extractPairwiseCryptoEnvelopeV2(row.payload);
+      legacyV2 = true;
+      if (typeof envelope.rotation !== "string") return null;
+    } else {
+      envelope = extractPairwiseCryptoEnvelopeV3(row.payload);
+      rotationItem = envelope.items[0];
+      if (rotationItem?.type !== "rotation") return null;
+    }
+  } catch { return null; }
   const senderSurrogate = row.sender_surrogate;
   if (isContactBlocked(senderSurrogate)) return null;
 
@@ -72,25 +84,30 @@ export async function resolveUnlinkedPairwiseContactV2(row, {
     for (const localIsCanonicalA of [false, true]) {
       let stage = "rotation-header";
       try {
-        const header = await decryptPairwiseRotationHeaderV3({
-          symmetricKey: invitation.invitation_id,
-          localIsCanonicalA,
-          senderSeq: String(row.sender_seq),
-          item: rotationItem
-        });
+        const header = legacyV2
+          ? await decryptPairwiseRotationHeaderV2({
+              symmetricKey: invitation.invitation_id, localIsCanonicalA,
+              senderSeq: String(row.sender_seq), envelope
+            })
+          : await decryptPairwiseRotationHeaderV3({
+              symmetricKey: invitation.invitation_id, localIsCanonicalA,
+              senderSeq: String(row.sender_seq), item: rotationItem
+            });
         stage = "rsa-key-unwrap";
         const nextSecret = await unwrapPairwiseRotationKey(
           invitation.creator_private_key, header.wrapped_symmetric_key
         );
         stage = "rotation-payload";
-        const decrypted = await decryptPairwisePayloadItemsV3({
-          symmetricKey: nextSecret,
-          localIsCanonicalA,
-          senderSeq: String(row.sender_seq),
-          envelope,
-          rotationCiphertext: rotationItem.data
-        });
-        const message = decrypted.message;
+        const message = legacyV2
+          ? await decryptPairwiseRotationBodyV2({
+              symmetricKey: nextSecret, localIsCanonicalA,
+              senderSeq: String(row.sender_seq), envelope
+            })
+          : (await decryptPairwisePayloadItemsV3({
+              symmetricKey: nextSecret, localIsCanonicalA,
+              senderSeq: String(row.sender_seq), envelope,
+              rotationCiphertext: rotationItem.data
+            })).message;
         stage = "link-message-validation";
         const responseDisplayName = validatePairwiseContactLinkedMessage(
           message, invitation.invitation_id
