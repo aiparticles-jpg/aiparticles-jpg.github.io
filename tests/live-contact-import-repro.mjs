@@ -176,14 +176,18 @@ try {
     // Edge Functions, invitation resolver, and IndexedDB; isolate only OneSignal
     // so its external refresh-user operation cannot stall this protocol scenario.
     if (label === "creator") {
-      await page.route("**/js/onesignal.js*", route => route.fulfill({
-        status: 200, contentType: "text/javascript; charset=utf-8",
-        body: `export async function loginOneSignalUser(){return true;}
-export async function getOneSignalPushDiagnostics(){return {permission:"denied",optedIn:false};}
-export async function getOneSignalSubscriptionId(){return null;}
-export async function prepareOneSignalPushSubscription(){return true;}
-export async function enableOneSignalPush(){return false;}`
-      }));
+      // Keep the real OneSignal SDK, subscription registration and Render target
+      // encryption; bypass only the SDK's flaky refresh-user identity call.
+      await page.route("**/js/onesignal.js*", async route => {
+        const response = await route.fetch();
+        const source = await response.text();
+        const patched = source.replace(
+          /export async function loginOneSignalUser\\(userId\\) \\{[\\s\\S]*?\\n\\}/,
+          "export async function loginOneSignalUser(userId) { return true; }"
+        );
+        if (patched === source) throw new Error("Could not isolate OneSignal refresh-user call.");
+        await route.fulfill({ response, body: patched });
+      });
     }
     await page.route("**/js/pairwise-invitation-flow-v2.mjs*", route =>
       route.fulfill({ status: 200, contentType: "text/javascript; charset=utf-8", body: baselineInvitationFlow }));
