@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { webcrypto } from "node:crypto";
 import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2 } from "../js/pairwise-inbox-client-v2.mjs";
 import { encryptPairwisePayloadV3 } from "../js/pairwise-rotation-envelope-v2.mjs";
+import { encryptPairwiseRotationEnvelopeV2 } from "../js/pairwise-rotation-envelope-legacy-v2.mjs";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 const secret = "A".repeat(43);
@@ -110,6 +111,25 @@ test("durable Outbox stores and reuses sender_seq separately from encrypted mess
   assert.equal(typeof client.submitPairwiseOutboxMessageV2, "function");
   assert.match(source, /payload\.items\[0\]\?\.type === "rotation"/);
   assert.match(source, /item\.type === "permissions"/);
+});
+
+
+test("retained v2 Inbox rows remain readable, including their already-issued legacy permission", async () => {
+  const message = { type: "text", seq: "9", body: { text: "old message", message_id: "legacy-9" } };
+  const legacyPermission = "v2.push_permission." + "A".repeat(44) + "." + "B".repeat(86);
+  const encrypted = await encryptPairwiseRotationEnvelopeV2({
+    symmetricKey: secret, localIsCanonicalA: true, message, senderSeq: "998"
+  });
+  const payload = { ...encrypted, push_permission_ciphertext: legacyPermission };
+  const receiver = { async rpc() { return { data: [{
+    message_id: "legacy-row", inbox_seq: "18", sender_surrogate: contact.contact_surrogate,
+    sender_seq: "998", payload, created_at: stamp
+  }], error: null }; } };
+  const [row] = await fetchPairwiseInboxV2(receiver, [contact]);
+  assert.deepEqual(row.payload, payload);
+  const opened = await decryptPairwiseInboxRowV2(contact, row);
+  assert.deepEqual(opened, message);
+  assert.deepEqual(opened.__pairwise_permissions, [{ type: "push_permission", token: legacyPermission }]);
 });
 
 test("legacy submit Edge Function validates the typed v3 envelope without interpreting ciphertext", async () => {
