@@ -5,13 +5,7 @@ const PUBLIC_KEY_RE = /^[A-Za-z0-9_-]{300,800}$/;
 const WRAPPED_KEY_RE = /^[A-Za-z0-9_-]{300,800}$/;
 const MAX_UINT64 = 18446744073709551615n;
 const MAX_SENDER_SEQ = 9223372036854775807n;
-const PROTOCOL = "voicelink-pairwise-envelope";
-
-const FORBIDDEN_IDENTITY_FIELDS = new Set([
-  "user_id", "peer_id", "sender_id", "recipient_id",
-  "contact_user_id", "from", "to", "subscription_id",
-  "push_subscription_id", "recipient_subscription_id"
-]);
+const PROTOCOL = "voicelink-pairwise-payload";
 
 function requireCrypto() {
   if (!globalThis.crypto?.subtle || !globalThis.crypto?.getRandomValues) throw new Error("Web Crypto API is unavailable.");
@@ -47,7 +41,10 @@ function assertNoLegacyIdentityFields(value, seen = new WeakSet()) {
     for (const item of value) assertNoLegacyIdentityFields(item, seen);
   } else {
     for (const [key, item] of Object.entries(value)) {
-      if (FORBIDDEN_IDENTITY_FIELDS.has(key.toLowerCase())) throw new TypeError("Pairwise message body contains a legacy identity field.");
+      if (["user_id", "peer_id", "sender_id", "recipient_id", "contact_user_id", "from", "to",
+        "subscription_id", "push_subscription_id", "recipient_subscription_id"].includes(key.toLowerCase())) {
+        throw new TypeError("Pairwise message body contains a legacy identity field.");
+      }
       assertNoLegacyIdentityFields(item, seen);
     }
   }
@@ -59,7 +56,8 @@ function validateMessage(message) {
   if (keys.length !== 3 || keys[0] !== "body" || keys[1] !== "seq" || keys[2] !== "type") {
     throw new TypeError("Pairwise plaintext must contain only type, seq and body.");
   }
-  if (typeof message.type !== "string" || !message.type || message.type.length > 64 ||
+  if (typeof message.type !== "string" || !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(message.type) ||
+      message.type === "rotation" || message.type === "permissions" ||
       !message.body || typeof message.body !== "object" || Array.isArray(message.body)) {
     throw new TypeError("Pairwise message type or body is invalid.");
   }
@@ -81,6 +79,20 @@ function validateRotationHeader(header) {
   }
   return header;
 }
+function validatePermissions(permissions) {
+  if (!Array.isArray(permissions) || permissions.length < 1 || permissions.length > 1) {
+    throw new TypeError("Pairwise permissions must be a non-empty list with at most one current permission.");
+  }
+  for (const item of permissions) {
+    if (!item || typeof item !== "object" || Array.isArray(item) ||
+        Object.keys(item).sort().join(",") !== "token,type" ||
+        item.type !== "push_permission" || typeof item.token !== "string" ||
+        !/^v2\.push_permission\.[A-Za-z0-9_-]{1,8192}\.[A-Za-z0-9_-]{86}$/.test(item.token)) {
+      throw new TypeError("Malformed pairwise permission.");
+    }
+  }
+  return permissions;
+}
 function directionForSender(localIsCanonicalA) {
   if (typeof localIsCanonicalA !== "boolean") throw new TypeError("Pairwise canonical role is required.");
   return localIsCanonicalA ? "a-to-b" : "b-to-a";
@@ -91,19 +103,19 @@ function directionForReceiver(localIsCanonicalA) {
 }
 async function deriveKey(secretBytes, direction, purpose) {
   const material = await crypto.subtle.importKey("raw", secretBytes, "HKDF", false, ["deriveKey"]);
-  const salt = await crypto.subtle.digest("SHA-256", encoder.encode(PROTOCOL + "|v2"));
+  const salt = await crypto.subtle.digest("SHA-256", encoder.encode(PROTOCOL + "|v3"));
   return crypto.subtle.deriveKey({
     name: "HKDF", hash: "SHA-256", salt,
-    info: encoder.encode([PROTOCOL, "v2", direction, purpose].join("|"))
+    info: encoder.encode([PROTOCOL, "v3", direction, purpose].join("|"))
   }, material, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 }
-function associatedData({ direction, senderSeq, purpose, rotationCiphertext = null }) {
+function associatedData({ direction, senderSeq, itemType, itemVersion, index, rotationCiphertext = null }) {
   const fields = [
-    PROTOCOL, "version=2", "direction=" + direction,
+    PROTOCOL, "version=3", "direction=" + direction,
     "sender_seq=" + validateSequence(senderSeq, "sender sequence", MAX_SENDER_SEQ),
-    "purpose=" + purpose
+    "type=" + itemType, "item_version=" + itemVersion, "index=" + index
   ];
-  if (purpose === "message-body" && rotationCiphertext !== null) fields.push("rotation=" + rotationCiphertext);
+  if (rotationCiphertext !== null) fields.push("rotation=" + rotationCiphertext);
   return encoder.encode(fields.join("|"));
 }
 function frame(iv, ciphertext) {
@@ -117,106 +129,147 @@ function unframe(value, label) {
   if (bytes.length < 29) throw new TypeError("Pairwise encrypted " + label + " is too short.");
   return { iv: bytes.slice(0, 12), ciphertext: bytes.slice(12) };
 }
-async function encryptLayer({ secret, direction, senderSeq, purpose, plaintext, rotationCiphertext = null }) {
-  const key = await deriveKey(validateSecret(secret), direction, purpose);
+async function encryptItem({ secret, direction, senderSeq, itemType, index, plaintext, rotationCiphertext = null }) {
+  const itemVersion = 1;
+  const key = await deriveKey(validateSecret(secret), direction, "item:" + itemType);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ciphertext = new Uint8Array(await crypto.subtle.encrypt({
     name: "AES-GCM", iv,
-    additionalData: associatedData({ direction, senderSeq, purpose, rotationCiphertext }),
+    additionalData: associatedData({ direction, senderSeq, itemType, itemVersion, index, rotationCiphertext }),
     tagLength: 128
   }, key, plaintext));
-  return frame(iv, ciphertext);
+  return Object.freeze({ type: itemType, v: itemVersion, data: frame(iv, ciphertext) });
 }
-async function decryptLayer({ secret, direction, senderSeq, purpose, framed, rotationCiphertext = null }) {
-  const { iv, ciphertext } = unframe(framed, purpose);
-  const key = await deriveKey(validateSecret(secret), direction, purpose);
+async function decryptItem({ secret, direction, senderSeq, item, index, rotationCiphertext = null }) {
+  const { iv, ciphertext } = unframe(item.data, item.type);
+  const key = await deriveKey(validateSecret(secret), direction, "item:" + item.type);
   return crypto.subtle.decrypt({
     name: "AES-GCM", iv,
-    additionalData: associatedData({ direction, senderSeq, purpose, rotationCiphertext }),
+    additionalData: associatedData({
+      direction, senderSeq, itemType: item.type, itemVersion: item.v, index, rotationCiphertext
+    }),
     tagLength: 128
   }, key, ciphertext);
 }
 
-export async function encryptPairwiseRotationEnvelopeV2({
+export async function encryptPairwisePayloadV3({
   symmetricKey, localIsCanonicalA, message, senderSeq,
-  rotationHeader = null, previousSymmetricKey = null
+  rotationHeader = null, previousSymmetricKey = null, permissions = []
 }) {
   requireCrypto();
   const direction = directionForSender(localIsCanonicalA);
-  const valid = validateMessage(message);
+  const validMessage = validateMessage(message);
   validateSequence(senderSeq, "sender sequence", MAX_SENDER_SEQ);
-  let rotation = null;
+  if (!Array.isArray(permissions)) throw new TypeError("Pairwise permissions must be an array.");
+  if (permissions.length) validatePermissions(permissions);
+  const items = [];
+  let rotationCiphertext = null;
   if (rotationHeader !== null) {
     validateRotationHeader(rotationHeader);
     if (typeof previousSymmetricKey !== "string") throw new TypeError("The prior symmetric key is required for rotation.");
     if (previousSymmetricKey === symmetricKey) throw new TypeError("A rotation must introduce a fresh symmetric key.");
-    rotation = await encryptLayer({
-      secret: previousSymmetricKey, direction, senderSeq, purpose: "rotation-header",
+    const item = await encryptItem({
+      secret: previousSymmetricKey, direction, senderSeq, itemType: "rotation", index: 0,
       plaintext: encoder.encode(JSON.stringify(rotationHeader))
     });
+    items.push(item);
+    rotationCiphertext = item.data;
   }
-  const data = await encryptLayer({
-    secret: symmetricKey, direction, senderSeq, purpose: "message-body",
-    plaintext: encoder.encode(JSON.stringify(valid)), rotationCiphertext: rotation
-  });
-  return Object.freeze({ v: 2, ...(rotation ? { rotation } : {}), data });
+  if (permissions.length) {
+    const index = items.length;
+    const item = await encryptItem({
+      secret: symmetricKey, direction, senderSeq, itemType: "permissions", index,
+      rotationCiphertext,
+      plaintext: encoder.encode(JSON.stringify({ permissions }))
+    });
+    items.push(item);
+  }
+  const messageIndex = items.length;
+  items.push(await encryptItem({
+    secret: symmetricKey, direction, senderSeq, itemType: validMessage.type, index: messageIndex,
+    rotationCiphertext,
+    plaintext: encoder.encode(JSON.stringify({ seq: validMessage.seq, body: validMessage.body }))
+  }));
+  return validatePairwisePayloadV3({ v: 3, items });
 }
 
-export async function decryptPairwiseRotationHeaderV2({ symmetricKey, localIsCanonicalA, senderSeq, envelope }) {
+export async function decryptPairwiseRotationHeaderV3({ symmetricKey, localIsCanonicalA, senderSeq, item }) {
   requireCrypto();
   const direction = directionForReceiver(localIsCanonicalA);
   validateSequence(senderSeq, "sender sequence", MAX_SENDER_SEQ);
-  if (!envelope || typeof envelope !== "object" || Array.isArray(envelope) ||
-      envelope.v !== 2 || typeof envelope.rotation !== "string") {
-    throw new TypeError("A pairwise v2 rotation envelope is required.");
+  if (!item || item.type !== "rotation" || item.v !== 1 || typeof item.data !== "string") {
+    throw new TypeError("A Pairwise v3 rotation item is required.");
   }
-  const plaintext = await decryptLayer({
-    secret: symmetricKey, direction, senderSeq, purpose: "rotation-header", framed: envelope.rotation
+  const plaintext = await decryptItem({
+    secret: symmetricKey, direction, senderSeq, item, index: 0
   });
   return validateRotationHeader(JSON.parse(decoder.decode(plaintext)));
 }
 
-export async function decryptPairwiseRotationBodyV2({ symmetricKey, localIsCanonicalA, senderSeq, envelope }) {
+export async function decryptPairwisePayloadItemsV3({
+  symmetricKey, localIsCanonicalA, senderSeq, envelope, rotationCiphertext = null
+}) {
   requireCrypto();
   const direction = directionForReceiver(localIsCanonicalA);
   validateSequence(senderSeq, "sender sequence", MAX_SENDER_SEQ);
-  validatePairwiseRotationEnvelopeV2(envelope);
-  const plaintext = await decryptLayer({
-    secret: symmetricKey, direction, senderSeq, purpose: "message-body",
-    framed: envelope.data, rotationCiphertext: envelope.rotation ?? null
-  });
-  return validateMessage(JSON.parse(decoder.decode(plaintext)));
+  validatePairwisePayloadV3(envelope);
+  const items = envelope.items;
+  const start = items[0]?.type === "rotation" ? 1 : 0;
+  const permissions = [];
+  let message = null;
+  for (let index = start; index < items.length; index++) {
+    const item = items[index];
+    const plaintext = await decryptItem({
+      secret: symmetricKey, direction, senderSeq, item, index, rotationCiphertext
+    });
+    const value = JSON.parse(decoder.decode(plaintext));
+    if (item.type === "permissions") {
+      if (!value || typeof value !== "object" || Array.isArray(value) ||
+          Object.keys(value).length !== 1 || !Array.isArray(value.permissions)) {
+        throw new TypeError("Malformed decrypted Pairwise permissions item.");
+      }
+      permissions.push(...validatePermissions(value.permissions));
+    } else {
+      if (!value || typeof value !== "object" || Array.isArray(value) ||
+          Object.keys(value).sort().join(",") !== "body,seq") {
+        throw new TypeError("Malformed decrypted Pairwise message item.");
+      }
+      message = validateMessage({ type: item.type, seq: value.seq, body: value.body });
+    }
+  }
+  if (!message) throw new TypeError("Pairwise payload has no main message item.");
+  return Object.freeze({ message, permissions: Object.freeze(permissions) });
 }
 
-/** Remove transport metadata before strict cryptographic envelope validation. */
-export function extractPairwiseCryptoEnvelopeV2(payload) {
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-    throw new TypeError("Malformed pairwise Inbox transport payload.");
-  }
-  const allowed = new Set(["v", "data", "rotation", "push_permission_ciphertext"]);
-  if (Object.keys(payload).some(key => !allowed.has(key)) ||
-      payload.v !== 2 || typeof payload.data !== "string" ||
-      (payload.rotation !== undefined && typeof payload.rotation !== "string") ||
-      (payload.push_permission_ciphertext !== undefined &&
-       typeof payload.push_permission_ciphertext !== "string")) {
-    throw new TypeError("Malformed pairwise Inbox transport payload.");
-  }
-  const envelope = {
-    v: payload.v,
-    ...(payload.rotation !== undefined ? { rotation: payload.rotation } : {}),
-    data: payload.data
-  };
-  return validatePairwiseRotationEnvelopeV2(envelope);
-}
-
-export function validatePairwiseRotationEnvelopeV2(envelope) {
+export function validatePairwisePayloadV3(envelope) {
   if (!envelope || typeof envelope !== "object" || Array.isArray(envelope) ||
-      envelope.v !== 2 || typeof envelope.data !== "string" ||
-      Object.keys(envelope).sort().join(",") !==
-        (typeof envelope.rotation === "string" ? "data,rotation,v" : "data,v")) {
-    throw new TypeError("Unsupported or malformed pairwise v2 envelope.");
+      envelope.v !== 3 || Object.keys(envelope).sort().join(",") !== "items,v" ||
+      !Array.isArray(envelope.items) || envelope.items.length < 1 || envelope.items.length > 3) {
+    throw new TypeError("Unsupported or malformed Pairwise v3 payload.");
   }
-  unframe(envelope.data, "message body");
-  if (envelope.rotation !== undefined) unframe(envelope.rotation, "rotation header");
+  const types = envelope.items.map(item => item?.type);
+  const allowed =
+    (types.length === 1 && !["rotation", "permissions"].includes(types[0])) ||
+    (types.length === 2 && (
+      (types[0] === "rotation" && !["rotation", "permissions"].includes(types[1])) ||
+      (types[0] === "permissions" && !["rotation", "permissions"].includes(types[1]))
+    )) ||
+    (types.length === 3 && types[0] === "rotation" && types[1] === "permissions" &&
+      !["rotation", "permissions"].includes(types[2]));
+  if (!allowed) throw new TypeError("Pairwise payload items are not in canonical order.");
+  for (const item of envelope.items) {
+    if (!item || typeof item !== "object" || Array.isArray(item) ||
+        Object.keys(item).sort().join(",") !== "data,type,v" ||
+        typeof item.type !== "string" || !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(item.type) ||
+        item.v !== 1 || typeof item.data !== "string" || !/^[A-Za-z0-9_-]{40,60000}$/.test(item.data)) {
+      throw new TypeError("Malformed Pairwise payload item.");
+    }
+    unframe(item.data, item.type);
+  }
   return envelope;
+}
+
+/** Validate and return the complete encrypted transport payload. */
+export function extractPairwiseCryptoEnvelopeV3(payload) {
+  return validatePairwisePayloadV3(payload);
 }
