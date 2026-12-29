@@ -453,12 +453,16 @@ try {
           const input = args[0];
           const init = args[1] || {};
           const requestUrl = typeof input === "string" ? input : String(input?.url || "");
+          let requestBody = null;
+          let requestCopy = null;
+          try {
+            if (typeof init.body === "string") requestBody = JSON.parse(init.body);
+            else if (input instanceof Request) requestCopy = input.clone();
+          } catch {}
           const response = await nativeFetch(...args);
           if (requestUrl.includes("/functions/v1/redeem-pairwise-invitation") && response.ok) {
-            let requestBody = null;
             try {
-              if (typeof init.body === "string") requestBody = JSON.parse(init.body);
-              else if (input instanceof Request) requestBody = JSON.parse(await input.clone().text());
+              if (!requestBody && requestCopy) requestBody = JSON.parse(await requestCopy.text());
             } catch {}
             if (requestBody && !requestBody.preview && !requestBody.revoke) {
               const payload = await response.clone().json().catch(() => null);
@@ -1076,11 +1080,13 @@ try {
     : pairRow.user_a_surrogate_for_b;
   console.log("REPRO STEP 1: server pair exists (" + redeemerSurrogate + "), redeemer local contact count=0, Inbox messages=0 after injected IndexedDB failure.");
 
-  await userC.page.locator("#contact-screen-back").click().catch(() => {});
   const secondFaultInvite = await createFaultScenarioInvitation(userC.page, "Fault creator C second invite", firstFaultInvite);
   await userC.page.locator("#invitation-screen-back").click();
   await userC.page.locator("#more-contacts-screen-back").click();
-  await openFaultScenarioInvite(userD.page, secondFaultInvite, "Fault creator C");
+  await userD.page.locator("#add-contact-screen-back").click();
+  await userD.page.locator("#contact-package").fill(secondFaultInvite);
+  await userD.page.locator("#contact-invitation-details").waitFor({ state: "visible", timeout: 15000 });
+  await userD.page.locator("#contact-name").fill("Fault creator C");
   await userD.page.waitForFunction(() => {
     const status = document.querySelector("#contact-name-status")?.textContent || "";
     const button = document.querySelector("#import-contact");
