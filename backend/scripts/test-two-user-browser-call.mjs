@@ -386,7 +386,7 @@ try {
     ]
   });
 
-  async function createIndependentContext(label) {
+  async function createIndependentContext(label, { failContactSaveAfterRedeem = false, pauseAfterRedeem = false } = {}) {
     const context = await browser.newContext({
       ignoreHTTPSErrors: true,
       viewport: { width: 393, height: 852 },
@@ -420,7 +420,7 @@ try {
         pageErrors.push(label + " context worker module HTTP " + response.status() + ": " + response.url());
       }
     });
-    await context.addInitScript(({ label }) => {
+    await context.addInitScript(({ label, failContactSaveAfterRedeem, pauseAfterRedeem }) => {
       // Keep the real application and real Supabase SDK. Only OneSignal is stubbed:
       // push delivery is not the call transport under test.
       const pushSubscription = {
@@ -444,6 +444,56 @@ try {
           get: () => "denied"
         });
         window.Notification.requestPermission = async () => "denied";
+      }
+
+      if (failContactSaveAfterRedeem || pauseAfterRedeem) {
+        window.__vlFailNextPairwiseContactWrite = false;
+        window.__vlRedemptionCommitted = false;
+        const nativeFetch = window.fetch.bind(window);
+        window.fetch = async (...args) => {
+          const input = args[0];
+          const init = args[1] || {};
+          const requestUrl = typeof input === "string" ? input : String(input?.url || "");
+          let requestBody = null;
+          let requestCopy = null;
+          try {
+            if (typeof init.body === "string") requestBody = JSON.parse(init.body);
+            else if (input instanceof Request) requestCopy = input.clone();
+          } catch {}
+          const response = await nativeFetch(...args);
+          if (requestUrl.includes("/functions/v1/redeem-pairwise-invitation") && response.ok) {
+            try {
+              if (!requestBody && requestCopy) requestBody = JSON.parse(await requestCopy.text());
+            } catch {}
+            if (requestBody && !requestBody.preview && !requestBody.revoke) {
+              const payload = await response.clone().json().catch(() => null);
+              if (payload?.ok === true && payload?.pair_created === true) {
+                if (failContactSaveAfterRedeem) {
+                  window.__vlFailNextPairwiseContactWrite = true;
+                  console.log("[E2E fault injection] server redemption succeeded; next pairwise_contacts write will fail.");
+                }
+                if (pauseAfterRedeem) {
+                  window.__vlRedemptionCommitted = true;
+                  console.log("[E2E interruption] server redemption committed; holding response before it reaches app code.");
+                  await new Promise(resolve => { window.__vlResumeRedemption = resolve; });
+                }
+              }
+            }
+          }
+          return response;
+        };
+        if (failContactSaveAfterRedeem) {
+          for (const method of ["put", "add"]) {
+            const nativeWrite = IDBObjectStore.prototype[method];
+            IDBObjectStore.prototype[method] = function(value, ...rest) {
+              if (this.name === "pairwise_contacts" && window.__vlFailNextPairwiseContactWrite) {
+                window.__vlFailNextPairwiseContactWrite = false;
+                throw new DOMException("Injected IndexedDB write failure after successful server redemption", "UnknownError");
+              }
+              return nativeWrite.call(this, value, ...rest);
+            };
+          }
+        }
       }
 
       if (window.top === window) {
@@ -497,7 +547,7 @@ try {
           }
         });
       }
-    }, { label });
+    }, { label, failContactSaveAfterRedeem, pauseAfterRedeem });
     return context;
   }
 
@@ -974,6 +1024,172 @@ try {
   await screenshot(userA.page, "14-reloaded-contact-list-user-a");
   await screenshot(userB.page, "15-reloaded-contact-list-user-b");
   console.log("PASS: both users retained exactly one restored contact with the expected names after reload.");
+  // Fault-injected end-to-end reproduction of the production failure:
+  // the first redemption commits the server pair, then IndexedDB rejects the
+  // redeemer's local pairwise_contacts write. No PAIRWISE_CONTACT_LINKED row
+  // can be sent. A second invite then resolves on the server but has no local
+  // contact on the redeemer, so the real UI blocks the Add button.
+  const contextC = await createIndependentContext("C");
+  const contextD = await createIndependentContext("D", { failContactSaveAfterRedeem: true });
+  const userC = await bootUser(contextC, "Fault creator C", pageErrors, pages, temporaryUserIds);
+  const userD = await bootUser(contextD, "Fault redeemer D", pageErrors, pages, temporaryUserIds);
+  assert.notEqual(userC.userId, userD.userId);
+
+  async function createFaultScenarioInvitation(page, name, previousUrl = "") {
+    await page.locator("#add-contact-fab").click();
+    await page.locator("#more-contacts-screen").waitFor({ state: "visible" });
+    await page.locator("#more-contacts-contact-name").fill(name);
+    await page.locator("#more-contacts-create-invite").click();
+    await page.waitForFunction(previous => {
+      const value = document.querySelector("#invite-url")?.textContent?.trim() || "";
+      return value.startsWith("https://") && value.includes("#invitation=") && value !== previous;
+    }, previousUrl, { timeout: 15000 });
+    return (await page.locator("#invite-url").textContent()).trim();
+  }
+  async function openFaultScenarioInvite(page, url, name) {
+    await page.locator("#add-contact-fab").click();
+    await page.locator("#more-contacts-add-by-invitation").click();
+    await page.locator("#contact-package").fill(url);
+    await page.locator("#contact-invitation-details").waitFor({ state: "visible", timeout: 15000 });
+    await page.locator("#contact-name").fill(name);
+  }
+
+  const firstFaultInvite = await createFaultScenarioInvitation(userC.page, "Fault creator C");
+  await userC.page.locator("#invitation-screen-back").click();
+  await userC.page.locator("#more-contacts-screen-back").click();
+  await openFaultScenarioInvite(userD.page, firstFaultInvite, "Fault creator C");
+  await userD.page.waitForFunction(() => {
+    const button = document.querySelector("#import-contact");
+    return button && !button.disabled;
+  }, null, { timeout: 15000 });
+  await screenshot(userD.page, "fault-01-before-first-redemption");
+  await userD.page.locator("#import-contact").click();
+  await userD.page.waitForFunction(() =>
+    (document.querySelector("#debug-log")?.textContent || "").includes("phase=save_local_contact failed"),
+    null, { timeout: 15000 });
+  assert.equal(await readPairwiseContactCount(userD.page), 0,
+    "Fault injection must leave the redeemer without a local contact.");
+  assert.equal(await readPairwiseContactCount(userC.page), 0,
+    "Creator must not receive a contact without the encrypted link message.");
+
+  const pairAfterFault = await db.query(
+    "select user_a,user_b,user_a_surrogate_for_b,user_b_surrogate_for_a from private.pairwise_contacts where (user_a=$1::uuid and user_b=$2::uuid) or (user_a=$2::uuid and user_b=$1::uuid)",
+    [userC.userId, userD.userId]
+  );
+  assert.equal(pairAfterFault.rowCount, 1,
+    "The server pair must persist although the local IndexedDB write failed.");
+  const inboxAfterFault = await db.query(
+    "select count(*)::int as count from private.pairwise_inbox_messages where (sender_id=$1::uuid and recipient_id=$2::uuid) or (sender_id=$2::uuid and recipient_id=$1::uuid)",
+    [userC.userId, userD.userId]
+  );
+  assert.equal(inboxAfterFault.rows[0].count, 0,
+    "No PAIRWISE_CONTACT_LINKED message should exist after the local save failure.");
+  const pairRow = pairAfterFault.rows[0];
+  const redeemerSurrogate = pairRow.user_a === userD.userId
+    ? pairRow.user_b_surrogate_for_a
+    : pairRow.user_a_surrogate_for_b;
+  console.log("REPRO STEP 1: server pair exists (" + redeemerSurrogate + "), redeemer local contact count=0, Inbox messages=0 after injected IndexedDB failure.");
+
+  const secondFaultInvite = await createFaultScenarioInvitation(userC.page, "Fault creator C second invite", firstFaultInvite);
+  await userC.page.locator("#invitation-screen-back").click();
+  await userC.page.locator("#more-contacts-screen-back").click();
+  await userD.page.locator("#add-contact-screen-back").click();
+  await userD.page.locator("#contact-package").fill(secondFaultInvite);
+  await userD.page.locator("#contact-invitation-details").waitFor({ state: "visible", timeout: 15000 });
+  await userD.page.locator("#contact-name").fill("Fault creator C");
+  await userD.page.waitForFunction(() => {
+    const button = document.querySelector("#import-contact");
+    return button && !button.disabled;
+  }, null, { timeout: 15000 });
+  await screenshot(userD.page, "recovery-01-indexeddb-write-failure-retry-ready");
+  await userD.page.locator("#import-contact").click();
+  await userD.page.waitForFunction(() =>
+    (document.querySelector("#contact-package")?.value || "").trim() === "" &&
+    document.querySelectorAll(".contact-list-item[data-peer]").length === 1,
+    null, { timeout: 20000 });
+  const recoveredAfterWriteFailure = await readPairwiseContactRecord(userD.page, redeemerSurrogate);
+  assert.ok(recoveredAfterWriteFailure,
+    "Second invitation must reconstruct the local contact after the injected IndexedDB failure.");
+  assert.equal(await readPairwiseContactCount(userD.page), 1);
+  const recoveredPairInbox = await db.query(
+    "select count(*)::int as count from private.pairwise_inbox_messages where (sender_id=$1::uuid and recipient_id=$2::uuid) or (sender_id=$2::uuid and recipient_id=$1::uuid)",
+    [userC.userId, userD.userId]
+  );
+  assert.ok(recoveredPairInbox.rows[0].count >= 1,
+    "Recovery must send the normal encrypted PAIRWISE_CONTACT_LINKED message.");
+  await screenshot(userD.page, "recovery-02-indexeddb-write-failure-recovered");
+  console.log("PASS: after an injected local IndexedDB write failure, a second invitation restored the local contact and sent the normal encrypted link message.");
+  // Reproduce the same split transaction through a real page interruption:
+  // hold the successful redemption response after the database commit, close
+  // the redeemer page before application code can persist the local contact,
+  // reopen the same browser context, and retry with a second invitation.
+  const contextE = await createIndependentContext("E");
+  const contextF = await createIndependentContext("F", { pauseAfterRedeem: true });
+  const userE = await bootUser(contextE, "Interrupted creator E", pageErrors, pages, temporaryUserIds);
+  const userF = await bootUser(contextF, "Interrupted redeemer F", pageErrors, pages, temporaryUserIds);
+  const firstInterruptedInvite = await createFaultScenarioInvitation(userE.page, "Interrupted creator E");
+  await userE.page.locator("#invitation-screen-back").click();
+  await userE.page.locator("#more-contacts-screen-back").click();
+  await openFaultScenarioInvite(userF.page, firstInterruptedInvite, "Interrupted creator E");
+  await userF.page.waitForFunction(() => {
+    const button = document.querySelector("#import-contact");
+    return button && !button.disabled;
+  }, null, { timeout: 15000 });
+  await userF.page.locator("#import-contact").click();
+  await userF.page.waitForFunction(() => window.__vlRedemptionCommitted === true, null, { timeout: 15000 });
+  assert.equal(await readPairwiseContactCount(userF.page), 0,
+    "The page must still have no local contact while the redemption response is held.");
+  const interruptedPair = await db.query(
+    "select user_a,user_b,user_a_surrogate_for_b,user_b_surrogate_for_a from private.pairwise_contacts where (user_a=$1::uuid and user_b=$2::uuid) or (user_a=$2::uuid and user_b=$1::uuid)",
+    [userE.userId, userF.userId]
+  );
+  assert.equal(interruptedPair.rowCount, 1,
+    "Server redemption must already be committed before the page is closed.");
+  const interruptedInbox = await db.query(
+    "select count(*)::int as count from private.pairwise_inbox_messages where (sender_id=$1::uuid and recipient_id=$2::uuid) or (sender_id=$2::uuid and recipient_id=$1::uuid)",
+    [userE.userId, userF.userId]
+  );
+  assert.equal(interruptedInbox.rows[0].count, 0,
+    "No link message can be sent while the application has not received the redemption response.");
+  await userF.page.close();
+  for (let index = pageErrors.length - 1; index >= 0; index--) {
+    if ((pageErrors[index].startsWith("F context requestfailed:") || pageErrors[index].startsWith("Interrupted redeemer F")) && pageErrors[index].includes("ERR_ABORTED")) {
+      pageErrors.splice(index, 1);
+    }
+  }
+  const userFReloaded = await bootUser(contextF, "Interrupted redeemer F reopened", pageErrors, pages, temporaryUserIds);
+  assert.equal(userFReloaded.userId, userF.userId,
+    "Reopened browser context must retain the same Supabase Auth identity.");
+  assert.equal(await readPairwiseContactCount(userFReloaded.page), 0,
+    "Reopened browser context must still have no local pairwise contact.");
+
+  const secondInterruptedInvite = await createFaultScenarioInvitation(userE.page, "Interrupted creator E second invite", firstInterruptedInvite);
+  await userE.page.locator("#invitation-screen-back").click();
+  await userE.page.locator("#more-contacts-screen-back").click();
+  await openFaultScenarioInvite(userFReloaded.page, secondInterruptedInvite, "Interrupted creator E");
+  await userFReloaded.page.waitForFunction(() =>
+    document.querySelector("#import-contact") && !document.querySelector("#import-contact").disabled,
+    null, { timeout: 15000 });
+  await userFReloaded.page.locator("#import-contact").click();
+  await userFReloaded.page.waitForFunction(() =>
+    (document.querySelector("#contact-package")?.value || "").trim() === "" &&
+    document.querySelectorAll(".contact-list-item[data-peer]").length === 1,
+    null, { timeout: 20000 });
+  const interruptedRecoveredContact = await readPairwiseContactRecord(userFReloaded.page,
+    interruptedPair.rows[0].user_a === userFReloaded.userId
+      ? interruptedPair.rows[0].user_b_surrogate_for_a
+      : interruptedPair.rows[0].user_a_surrogate_for_b);
+  assert.ok(interruptedRecoveredContact,
+    "A second invitation must restore the local contact after the page was interrupted before the first redemption response.");
+  assert.equal(await readPairwiseContactCount(userFReloaded.page), 1);
+  const interruptedInboxAfterRetry = await db.query(
+    "select count(*)::int as count from private.pairwise_inbox_messages where (sender_id=$1::uuid and recipient_id=$2::uuid) or (sender_id=$2::uuid and recipient_id=$1::uuid)",
+    [userE.userId, userF.userId]
+  );
+  assert.ok(interruptedInboxAfterRetry.rows[0].count >= 1,
+    "Recovery after page interruption must send the normal encrypted contact-link message.");
+  await screenshot(userFReloaded.page, "recovery-03-page-interruption-restored-local-contact");
+  console.log("PASS: after closing the page between server commit and response, reopening and redeeming a second invitation restored the local contact and sent the normal encrypted link message.");
   console.log("ALL TWO-USER VOICELINK INVITATION, DELETION, RE-INVITATION, REPEAT-INVITATION AND CALL E2E CHECKS PASSED.");
 } catch (error) {
   await dumpFailure(pages, pageErrors, rtpSnapshots);
