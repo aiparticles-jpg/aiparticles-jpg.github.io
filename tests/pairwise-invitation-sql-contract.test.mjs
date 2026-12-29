@@ -3,12 +3,13 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = path => readFile(new URL("../" + path, import.meta.url), "utf8");
-const [schema, verify, createEdge, redeemEdge, submitEdge] = await Promise.all([
+const [schema, verify, createEdge, redeemEdge, submitEdge, permissionEdge] = await Promise.all([
   read("supabase/schema.sql"),
   read("supabase/verify-schema.sql"),
   read("supabase/functions/create-pairwise-invitation/index.ts"),
   read("supabase/functions/redeem-pairwise-invitation/index.ts"),
-  read("supabase/functions/submit-pairwise-message/index.ts")
+  read("supabase/functions/submit-pairwise-message/index.ts"),
+  read("supabase/functions/create-permission/index.ts")
 ]);
 
 const functionBlock = name => {
@@ -74,11 +75,13 @@ test("push permission is signed by Supabase and attached to the original submitt
   assert.match(submit, /push_permission_ciphertext/);
   assert.match(submit, /v_existing\.payload is distinct from p_payload/);
   assert.doesNotMatch(submit, /update private\.pairwise_inbox_messages/);
-  assert.match(submitEdge, /extractVerifiedEncryptedPushTarget/);
-  assert.match(submitEdge, /signPairwisePushPermission/);
-  assert.match(submitEdge, /resolve_pairwise_push_permission_target_v1/);
+  assert.doesNotMatch(submitEdge, /extractVerifiedEncryptedPushTarget|signPairwisePushPermission/);
+  assert.match(permissionEdge, /verifyTarget/);
+  assert.match(permissionEdge, /signPairwisePushPermission/);
+  assert.match(permissionEdge, /resolve_pairwise_push_permission_target_v1/);
   assert.match(submitEdge, /push_permission_ciphertext/);
-  assert.match(redeemEdge, /signPairwisePushPermission/);
+  assert.doesNotMatch(redeemEdge, /signPairwisePushPermission/);
+  assert.match(redeemEdge, /functions\/v1\/create-permission/);
   assert.match(redeemEdge, /creator_public_key:redeemedPayload\.creator_public_key/);
   assert.match(redeemEdge, /row\.invitation_payload/);
 });
