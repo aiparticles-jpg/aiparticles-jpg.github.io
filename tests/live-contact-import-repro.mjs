@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import { readFile } from "node:fs/promises";
 
-const baseURL = process.env.VOICELINK_BASE_URL || "https://127.0.0.1:4173/";
+const baseURL = process.env.VOICELINK_BASE_URL || "https://aiparticles-jpg.github.io/";
+const baselineInvitationFlow = await readFile(new URL("../js/pairwise-invitation-flow-v2.mjs", import.meta.url), "utf8");
 const timeout = 45000;
 const browser = await chromium.launch({ headless: true });
 const events = [];
@@ -69,6 +71,10 @@ try {
   const recipient = await recipientContext.newPage();
 
   for (const [label, page] of [["creator", creator], ["recipient", recipient]]) {
+    // Run the original pre-fix invitation resolver while keeping the real deployed
+    // app shell, Supabase Auth, Edge Functions, and IndexedDB implementation.
+    await page.route("**/js/pairwise-invitation-flow-v2.mjs*", route =>
+      route.fulfill({ status: 200, contentType: "text/javascript; charset=utf-8", body: baselineInvitationFlow }));
     page.on("pageerror", error => record(label, { type: "pageerror", message: error.message }));
     page.on("console", message => { if (message.type() === "error") record(label, { type: "console", message: message.text() }); });
     page.on("response", async response => {
