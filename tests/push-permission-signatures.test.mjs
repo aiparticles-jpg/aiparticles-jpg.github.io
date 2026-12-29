@@ -51,7 +51,7 @@ test("Render rejects a permission when the sender UUID changes",()=>{
 test("Render rejects a modified push target when the Supabase permission signature no longer matches",()=>{
  const encryptedPushTarget=makeEncryptedPushTarget();
  const permission=makePermission(encryptedPushTarget);
- const payload=JSON.parse(Buffer.from(permission.split(".")[1],"base64url").toString("utf8"));
+ const payload=JSON.parse(Buffer.from(permission.split(".")[2],"base64url").toString("utf8"));
  const parts=payload.encrypted_push_target.split(".");
  parts[2]=(parts[2][0]==="A"?"B":"A")+parts[2].slice(1);
  payload.encrypted_push_target=parts.join(".");
