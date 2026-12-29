@@ -109,7 +109,7 @@ const existingPairWithoutLocalContactSupabase = { functions: { invoke: async (na
     creator_public_key: "C".repeat(342) }, error: null };
 } } };
 const recovered = await resolveRedeemedPairwiseContact(
-  existingPairWithoutLocalContactSupabase, invitation, "Recovered contact", [], null
+  existingPairWithoutLocalContactSupabase, invitation, "Recovered contact", [], "fedcba9876543210"
 );
 assert.equal(recovered.contact_surrogate, "fedcba9876543210");
 assert.deepEqual(recovered.invitation_hashes, [await hashPairwiseInvitationId(invitation.invitation_id)]);
@@ -118,7 +118,7 @@ assert.equal(recovered.current_outgoing_secret, invitation.invitation_id);
 assert.deepEqual(recovered.peer_proposed_keys, [invitation.invitation_id]);
 assert.equal(recovered.peer_rsa_public_key, "C".repeat(342));
 assert.equal(recovered.outgoing_rotation_required, true);
-assert.equal(recovered.pair_created, undefined);
+assert.equal(recovered.pair_created, false);
 assert.equal(recovered.permission_ciphertext, undefined);
 assert.equal(recovered.display_name, "Recovered contact");
 assert.equal(existingPairWithoutLocalContactCalls.length, 2);
