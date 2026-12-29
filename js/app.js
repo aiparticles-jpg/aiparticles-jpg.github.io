@@ -1754,6 +1754,7 @@ async function importContactFromInput(){
   const invitation=currentPairwiseInvitation||extractPairwiseInvitationFromText(els.contactPackage.value);
   if(!invitation)throw Error("invitation_link_not_found");
   const name=els.contactName.value.trim();
+  if(!matchingPairwiseContact&&!invitationHashAlreadyKnown)void requestPushPermissionForAction("add_contact");
   const contacts=await getLocalPairwiseContacts();
   const invitationHash=await hashPairwiseInvitationId(invitation.invitation_id);
   const existingByInvitation=contacts.find(contact=>
@@ -1768,7 +1769,6 @@ async function importContactFromInput(){
    const existingByPair=contacts.find(contact=>contact?.contact_surrogate===previewSurrogate)||null;
    if(!existingByPair)throw Error("pairwise_existing_contact_local_state_missing");
    await redeemExistingPairwiseInvitation(getSupabaseClient(),invitation,existingByPair);
-   await requestPushPermissionForAction("accept_invitation");
    const refreshed=await appendPairwiseInvitationHash(existingByPair.contact_surrogate,invitationHash);
    await openExistingPairwiseContact(refreshed||existingByPair);
    return;
@@ -1779,7 +1779,6 @@ async function importContactFromInput(){
    pendingRedeemedPairwiseContact=contact;
    if(contact.pair_created!==false)await saveIssuedPairwiseInvitation(invitation.invitation_id);
   }
-  await requestPushPermissionForAction("accept_invitation");
   const latestContacts=await getLocalPairwiseContacts();
   const localMatches=latestContacts.filter(item=>item?.contact_surrogate===contact.contact_surrogate);
   if(localMatches.length>1)throw Error("duplicate_local_pairwise_contact");

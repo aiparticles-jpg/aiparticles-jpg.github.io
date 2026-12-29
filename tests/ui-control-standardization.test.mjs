@@ -108,10 +108,10 @@ test("TCP audio unavailable is a status indicator, not a disabled secondary butt
   assert.doesNotMatch(html, /<button id="tcp-fallback"/);
 });
 
-test("connect and startup reload use the shared primary action style", async () => {
+test("connect uses the shared primary action style and startup failure is a passive error panel", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   assert.match(html, /<button id="connect" class="button button-primary"/);
-  assert.match(html, /<button id="startup-reload" class="button button-primary"/);
+  assert.doesNotMatch(html, /id="startup-reload"/, "startup failure panel intentionally has no reload action");
 });
 
 test("call controls distinguish toggles from one-shot actions", async () => {

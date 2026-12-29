@@ -488,7 +488,8 @@ test("media stats include the measured local microphone signal when audio diagno
   const pc = {
     iceConnectionState: "connected",
     connectionState: "connected",
-    getStats: async () => new Map()
+    getStats: async () => new Map(),
+    close() {}
   };
   audio.pc = pc;
   audio.signalMonitors.set("local-mic", {});

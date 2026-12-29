@@ -54,7 +54,7 @@ assert.ok(validation.includes('if(!invitation){')&&validation.includes('clearInl
 assert.ok(html.includes("Это ваше собственное приглашение, и оно ещё действует. Его может принять только другой пользователь."),"own invitation screen must state that only another user can accept the owner's invitation");
 assert.ok(!html.includes("Вы создали эту ссылку. Другой пользователь может принять приглашение"),"remove duplicate explanatory text from own invitation screen");
 
-assert.ok(app.includes('?"Ссылка скопирована."'),"automatic copy confirmation must use the unified link-copied wording");
+assert.ok(app.includes('setInlineStatus(els.invitationScreenStatus,"Ссылка скопирована.")'),"automatic copy confirmation must use the unified link-copied wording");
 const invitationScreen=html.slice(html.indexOf('id="invitation-screen"'),html.indexOf('id="own-invitation-screen"'));
 assert.ok(invitationScreen.indexOf('class="invite-url-row"')<invitationScreen.indexOf('id="invitation-screen-status"'),"copy success and error status must follow the invitation URL field");
 assert.ok(invitationScreen.indexOf('id="invitation-screen-status"')<invitationScreen.indexOf('id="share-invite"'),"invitation status must appear before the share button");

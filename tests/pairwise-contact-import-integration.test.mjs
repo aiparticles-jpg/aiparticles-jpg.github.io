@@ -281,6 +281,8 @@ function makeImportContext({ contacts, latestContacts = contacts, redeemedContac
     pairwiseNameConflict: false,
     contact: null,
     currentPairwiseInvitation: invitation,
+    matchingPairwiseContact: contacts.find(contact => contact.contact_surrogate === previewSurrogate) || null,
+    invitationHashAlreadyKnown: contacts.some(contact => Array.isArray(contact.invitation_hashes) && contact.invitation_hashes.includes(createHash("sha256").update(invitation.invitation_id).digest("hex"))),
     pendingRedeemedPairwiseContact: null,
     els: { contactName: { value: name }, responseDisplayName: { value: "" }, contactPackage: { value: "https://example.test/#invitation=payload" }, qrStatus: {},
       contactList: { querySelectorAll: () => [{ dataset: { peer: ui.refreshedPeer } }] } },
@@ -384,7 +386,7 @@ test("actual app rejects a pair that appears locally between redemption and pers
   assert.equal(ui.openedPeer, "pairwise:racing-surrogate");
   assert.equal(ui.closedAdd, true);
   assert.equal(ui.status, "");
-  assert.deepEqual(ui.pushActions || [], []);
+  assert.deepEqual(ui.pushActions || [], ["add_contact"]);
   assert.deepEqual(ui.savedInvitations || [], []);
   assert.equal(ui.appendedFingerprint.hash, "f".repeat(64));
 });
@@ -542,7 +544,7 @@ test("issued invitation local contact name is stored and applied when the peer l
   assert.match(resolver, /display_name: match\.invitation\.local_contact_name/);
   assert.match(runtime, /invitationIdToDelete: message\.type === "PAIRWISE_CONTACT_LINKED"/);
   assert.match(runtime, /local-store\.js\?v=95/);
-  assert.match(app, /sharedworker-inbox-entry\.js\?v=1/);
+  assert.match(app, /sharedworker-inbox-entry\.js\?v=2/);
   assert.match(app, /dedicatedworker-inbox-runtime\.js\?v=1/);
   assert.match(app, /pairwise-invitation-flow-v2\.mjs\?v=30/);
 });
