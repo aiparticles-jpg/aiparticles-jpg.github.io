@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { validatePairwiseContactLinkedMessage } from "../js/pairwise-unlinked-contact-v2.mjs";
 import { decodePairwiseInvitationInput } from "../js/pairwise-invitation-flow-v2.mjs";
 import { runPairwiseContactImportStep } from "../js/pairwise-contact-import-diagnostics.mjs";
+import { runPairwiseContactImportStep } from "../js/pairwise-contact-import-diagnostics.mjs";
 
 const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
 
@@ -511,6 +512,7 @@ test("actual app save helper persists the invitation fingerprint even when redem
 test("failed local contact persistence never sends PAIRWISE_CONTACT_LINKED", async () => {
   let sent = false;
   const context = {
+    runPairwiseContactImportStep,
     contact: { contact_surrogate: "a".repeat(16) },
     hashPairwiseInvitationId: async invitationId => createHash("sha256").update(invitationId).digest("hex"),
     savePairwiseContact: async () => { throw new Error("local_save_failed"); },
