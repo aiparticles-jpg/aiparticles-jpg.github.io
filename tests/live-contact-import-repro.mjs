@@ -182,7 +182,7 @@ try {
         const response = await route.fetch();
         const source = await response.text();
         const patched = source.replace(
-          /export async function loginOneSignalUser\\(userId\\) \\{[\\s\\S]*?\\n\\}/,
+          /export async function loginOneSignalUser\(userId\) \{[\s\S]*?\n\}/,
           "export async function loginOneSignalUser(userId) { return true; }"
         );
         if (patched === source) throw new Error("Could not isolate OneSignal refresh-user call.");
