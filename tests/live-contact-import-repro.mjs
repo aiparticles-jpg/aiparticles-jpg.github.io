@@ -23,11 +23,26 @@ async function createInvitation(page, name) {
 async function acceptInvitation(page, url, name) {
   await page.goto(url, { waitUntil: "domcontentloaded" });
   await ready(page);
-  await page.waitForFunction(() => {
-    const add = document.querySelector("#add-contact-screen");
-    const entryError = document.querySelector("#contact-package-status");
-    return (add && !add.classList.contains("hidden")) || (entryError && entryError.textContent.trim());
-  }, null, { timeout });
+  try {
+    await page.waitForFunction(() => {
+      const add = document.querySelector("#add-contact-screen");
+      const entryError = document.querySelector("#contact-package-status");
+      return (add && !add.classList.contains("hidden")) || (entryError && entryError.textContent.trim());
+    }, null, { timeout });
+  } catch (error) {
+    const state = await page.evaluate(() => ({
+      url: location.href,
+      booted: document.documentElement.dataset.voicelinkBooted,
+      title: document.title,
+      addScreenClass: document.querySelector("#add-contact-screen")?.className,
+      entryScreenClass: document.querySelector("#add-by-invitation-screen")?.className,
+      packageValue: document.querySelector("#contact-package")?.value,
+      packageError: document.querySelector("#contact-package-status")?.textContent,
+      qrStatus: document.querySelector("#qr-status")?.textContent,
+      startupFailure: document.querySelector("#vl-startup-failure")?.innerText
+    }));
+    throw new Error("Invitation acceptance did not reach the name stage: " + JSON.stringify({ state, events }) + "; " + error.message);
+  }
   const addScreen = page.locator("#add-contact-screen");
   if (await addScreen.isVisible()) {
     await page.locator("#contact-name").fill(name);
