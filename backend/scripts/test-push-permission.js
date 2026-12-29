@@ -17,7 +17,7 @@ function makePermission(encryptedPushTarget){
  const payload={v:2,encrypted_push_target:encryptedPushTarget,sender_surrogate_for_recipient:"0123456789abcdef"};
  const encoded=JSON.stringify(payload);
  const signature=crypto.sign(null,Buffer.from("voicelink:push-permission:v2:"+senderId+":"+encoded,"utf8"),supabase.privateKey);
- return "v2."+Buffer.from(encoded).toString("base64url")+"."+signature.toString("base64url");
+ return "v2.push_permission."+Buffer.from(encoded).toString("base64url")+"."+signature.toString("base64url");
 }
 const now=Date.now(),permission=makePermission(makeEncryptedPushTarget());
 const request={v:2,user_id:senderId,timestamp:now,event:"new_message",call_id:"44444444-4444-4444-8444-444444444444",permission,expires_at:now+30000};
@@ -27,6 +27,9 @@ assert.equal(event.sender_surrogate,"0123456789abcdef");
 assert.equal(event.user_id,senderId);
 assert.equal(Object.hasOwn(event,"permission"),false);
 assert.equal(validatePushPermissionRequest({...request,user_id:"55555555-5555-4555-8555-555555555555"},now,
+ supabase.publicKey.export({type:"spki",format:"pem"}),aesKeyHex),null);
+const wrongType=permission.replace("v2.push_permission.","v2.other_permission.");
+assert.equal(validatePushPermissionRequest({...request,permission:wrongType},now,
  supabase.publicKey.export({type:"spki",format:"pem"}),aesKeyHex),null);
 const badPermission=permission.slice(0,-1)+(permission.endsWith("A")?"B":"A");
 assert.equal(validatePushPermissionRequest({...request,permission:badPermission},now,

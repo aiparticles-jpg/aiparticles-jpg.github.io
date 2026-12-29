@@ -461,7 +461,142 @@ begin
   if p_payload ? 'push_permission_ciphertext' and
     (jsonb_typeof(p_payload->'push_permission_ciphertext') <> 'string'
      or length(p_payload->>'push_permission_ciphertext') not between 92 and 8192
-     or (p_payload->>'push_permission_ciphertext') !~ '^v2[.][A-Za-z0-9_-]+[.][A-Za-z0-9_-]{86}$') then
+     or (p_payload->>'push_permission_ciphertext') !~ '^v2[.]push_permission[.][A-Za-z0-9_-]+[.][A-Za-z0-9_-]{86}) then
+    raise exception 'invalid_pairwise_push_permission' using errcode = '22023';
+  end if;
+  select
+    case when p.user_a = v_sender_id then p.user_b else p.user_a end as peer_id,
+    case when p.user_a = v_sender_id then p.user_a_surrogate_for_b else p.user_b_surrogate_for_a end as sender_surrogate
+  into v_pair
+  from private.pairwise_contacts p
+  where (p.user_a = v_sender_id and p.user_b_surrogate_for_a = p_contact_surrogate)
+     or (p.user_b = v_sender_id and p.user_a_surrogate_for_b = p_contact_surrogate)
+  for update;
+  if not found then
+    v_message_id := nextval(pg_catalog.pg_get_serial_sequence('private.pairwise_inbox_messages', 'message_id'));
+    v_inbox_seq := floor(random() * 16777216)::bigint;
+    v_created_at := clock_timestamp();
+    return query select v_message_id, v_inbox_seq, v_created_at;
+    return;
+  end if;
+  if v_pair.sender_surrogate is null or v_pair.sender_surrogate !~ '^[0-9a-f]{16}$' then
+    raise exception 'invalid_pairwise_sender_surrogate' using errcode = '22023';
+  end if;
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(v_sender_id::text || '|' || v_pair.peer_id::text, 0)
+  );
+  select m.message_id, m.inbox_seq, m.created_at, m.payload into v_existing
+  from private.pairwise_inbox_messages m
+  where m.sender_id = v_sender_id and m.recipient_id = v_pair.peer_id
+    and m.sender_seq = p_sender_seq for update;
+  if found then
+    if v_existing.payload is distinct from p_payload then
+      raise exception 'pairwise_message_idempotency_conflict' using errcode = '23505';
+    end if;
+    return query select v_existing.message_id, v_existing.inbox_seq, v_existing.created_at;
+    return;
+  end if;
+  if not exists (
+    select 1 from private.pairwise_sender_counters c
+    where c.sender_id = v_sender_id and c.recipient_id = v_pair.peer_id
+  ) and p_sender_seq > 16777215 then
+    raise exception 'invalid_initial_sender_sequence' using errcode = '22023';
+  end if;
+  insert into private.pairwise_sender_counters as counters(sender_id, recipient_id, last_sender_seq)
+  values(v_sender_id, v_pair.peer_id, p_sender_seq)
+  on conflict(sender_id, recipient_id) do update
+    set last_sender_seq = excluded.last_sender_seq
+    where counters.last_sender_seq < 9223372036854775807
+      and excluded.last_sender_seq = counters.last_sender_seq + 1
+  returning last_sender_seq into v_counter;
+  if v_counter is null then raise exception 'pairwise_sender_sequence_gap' using errcode = '22023'; end if;
+  v_random := extensions.gen_random_bytes(3);
+  v_initial_inbox_seq := get_byte(v_random, 0)::bigint * 65536
+    + get_byte(v_random, 1)::bigint * 256
+    + get_byte(v_random, 2)::bigint;
+  insert into private.pairwise_inbox_counters as counters(recipient_id, last_inbox_seq)
+  values(v_pair.peer_id, v_initial_inbox_seq)
+  on conflict(recipient_id) do update set last_inbox_seq = counters.last_inbox_seq + 1
+  returning last_inbox_seq into v_inbox_seq;
+  insert into private.pairwise_inbox_messages as inbox(
+    sender_id, recipient_id, sender_seq, inbox_seq, payload, created_at
+  ) values(v_sender_id, v_pair.peer_id, p_sender_seq, v_inbox_seq, p_payload, clock_timestamp())
+  returning inbox.message_id, inbox.created_at into v_message_id, v_created_at;
+  return query select v_message_id, v_inbox_seq, v_created_at;
+end;
+$function$;
+
+create or replace function private.broadcast_pairwise_inbox_message_v1()
+returns trigger
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_sender_surrogate text;
+begin
+  select case
+    when p.user_a = new.sender_id then p.user_a_surrogate_for_b
+    else p.user_b_surrogate_for_a
+  end
+  into v_sender_surrogate
+  from private.pairwise_contacts p
+  where p.user_a = least(new.sender_id, new.recipient_id)
+    and p.user_b = greatest(new.sender_id, new.recipient_id);
+  if v_sender_surrogate is null then
+    raise exception 'pairwise_broadcast_contact_missing' using errcode = 'P0002';
+  end if;
+  perform realtime.send(
+    jsonb_build_object('record', jsonb_build_object(
+      'message_id', new.message_id,
+      'inbox_seq', new.inbox_seq,
+      'sender_surrogate', v_sender_surrogate,
+      'sender_seq', new.sender_seq,
+      'payload', new.payload,
+      'created_at', new.created_at
+    )),
+    'INSERT', 'inbox:' || new.recipient_id::text, true
+  );
+  return new;
+end;
+$function$;
+
+create trigger pairwise_inbox_messages_broadcast_insert
+after insert on private.pairwise_inbox_messages
+for each row execute function private.broadcast_pairwise_inbox_message_v1();
+
+-- Match the live function grants. private schema itself remains inaccessible to API roles.
+revoke all on function private.broadcast_pairwise_inbox_message_v1() from public, anon, authenticated, service_role;
+revoke all on function private.resolve_pairwise_contact_v1(uuid, text) from public, anon, authenticated, service_role;
+-- Internal helper: callable only by its owner inside SECURITY DEFINER routines.
+
+revoke all on function public.create_pairwise_invitation_with_payload_v1(uuid, text, jsonb) from public, anon, authenticated, service_role;
+grant execute on function public.create_pairwise_invitation_with_payload_v1(uuid, text, jsonb) to service_role;
+
+revoke all on function public.inspect_pairwise_invitation_for_service_v1(text, uuid) from public, anon, authenticated, service_role;
+grant execute on function public.inspect_pairwise_invitation_for_service_v1(text, uuid) to service_role;
+
+revoke all on function public.revoke_pairwise_invitation_for_service_v1(text, uuid) from public, anon, authenticated, service_role;
+grant execute on function public.revoke_pairwise_invitation_for_service_v1(text, uuid) to service_role;
+
+revoke all on function public.get_pairwise_invitation_payload_for_service_v1(text, uuid) from public, anon, authenticated, service_role;
+grant execute on function public.get_pairwise_invitation_payload_for_service_v1(text, uuid) to service_role;
+
+revoke all on function public.redeem_pairwise_invitation_for_service_v2(text, uuid) from public, anon, authenticated, service_role;
+grant execute on function public.redeem_pairwise_invitation_for_service_v2(text, uuid) to service_role;
+
+revoke all on function public.resolve_pairwise_push_permission_target_v1(uuid, text) from public, anon, authenticated, service_role;
+grant execute on function public.resolve_pairwise_push_permission_target_v1(uuid, text) to service_role;
+
+revoke all on function public.fetch_pairwise_inbox_v1(bigint, integer) from public, anon, authenticated, service_role;
+grant execute on function public.fetch_pairwise_inbox_v1(bigint, integer) to authenticated;
+
+revoke all on function public.delete_pairwise_contact_v1(text) from public, anon, authenticated, service_role;
+grant execute on function public.delete_pairwise_contact_v1(text) to authenticated;
+
+revoke all on function public.submit_pairwise_message_v1(text, bigint, jsonb) from public, anon, authenticated, service_role;
+grant execute on function public.submit_pairwise_message_v1(text, bigint, jsonb) to authenticated;
+) then
     raise exception 'invalid_pairwise_push_permission' using errcode = '22023';
   end if;
   select

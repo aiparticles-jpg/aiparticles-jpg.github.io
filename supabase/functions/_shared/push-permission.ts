@@ -27,5 +27,5 @@ export async function signPairwisePushPermission(encryptedPushTarget: string,sen
   const key=await crypto.subtle.importKey("pkcs8",pemBytes(privatePem),{name:"Ed25519"},false,["sign"]);
   const signed=new TextEncoder().encode(PERMISSION_DOMAIN+allowedSenderUserId.toLowerCase()+":"+encoded);
   const signature=new Uint8Array(await crypto.subtle.sign({name:"Ed25519"},key,asArrayBuffer(signed)));
-  return "v2."+encodeB64Url(new TextEncoder().encode(encoded))+"."+encodeB64Url(signature);
+  return "v2.push_permission."+encodeB64Url(new TextEncoder().encode(encoded))+"."+encodeB64Url(signature);
 }

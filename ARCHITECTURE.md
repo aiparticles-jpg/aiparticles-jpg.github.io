@@ -109,7 +109,7 @@ The invitation flow has two distinct server operations: a non-consuming preview 
 **Implementation status (existing pair):** the existing `redeem_pairwise_invitation_for_service_v2()` now reuses the locked pair row and its existing directional surrogates when the pair already exists. It deletes only the invitation being redeemed and returns the existing pair data with `pair_created = false`; it does not update the pair row. When no pair exists, the same function creates the pair and consumes the invitation. This is the same standard redemption mechanism in both cases; no new SQL function is added.
 4. **How the push permission is created:** after the RPC succeeds, the Edge Function constructs the directional permission using the already-verified unsigned `encrypted_push_target` from the stored invitation payload. It obtains B's UUID from verified Auth and uses `redeemer_surrogate_for_owner`, returned by the atomic redemption RPC, as B's surrogate in A's contact list. It calls the shared permission-signing helper, which signs with Supabase's `PUSH_PERMISSION_SIGNING_PRIVATE_KEY`. The permission is issued by Supabase only when the RPC created a new pair (`pair_created = true`); an existing pair receives no new push permission. The client does not supply or choose the permission contents. The Edge Function returns the signed permission blob and the `creator_public_key` read from the payload returned by the atomic redemption RPC, alongside B's contact surrogate and pair metadata.
 
-   The signed JSON payload has exactly these fields:
+   The external signed permission token is `v2.push_permission.BASE64URL(JSON).BASE64URL(ED25519_SIGNATURE)`. `v2` is the token format version and `push_permission` is the permission type. Render must reject unknown permission types before decoding the JSON. The JSON payload has exactly these fields:
 
    ```json
    {
@@ -121,9 +121,9 @@ The invitation flow has two distinct server operations: a non-consuming preview 
 
    The sender UUID is deliberately not duplicated in the JSON. It is bound to the signature as an external signed context:
    ```text
-   voicelink:push-permission:v2:<sender_user_id>:<exact JSON text>
+   voicelink:push-permission:v2:<allowed_sender_user_id>:<exact JSON text>
    ```
-   During redemption, the allowed-sender UUID is B's UUID obtained by Supabase from B's authenticated session. During a permission issued by the message-submit function, it is the recipient's UUID resolved by Supabase for that pair. Render takes the allowed-sender UUID from the required `user_id` field in the `/v2/push` request and verifies the signature over that UUID plus the exact JSON text. It does not check the value against Supabase Auth and does not contact Supabase. Changing the request UUID invalidates the signature.
+   During redemption, the allowed-sender UUID is B's UUID obtained by Supabase from B's authenticated session. During a permission issued by the message-submit function, it is the recipient's UUID resolved by Supabase for that pair. Render takes the allowed-sender UUID from the required `user_id` field in the `/v2/push` request and verifies the signature over that UUID plus the exact JSON text. It does not check the value against Supabase Auth and does not contact Supabase. Changing the request UUID invalidates the signature. The token type is also cryptographically domain-separated: the Push permission uses the dedicated `voicelink:push-permission:v2:` signing domain; other permission types must use their own dedicated signing domains and validators.
 
    `sender_surrogate_for_recipient` is B's local contact surrogate as A knows B. During invitation redemption it is the existing `redeemer_surrogate_for_owner` result. During message submission it is returned with the recipient UUID by `resolve_pairwise_push_permission_target_v1`. Render includes the surrogate in push target data so the target owner can resolve the allowed sender locally.
    - `encrypted_push_target` is only the encrypted Subscription ID. It contains no owner UUID; the Render signature that was verified before this value was stored is not carried into the permission.

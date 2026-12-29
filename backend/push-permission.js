@@ -46,10 +46,10 @@ function validatePushPermissionRequest(body, now, permissionPublicKey, aesKeyHex
        body.sender_name.trim() !== body.sender_name || /[\u0000-\u001f\u007f]/.test(body.sender_name))) return null;
   try {
     const parts = body.permission.split(".");
-    if (parts.length !== 3 || parts[0] !== "v2") return null;
-    const payloadText = decodeBase64Url(parts[1]).toString("utf8");
+    if (parts.length !== 4 || parts[0] !== "v2" || parts[1] !== "push_permission") return null;
+    const payloadText = decodeBase64Url(parts[2]).toString("utf8");
     const payload = JSON.parse(payloadText);
-    const signature = decodeBase64Url(parts[2]);
+    const signature = decodeBase64Url(parts[3]);
     if (JSON.stringify(payload) !== payloadText || signature.length !== 64 ||
         !crypto.verify(null, Buffer.from(PERMISSION_DOMAIN + body.user_id.toLowerCase() + ":" + payloadText, "utf8"), permissionPublicKey, signature)) return null;
     const expected = ["encrypted_push_target","sender_surrogate_for_recipient","v"];
