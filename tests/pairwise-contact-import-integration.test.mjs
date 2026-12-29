@@ -508,7 +508,7 @@ test("contact import screen exposes the agreed controls and wires real input/but
 
   assert.ok(app.includes('els.contactName.addEventListener("input",()=>{void refreshContactNameState()});'));
   assert.ok(app.includes('els.importContact.addEventListener("click",()=>{void importContactFromInput()});'));
-  assert.ok(app.includes('await requestPushPermissionForAction("add_contact");'));
+  assert.ok(app.includes('void requestPushPermissionForAction("add_contact");'));
   assert.ok(app.includes("els.importContact.disabled=importingContact||!hasInvitation||pairwiseNameConflict"));
 });
 

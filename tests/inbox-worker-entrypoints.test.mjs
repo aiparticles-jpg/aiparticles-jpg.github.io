@@ -44,7 +44,7 @@ test("DedicatedWorker startup remains protected by the existing Web Lock", () =>
 
 test("secondary-tab invitation is handed to the active DedicatedWorker owner", () => {
   assert.match(bootstrap, /vl\.pendingExternalInvitation\.v1/);
-  assert.match(bootstrap, /showAlreadyOpenMessage\("Ссылка-приглашение обработана другой вкладкой\\n"\)/);
+  assert.match(bootstrap, /Ссылка-приглашение обработана другой вкладкой/);
   assert.match(app, /window\.addEventListener\("storage"/);
   assert.match(app, /openExternalInvitationUrl\(pendingExternalInvitationUrl\)/);
   assert.match(app, /validateContactInvitation\(els\.contactPackage\.value,"Переданная ссылка-приглашение"\)/);

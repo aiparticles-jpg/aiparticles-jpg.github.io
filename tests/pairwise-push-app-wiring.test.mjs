@@ -162,7 +162,7 @@ test("push opt-in stays user initiated while Render credential registration runs
  assert.match(app,/void requestPushPermissionForAction\("add_contact"\);/);
  assert.match(app,/els\.importContact\.addEventListener\("click",\(\)=>\{void importContactFromInput\(\)\}\)/);
  assert.doesNotMatch(app,/update_contact|keepExistingName/);
- assert.match(app,/els\.addContactFab\.addEventListener\(\"click\",\(\)=>\{void requestPushPermissionForAction\(\"open_add_contact\"\);openMoreContactsScreen\(\)\}\)/);
+ assert.match(app,/els\.addContactFab\.addEventListener\(\"click\",\(\)=>\{void requestPushPermissionForAction\(\"open_more_contacts\"\);openMoreContactsScreen\(\)\}\)/);
 });
 
 test("diagnostics are enabled by default on a clean install and respect an explicit saved preference",()=>{
@@ -209,7 +209,7 @@ test("push opt-in stays user initiated while Render credential registration runs
  assert.match(app,/void requestPushPermissionForAction\("add_contact"\);/);
  assert.match(app,/els\.importContact\.addEventListener\("click",\(\)=>\{void importContactFromInput\(\)\}\)/);
  assert.doesNotMatch(app,/update_contact|keepExistingName/);
- assert.match(app,/els\.addContactFab\.addEventListener\(\"click\",\(\)=>\{void requestPushPermissionForAction\(\"open_add_contact\"\);openMoreContactsScreen\(\)\}\)/);
+ assert.match(app,/els\.addContactFab\.addEventListener\(\"click\",\(\)=>\{void requestPushPermissionForAction\(\"open_more_contacts\"\);openMoreContactsScreen\(\)\}\)/);
 });
 
 test("diagnostics are enabled by default on a clean install and respect an explicit saved preference",()=>{
