@@ -46,6 +46,7 @@ try {
     const saved = await store.savePairwiseContact(redeemed);
 
     let submitted = null;
+    const serverPermissionToken = "v2.push_permission." + "A".repeat(44) + "." + "B".repeat(86);
     const transport = {
       rpc: async (name, args) => {
         if (name !== "submit_pairwise_message_v1") throw new Error("Unexpected RPC: " + name);
@@ -54,6 +55,12 @@ try {
           message_id: "integration-message-1", inbox_seq: "1",
           created_at: "2026-12-25T12:00:00.000Z"
         }, error: null };
+      },
+      functions: {
+        invoke: async (name, options) => {
+          if (name !== "create-permission") throw new Error("Unexpected Edge Function: " + name);
+          return { data: { ok: true, permission_ciphertext: serverPermissionToken }, error: null };
+        }
       }
     };
     await client.queueAndSubmitPairwiseMessageV2(
@@ -62,20 +69,21 @@ try {
       "pairwise-contact-linked:" + invitation.invitation_id
     );
     const drain = await client.retryPairwiseOutboxMessagesV2(
-      transport, saved, null, null, () => true
+      transport, saved, async () => "signed-target-for-test", "test-access-token", () => true
     );
     if (!submitted) throw new Error("Outbox did not submit the first link message: " + JSON.stringify(drain));
     const creatorInvitation = (await store.listIssuedPairwiseInvitations())
       .find(item => item.invitation_id === invitation.invitation_id);
     const envelope = submitted?.p_payload;
     const senderSeq = String(submitted?.p_sender_seq);
-    const receivedRotationHeader = await rotation.decryptPairwiseRotationHeaderV2({
+    const rotationItem = envelope?.items?.[0];
+    const receivedRotationHeader = await rotation.decryptPairwiseRotationHeaderV3({
       symmetricKey: invitation.invitation_id,
       localIsCanonicalA: true,
       senderSeq,
-      envelope
+      item: rotationItem
     });
-    const serverPermissionCiphertext = "v2.x." + "A".repeat(86);
+    const permissionItem = envelope?.items?.find(item => item.type === "permissions");
     const receiverSurrogate = "fedcba9876543210";
     const inboxRows = await client.fetchPairwiseInboxV2({
       rpc: async (name, args) => {
@@ -85,13 +93,14 @@ try {
           inbox_seq: "1",
           sender_surrogate: receiverSurrogate,
           sender_seq: senderSeq,
-          payload: { ...envelope, push_permission_ciphertext: serverPermissionCiphertext },
+          payload: envelope,
           created_at: "2026-12-25T12:00:00.000Z"
         }], error: null };
       }
     }, []);
     if (inboxRows.length !== 1) throw new Error("Production Inbox adapter did not return the rotation row.");
     const receivedPayloadKeys = Object.keys(inboxRows[0].payload).sort();
+    const messagePermissions = message.__pairwise_permissions || [];
     const resolverDiagnostics = [];
     const resolvedContact = await resolver.resolveUnlinkedPairwiseContactV2(inboxRows[0], {
       listIssuedPairwiseInvitations: () => store.listIssuedPairwiseInvitations(),
@@ -107,9 +116,12 @@ try {
       initialState,
       drainStatus: drain[0]?.status,
       senderSeq,
-      hasRotation: typeof envelope?.rotation === "string",
+      hasRotation: rotationItem?.type === "rotation",
       receivedPayloadKeys,
-      transportPermissionPreserved: inboxRows[0].push_permission_ciphertext === serverPermissionCiphertext,
+      permissionItemPresent: permissionItem?.type === "permissions",
+      permissionCiphertextPreserved: inboxRows[0].payload.items.find(item => item.type === "permissions")?.data === permissionItem?.data,
+      permissionTokenNotExposed: !JSON.stringify(envelope).includes(serverPermissionToken),
+      messagePermissions,
       contactResolved: resolvedContact.contact_surrogate === receiverSurrogate,
       resolvedRole: resolvedContact.local_is_canonical_a,
       peerRotationKeyPresent: resolvedContact.peer_rsa_public_key === receivedRotationHeader.new_public_key,
@@ -133,8 +145,13 @@ try {
   assert.equal(result.drainStatus, "sent");
   assert.ok(Number(result.senderSeq) >= 0);
   assert.equal(result.hasRotation, true);
-  assert.deepEqual(result.receivedPayloadKeys, ["data", "push_permission_ciphertext", "rotation", "v"]);
-  assert.equal(result.transportPermissionPreserved, true);
+  assert.deepEqual(result.receivedPayloadKeys, ["items", "v"]);
+  assert.equal(result.permissionItemPresent, true);
+  assert.equal(result.permissionCiphertextPreserved, true);
+  assert.equal(result.permissionTokenNotExposed, true);
+  assert.deepEqual(result.messagePermissions, [{
+    type: "push_permission", token: "v2.push_permission." + "A".repeat(44) + "." + "B".repeat(86)
+  }]);
   assert.equal(result.contactResolved, true);
   assert.equal(result.resolvedRole, true);
   assert.equal(result.peerRotationKeyPresent, true);
