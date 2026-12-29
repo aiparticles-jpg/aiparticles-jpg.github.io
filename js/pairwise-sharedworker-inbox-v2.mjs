@@ -76,20 +76,22 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
     try { innerSeq = sequence(message.seq, false); }
     catch { await quarantine("invalid_internal_message_sequence"); return false; }
     if (deps.isContactBlocked?.(contact.contact_surrogate)) return false;
-    // Realtime INSERT carries the optional permission inside payload; Inbox
-    // recovery normalizes it onto the row. Accept both representations so
-    // the Realtime-first path does not silently discard directional permission.
-    const pushPermission = row.push_permission_ciphertext ?? row.payload?.push_permission_ciphertext;
-    if (typeof pushPermission === "string" && typeof deps.handlePushPermission === "function") {
-      await deps.handlePushPermission({
-        contact,
-        row: pushPermission === row.push_permission_ciphertext
-          ? row : { ...row, push_permission_ciphertext: pushPermission },
-        message
-      });
+    const permissions = Array.isArray(message.__pairwise_permissions) ? message.__pairwise_permissions : [];
+    if (permissions.length && typeof deps.handlePushPermission === "function") {
+      for (const permission of permissions) {
+        if (permission?.type !== "push_permission" || typeof permission.token !== "string") {
+          await quarantine("invalid_pairwise_permission");
+          return false;
+        }
+        await deps.handlePushPermission({
+          contact,
+          row: { ...row, push_permission_ciphertext: permission.token },
+          message
+        });
+      }
       diagnostic("push_permission_received", {
-        inbox_seq: inboxSeq,
-        contact_surrogate: contact.contact_surrogate
+        inbox_seq: inboxSeq, contact_surrogate: contact.contact_surrogate,
+        permission_count: permissions.length
       });
     }
     if (message.type === "text") {
