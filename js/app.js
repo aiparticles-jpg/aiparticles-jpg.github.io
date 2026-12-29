@@ -13,7 +13,7 @@ import { normalizePairwiseContactName, resolvePairwiseContactNameState, hasPairw
 import { acquirePairwiseCallTabLock } from "./pairwise-call-lock-v2.mjs?v=3";
 import { createPairwiseOutgoingCallState, isRestorableIncomingCallState } from "./pairwise-call-domain-v2.mjs?v=4";
 import { createDiagnosticEventQueue, DIAGNOSTIC_EVENT_QUEUE_LIMIT } from "./diagnostic-event-queue.mjs?v=1";
-import { runPairwiseContactImportStep } from "./pairwise-contact-import-diagnostics.mjs?v=1";
+import { runPairwiseContactImportStep } from "./pairwise-contact-import-diagnostics.mjs?v=2";
 
 const $=id=>document.getElementById(id);
 const els={
@@ -1774,7 +1774,7 @@ async function importContactFromInput(){
    }else await runPairwiseContactImportStep("open_existing_contact",()=>openExistingPairwiseContact(latestExisting),debug);
    return;
   }
-  if(typeof contact.current_outgoing_secret!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(contact.current_outgoing_secret))throw Error("existing_pairwise_contact_not_found_locally");
+  await runPairwiseContactImportStep("validate_redeemed_contact",()=>{if(typeof contact.current_outgoing_secret!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(contact.current_outgoing_secret))throw Error("existing_pairwise_contact_not_found_locally");return true;},debug);
   if(hasPairwiseContactNameConflict(latestContacts,name,contact.contact_surrogate)){
    pairwiseNameConflict=true;matchingPairwiseContact=null;setContactNameStatus("Контакт с таким именем уже существует.",true);updateImportContactButton();return;
   }
