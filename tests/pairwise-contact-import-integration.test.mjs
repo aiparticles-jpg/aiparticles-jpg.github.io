@@ -6,7 +6,6 @@ import { createHash } from "node:crypto";
 import { validatePairwiseContactLinkedMessage } from "../js/pairwise-unlinked-contact-v2.mjs";
 import { decodePairwiseInvitationInput } from "../js/pairwise-invitation-flow-v2.mjs";
 import { runPairwiseContactImportStep } from "../js/pairwise-contact-import-diagnostics.mjs";
-import { runPairwiseContactImportStep } from "../js/pairwise-contact-import-diagnostics.mjs";
 
 const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
 
