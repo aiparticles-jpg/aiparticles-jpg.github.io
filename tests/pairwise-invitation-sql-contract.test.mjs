@@ -68,7 +68,7 @@ test("pairwise contact identity uses two independent random 64-bit directional s
   assert.match(functionBlock("redeem_pairwise_invitation_for_service_v2"), /gen_random_bytes\(8\)/);
 });
 
-test("push permission is signed by Supabase and attached to the original submitted payload", () => {
+test("caller-issued permissions use create-permission while invitation-issued permissions stay inside redemption", () => {
   const resolver = functionBlock("resolve_pairwise_push_permission_target_v1");
   const submit = functionBlock("submit_pairwise_message_v1");
   assert.match(resolver, /sender_surrogate_for_recipient/);
