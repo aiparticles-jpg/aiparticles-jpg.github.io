@@ -8,7 +8,7 @@ await assert.rejects(runPairwiseContactImportStep("save_local_contact",async()=>
 });
 assert.ok(events.includes("[contact import] phase=redeem_new_invitation completed."));
 assert.ok(events.some(line=>line.includes("phase=save_local_contact failed")&&line.includes("error_name=QuotaExceededError")&&line.includes("error_message=The quota has been exceeded.")));
-assert.ok(!events.some(line=>line.includes("A".repeat(43)));
+assert.ok(!events.some(line=>line.includes("A".repeat(43))));
 const retryEvents=[];
 await assert.rejects(runPairwiseContactImportStep("enqueue_pairwise_contact_linked",async()=>{const error=new Error("HTTP request failed");error.code="WORKER_UNAVAILABLE";error.context={status:503};throw error;},message=>retryEvents.push(message)));
 assert.ok(retryEvents.some(line=>line.includes("phase=enqueue_pairwise_contact_linked failed")&&line.includes("error_code=WORKER_UNAVAILABLE")&&line.includes("http_status=503")));
