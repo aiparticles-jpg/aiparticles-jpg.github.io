@@ -118,12 +118,4 @@ jobs:
 
       - name: Reproduce contact import with two real Supabase identities
         run: |
-          openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/voicelink-test.key -out /tmp/voicelink-test.crt -days 1 -subj "/CN=127.0.0.1"
-          python3 -c 'import http.server,ssl; server=http.server.HTTPServer(("127.0.0.1",4174),http.server.SimpleHTTPRequestHandler); context=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); context.load_cert_chain("/tmp/voicelink-test.crt","/tmp/voicelink-test.key"); server.socket=context.wrap_socket(server.socket,server_side=True); server.serve_forever()' >/tmp/voicelink-live-repro-http.log 2>&1 &
-          SERVER_PID=$!
-          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
-          for attempt in $(seq 1 30); do
-            if curl --silent --insecure --fail https://127.0.0.1:4174/ >/dev/null; then break; fi
-            sleep 1
-          done
-          VOICELINK_BASE_URL=https://127.0.0.1:4174/ node tests/live-contact-import-repro.mjs
+          VOICELINK_BASE_URL=https://aiparticles-jpg.github.io/ node tests/live-contact-import-repro.mjs
