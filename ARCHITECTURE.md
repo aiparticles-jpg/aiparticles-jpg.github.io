@@ -52,12 +52,12 @@ The active local database is `voicelink-local-pairwise-v2`. Startup does not mig
 
 ### Permission creation and durable message preparation
 
-- All permission ciphertexts are created by the single `create-permission` Edge Function. It accepts a `permission_name` and the parameters required for that permission type; the current supported type is `push_permission`.
-- For a normal outgoing message, the SharedWorker prepares the encrypted Pairwise envelope, obtains the locally signed encrypted push target, and calls `create-permission`. The returned permission ciphertext is added to the same Outbox payload before the item crosses the immutable `preparing → sending` boundary.
+- The `create-permission` Edge Function creates only permissions that the authenticated caller issues to a peer. Its public contract accepts `permission_name` (currently `push_permission`), `contact_surrogate`, and the caller's `signed_encrypted_push_target`. It resolves the peer and recipient-side surrogate through the existing resolver and returns the signed permission ciphertext. It has no recipient-direction selector or service-role/internal mode.
+- For a normal outgoing message, the SharedWorker prepares the encrypted Pairwise envelope, obtains this device's signed encrypted push target, and calls `create-permission`. The returned permission ciphertext is added to the same Outbox payload before the item crosses the immutable `preparing → sending` boundary.
 - The final payload, including any `push_permission_ciphertext`, is persisted in the existing IndexedDB Outbox record. An ambiguous send retries that exact payload; a definitive rejection returns the item to preparation and permits a fresh permission to be prepared with the new envelope.
 - Message submission performs no permission creation or signing. It sends the already prepared payload through the existing `submit_pairwise_message_v1` RPC.
-- During invitation redemption, `redeem-pairwise-invitation` delegates initial permission creation to `create-permission` using the invitation payload it already read and validated. The internal service-role call supplies the authenticated redeemer identity and redeemed contact surrogate; the permission function resolves the peer and recipient-side surrogate through the existing resolver before signing.
-- The permission function is the only code path that calls `signPairwisePushPermission`. No database tables, columns, SQL functions, RPCs, or migrations are added.
+- The permission included in an invitation payload was issued by the inviter to the redeemer. Its private handling remains inside `redeem-pairwise-invitation`, which signs it for the authenticated redeemer using the redeemer-side surrogate. It is never passed to `create-permission` and is never created by the redeemer's browser.
+- `create-permission` signs only caller-issued permissions. `redeem-pairwise-invitation` separately signs the peer-issued permission it receives. No database tables, columns, SQL functions, RPCs, or migrations are added.
 
 ### Database function scope and push-key ownership
 
