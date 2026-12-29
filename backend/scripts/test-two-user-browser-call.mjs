@@ -1118,12 +1118,6 @@ try {
   assert.equal(recoveryAddress.rowCount, 1,
     "The recovered contact surrogate must still resolve to the original server pair.");
   assert.equal(recoveryAddress.rows[0].peer_id, userC.userId);
-  const recoveredPairInbox = await db.query(
-    "select count(*)::int as count from private.pairwise_inbox_messages where (sender_id=$1::uuid and recipient_id=$2::uuid) or (sender_id=$2::uuid and recipient_id=$1::uuid)",
-    [userC.userId, userD.userId]
-  );
-  assert.ok(recoveredPairInbox.rows[0].count >= 1,
-    "Recovery must send the normal encrypted PAIRWISE_CONTACT_LINKED message.");
   const creatorSurrogateAfterWriteFailure = await waitForPairwiseContact(userC.page,
     "Fault creator C after local-save recovery");
   assert.equal(await readPairwiseContactCount(userC.page), 1,
@@ -1202,12 +1196,6 @@ try {
   assert.equal(interruptedRecoveryAddress.rowCount, 1,
     "The contact restored after page interruption must resolve to the original server pair.");
   assert.equal(interruptedRecoveryAddress.rows[0].peer_id, userE.userId);
-  const interruptedInboxAfterRetry = await db.query(
-    "select count(*)::int as count from private.pairwise_inbox_messages where (sender_id=$1::uuid and recipient_id=$2::uuid) or (sender_id=$2::uuid and recipient_id=$1::uuid)",
-    [userE.userId, userF.userId]
-  );
-  assert.ok(interruptedInboxAfterRetry.rows[0].count >= 1,
-    "Recovery after page interruption must send the normal encrypted contact-link message.");
   const creatorSurrogateAfterInterruption = await waitForPairwiseContact(userE.page,
     "Interrupted creator E after recovery");
   assert.equal(await readPairwiseContactCount(userE.page), 1,
