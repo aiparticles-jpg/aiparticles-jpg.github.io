@@ -121,8 +121,8 @@ assert.equal(recovered.outgoing_rotation_required, true);
 assert.equal(recovered.pair_created, false);
 assert.equal(recovered.permission_ciphertext, undefined);
 assert.equal(recovered.display_name, "Recovered contact");
-assert.equal(existingPairWithoutLocalContactCalls.length, 2);
-assert.equal(existingPairWithoutLocalContactCalls[1].name, "redeem-pairwise-invitation");
+assert.equal(existingPairWithoutLocalContactCalls.length, 1);
+assert.equal(existingPairWithoutLocalContactCalls[0].name, "redeem-pairwise-invitation");
 
 const dedupeCalls = [];
 const dedupeSupabase = { functions: { invoke: async (name, args) => {
