@@ -76,7 +76,7 @@ try{
   const prepared=await store.savePairwiseOutboxEnvelope(queued.id,{v:3,items:[{type:"text",v:1,data:"A".repeat(64)}]});
   const preparedQueue=(await store.listPairwiseOutboxMessages(saved.contact_surrogate))[0];
   const pushTarget="v2."+"A".repeat(16)+"."+"B".repeat(70)+"."+"C".repeat(86);
-  const sending=await store.markPairwiseOutboxSending(queued.id,pushTarget);
+  const sending=await store.markPairwiseOutboxSending(queued.id);
   const sendingQueue=(await store.listPairwiseOutboxMessages(saved.contact_surrogate))[0];
   const rePreparing=await store.markPairwiseOutboxPreparing(queued.id);
   const resetQueue=(await store.listPairwiseOutboxMessages(saved.contact_surrogate))[0];
@@ -312,8 +312,8 @@ try{
   const invitationsAfter=await store.listIssuedPairwiseInvitations();
   return {version,names,expected,counts,signedEncryptedPushTargetRead,generatedNames,customName:customName.display_name,afterCustom:afterCustom.display_name,afterOccupied:afterOccupied.display_name,generatedOneDeleted,afterGeneratedDelete:afterGeneratedDelete.display_name,invitationFingerprintPreserved,contactsBefore:contactsBefore.length,invitationsBefore:invitationsBefore.length,
     saved:saved.contact_surrogate,invitationsWithContact:invitationsWithContact.length,savedInvitationName,creatorKeyStored,deletedCreatorInvitation,creatorInvitationAfterDelete,deleted,
-    lifecycle:{initialStatus:initialQueue.status,initialBody:initialQueue.body.text,sendingFromPendingRejected,preparingStatus:preparing.status,preparedStatus:prepared.status,preparedBody:prepared.body.text,preparedHasPayload:!!prepared.payload,sendingStatus:sending.status,sendingBody:sendingQueue.body.text,sendingTarget:sendingQueue.signed_encrypted_push_target,rePreparingStatus:rePreparing.status,resetStatus:resetQueue.status,resetBody:resetQueue.body.text,resetHasPayload:!!resetQueue.payload,resetHasTarget:!!resetQueue.signed_encrypted_push_target,preparedAgainStatus:preparedAgain.status,sendingAgainStatus:sendingAgain.status,finalBody:finalLifecycleQueue.body.text,finalHasPayload:!!finalLifecycleQueue.payload,finalHasTarget:!!finalLifecycleQueue.signed_encrypted_push_target},
-    retryLifecycle:{queued:queuedForRetry.queued,firstStatus:firstAttempt[0]?.status,afterRejectStatus:afterDefinitiveReject.status,afterRejectBody:afterDefinitiveReject.body.text,afterRejectHasPayload:!!afterDefinitiveReject.payload,afterRejectHasTarget:!!afterDefinitiveReject.signed_encrypted_push_target,sequenceAfterReject:afterDefinitiveReject.sequence,senderSeqAfterReject:afterDefinitiveReject.sender_seq,secondStatus:secondAttempt[0]?.status,secondReason:secondAttempt[0]?.reason||secondAttempt[0]?.error||null,afterAmbiguousStatus:afterAmbiguous.status,afterAmbiguousBody:afterAmbiguous.body.text,afterAmbiguousHasPayload:!!afterAmbiguous.payload,afterAmbiguousPermission:afterAmbiguous.payload?.push_permission_ciphertext,thirdStatus:thirdAttempt[0]?.status,targetRequests,permissionCount,submissions:submissions.map(item=>({name:item.name,payload:item.args.p_payload.data,sender_seq:item.args.p_sender_seq,permission:item.args.p_payload.push_permission_ciphertext})),queueAfterSuccess:afterSuccessfulRetry.length},
+    lifecycle:{initialStatus:initialQueue.status,initialBody:initialQueue.body.text,sendingFromPendingRejected,preparingStatus:preparing.status,preparedStatus:prepared.status,preparedBody:prepared.body.text,preparedHasPayload:!!prepared.payload,sendingStatus:sending.status,sendingBody:sendingQueue.body.text,sendingTargetPresent:!!sendingQueue.signed_encrypted_push_target,rePreparingStatus:rePreparing.status,resetStatus:resetQueue.status,resetBody:resetQueue.body.text,resetHasPayload:!!resetQueue.payload,resetHasTarget:!!resetQueue.signed_encrypted_push_target,preparedAgainStatus:preparedAgain.status,sendingAgainStatus:sendingAgain.status,finalBody:finalLifecycleQueue.body.text,finalHasPayload:!!finalLifecycleQueue.payload,finalHasTarget:!!finalLifecycleQueue.signed_encrypted_push_target},
+    retryLifecycle:{queued:queuedForRetry.queued,firstStatus:firstAttempt[0]?.status,afterRejectStatus:afterDefinitiveReject.status,afterRejectBody:afterDefinitiveReject.body.text,afterRejectHasPayload:!!afterDefinitiveReject.payload,afterRejectHasTarget:!!afterDefinitiveReject.signed_encrypted_push_target,sequenceAfterReject:afterDefinitiveReject.sequence,senderSeqAfterReject:afterDefinitiveReject.sender_seq,secondStatus:secondAttempt[0]?.status,secondReason:secondAttempt[0]?.reason||secondAttempt[0]?.error||null,afterAmbiguousStatus:afterAmbiguous.status,afterAmbiguousBody:afterAmbiguous.body.text,afterAmbiguousHasPayload:!!afterAmbiguous.payload,afterAmbiguousPermission:afterAmbiguous.payload?.items?.some(item=>item.type==="permissions")===true,thirdStatus:thirdAttempt[0]?.status,targetRequests,permissionCount,submissions:submissions.map(item=>({name:item.name,payload:JSON.stringify(item.args.p_payload),sender_seq:item.args.p_sender_seq,permission:item.args.p_payload.items.find(entry=>entry.type==="permissions")?.data||null,permissionTokenLeaked:permissionCiphertexts.some(token=>JSON.stringify(item.args.p_payload).includes(token))})),queueAfterSuccess:afterSuccessfulRetry.length},
     retryRotationLifecycle:{firstStatus:retryRotationFirst?.[0]?.status,secondStatus:retryRotationSecond?.[0]?.status,
       firstEnvelope:retryRotationEnvelopes[0],secondEnvelope:retryRotationEnvelopes[1],
       timestampAfterReject:retryRotationTimestampAfterReject,timestampAfterAck:retryRotationTimestampAfterAck,
@@ -323,7 +323,7 @@ try{
     rotationLifecycle:{queued:rotationQueued.queued,firstStatus:rotationFirst[0]?.status,secondStatus:rotationSecond[0]?.status,
       firstEnvelope:rotationSubmissions[0]?.args.p_payload,secondEnvelope:rotationSubmissions[1]?.args.p_payload,
       firstSenderSeq:rotationSubmissions[0]?.args.p_sender_seq,secondSenderSeq:rotationSubmissions[1]?.args.p_sender_seq,
-      pendingStatus:rotationPending.status,pendingHasRotation:typeof rotationEnvelopeStored.rotation==="string",
+      pendingStatus:rotationPending.status,pendingHasRotation:rotationEnvelopeStored.items[0]?.type==="rotation",
       outgoingKeyCreatedAt:rotationContactAfterAck.outgoing_key_created_at,
       openedMessage:openedRotationMessage,openedSecretMatches:openedRotationSecret===rotationContactAfterAck.current_outgoing_secret,
       outgoingRotationFinalized:!rotationContactAfterAck.pending_rotation_header&&rotationContactAfterAck.outgoing_rotation_required===false,
@@ -351,7 +351,7 @@ try{
  assert.deepEqual(result.lifecycle,{
   initialStatus:"pending",initialBody:"lifecycle body",sendingFromPendingRejected:true,
   preparingStatus:"preparing",preparedStatus:"preparing",preparedBody:"lifecycle body",preparedHasPayload:true,
-  sendingStatus:"sending",sendingBody:"lifecycle body",sendingTarget:"v2."+"A".repeat(16)+"."+"B".repeat(70)+"."+"C".repeat(86),
+  sendingStatus:"sending",sendingBody:"lifecycle body",sendingTargetPresent:false,
   rePreparingStatus:"preparing",resetStatus:"preparing",resetBody:"lifecycle body",resetHasPayload:false,resetHasTarget:false,
   preparedAgainStatus:"preparing",sendingAgainStatus:"sending",finalBody:"lifecycle body",finalHasPayload:true,finalHasTarget:false
  },"Outbox must preserve plaintext while preparing, freeze the envelope only at sending, and rebuild after a definitive rejection");
@@ -367,7 +367,7 @@ try{
  assert.equal(result.retryLifecycle.afterAmbiguousStatus,"sending");
  assert.equal(result.retryLifecycle.afterAmbiguousBody,"retry body");
  assert.equal(result.retryLifecycle.afterAmbiguousHasPayload,true);
- assert.equal(result.retryLifecycle.afterAmbiguousPermission,"v2.push_permission."+"R".repeat(40)+"."+"S".repeat(86));
+ assert.equal(result.retryLifecycle.afterAmbiguousPermission,true);
  assert.equal(result.retryLifecycle.thirdStatus,"sent");
  assert.equal(result.retryLifecycle.targetRequests,2,"the ambiguous sending retry must not request a new push target");
  assert.equal(result.retryLifecycle.permissionCount,2,"permission is recreated after a definitive rejection, but not after an ambiguous send");
@@ -381,14 +381,14 @@ try{
   "an ambiguous retry must reuse the exact prepared envelope");
  assert.equal(result.retryLifecycle.submissions[1].sender_seq,result.retryLifecycle.submissions[2].sender_seq);
  assert.equal(result.retryLifecycle.submissions[1].permission,result.retryLifecycle.submissions[2].permission);
- assert.equal(result.retryLifecycle.submissions[0].permission,"v2.push_permission."+"P".repeat(40)+"."+"Q".repeat(86));
- assert.equal(result.retryLifecycle.submissions[1].permission,"v2.push_permission."+"R".repeat(40)+"."+"S".repeat(86));
+ assert.ok(result.retryLifecycle.submissions[0].permission);\n  assert.equal(result.retryLifecycle.submissions[0].permissionTokenLeaked,false);
+ assert.ok(result.retryLifecycle.submissions[1].permission);\n  assert.equal(result.retryLifecycle.submissions[1].permissionTokenLeaked,false);\n  assert.notEqual(result.retryLifecycle.submissions[0].permission,result.retryLifecycle.submissions[1].permission);
  assert.equal(result.retryLifecycle.queueAfterSuccess,0);
  assert.equal(result.retryRotationLifecycle.firstStatus,"preparing");
  assert.equal(result.retryRotationLifecycle.secondStatus,"sent");
- assert.notEqual(result.retryRotationLifecycle.firstEnvelope.rotation,result.retryRotationLifecycle.secondEnvelope.rotation,
+ assert.notEqual(result.retryRotationLifecycle.firstEnvelope.items[0].data,result.retryRotationLifecycle.secondEnvelope.items[0].data,
   "a definitive rejection followed by an elapsed interval must prepare a fresh rotation header");
- assert.notEqual(result.retryRotationLifecycle.firstEnvelope.data,result.retryRotationLifecycle.secondEnvelope.data,
+ assert.notEqual(result.retryRotationLifecycle.firstEnvelope.items.at(-1).data,result.retryRotationLifecycle.secondEnvelope.items.at(-1).data,
   "the re-prepared message body must use the newly generated outgoing key");
  assert.equal(result.retryRotationLifecycle.timestampAdvanced,true,
   "outgoing_key_created_at must be updated when the replacement outgoing key is generated");
@@ -408,9 +408,9 @@ try{
  assert.equal(result.rotationLifecycle.outgoingRotationFinalized,true);
  assert.ok(Number.isSafeInteger(result.rotationLifecycle.outgoingKeyCreatedAt),
   "the outgoing key generation timestamp must be persisted before send and retained after acknowledgement");
- assert.equal(result.rotationLifecycle.firstEnvelope.rotation,result.rotationLifecycle.secondEnvelope.rotation,
+ assert.equal(result.rotationLifecycle.firstEnvelope.items[0].data,result.rotationLifecycle.secondEnvelope.items[0].data,
   "ambiguous rotation retry must preserve the exact rotation header");
- assert.equal(result.rotationLifecycle.firstEnvelope.data,result.rotationLifecycle.secondEnvelope.data,
+ assert.equal(result.rotationLifecycle.firstEnvelope.items.at(-1).data,result.rotationLifecycle.secondEnvelope.items.at(-1).data,
   "ambiguous rotation retry must preserve the exact encrypted message body");
  assert.equal(result.rotationLifecycle.firstSenderSeq,result.rotationLifecycle.secondSenderSeq);
  assert.equal(result.rotationLifecycle.inboundAccepted,"accepted");
