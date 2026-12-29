@@ -7,7 +7,7 @@ import {
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 const invitationId="A".repeat(43);
 const surrogate="a1b2c3d4e5f60718";
-const permission="v2."+"A".repeat(32)+"."+"B".repeat(86);
+const permission="v2.push_permission."+"A".repeat(32)+"."+"B".repeat(86);
 const signedEncryptedPushTarget="v2."+"B".repeat(16)+"."+"C".repeat(70)+"."+"D".repeat(86);
 const calls=[];
 const accessToken="eyJhbGciOiJIUzI1NiJ9.test.signature";
@@ -84,4 +84,10 @@ await assert.rejects(createPairwiseInvitation({rpc:async()=>({data:invitationId,
 await assert.rejects(createPairwiseInvitation({...supabase,auth:{async getSession(){return {data:{session:null},error:null}}}}),/supabase_auth_session_unavailable/);
 assert.equal(Object.hasOwn(calls[0].args.body,"user_id"),false);
 await assert.rejects(redeemPairwiseInvitation(supabase,{version:pkg.version,invitation_id:"bad"}));
+const malformedPermissionClient = { functions: { invoke: async () => ({ data: {
+  ok:true, contact_surrogate:surrogate, local_is_canonical_a:true, pair_created:true,
+  permission_ciphertext:"v2.unknown."+"A".repeat(32)+"."+"B".repeat(86),
+  creator_public_key:"A".repeat(342)
+}, error:null }) } };
+await assert.rejects(redeemPairwiseInvitation(malformedPermissionClient,pkg),/invalid_pairwise_redemption_response/);
 console.log("pairwise invitation Edge Function client adapter tests passed");

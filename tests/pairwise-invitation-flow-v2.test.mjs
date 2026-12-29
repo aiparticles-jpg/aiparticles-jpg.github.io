@@ -38,7 +38,7 @@ assert.equal(creationCalls[0].args.body.creator_public_key, invitation.creator_k
 assert.equal(JSON.stringify(creationCalls[0].args.body).includes(invitation.creator_key_material.publicKey), false);
 
 const surrogate = "0123456789abcdef";
-const permission = "v2." + "A".repeat(32) + "." + "B".repeat(86);
+const permission = "v2.push_permission." + "A".repeat(32) + "." + "B".repeat(86);
 const url = encodePairwiseInvitationUrl("https://example.test/voicelink/", invitation);
 assert.equal(new URL(url).protocol, "https:");
 assert.equal(new URL(url).hash.startsWith("#invitation="), true, "generated links use the invitation parameter");
@@ -99,6 +99,16 @@ assert.equal(calls[1].args.body.invitation_hash,
 assert.equal(JSON.stringify(calls[1].args.body).includes(invitation.invitation_id), false);
 assert.equal(JSON.stringify(url).includes(invitation.creator_key_material.compactPublicKey), false);
 assert.equal(JSON.stringify(redeemed).includes("user_id"), false);
+
+const dedupeCalls = [];
+const dedupeSupabase = { functions: { invoke: async (name, args) => {
+  dedupeCalls.push({ name, args });
+  return { data: { ok: true, contact_surrogate: "fedcba9876543210", local_is_canonical_a: false,
+    pair_created: true, permission_ciphertext: permission, creator_public_key: "A".repeat(342) }, error: null };
+} } };
+await resolveRedeemedPairwiseContact(dedupeSupabase, invitation, "No duplicate preview", [], null);
+assert.equal(dedupeCalls.length, 1, "a preview already obtained by the Add Contact UI must not be requested again");
+assert.deepEqual(Object.keys(dedupeCalls[0].args.body), ["invitation_hash"]);
 
 const { invitation: repeatInvitation } = await createInvite();
 const repeatInvitationHash = await hashPairwiseInvitationId(repeatInvitation.invitation_id);

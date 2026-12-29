@@ -198,7 +198,7 @@ function transactionDone(transaction) {
 
 /** Fresh pairwise v2 local contact persistence. */
 const PAIRWISE_SURROGATE_RE = /^[0-9a-f]{16}$/;
-const PAIRWISE_PERMISSION_RE = /^v2\.[A-Za-z0-9_-]{1,8192}\.[A-Za-z0-9_-]{86}$/;
+const PAIRWISE_PERMISSION_RE = /^v2(?:\.push_permission)?\.[A-Za-z0-9_-]{1,8192}\.[A-Za-z0-9_-]{86}$/;
 const PAIRWISE_SECRET_RE = /^[A-Za-z0-9_-]{43}$/;
 const PAIRWISE_RSA_PUBLIC_RE = /^[A-Za-z0-9_-]{300,800}$/;
 function validPairwisePrivateKey(value) {

@@ -3,7 +3,7 @@ const INVITATION_VERSION = "2026-12-26";
 const COMPACT_PUBLIC_KEY_RE = /^[A-Za-z0-9_-]{342}$/;
 const INVITATION_ID_RE = /^[A-Za-z0-9_-]{43}$/;
 const SURROGATE_RE = /^[0-9a-f]{16}$/;
-const PERMISSION_RE = /^v2\.[A-Za-z0-9_-]{1,8192}\.[A-Za-z0-9_-]{86}$/;
+const PERMISSION_RE = /^v2(?:\.push_permission)?\.[A-Za-z0-9_-]{1,8192}\.[A-Za-z0-9_-]{86}$/;
 const SIGNED_ENCRYPTED_PUSH_TARGET_RE = /^v2\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{70}\.[A-Za-z0-9_-]{86}$/;
 
 function fail(message) { throw new Error(message); }

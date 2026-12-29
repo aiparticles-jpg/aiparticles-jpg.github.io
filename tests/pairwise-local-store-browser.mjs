@@ -65,7 +65,10 @@ try{
   await new Promise((resolve,reject)=>{cleanupTx.oncomplete=resolve;cleanupTx.onerror=()=>reject(cleanupTx.error);cleanupTx.onabort=()=>reject(cleanupTx.error)});
   dbForGeneratedCleanup.close();
   const invitationFingerprint=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(secret))),byte=>byte.toString(16).padStart(2,"0")).join("");
-  const saved=await store.savePairwiseContact({contact_surrogate:"0123456789abcdef",display_name:"Новый контакт",current_outgoing_secret:secret,invitation_hashes:[invitationFingerprint],local_is_canonical_a:false});
+  const actualPermission="v2.push_permission."+"P".repeat(40)+"."+"Q".repeat(86);
+  const saved=await store.savePairwiseContact({contact_surrogate:"0123456789abcdef",display_name:"Новый контакт",current_outgoing_secret:secret,permission_ciphertext:actualPermission,invitation_hashes:[invitationFingerprint],local_is_canonical_a:false});
+  const savedPermission=(await store.getPairwiseContact(saved.contact_surrogate)).permission_ciphertext;
+  if(savedPermission!==actualPermission)throw new Error("actual Edge Function push_permission format was not persisted");
   await store.savePairwiseContact({contact_surrogate:saved.contact_surrogate,invitation_hashes:["f".repeat(64),invitationFingerprint]});
   const multipleFingerprints=(await store.getPairwiseContact(saved.contact_surrogate)).invitation_hashes;
   const queued=await store.enqueuePairwiseOutboxMessage(saved.contact_surrogate,"text",{text:"lifecycle body",message_id:"lifecycle-message"});

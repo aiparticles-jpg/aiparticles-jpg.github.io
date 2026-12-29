@@ -3,7 +3,7 @@ import {
   hashPairwiseInvitationId,
   inspectPairwiseInvitation,
   redeemPairwiseInvitation
-} from "./pairwise-identity-client.mjs?v=26";
+} from "./pairwise-identity-client.mjs?v=27";
 
 const SURROGATE_RE = /^[0-9a-f]{16}$/;
 
@@ -47,7 +47,7 @@ export function encodePairwiseInvitationUrl(baseUrl, invitationPackage) {
   return url.href;
 }
 
-export async function resolveRedeemedPairwiseContact(supabase, invitationInput, displayName, localContacts = []) {
+export async function resolveRedeemedPairwiseContact(supabase, invitationInput, displayName, localContacts = [], knownPreviewSurrogate = undefined) {
   const invitation = typeof invitationInput === "string"
     ? decodePairwiseInvitationInput(invitationInput)
     : parsePairwiseInvitationPackage(invitationInput);
@@ -60,7 +60,9 @@ export async function resolveRedeemedPairwiseContact(supabase, invitationInput, 
   )) fail("pairwise_contact_already_exists");
 
   // Preview identifies an existing server pair without consuming the invitation.
-  const previewSurrogate = await inspectPairwiseInvitation(supabase, invitation);
+  const previewSurrogate = knownPreviewSurrogate === undefined
+    ? await inspectPairwiseInvitation(supabase, invitation)
+    : knownPreviewSurrogate;
   if (previewSurrogate !== null && !SURROGATE_RE.test(previewSurrogate)) {
     fail("invalid_pairwise_invitation_preview");
   }
