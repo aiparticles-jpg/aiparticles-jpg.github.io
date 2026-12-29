@@ -114,7 +114,7 @@ test("durable Outbox stores and reuses sender_seq separately from encrypted mess
 
 test("legacy submit Edge Function validates the typed v3 envelope without interpreting ciphertext", async () => {
   const source = await readFile(new URL("../supabase/functions/submit-pairwise-message/index.ts", import.meta.url), "utf8");
-  assert.match(source, /payload\.v!==3/);
+  assert.match(source, /payload\.v !== 3/);
   assert.match(source, /payload\.items/);
   assert.doesNotMatch(source, /decryptPairwise|unwrapPairwiseRotationKey/);
 });
