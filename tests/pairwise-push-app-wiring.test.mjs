@@ -97,7 +97,8 @@ test("create-permission issues only our outgoing permission; redemption privatel
  assert.match(runtime,/PAIRWISE_PUSH_TARGET_RESULT/);
  assert.match(runtime,/savePairwisePushPermission\(contact\.contact_surrogate, permissionCiphertext\)/);
  assert.match(client,/functions\.invoke\("create-permission"/);
- assert.match(client,/push_permission_ciphertext: permissionCiphertext/);
+ assert.match(client,/permissions\.push\(\{ type: "push_permission", token: permissionToken \}\)/);
+ assert.match(client,/encryptPairwisePayloadV3/);
  assert.match(submit,/submit_pairwise_message_v1/);
  assert.doesNotMatch(submit,/signPairwisePushPermission|extractVerifiedEncryptedPushTarget/);
  assert.match(createPermission,/permission_name/);
@@ -115,7 +116,7 @@ test("create-permission issues only our outgoing permission; redemption privatel
  assert.match(createPermission,/target\.sender_surrogate_for_recipient/);
  assert.match(redeem,/permission_ciphertext/);
  assert.match(redeem,/redeem_pairwise_invitation_for_service_v2/);
- assert.ok(schema.includes("'^v2[.]push_permission[.][A-Za-z0-9_-]+[.][A-Za-z0-9_-]{86}$'"));
+ assert.match(schema,/invalid_pairwise_payload_item_order/);
 });
 
 test("64-bit random contact aliases are validated consistently across Inbox and push delivery", async () => {
@@ -129,10 +130,10 @@ test("64-bit random contact aliases are validated consistently across Inbox and 
  assert.match(runtime,/resolveUnlinkedPairwiseContactV2/);
  assert.match(resolver,/SURROGATE_RE = \/\^\[0-9a-f\]\{16\}\$\//);
  assert.match(resolver,/!SURROGATE_RE\.test\(row\.sender_surrogate\)/);
- assert.match(submit,/surrogate=\/\^\[0-9a-f\]\{16\}\$\//);
+ assert.match(submit,/const surrogate = \/\^\[0-9a-f\]\{16\}\$\//);
  assert.doesNotMatch(inbox,/SURROGATE_RE = \/\^\[0-9a-f\]\{64\}\$\//);
  assert.doesNotMatch(processor,/SURROGATE_RE = \/\^\[0-9a-f\]\{64\}\$\//);
- assert.doesNotMatch(submit,/surrogate=\/\^\[0-9a-f\]\{64\}\$\//);
+ assert.doesNotMatch(submit,/const surrogate = \/\^\[0-9a-f\]\{64\}\$\//);
  const app=await readFile(new URL("../js/app.js",import.meta.url),"utf8");
  assert.match(app,/function isPairwiseUiPeer\(peerId\)\{return typeof peerId==="string"&&\/\^pairwise:\[0-9a-f\]\{16\}\$\//);
 });
@@ -176,10 +177,10 @@ test("64-bit random contact aliases are validated consistently across Inbox and 
  assert.match(runtime,/resolveUnlinkedPairwiseContactV2/);
  assert.match(resolver,/SURROGATE_RE = \/\^\[0-9a-f\]\{16\}\$\//);
  assert.match(resolver,/!SURROGATE_RE\.test\(row\.sender_surrogate\)/);
- assert.match(submit,/surrogate=\/\^\[0-9a-f\]\{16\}\$\//);
+ assert.match(submit,/const surrogate = \/\^\[0-9a-f\]\{16\}\$\//);
  assert.doesNotMatch(inbox,/SURROGATE_RE = \/\^\[0-9a-f\]\{64\}\$\//);
  assert.doesNotMatch(processor,/SURROGATE_RE = \/\^\[0-9a-f\]\{64\}\$\//);
- assert.doesNotMatch(submit,/surrogate=\/\^\[0-9a-f\]\{64\}\$\//);
+ assert.doesNotMatch(submit,/const surrogate = \/\^\[0-9a-f\]\{64\}\$\//);
  const app=await readFile(new URL("../js/app.js",import.meta.url),"utf8");
  assert.match(app,/function isPairwiseUiPeer\(peerId\)\{return typeof peerId==="string"&&\/\^pairwise:\[0-9a-f\]\{16\}\$\//);
 });
