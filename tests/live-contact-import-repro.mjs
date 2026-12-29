@@ -138,6 +138,7 @@ async function returnToMainScreen(page) {
 
 try {
   // Match the real cross-browser sequence: Chrome and Firefox use separate engines and Auth identities.
+  // Notifications are explicitly granted in the headless run so OneSignal's real registration path can finish.
   // Firefox is the side that creates the invitation; Chrome is the accepting side.
   const creatorContext = await firefoxBrowser.newContext({
     ignoreHTTPSErrors: true,
