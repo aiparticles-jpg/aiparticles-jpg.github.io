@@ -238,7 +238,7 @@ export async function enableOneSignalPush(){return false;}`
   }
 
   await returnToMainScreen(recipient);
-  for (let index = 1; index <= 8; index++) {
+  for (let index = 1; index <= 6; index++) {
     await createInvitation(recipient, "Старое приглашение " + index);
   }
   await returnToMainScreen(recipient);
