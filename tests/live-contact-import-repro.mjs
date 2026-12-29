@@ -84,8 +84,11 @@ async function waitForContact(page, name) {
   }, name, { timeout });
 }
 async function returnToMainScreen(page) {
-  // A successful import automatically opens the newly created contact card.
-  // Close it through the same back control a user would press before checking the list.
+  // Close each actual overlay in reverse navigation order, using its user-facing back control.
+  if (await page.locator("#invitation-screen").isVisible().catch(() => false)) {
+    await page.locator("#invitation-screen-back").click();
+    await page.locator("#invitation-screen").waitFor({ state: "hidden", timeout });
+  }
   if (await page.locator("#contact-screen").isVisible().catch(() => false)) {
     await page.locator("#contact-screen-back").click();
     await page.locator("#contact-screen").waitFor({ state: "hidden", timeout });
@@ -98,6 +101,7 @@ async function returnToMainScreen(page) {
   }
   if (await page.locator("#more-contacts-screen").isVisible().catch(() => false)) {
     await page.locator("#more-contacts-screen-back").click();
+    await page.locator("#more-contacts-screen").waitFor({ state: "hidden", timeout });
   }
   await page.locator("#contacts-list-items .contact-list-item").first().waitFor({ state: "visible", timeout });
 }
