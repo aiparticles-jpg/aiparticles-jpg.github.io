@@ -354,7 +354,7 @@ test("decryption failure leaves raw encrypted row pending after transport accept
   let failDecrypt = true;
   const rawRow = {
     message_id: "encrypted-1", inbox_seq: "0", sender_surrogate: a, sender_seq: "16700000",
-    payload: { v: 2, data: "encrypted-envelope" }, created_at: stamp
+    payload: { v: 3, items: [{ type: "text", v: 1, data: "A".repeat(80) }] }, created_at: stamp
   };
   const f = fixture([rawRow], {
     decryptMessage: async () => {
@@ -411,9 +411,9 @@ test("unknown sender rows are retained until the encrypted contact-linked messag
   const sender = "c".repeat(16);
   const rawRows = [
     { message_id: "older-1", inbox_seq: "0", sender_surrogate: sender, sender_seq: "9000000",
-      payload: { v: 2, data: "encrypted-older" }, created_at: stamp },
+      payload: { v: 3, items: [{ type: "text", v: 1, data: "A".repeat(80) }] }, created_at: stamp },
     { message_id: "link-1", inbox_seq: "1", sender_surrogate: sender, sender_seq: "9000001",
-      payload: { v: 2, data: "encrypted-link" }, created_at: stamp }
+      payload: { v: 3, items: [{ type: "PAIRWISE_CONTACT_LINKED", v: 1, data: "B".repeat(80) }] }, created_at: stamp }
   ];
   const saved = { contact_surrogate: sender, current_outgoing_secret: "A".repeat(43), local_is_canonical_a: false };
   let linked = null, resolved = 0;
