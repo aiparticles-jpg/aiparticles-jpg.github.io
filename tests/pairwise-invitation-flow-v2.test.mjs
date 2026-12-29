@@ -119,6 +119,8 @@ assert.deepEqual(recovered.peer_proposed_keys, [invitation.invitation_id]);
 assert.equal(recovered.peer_rsa_public_key, "C".repeat(342));
 assert.equal(recovered.outgoing_rotation_required, true);
 assert.equal(recovered.pair_created, false);
+assert.equal(Object.keys(recovered).includes("pair_created"), false,
+  "server-only redemption metadata must not become a persisted contact field");
 assert.equal(recovered.permission_ciphertext, undefined);
 assert.equal(recovered.display_name, "Recovered contact");
 assert.equal(existingPairWithoutLocalContactCalls.length, 1);
