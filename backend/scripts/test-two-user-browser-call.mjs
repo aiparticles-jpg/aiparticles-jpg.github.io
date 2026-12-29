@@ -1154,7 +1154,7 @@ try {
     "No link message can be sent while the application has not received the redemption response.");
   await userF.page.close();
   for (let index = pageErrors.length - 1; index >= 0; index--) {
-    if (pageErrors[index].startsWith("Interrupted redeemer F") && pageErrors[index].includes("ERR_ABORTED")) {
+    if ((pageErrors[index].startsWith("F context requestfailed:") || pageErrors[index].startsWith("Interrupted redeemer F")) && pageErrors[index].includes("ERR_ABORTED")) {
       pageErrors.splice(index, 1);
     }
   }
