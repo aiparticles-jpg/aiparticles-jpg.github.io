@@ -381,8 +381,11 @@ try{
   "an ambiguous retry must reuse the exact prepared envelope");
  assert.equal(result.retryLifecycle.submissions[1].sender_seq,result.retryLifecycle.submissions[2].sender_seq);
  assert.equal(result.retryLifecycle.submissions[1].permission,result.retryLifecycle.submissions[2].permission);
- assert.ok(result.retryLifecycle.submissions[0].permission);\n  assert.equal(result.retryLifecycle.submissions[0].permissionTokenLeaked,false);
- assert.ok(result.retryLifecycle.submissions[1].permission);\n  assert.equal(result.retryLifecycle.submissions[1].permissionTokenLeaked,false);\n  assert.notEqual(result.retryLifecycle.submissions[0].permission,result.retryLifecycle.submissions[1].permission);
+ assert.ok(result.retryLifecycle.submissions[0].permission);
+  assert.equal(result.retryLifecycle.submissions[0].permissionTokenLeaked,false);
+ assert.ok(result.retryLifecycle.submissions[1].permission);
+  assert.equal(result.retryLifecycle.submissions[1].permissionTokenLeaked,false);
+  assert.notEqual(result.retryLifecycle.submissions[0].permission,result.retryLifecycle.submissions[1].permission);
  assert.equal(result.retryLifecycle.queueAfterSuccess,0);
  assert.equal(result.retryRotationLifecycle.firstStatus,"preparing");
  assert.equal(result.retryRotationLifecycle.secondStatus,"sent");
