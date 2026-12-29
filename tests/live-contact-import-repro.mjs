@@ -4,11 +4,13 @@ import { readFile } from "node:fs/promises";
 
 const baseURL = process.env.VOICELINK_BASE_URL || "https://aiparticles-jpg.github.io/";
 const baselineInvitationFlow = await readFile(new URL("../js/pairwise-invitation-flow-v2.mjs", import.meta.url), "utf8");
+const prePushPermissionIdentityClient = await readFile(new URL("./fixtures/pairwise-identity-client-pre-push-permission-fix.mjs", import.meta.url), "utf8");
 const timeout = 45000;
 const chromeBrowser = await chromium.launch({ headless: true });
 const firefoxBrowser = await firefox.launch({ headless: true });
 const events = [];
 const contexts = [];
+let usePreFixPermissionValidation = false;
 function record(label, event) { events.push({ label, ...event }); }
 
 async function ready(page) {
@@ -190,6 +192,11 @@ export async function prepareOneSignalPushSubscription(callback=()=>{}){callback
 export async function enableOneSignalPush(){return true;}`
       }));
     }
+    if (label === "recipient") {
+      await page.route("**/js/pairwise-identity-client.mjs*", route => usePreFixPermissionValidation
+        ? route.fulfill({ status: 200, contentType: "text/javascript; charset=utf-8", body: prePushPermissionIdentityClient })
+        : route.continue());
+    }
     await page.route("**/js/pairwise-invitation-flow-v2.mjs*", route =>
       route.fulfill({ status: 200, contentType: "text/javascript; charset=utf-8", body: baselineInvitationFlow }));
     page.on("pageerror", error => record(label, { type: "pageerror", message: error.message }));
@@ -348,6 +355,9 @@ export async function enableOneSignalPush(){return false;}`
   // Firefox's old profile is now gone. The clean replacement identity creates
   // the final invitation, while Chrome retains its contacts and invitation list.
   const targetInvite = await createInvitation(creator, "Новый контакт Firefox");
+  // Reopen Chrome with the stale cached client version that predates support for
+  // the v2.push_permission ciphertext returned by the real redemption endpoint.
+  usePreFixPermissionValidation = true;
   const targetResult = await acceptInvitation(recipient, targetInvite, "Новый контакт Firefox");
   const targetState = await recipient.evaluate(() => ({
     addScreenVisible: !document.querySelector("#add-contact-screen")?.classList.contains("hidden"),
