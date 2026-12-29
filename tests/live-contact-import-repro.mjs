@@ -84,6 +84,12 @@ async function waitForContact(page, name) {
   }, name, { timeout });
 }
 async function returnToMainScreen(page) {
+  // A successful import automatically opens the newly created contact card.
+  // Close it through the same back control a user would press before checking the list.
+  if (await page.locator("#contact-screen").isVisible().catch(() => false)) {
+    await page.locator("#contact-screen-back").click();
+    await page.locator("#contact-screen").waitFor({ state: "hidden", timeout });
+  }
   if (await page.locator("#add-contact-screen").isVisible().catch(() => false)) {
     await page.locator("#add-contact-screen-back").click();
   }
