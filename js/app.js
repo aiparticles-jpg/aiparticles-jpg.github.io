@@ -1414,7 +1414,7 @@ async function startSupabaseInbox(){
    }
    if(!forceDedicatedInboxWorker&&typeof SharedWorker==="function"){
     sharedInboxWorkerKind="shared";
-    sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-entry.js?v=2",{
+    sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-entry.js?v=3",{
      name:"voicelink-pairwise-inbox-v2",type:"module"
     });
     sharedInboxPort=sharedInboxWorker.port;
