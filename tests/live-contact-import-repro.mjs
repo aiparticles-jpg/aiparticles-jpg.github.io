@@ -286,8 +286,8 @@ export async function enableOneSignalPush(){return false;}`
   }));
   const messages = [finalState.nameError, finalState.addError, finalState.invitationError].join(" ");
   const reproduced = /Не удалось добавить контакт\. Повторите попытку\./i.test(messages);
-  const otherFailure = /Не удалось открыть контакт|локальн.*отсутств/i.test(messages);
-  const succeeded = finalState.contactNames.includes("Создатель снова");
+  const otherFailure = /Не удалось открыть контакт|локальн.*отсутств/i.test(messages) || /Не удалось открыть контакт|локальн.*отсутств/i.test([targetState.nameError,targetState.addError,targetState.invitationError].join(" "));
+  const succeeded = finalState.contactNames.includes("Новый контакт Firefox");
   console.log(JSON.stringify({
     result: reproduced ? "ORIGINAL_ERROR_REPRODUCED" : otherFailure ? "DIFFERENT_FAILURE" : succeeded ? "CONTACT_ADDED" : "INCOMPLETE",
     attempts, finalState, events
