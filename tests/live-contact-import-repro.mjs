@@ -55,6 +55,19 @@ async function acceptInvitation(page, url, name) {
   const addScreen = page.locator("#add-contact-screen");
   if (await addScreen.isVisible()) {
     await page.locator("#contact-name").fill(name);
+    await page.waitForFunction(() => {
+      const button = document.querySelector("#import-contact");
+      const nameStatus = document.querySelector("#contact-name-status")?.textContent || "";
+      return (button && !button.disabled) || nameStatus.trim();
+    }, null, { timeout });
+    const beforeClick = await page.evaluate(() => ({
+      disabled: document.querySelector("#import-contact")?.disabled,
+      nameStatus: document.querySelector("#contact-name-status")?.textContent,
+      packageStatus: document.querySelector("#contact-package-status")?.textContent
+    }));
+    if (beforeClick.disabled) {
+      throw new Error("Add Contact was disabled before click: " + JSON.stringify({ beforeClick, events }));
+    }
     await page.locator("#import-contact").click();
     await page.waitForFunction(() => {
       const status = document.querySelector("#import-contact-status")?.textContent || "";
