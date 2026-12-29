@@ -160,7 +160,7 @@ try {
     viewport: { width: 396, height: 880 }, deviceScaleFactor: 2.727
   });
   const recipientContext = await chromeBrowser.newContext({
-    ignoreHTTPSErrors: true, serviceWorkers: "block",
+    ignoreHTTPSErrors: true,
     userAgent: "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Mobile Safari/537.36",
     viewport: { width: 393, height: 873 }, deviceScaleFactor: 2.75
   });
@@ -175,15 +175,18 @@ try {
     // Push is optional for invitation creation. Keep the real app, Supabase Auth,
     // Edge Functions, invitation resolver, and IndexedDB; isolate only OneSignal
     // so its external refresh-user operation cannot stall this protocol scenario.
-    await page.route("**/js/onesignal.js*", route => route.fulfill({
-      status: 200,
-      contentType: "text/javascript; charset=utf-8",
-      body: `export async function loginOneSignalUser(){return true;}
-export async function getOneSignalPushDiagnostics(){return {permission:"denied",optedIn:false};}
-export async function getOneSignalSubscriptionId(){return null;}
-export async function prepareOneSignalPushSubscription(){return true;}
-export async function enableOneSignalPush(){return false;}`
-    }));
+    if (label === "creator") {
+      await page.route("**/js/onesignal.js*", route => route.fulfill({
+        status: 200,
+        contentType: "text/javascript; charset=utf-8",
+        body: `export async function loginOneSignalUser(){return true;}
+  export async function getOneSignalPushDiagnostics(){return {permission:"denied",optedIn:false};}
+  export async function getOneSignalSubscriptionId(){return null;}
+  export async function prepareOneSignalPushSubscription(){return true;}
+  export async function enableOneSignalPush(){return false;}`
+      }));
+  
+    }
     await page.route("**/js/pairwise-invitation-flow-v2.mjs*", route =>
       route.fulfill({ status: 200, contentType: "text/javascript; charset=utf-8", body: baselineInvitationFlow }));
     page.on("pageerror", error => record(label, { type: "pageerror", message: error.message }));
