@@ -1,9 +1,9 @@
 function safeDiagnosticValue(value){
- const raw=String(value??"").replace(/[\\u0000-\\u001f\\u007f]/g," ").trim();
+ const raw=String(value??"").replace(/[\u0000-\u001f\u007f]/g," ").trim();
  return raw.replace(/[A-Za-z0-9_-]{43}/g,"[redacted-token]").replace(/[0-9a-f]{64}/gi,"[redacted-hash]").slice(0,240);
 }
 function safeStack(error){
- const raw=String(error?.stack||"").split("\\n").slice(0,6).join(" | ");
+ const raw=String(error?.stack||"").split("\n").slice(0,6).join(" | ");
  return safeDiagnosticValue(raw).slice(0,900);
 }
 function emit(log,message){try{if(typeof log==="function")log(message)}catch{}}
@@ -18,7 +18,8 @@ export async function runPairwiseContactImportStep(phase,operation,log=()=>{}){
   const status=Number.isFinite(Number(rawStatus))?String(Number(rawStatus)):"",cause=safeDiagnosticValue(error?.cause?.message||"");
   const stack=safeStack(error);
   if(error&&typeof error==="object"){try{Object.defineProperty(error,"contactImportPhase",{value:phase,configurable:true})}catch{}}
-  emit(log,"[contact import] phase="+phase+" failed; error_name="+name+"; error_message="+message+"; error_code="+code+"; http_status="+status+(cause?"; cause="+cause:"")+(stack?"; stack="+stack:"")+".");
+  emit(log,"[contact import] phase="+phase+" failed; error_name="+name+"; error_message="+message+
+   "; error_code="+code+"; http_status="+status+(cause?"; cause="+cause:"")+(stack?"; stack="+stack:"")+".");
   throw error;
  }
 }
