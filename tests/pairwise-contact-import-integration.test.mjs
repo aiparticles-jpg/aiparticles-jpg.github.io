@@ -274,7 +274,7 @@ test("validating a new invitation keeps the add-contact name step open", async (
   assert.equal(ui.nameScreenShown, true, "a valid new invitation opens the separate Add Contact screen");
 });
 
-function makeImportContext({ contacts, latestContacts = contacts, redeemedContact, conflict = false, previewSurrogate = null, invitation = { invitation_id: "new-invite" }, name = "Новый контакт" }) {
+function makeImportContext({ contacts, latestContacts = contacts, redeemedContact, conflict = false, previewSurrogate = null, invitation = { invitation_id: "new-invite" }, name = "Новый контакт", saveFailure = null }) {
   const ui = { saved: [], status: "", error: false, buttonUpdates: 0, redemptionCalls: 0 };
   const context = {
     runPairwiseContactImportStep,
@@ -324,10 +324,13 @@ function makeImportContext({ contacts, latestContacts = contacts, redeemedContac
     clearInlineStatus: () => {},
     debug: () => {},
     hasPairwiseContactNameConflict: (...args) => { ui.nameConflictArgs = args; return conflict; },
-    saveImportedPairwiseContact: async (contact, displayName) => { ui.saved.push({ contact, displayName }); },
+    saveImportedPairwiseContact: async (contact, displayName) => {
+      if (saveFailure) return runPairwiseContactImportStep("save_local_contact", async () => { throw saveFailure; }, message => ui.debug.push(message));
+      ui.saved.push({ contact, displayName });
+    },
     setContactNameStatus: (message, error = false) => { ui.status = message; ui.error = error; },
     updateImportContactButton: () => { ui.buttonUpdates++; },
-    formatPairwiseContactError: (error, fallback) => error?.message === "existing_pairwise_contact_not_found_locally" ? fallback : (error?.message || fallback),
+    formatPairwiseContactError: (error, fallback) => error?.message === "existing_pairwise_contact_not_found_locally" || error?.name === "QuotaExceededError" ? fallback : (error?.message || fallback),
     setInlineStatus: (_element, message, error = false) => { ui.status = message; ui.error = error; }
   };
   return { context, ui };
@@ -362,6 +365,22 @@ test("actual app redeems a new invitation for an existing pair and stores only i
   assert.equal(ui.openedPeer, "pairwise:abcdef0123456789");
   assert.equal(ui.closedAdd, true);
   assert.deepEqual(ui.pushActions || [], []);
+});
+
+test("actual app reproduces generic Add Contact failure after successful redemption when local save fails", async () => {
+  const newContact = { contact_surrogate: "new-surrogate", display_name: "Новый контакт", local_is_canonical_a: false, current_outgoing_secret: "N".repeat(43) };
+  const { context, ui } = makeImportContext({
+    contacts: [],
+    redeemedContact: newContact,
+    saveFailure: new DOMException("The quota has been exceeded.", "QuotaExceededError")
+  });
+  await runInContext(importSource, context, "importContactFromInput()");
+  assert.equal(ui.redemptionCalls, 1, "server redemption must have succeeded before the injected local-save failure");
+  assert.equal(ui.saved.length, 0);
+  assert.equal(ui.status, "Не удалось добавить контакт. Повторите попытку.");
+  assert.ok(ui.debug.some(line => line.includes("phase=save_local_contact failed") &&
+    line.includes("error_name=QuotaExceededError") &&
+    line.includes("error_message=The quota has been exceeded.")));
 });
 
 test("actual app import function redeems and saves a new contact when its name is free", async () => {
