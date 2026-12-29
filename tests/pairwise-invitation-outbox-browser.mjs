@@ -69,7 +69,7 @@ try {
       "pairwise-contact-linked:" + invitation.invitation_id
     );
     const drain = await client.retryPairwiseOutboxMessagesV2(
-      transport, saved, async () => "signed-target-for-test", "test-access-token", () => true
+      transport, saved, async () => "signed-target-for-test", "test-access-token-1234567890", () => true
     );
     if (!submitted) throw new Error("Outbox did not submit the first link message: " + JSON.stringify(drain));
     const creatorInvitation = (await store.listIssuedPairwiseInvitations())
