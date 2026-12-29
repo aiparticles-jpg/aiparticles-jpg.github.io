@@ -275,7 +275,7 @@ test("validating a new invitation keeps the add-contact name step open", async (
 });
 
 function makeImportContext({ contacts, latestContacts = contacts, redeemedContact, conflict = false, previewSurrogate = null, invitation = { invitation_id: "new-invite" }, name = "Новый контакт", saveFailure = null }) {
-  const ui = { saved: [], status: "", error: false, buttonUpdates: 0, redemptionCalls: 0 };
+  const ui = { saved: [], status: "", error: false, buttonUpdates: 0, redemptionCalls: 0, debug: [] };
   const context = {
     runPairwiseContactImportStep,
     importingContact: false,
@@ -322,7 +322,7 @@ function makeImportContext({ contacts, latestContacts = contacts, redeemedContac
     },
     clearError: () => {},
     clearInlineStatus: () => {},
-    debug: () => {},
+    debug: message => { ui.debug.push(message); },
     hasPairwiseContactNameConflict: (...args) => { ui.nameConflictArgs = args; return conflict; },
     saveImportedPairwiseContact: async (contact, displayName) => {
       if (saveFailure) return runPairwiseContactImportStep("save_local_contact", async () => { throw saveFailure; }, message => ui.debug.push(message));
