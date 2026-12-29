@@ -113,7 +113,7 @@ test("durable Outbox stores and reuses sender_seq separately from the encrypted 
 test("submit Edge Function transports authenticated rotation envelopes without interpreting them", async () => {
   const source = await readFile(new URL("../supabase/functions/submit-pairwise-message/index.ts", import.meta.url), "utf8");
   assert.match(source, /keys==="data,v"\|\|keys==="data,rotation,v"\|\|keys==="data,push_permission_ciphertext,v"/);
-  assert.match(source, /typeof body\.payload\.rotation!=="string"/);
+  assert.match(source, /typeof payload\\.rotation!=="string"/);
   assert.match(source, /p_payload:payload/);
   assert.doesNotMatch(source, /decryptPairwiseRotation|unwrapPairwiseRotationKey/);
 });
