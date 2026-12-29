@@ -22,7 +22,7 @@ function makePermission(encryptedPushTarget,allowedSender=senderId){
  const payload={v:2,encrypted_push_target:encryptedPushTarget,sender_surrogate_for_recipient:"0123456789abcdef"};
  const encoded=JSON.stringify(payload);
  const signature=crypto.sign(null,Buffer.from("voicelink:push-permission:v2:"+allowedSender.toLowerCase()+":"+encoded,"utf8"),supabase.privateKey);
- return "v2."+b64url(encoded)+"."+signature.toString("base64url");
+ return "v2.push_permission."+b64url(encoded)+"."+signature.toString("base64url");
 }
 function request(permission,now=Date.now()){
  return {v:2,user_id:senderId,timestamp:now,event:"new_message",call_id:callId,permission,expires_at:now+30000};
@@ -33,7 +33,7 @@ test("Render verifies the Supabase permission and decrypts only the Subscription
  assert.equal(encryptedPushTarget.split(".").length,3,"permission contains only the unsigned encrypted target");
  assert.ok(Buffer.byteLength(JSON.stringify({encrypted_push_target:encryptedPushTarget}))<=384);
  const permission=makePermission(encryptedPushTarget);
- const permissionPayload=JSON.parse(Buffer.from(permission.split(".")[1],"base64url").toString("utf8"));
+ const permissionPayload=JSON.parse(Buffer.from(permission.split(".")[2],"base64url").toString("utf8"));
  assert.deepEqual(Object.keys(permissionPayload).sort(),["encrypted_push_target","sender_surrogate_for_recipient","v"]);
  const now=Date.now();
  const result=validatePushPermissionRequest(request(permission,now),now,supabasePublicKey,aesKey);
@@ -56,6 +56,16 @@ test("Render rejects a modified push target when the Supabase permission signatu
  parts[2]=(parts[2][0]==="A"?"B":"A")+parts[2].slice(1);
  payload.encrypted_push_target=parts.join(".");
  const changedPayload=JSON.stringify(payload);
- const changedPermission="v2."+b64url(changedPayload)+"."+permission.split(".")[2];
+ const changedPermission="v2.push_permission."+b64url(changedPayload)+"."+permission.split(".")[3];
  assert.equal(validatePushPermissionRequest(request(changedPermission),Date.now(),supabasePublicKey,aesKey),null);
+});
+
+test("Render accepts a previously stored untyped permission for local compatibility",()=>{
+ const encryptedPushTarget=makeEncryptedPushTarget();
+ const typed=makePermission(encryptedPushTarget);
+ const parts=typed.split(".");
+ const legacy="v2."+parts[2]+"."+parts[3];
+ const now=Date.now();
+ const result=validatePushPermissionRequest(request(legacy,now),now,supabasePublicKey,aesKey);
+ assert.equal(result.recipient_subscription_id,subscriptionId);
 });
