@@ -71,18 +71,18 @@ test("legacy UUID Inbox cursor is not copied into pairwise metadata", () => {
 });
 
 test("local and SharedWorker IndexedDB versions and cache-bust chain match", () => {
-  assert.doesNotMatch(storeSource, /const DB_VERSION\s*=/);
-  assert.match(storeSource, /indexedDB\.open\(DB_NAME\)/);
+  assert.match(storeSource, /const DB_VERSION = 2/);
+  assert.match(storeSource, /indexedDB\.open\(DB_NAME, DB_VERSION\)/);
   assert.match(storeSource, /pairwise_transport_sequence/);
   assert.match(storeSource, /pairwise_inbox_pending/);
-  assert.match(runtime, /const DB_VERSION = 1/);
-  assert.match(runtime, /local-store\.js\?v=99/);
+  assert.match(runtime, /const DB_VERSION = 2/);
+  assert.match(runtime, /local-store\.js\?v=100/);
   assert.ok(runtime.includes("pairwise-inbox-client-v2.mjs?v=48"));
-  assert.match(runtime, /pairwise-sharedworker-inbox-v2\.mjs\?v=28/);
-  assert.ok(app.includes("sharedworker-inbox-entry.js?v=13"));
-  assert.ok(app.includes("dedicatedworker-inbox-runtime.js?v=12"));
+  assert.match(runtime, /pairwise-sharedworker-inbox-v2\.mjs\?v=29/);
+  assert.ok(app.includes("sharedworker-inbox-entry.js?v=14"));
+  assert.ok(app.includes("dedicatedworker-inbox-runtime.js?v=13"));
   assert.match(app, /pairwise-invitation-flow-v2\.mjs\?v=30/);
-  assert.match(app, /local-store\.js\?v=99/);
+  assert.match(app, /local-store\.js\?v=100/);
   assert.match(bootstrap, /app\.js\?v=\d+/);
   assert.match(html, /bootstrap\.js\?v=\d+/);
 });

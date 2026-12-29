@@ -204,13 +204,16 @@ test("profile is limited to the display name; invitation creation lives under Mo
   assert.doesNotMatch(app, /els\.createInvite|invitationReturnTarget|profileInvitationCreationQueue/);
 });
 
-test("startup has no one-time legacy storage reset or schema migration path", async () => {
+test("startup only removes the retired Inbox quarantine store from existing IndexedDB", async () => {
   const bootstrap = await readFile(new URL("../js/bootstrap.js", import.meta.url), "utf8");
   const store = await readFile(new URL("../js/local-store.js", import.meta.url), "utf8");
   assert.doesNotMatch(bootstrap, /CLEAN_INSTALL_MARKER|resetBrowserStorageOnce|indexedDB\.deleteDatabase/);
-  assert.match(store, /indexedDB\.open\(DB_NAME\)/);
-  assert.match(store, /request\.onupgradeneeded = \(\) => \{/);
-  assert.doesNotMatch(store, /oldVersion|newVersion|migrate|migration/);
+  assert.match(store, /const DB_VERSION = 2/);
+  assert.match(store, /indexedDB\.open\(DB_NAME, DB_VERSION\)/);
+  assert.match(store, /request\.onupgradeneeded = event =>/);
+  assert.match(store, /event\.oldVersion > 0/);
+  assert.match(store, /deleteObjectStore\("pairwise_quarantine"\)/);
+  assert.doesNotMatch(store, /indexedDB\.deleteDatabase/);
 });
 
 
