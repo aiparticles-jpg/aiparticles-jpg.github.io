@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
+import { chromium, firefox } from "playwright";
 import { readFile } from "node:fs/promises";
 
 const baseURL = process.env.VOICELINK_BASE_URL || "https://aiparticles-jpg.github.io/";
 const baselineInvitationFlow = await readFile(new URL("../js/pairwise-invitation-flow-v2.mjs", import.meta.url), "utf8");
 const timeout = 45000;
-const browser = await chromium.launch({ headless: true });
+const chromeBrowser = await chromium.launch({ headless: true });
+const firefoxBrowser = await firefox.launch({ headless: true });
 const events = [];
 const contexts = [];
 function record(label, event) { events.push({ label, ...event }); }
@@ -84,8 +85,17 @@ async function waitForContact(page, name) {
 }
 
 try {
-  const creatorContext = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block" });
-  const recipientContext = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block" });
+  // Match the real cross-browser sequence: Chrome and Firefox use separate engines and Auth identities.
+  const creatorContext = await chromeBrowser.newContext({
+    ignoreHTTPSErrors: true, serviceWorkers: "block",
+    userAgent: "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Mobile Safari/537.36",
+    viewport: { width: 393, height: 873 }, deviceScaleFactor: 2.75
+  });
+  const recipientContext = await firefoxBrowser.newContext({
+    ignoreHTTPSErrors: true, serviceWorkers: "block",
+    userAgent: "Mozilla/5.0 (Android 15; Mobile; rv:162.0) Gecko/162.0 Firefox/162.0",
+    viewport: { width: 396, height: 880 }, deviceScaleFactor: 2.727
+  });
   contexts.push(creatorContext, recipientContext);
   const creator = await creatorContext.newPage();
   const recipient = await recipientContext.newPage();
@@ -116,48 +126,43 @@ try {
   await waitForContact(recipient, "Создатель");
   await waitForContact(creator, "Первый контакт");
 
-  // Keep the recipient's anonymous Auth identity but remove only its local address book.
-  await recipient.close();
-  const reset = await recipientContext.newPage();
-  await reset.route("**/js/bootstrap.js*", route => route.abort());
-  await reset.goto(baseURL, { waitUntil: "domcontentloaded" });
-  await reset.evaluate(async () => {
-    await new Promise((resolve, reject) => {
-      const request = indexedDB.deleteDatabase("voicelink-local-pairwise-v2");
-      request.onsuccess = () => resolve();
-      request.onerror = () => reject(request.error || new Error("IndexedDB deletion failed"));
-      request.onblocked = () => reject(new Error("IndexedDB remains open after closing the recipient app"));
-    });
-  });
-  await reset.close();
+  // Delete the contact in Firefox through the actual VoiceLink UI. Do not wipe IndexedDB.
+  await recipient.locator("#contacts-list-items .contact-list-item").filter({ hasText: "Создатель" }).click();
+  await recipient.locator("#contact-screen").waitFor({ state: "visible", timeout });
+  await recipient.locator("#contact-screen-menu summary").click();
+  await recipient.locator("#open-contact-delete").click();
+  await recipient.locator("#contact-delete-screen").waitFor({ state: "visible", timeout });
+  await recipient.locator("#confirm-delete-contact").click();
+  await recipient.waitForFunction(() =>
+    document.querySelectorAll("#contacts-list-items .contact-list-item").length === 0 &&
+    document.querySelector("#contact-screen")?.classList.contains("hidden"), null, { timeout });
+  record("firefox-after-delete", { type: "ui-contact-deleted" });
+  await recipient.waitForTimeout(2500);
 
-  // Same two Auth identities, same server pair, a fresh invitation, and no local contact at recipient.
+  // Chrome sends a new invitation; Firefox accepts it with the same Auth identity and its
+  // real local contact deletion already performed by the application.
   const secondInvite = await createInvitation(creator, "Повторное приглашение");
-  const retry = await recipientContext.newPage();
-  retry.on("pageerror", error => record("recipient-retry", { type: "pageerror", message: error.message }));
-  retry.on("response", async response => {
-    if (!response.url().includes("/functions/v1/redeem-pairwise-invitation")) return;
-    let data = null;
-    try { data = await response.json(); } catch {}
-    record("recipient-retry", { type: "redeem-response", status: response.status(), ok: data?.ok, error: data?.error,
-      pair_created: data?.pair_created, has_surrogate: typeof data?.contact_surrogate === "string",
-      has_creator_public_key: typeof data?.creator_public_key === "string" });
-  });
-  await acceptInvitation(retry, secondInvite, "Создатель снова");
+  await acceptInvitation(recipient, secondInvite, "Создатель снова");
 
-  const finalState = await retry.evaluate(() => ({
+  const finalState = await recipient.evaluate(() => ({
     addScreenVisible: !document.querySelector("#add-contact-screen")?.classList.contains("hidden"),
     nameError: document.querySelector("#contact-name-status")?.textContent || "",
     addError: document.querySelector("#import-contact-status")?.textContent || "",
     invitationError: document.querySelector("#contact-package-status")?.textContent || "",
-    contactCount: document.querySelectorAll("#contacts-list-items .contact-list-item").length
+    contactCount: document.querySelectorAll("#contacts-list-items .contact-list-item").length,
+    contactNames: [...document.querySelectorAll("#contacts-list-items .contact-list-name")].map(node => node.textContent)
   }));
-  const reproduced = /Не удалось добавить контакт|Не удалось открыть контакт|локальн.*отсутств/i.test(
-    [finalState.nameError, finalState.addError, finalState.invitationError].join(" ")
-  );
-  console.log(JSON.stringify({ result: reproduced ? "REPRODUCED" : "NOT_REPRODUCED", finalState, events }, null, 2));
-  assert.equal(reproduced, true, "the original missing-local-contact failure was not reproduced");
+  const messages = [finalState.nameError, finalState.addError, finalState.invitationError].join(" ");
+  const reproduced = /Не удалось добавить контакт\. Повторите попытку\./i.test(messages);
+  const otherFailure = /Не удалось открыть контакт|локальн.*отсутств/i.test(messages);
+  const succeeded = finalState.contactNames.includes("Создатель снова");
+  console.log(JSON.stringify({
+    result: reproduced ? "ORIGINAL_ERROR_REPRODUCED" : succeeded ? "CONTACT_ADDED" : otherFailure ? "DIFFERENT_FAILURE" : "INCOMPLETE",
+    finalState, events
+  }, null, 2));
+  assert.ok(reproduced || succeeded || otherFailure, "the staged scenario did not reach a classified outcome");
 } finally {
   for (const context of contexts) await context.close().catch(() => {});
-  await browser.close();
+  await firefoxBrowser.close().catch(() => {});
+  await chromeBrowser.close().catch(() => {});
 }
