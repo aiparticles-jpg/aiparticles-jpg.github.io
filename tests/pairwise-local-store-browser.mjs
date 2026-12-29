@@ -131,7 +131,7 @@ try{
 
   // A directional rotation is prepared with the pending Outbox head, and an
   // ambiguous submit must retry the exact persisted envelope and sender_seq.
-  const rotationEnvelope=await import("/js/pairwise-rotation-envelope-v2.mjs?fresh-install-test=1");
+  const rotationEnvelope=await import("/js/pairwise-rotation-envelope-legacy-v2.mjs?fresh-install-test=1");
   const previousSymmetricKey="A".repeat(43);
   const rotationLocal=await rotationKeys.createPairwiseRsaKeyPair();
   const rotationPeer=await rotationKeys.createPairwiseRsaKeyPair();
