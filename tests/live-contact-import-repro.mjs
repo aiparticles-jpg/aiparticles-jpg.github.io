@@ -14,7 +14,12 @@ async function ready(page) {
   await page.waitForFunction(() => document.documentElement.dataset.voicelinkBooted === "true", null, { timeout });
 }
 async function createInvitation(page, name) {
-  await page.locator("#add-contact-fab").click();
+  if (await page.locator("#invitation-screen").isVisible().catch(() => false)) {
+    await page.locator("#invitation-screen-back").click();
+    await page.locator("#more-contacts-screen").waitFor({ state: "visible", timeout });
+  } else {
+    await page.locator("#add-contact-fab").click();
+  }
   await page.locator("#more-contacts-contact-name").fill(name);
   await page.locator("#more-contacts-create-invite").click();
   await page.locator("#invitation-screen").waitFor({ state: "visible", timeout });
@@ -23,8 +28,12 @@ async function createInvitation(page, name) {
   return url;
 }
 async function acceptInvitation(page, url, name) {
-  await page.goto(url, { waitUntil: "domcontentloaded" });
+  await page.goto(baseURL, { waitUntil: "domcontentloaded" });
   await ready(page);
+  await page.locator("#add-contact-fab").click();
+  await page.locator("#more-contacts-add-by-invitation").click();
+  await page.locator("#add-by-invitation-screen").waitFor({ state: "visible", timeout });
+  await page.locator("#contact-package").fill(url);
   try {
     await page.waitForFunction(() => {
       const add = document.querySelector("#add-contact-screen");
@@ -35,15 +44,13 @@ async function acceptInvitation(page, url, name) {
     const state = await page.evaluate(() => ({
       url: location.href,
       booted: document.documentElement.dataset.voicelinkBooted,
-      title: document.title,
       addScreenClass: document.querySelector("#add-contact-screen")?.className,
       entryScreenClass: document.querySelector("#add-by-invitation-screen")?.className,
       packageValue: document.querySelector("#contact-package")?.value,
       packageError: document.querySelector("#contact-package-status")?.textContent,
-      qrStatus: document.querySelector("#qr-status")?.textContent,
-      startupFailure: document.querySelector("#vl-startup-failure")?.innerText
+      qrStatus: document.querySelector("#qr-status")?.textContent
     }));
-    throw new Error("Invitation acceptance did not reach the name stage: " + JSON.stringify({ state, events }) + "; " + error.message);
+    throw new Error("Pasted invitation did not reach the name stage: " + JSON.stringify({ state, events }) + "; " + error.message);
   }
   const addScreen = page.locator("#add-contact-screen");
   if (await addScreen.isVisible()) {
