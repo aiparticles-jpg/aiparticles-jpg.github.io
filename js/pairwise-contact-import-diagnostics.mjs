@@ -1,6 +1,6 @@
 function safeDiagnosticValue(value){
  const raw=String(value??"").replace(/[\u0000-\u001f\u007f]/g," ").trim();
- return raw.replace(/[A-Za-z0-9_-]{43}/g,"[redacted-token]").replace(/[0-9a-f]{64}/gi,"[redacted-hash]").slice(0,240);
+ return raw.replace(/[A-Za-z0-9_-]{43}/g,token=>/[A-Z]/.test(token)&&/[a-z]/.test(token)&&/[0-9_-]/.test(token)?"[redacted-token]":token).replace(/[0-9a-f]{64}/gi,"[redacted-hash]").slice(0,240);
 }
 function safeStack(error){
  const raw=String(error?.stack||"").split("\n").slice(0,6).join(" | ");
