@@ -1674,9 +1674,11 @@ async function refreshContactNameState(){
    "; server_preview="+(targetSurrogate?"matched":"none")+
    "; match="+matchMethod+".");
   matchingPairwiseContact=existingLocalContact&&!invitationHashAlreadyKnown?existingLocalContact:null;
-  pairwiseNameConflict=(!existingLocalContact&&pairAlreadyExists)||(!pairAlreadyExists&&state.nameConflict);
-  if(!existingLocalContact&&pairAlreadyExists){
-   setContactNameStatus("Не удалось открыть контакт: его локальные данные отсутствуют.",true);
+  pairwiseNameConflict=!existingLocalContact&&!!state.nameConflict;
+  if(!existingLocalContact&&pairAlreadyExists&&state.nameConflict){
+   setContactNameStatus("Контакт с таким именем уже существует.",true);
+  }else if(!existingLocalContact&&pairAlreadyExists){
+   setContactNameStatus("Связь уже существует на сервере. Нажмите «Добавить», чтобы восстановить контакт.",false);
   }else if(existingLocalContact&&!invitationHashAlreadyKnown){
    setContactNameStatus("Этот контакт уже существует: "+(existingLocalContact.display_name||"Без имени"),false);
   }else if(!pairAlreadyExists&&state.nameConflict){
