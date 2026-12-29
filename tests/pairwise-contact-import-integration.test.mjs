@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { validatePairwiseContactLinkedMessage } from "../js/pairwise-unlinked-contact-v2.mjs";
 import { decodePairwiseInvitationInput } from "../js/pairwise-invitation-flow-v2.mjs";
+import { runPairwiseContactImportStep } from "../js/pairwise-contact-import-diagnostics.mjs";
 
 const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
 
@@ -276,6 +277,7 @@ test("validating a new invitation keeps the add-contact name step open", async (
 function makeImportContext({ contacts, latestContacts = contacts, redeemedContact, conflict = false, previewSurrogate = null, invitation = { invitation_id: "new-invite" }, name = "Новый контакт" }) {
   const ui = { saved: [], status: "", error: false, buttonUpdates: 0, redemptionCalls: 0 };
   const context = {
+    runPairwiseContactImportStep,
     importingContact: false,
     getProfileDisplayName: () => "",
     pairwiseNameConflict: false,
@@ -429,6 +431,7 @@ test("actual app save helper persists the invitation fingerprint even when redem
   };
   const ui = { savedRecord: null };
   const context = {
+    runPairwiseContactImportStep,
     contact,
     hashPairwiseInvitationId: async invitationId => createHash("sha256").update(invitationId).digest("hex"),
     pairwiseUiPeerId: () => "peer-ui-id",
