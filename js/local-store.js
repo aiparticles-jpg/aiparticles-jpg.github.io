@@ -1231,10 +1231,29 @@ export async function markPairwiseOutboxPreparing(messageId) {
 }
 
 export async function savePairwiseOutboxEnvelope(messageId, payload, keyMetadata = {}) {
+  const items = payload?.items;
+  const types = Array.isArray(items) ? items.map(item => item?.type) : [];
+  const validOrder = (
+    (types.length === 1 && !["rotation", "permissions"].includes(types[0])) ||
+    (types.length === 2 && (
+      (types[0] === "rotation" && !["rotation", "permissions"].includes(types[1])) ||
+      (types[0] === "permissions" && !["rotation", "permissions"].includes(types[1]))
+    )) ||
+    (types.length === 3 && types[0] === "rotation" && types[1] === "permissions" &&
+      !["rotation", "permissions"].includes(types[2]))
+  );
+  const validItems = Array.isArray(items) && items.every(item =>
+    item && typeof item === "object" && !Array.isArray(item) &&
+    Object.keys(item).sort().join(",") === "data,type,v" &&
+    typeof item.type === "string" && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(item.type) &&
+    item.v === 1 && typeof item.data === "string" &&
+    /^[A-Za-z0-9_-]{40,60000}$/.test(item.data)
+  );
   if (typeof messageId !== "string" || !payload || typeof payload !== "object" ||
-      Array.isArray(payload) || payload.v !== 2 || typeof payload.data !== "string" ||
-      !/^[A-Za-z0-9_-]+$/.test(payload.data)) {
-    throw new TypeError("A valid pairwise v2 encrypted envelope is required.");
+      Array.isArray(payload) || payload.v !== 3 ||
+      Object.keys(payload).sort().join(",") !== "items,v" ||
+      !validItems || !validOrder) {
+    throw new TypeError("A valid typed Pairwise v3 encrypted payload is required.");
   }
   const tx = await openTransaction("pairwise_outbox", "readwrite");
   const done = transactionDone(tx);
