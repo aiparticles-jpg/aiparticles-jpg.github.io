@@ -487,12 +487,14 @@ begin
     if jsonb_typeof(v_item) is distinct from 'object'
        or (v_item - 'type' - 'v' - 'data') <> '{}'::jsonb
        or jsonb_typeof(v_item->'type') is distinct from 'string'
-       or (length(v_item->>'type') < 1 or length(v_item->>'type') > 64 or (v_item->>'type') !~ '^[A-Za-z][A-Za-z0-9_]*
+       or length(v_item->>'type') not between 1 and 64
+       or translate(substr(v_item->>'type', 1, 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz', '') <> ''
+       or translate(v_item->>'type', 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_', '') <> ''
        or jsonb_typeof(v_item->'v') is distinct from 'number'
        or v_item->>'v' is distinct from '1'
        or jsonb_typeof(v_item->'data') is distinct from 'string'
        or length(v_item->>'data') not between 40 and 60000
-       or (v_item->>'data') !~ '^[A-Za-z0-9_-]+
+       or translate(v_item->>'data', 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-', '') <> '' then
       raise exception 'invalid_pairwise_payload_item' using errcode = '22023';
     end if;
   end loop;
@@ -511,7 +513,8 @@ begin
     return query select v_message_id, v_inbox_seq, v_created_at;
     return;
   end if;
-  if v_pair.sender_surrogate is null or (length(v_pair.sender_surrogate) <> 16 or v_pair.sender_surrogate !~ '^[0-9a-f]+ then
+  if v_pair.sender_surrogate is null or length(v_pair.sender_surrogate) <> 16
+     or translate(v_pair.sender_surrogate, '0123456789abcdef', '') <> '' then
     raise exception 'invalid_pairwise_sender_surrogate' using errcode = '22023';
   end if;
   perform pg_catalog.pg_advisory_xact_lock(
