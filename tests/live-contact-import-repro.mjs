@@ -175,10 +175,12 @@ try {
     // Push is optional for invitation creation. Keep the real app, Supabase Auth,
     // Edge Functions, invitation resolver, and IndexedDB; isolate only OneSignal
     // so its external refresh-user operation cannot stall this protocol scenario.
-    if (label === "creator") {
-      // Provide a test subscription UUID, but keep the real Render registration,
-      // signing/encryption, Supabase invitation payload, and redemption path.
-      const fakeSubscriptionId = "e0c2b8d4-0a71-4f19-8b6e-72d1b4a9c503";
+    if (label === "creator" || label === "recipient") {
+      // Test-only UUIDs. The real Render /v2/register path signs and encrypts
+      // the target, and writes it to pairwise_meta while contact import runs.
+      const fakeSubscriptionId = label === "creator"
+        ? "e0c2b8d4-0a71-4f19-8b6e-72d1b4a9c503"
+        : "a1d9c5f2-7b63-4e20-9a4c-5f8d2e1b7c06";
       await page.route("**/js/onesignal.js*", route => route.fulfill({
         status: 200, contentType: "text/javascript; charset=utf-8",
         body: `export async function loginOneSignalUser(){return true;}
@@ -209,6 +211,9 @@ export async function enableOneSignalPush(){return true;}`
   }
 
   await Promise.all([creator.goto(baseURL, { waitUntil: "domcontentloaded" }), recipient.goto(baseURL, { waitUntil: "domcontentloaded" })]);
+  await recipient.addInitScript(() => {
+    try { Object.defineProperty(Notification, "permission", { configurable: true, get: () => "granted" }); } catch {}
+  });
   await Promise.all([ready(creator), ready(recipient)]);
   for (const [label, page] of [["creator", creator], ["recipient", recipient]]) {
     const permission = await page.evaluate(async () => {
