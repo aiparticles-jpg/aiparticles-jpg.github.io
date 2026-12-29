@@ -15,12 +15,11 @@ import {
   markPairwisePushBootstrapSent
 } from "./local-store.js?v=89";
 import {
-  encryptPairwiseRotationEnvelopeV2,
-  decryptPairwiseRotationHeaderV2,
-  decryptPairwiseRotationBodyV2,
-  validatePairwiseRotationEnvelopeV2,
-  extractPairwiseCryptoEnvelopeV2
-} from "./pairwise-rotation-envelope-v2.mjs?v=3";
+  encryptPairwisePayloadV3,
+  decryptPairwiseRotationHeaderV3,
+  decryptPairwisePayloadItemsV3,
+  extractPairwiseCryptoEnvelopeV3
+} from "./pairwise-rotation-envelope-v2.mjs?v=4";
 import {
   createPairwiseRotationMaterial,
   unwrapPairwiseRotationKey
@@ -228,15 +227,18 @@ async function preparePairwiseOutboxEnvelope(contact, queued, preparePermission 
       typeof stored.pending_outgoing_secret === "string" &&
       !!stored.pending_rotation_header;
     const message = { type: queued.type, seq: queued.sequence, body: queued.body };
-    const envelope = await encryptPairwiseRotationEnvelopeV2({
-      symmetricKey: rotating
-        ? stored.pending_outgoing_secret
-        : stored.current_outgoing_secret,
-      localIsCanonicalA: stored.local_is_canonical_a,
-      message,
+    const permissions = [];
+    if (typeof preparePermission === "function") {
+      const permissionToken = await preparePermission();
+      if (typeof permissionToken === "string" && permissionToken) permissions.push({ type: "push_permission", token: permissionToken });
+    }
+    const envelope = await encryptPairwisePayloadV3({
+      symmetricKey: rotating ? stored.pending_outgoing_secret : stored.current_outgoing_secret,
+      localIsCanonicalA: stored.local_is_canonical_a, message,
       senderSeq: decimal(queued.sender_seq, "sender sequence", true),
       rotationHeader: rotating ? stored.pending_rotation_header : null,
-      previousSymmetricKey: rotating ? stored.pending_rotation_secret : null
+      previousSymmetricKey: rotating ? stored.pending_rotation_secret : null,
+      permissions
     });
     const outgoingSecret = rotating ? stored.pending_outgoing_secret : stored.current_outgoing_secret;
     try {
@@ -249,12 +251,7 @@ async function preparePairwiseOutboxEnvelope(contact, queued, preparePermission 
         rotation: rotating, sender_seq: String(queued.sender_seq)
       }));
     } catch {}
-    let payload = envelope;
-    if (typeof preparePermission === "function") {
-      const permissionCiphertext = await preparePermission();
-      if (typeof permissionCiphertext === "string" && permissionCiphertext) payload = { ...envelope, push_permission_ciphertext: permissionCiphertext };
-    }
-    return savePairwiseOutboxEnvelope(queued.id, payload);
+    return savePairwiseOutboxEnvelope(queued.id, envelope);
   });
   const settled = operation.finally(() => {
     if (rotationPreparationByContact.get(contactId) === settled) {
@@ -284,14 +281,14 @@ export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queu
     throw new Error("pairwise_outbox_missing_sender_seq");
   }
   const senderSeq = decimal(queued.sender_seq, "sender sequence", true);
-  if (!queued.payload || queued.payload.v !== 2 || typeof queued.payload.data !== "string") {
+  if (!queued.payload || queued.payload.v !== 3 || !Array.isArray(queued.payload.items)) {
     throw new Error("pairwise_outbox_sending_envelope_missing");
   }
   let acknowledgement;
   try { acknowledgement = await submitEnvelope(supabase, contact, senderSeq, queued.payload); }
   catch (error) { error.pairwiseSubmitAmbiguous = classifyPairwiseSubmitError(error) === "ambiguous"; throw error; }
   try {
-    if (!isContactBeingDeleted() && typeof queued.payload.rotation === "string") {
+    if (!isContactBeingDeleted() && queued.payload.items[0]?.type === "rotation") {
       const latestContact = await getPairwiseContact(contact.contact_surrogate);
       if (latestContact?.pending_rotation_header) {
         await updatePairwiseContactRotation(contact.contact_surrogate, {
@@ -305,7 +302,7 @@ export async function submitPairwiseOutboxMessageV2(supabase, contactInput, queu
       }
     }
     if (!isContactBeingDeleted()) {
-      if (typeof queued.payload.push_permission_ciphertext === "string") await markPairwisePushBootstrapSent(contact.contact_surrogate);
+      if (queued.payload.items.some(item => item.type === "permissions")) await markPairwisePushBootstrapSent(contact.contact_surrogate);
       if (queued.type === "text" && typeof queued.message_id === "string") {
         await updatePairwiseConversationDeliveryStatus(
           contact.contact_surrogate, queued.message_id, "sent", acknowledgement.created_at
@@ -431,7 +428,7 @@ export async function retryPairwiseOutboxMessagesV2(supabase, contactInput, requ
     if (!isSubscribed()) break;
     try {
       const acknowledgement = await submitPairwiseOutboxMessageV2(supabase, sendContact, sendRecord, isContactBeingDeleted);
-      if (typeof sendRecord.payload?.push_permission_ciphertext === "string") bootstrapSent = true;
+      if (sendRecord.payload?.items?.some(item => item.type === "permissions")) bootstrapSent = true;
       results.push({ id: record.id, status: "sent", acknowledgement });
     } catch (error) {
       const ambiguous = error?.pairwiseSubmitAmbiguous === true;
@@ -481,58 +478,42 @@ export async function retryPairwiseOutboxMessagesV2(supabase, contactInput, requ
 /** Fetch and decrypt sanitized v2 Inbox rows using recipient-view surrogates. */
 export async function decryptPairwiseInboxRowV2(contactInput, row) {
   const contact = validateContact(contactInput);
-  if (!row || row.sender_surrogate !== contact.contact_surrogate) {
-    throw new TypeError("Pairwise Inbox row does not belong to this contact.");
-  }
+  if (!row || row.sender_surrogate !== contact.contact_surrogate) throw new TypeError("Pairwise Inbox row does not belong to this contact.");
   const inboxSeq = decimal(row.inbox_seq, "Inbox sequence", true);
   const senderSeq = decimal(row.sender_seq, "sender sequence", true);
-  const payload = extractPairwiseCryptoEnvelopeV2(row.payload);
+  const payload = extractPairwiseCryptoEnvelopeV3(row.payload);
   const direction = contact.local_is_canonical_a ? "b-to-a" : "a-to-b";
   const state = normalizePairwiseKeyState(contact);
   const candidates = getPairwiseDecryptionCandidates(contact);
-  const attempts = [];
-  const derivedAttempts = [];
-  const successful = [];
+  const attempts = [], derivedAttempts = [];
   let lastCause = null;
   const decryptFailure = reason => {
     const causeName = String(lastCause?.name || "Error").replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 40) || "Error";
     const causeMessage = String(lastCause?.message || "").replace(/[\\r\\n\\t]/g, " ").slice(0, 120);
-    const detail = [
-      "pairwise_inbox_decrypt_failed",
-      "reason=" + reason,
+    const error = new Error([
+      "pairwise_inbox_decrypt_failed", "reason=" + reason,
       "key_sha256=" + (attempts.join(",") || "none"),
       "derived_key_sha256=" + (derivedAttempts.join(",") || "none"),
-      "direction=" + direction,
-      "inbox_seq=" + inboxSeq,
-      "sender_seq=" + senderSeq,
-      "message_id=" + String(row.message_id).slice(0, 32),
-      "sender_surrogate=" + row.sender_surrogate,
-      "envelope_v=" + String(payload.v),
-      "data_length=" + payload.data.length,
+      "direction=" + direction, "inbox_seq=" + inboxSeq, "sender_seq=" + senderSeq,
+      "message_id=" + String(row.message_id).slice(0, 32), "sender_surrogate=" + row.sender_surrogate,
+      "envelope_v=" + String(payload.v), "item_count=" + payload.items.length,
       "contact_role=" + (contact.local_is_canonical_a ? "canonical_a" : "canonical_b"),
-      "error_name=" + causeName,
-      "error_message=" + (causeMessage || "unavailable")
-    ].join(" ");
-    const error = new Error(detail);
-    error.name = "PairwiseInboxDecryptError";
-    error.code = "pairwise_inbox_decrypt_failed";
-    error.inbox_seq = inboxSeq;
-    error.sender_seq = senderSeq;
-    error.message_id = String(row.message_id);
-    error.sender_surrogate = row.sender_surrogate;
+      "error_name=" + causeName, "error_message=" + (causeMessage || "unavailable")
+    ].join(" "));
+    error.name = "PairwiseInboxDecryptError"; error.code = "pairwise_inbox_decrypt_failed";
+    error.inbox_seq = inboxSeq; error.sender_seq = senderSeq;
+    error.message_id = String(row.message_id); error.sender_surrogate = row.sender_surrogate;
     error.cause_name = causeName;
     return error;
   };
-
-  if (payload.rotation !== undefined) {
-    if (typeof payload.rotation !== "string") throw new TypeError("Malformed Pairwise rotation block.");
+  const rotationItem = payload.items[0]?.type === "rotation" ? payload.items[0] : null;
+  if (rotationItem) {
+    const successful = [];
     for (const candidate of candidates) {
       try {
-        const header = await decryptPairwiseRotationHeaderV2({
-          symmetricKey: candidate.secret,
-          localIsCanonicalA: contact.local_is_canonical_a,
-          senderSeq,
-          envelope: payload
+        const header = await decryptPairwiseRotationHeaderV3({
+          symmetricKey: candidate.secret, localIsCanonicalA: contact.local_is_canonical_a,
+          senderSeq, item: rotationItem
         });
         successful.push({ candidate, header });
       } catch (cause) {
@@ -540,95 +521,70 @@ export async function decryptPairwiseInboxRowV2(contactInput, row) {
         try {
           attempts.push(await fingerprintKeyMaterial(candidate.secret, "symmetric-key"));
           derivedAttempts.push(await fingerprintPairwiseDerivedKey(candidate.secret, direction));
-        } catch {
-          attempts.push("unavailable");
-          derivedAttempts.push("unavailable");
-        }
+        } catch { attempts.push("unavailable"); derivedAttempts.push("unavailable"); }
       }
     }
-    if (successful.length !== 1) {
-      throw decryptFailure(successful.length ? "rotation_header_ambiguous" : "rotation_header_authentication_failed");
-    }
+    if (successful.length !== 1) throw decryptFailure(successful.length ? "rotation_header_ambiguous" : "rotation_header_authentication_failed");
     const { candidate, header } = successful[0];
-    const privateKeys = state.own_rsa_private_keys;
     const unwrapped = [];
+    const privateKeys = state.own_rsa_private_keys;
     for (let index = 0; index < privateKeys.length; index++) {
-      try {
-        const secret = await unwrapPairwiseRotationKey(privateKeys[index].private_key, header.wrapped_symmetric_key);
-        unwrapped.push({ secret, index });
-      } catch (cause) { lastCause = cause; }
+      try { unwrapped.push({ secret: await unwrapPairwiseRotationKey(privateKeys[index].private_key, header.wrapped_symmetric_key), index }); }
+      catch (cause) { lastCause = cause; }
     }
-    if (unwrapped.length !== 1) {
-      throw decryptFailure(unwrapped.length ? "rotation_rsa_key_ambiguous" : "rotation_rsa_unwrap_failed");
-    }
+    if (unwrapped.length !== 1) throw decryptFailure(unwrapped.length ? "rotation_rsa_key_ambiguous" : "rotation_rsa_unwrap_failed");
     const next = unwrapped[0];
-    let message;
+    let decrypted;
     try {
-      message = await decryptPairwiseRotationBodyV2({
-        symmetricKey: next.secret,
-        localIsCanonicalA: contact.local_is_canonical_a,
-        senderSeq,
-        envelope: payload
+      decrypted = await decryptPairwisePayloadItemsV3({
+        symmetricKey: next.secret, localIsCanonicalA: contact.local_is_canonical_a,
+        senderSeq, envelope: payload, rotationCiphertext: rotationItem.data
       });
-    } catch (cause) {
-      lastCause = cause;
-      throw decryptFailure("rotation_body_authentication_failed");
-    }
+    } catch (cause) { lastCause = cause; throw decryptFailure("rotation_payload_authentication_failed"); }
+    const message = decrypted.message;
+    Object.defineProperty(message, "__pairwise_permissions", { value: decrypted.permissions, enumerable: false });
     Object.defineProperty(message, "__pairwise_key_transition", {
       value: Object.freeze({
-        authenticatedSecret: candidate.secret,
-        rotation: true,
-        newSecret: next.secret,
-        newPublicKey: header.new_public_key,
-        rsaPrivateKeyIndex: next.index
-      }),
-      enumerable: false
+        authenticatedSecret: candidate.secret, rotation: true, newSecret: next.secret,
+        newPublicKey: header.new_public_key, rsaPrivateKeyIndex: next.index
+      }), enumerable: false
     });
     Object.defineProperty(message, "__pairwise_key_diagnostic", {
       value: Object.freeze({
-        slot: "peer-proposed",
-        key_sha256: await fingerprintKeyMaterial(next.secret, "symmetric-key"),
+        slot: "peer-proposed", key_sha256: await fingerprintKeyMaterial(next.secret, "symmetric-key"),
         derived_key_sha256: await fingerprintPairwiseDerivedKey(next.secret, direction)
-      }),
-      enumerable: false
+      }), enumerable: false
     });
     return message;
   }
-
+  const successful = [];
   for (const candidate of candidates) {
     try {
-      const message = await decryptPairwiseRotationBodyV2({
-        symmetricKey: candidate.secret,
-        localIsCanonicalA: contact.local_is_canonical_a,
-        senderSeq,
-        envelope: payload
+      const decrypted = await decryptPairwisePayloadItemsV3({
+        symmetricKey: candidate.secret, localIsCanonicalA: contact.local_is_canonical_a,
+        senderSeq, envelope: payload
       });
-      successful.push({ candidate, message });
+      successful.push({ candidate, ...decrypted });
     } catch (cause) {
       lastCause = cause;
-      let fingerprint = "unavailable";
-      let derivedFingerprint = "unavailable";
+      let fingerprint = "unavailable", derivedFingerprint = "unavailable";
       try { fingerprint = await fingerprintKeyMaterial(candidate.secret, "symmetric-key"); } catch {}
       try { derivedFingerprint = await fingerprintPairwiseDerivedKey(candidate.secret, direction); } catch {}
-      attempts.push(fingerprint);
-      derivedAttempts.push(derivedFingerprint);
+      attempts.push(fingerprint); derivedAttempts.push(derivedFingerprint);
     }
   }
-  if (successful.length !== 1) {
-    throw decryptFailure(successful.length ? "message_key_ambiguous" : "message_decrypt_failed");
-  }
-  const { candidate, message } = successful[0];
+  if (successful.length !== 1) throw decryptFailure(successful.length ? "message_key_ambiguous" : "message_decrypt_failed");
+  const { candidate, message, permissions } = successful[0];
+  Object.defineProperty(message, "__pairwise_permissions", { value: permissions, enumerable: false });
   Object.defineProperty(message, "__pairwise_key_transition", {
-    value: Object.freeze({ authenticatedSecret: candidate.secret, rotation: false }),
-    enumerable: false
+    value: Object.freeze({ authenticatedSecret: candidate.secret, rotation: false }), enumerable: false
   });
   Object.defineProperty(message, "__pairwise_key_diagnostic", {
     value: Object.freeze({
       slot: candidate.locations.map(location => location.queue).join("+"),
       key_sha256: await fingerprintKeyMaterial(candidate.secret, "symmetric-key"),
       derived_key_sha256: await fingerprintPairwiseDerivedKey(candidate.secret, direction)
-    }),
-    enumerable: false
+    }), enumerable: false
   });
   return message;
 }
@@ -660,18 +616,7 @@ export async function fetchPairwiseInboxV2(supabase, contacts, afterInboxSeq = "
     const seqBig = BigInt(inboxSeq);
     if (seqBig <= previous) throw new Error("Pairwise Inbox rows are not strictly ordered.");
     previous = seqBig;
-    if (!row.payload || typeof row.payload !== "object" || Array.isArray(row.payload) ||
-        row.payload.v !== 2 || typeof row.payload.data !== "string" ||
-        Object.keys(row.payload).some(key => !["v", "data", "rotation", "push_permission_ciphertext"].includes(key)) ||
-        (row.payload.rotation !== undefined && typeof row.payload.rotation !== "string")) {
-      throw new Error("Malformed pairwise Inbox payload.");
-    }
-    const permissionCiphertext = row.payload.push_permission_ciphertext;
-    if (permissionCiphertext !== undefined &&
-        (typeof permissionCiphertext !== "string" ||
-         !/^v2(?:\.push_permission)?\.[A-Za-z0-9_-]{1,8192}\.[A-Za-z0-9_-]{86}$/.test(permissionCiphertext))) {
-      throw new Error("Malformed encrypted pairwise push permission.");
-    }
+    const payload = extractPairwiseCryptoEnvelopeV3(row.payload);
     const senderSeq = decimal(row.sender_seq, "sender sequence", true);
     result.push(Object.freeze({
       message_id: String(row.message_id),
@@ -679,13 +624,7 @@ export async function fetchPairwiseInboxV2(supabase, contacts, afterInboxSeq = "
       sender_surrogate: row.sender_surrogate,
       sender_seq: senderSeq,
       created_at: row.created_at,
-      payload: Object.freeze({
-        v: row.payload.v,
-        ...(row.payload.rotation !== undefined ? { rotation: row.payload.rotation } : {}),
-        data: row.payload.data,
-        ...(permissionCiphertext ? { push_permission_ciphertext: permissionCiphertext } : {})
-      }),
-      ...(permissionCiphertext ? { push_permission_ciphertext: permissionCiphertext } : {})
+      payload
     }));
   }
   return Object.freeze(result);
