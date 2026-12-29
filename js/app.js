@@ -1,6 +1,6 @@
 import { WebRtcAudio } from "./webrtc.js?v=49";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
-import { initializeLocalStore, saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, getPairwiseCallState, getLocalPairwiseContacts, listIssuedPairwiseInvitations, deleteIssuedPairwiseInvitation, savePairwiseContact, appendPairwiseInvitationHash, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=99";
+import { initializeLocalStore, saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, getPairwiseCallState, getLocalPairwiseContacts, listIssuedPairwiseInvitations, deleteIssuedPairwiseInvitation, savePairwiseContact, appendPairwiseInvitationHash, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=100";
 import { createPairwiseInvitation, hashPairwiseInvitationId, inspectPairwiseInvitation, revokePairwiseInvitation } from "./pairwise-identity-client.mjs?v=27";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=5";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact, redeemExistingPairwiseInvitation } from "./pairwise-invitation-flow-v2.mjs?v=30";
@@ -1414,13 +1414,13 @@ async function startSupabaseInbox(){
    }
    if(!forceDedicatedInboxWorker&&typeof SharedWorker==="function"){
     sharedInboxWorkerKind="shared";
-    sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-entry.js?v=13",{
+    sharedInboxWorker=new SharedWorker("./js/sharedworker-inbox-entry.js?v=14",{
      name:"voicelink-pairwise-inbox-v2",type:"module"
     });
     sharedInboxPort=sharedInboxWorker.port;
    }else if(typeof Worker==="function"){
     sharedInboxWorkerKind="dedicated";
-    sharedInboxWorker=new Worker("./js/dedicatedworker-inbox-runtime.js?v=12",{type:"module"});
+    sharedInboxWorker=new Worker("./js/dedicatedworker-inbox-runtime.js?v=13",{type:"module"});
     sharedInboxPort=sharedInboxWorker;
    }else{
     throw new Error("Этот браузер не поддерживает Worker. Старый UUID-транспорт отключён.");
