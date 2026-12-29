@@ -39,8 +39,21 @@ async function createInvitation(page, name) {
     }
   }
   await page.locator("#more-contacts-contact-name").fill(name);
-  await page.locator("#more-contacts-create-invite").click();
-  await page.locator("#invitation-screen").waitFor({ state: "visible", timeout });
+  const createButton = page.locator("#more-contacts-create-invite");
+  await createButton.click();
+  try {
+    await page.locator("#invitation-screen").waitFor({ state: "visible", timeout });
+  } catch (error) {
+    const failureState = await page.evaluate(() => ({
+      screens: Object.fromEntries(["more-contacts-screen","invitation-screen","own-invitation-screen","contact-screen","contact-delete-screen"].map(id => [id, document.getElementById(id)?.className ?? "missing"])),
+      invitationStatus: document.querySelector("#more-contacts-invitation-status")?.textContent ?? "",
+      invitationScreenStatus: document.querySelector("#invitation-screen-status")?.textContent ?? "",
+      createButtonDisabled: document.querySelector("#more-contacts-create-invite")?.disabled,
+      contactName: document.querySelector("#more-contacts-contact-name")?.value,
+      createButtonText: document.querySelector("#more-contacts-create-invite")?.textContent
+    }));
+    throw new Error("Invitation creation did not open its result screen: " + JSON.stringify({failureState, events}) + "; " + error.message);
+  }
   const url = (await page.locator("#invite-url").innerText()).trim();
   assert.match(url, /^https:\/\//, "the app must create a real HTTPS invitation");
   return url;
