@@ -171,7 +171,6 @@ test("diagnostics are enabled by default on a clean install and respect an expli
  assert.match(app,/if\(savedDebugMode===null\)localStorage\.setItem\("vl\.debugMode\.v1","1"\)/);
  assert.match(app,/catch\{els\.debugMode\.checked=true\}/);
 });
-});
 test("64-bit random contact aliases are validated consistently across Inbox and push delivery", async () => {
  const inbox=await readFile(new URL("../js/pairwise-inbox-client-v2.mjs",import.meta.url),"utf8");
  const processor=await readFile(new URL("../js/pairwise-sharedworker-inbox-v2.mjs",import.meta.url),"utf8");
