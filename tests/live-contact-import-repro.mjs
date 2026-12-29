@@ -158,6 +158,18 @@ try {
   for (const [label, page] of [["creator", creator], ["recipient", recipient]]) {
     // Run the original pre-fix invitation resolver while keeping the real deployed
     // app shell, Supabase Auth, Edge Functions, and IndexedDB implementation.
+    // Push is optional for invitation creation. Keep the real app, Supabase Auth,
+    // Edge Functions, invitation resolver, and IndexedDB; isolate only OneSignal
+    // so its external refresh-user operation cannot stall this protocol scenario.
+    await page.route("**/js/onesignal.js*", route => route.fulfill({
+      status: 200,
+      contentType: "text/javascript; charset=utf-8",
+      body: `export async function loginOneSignalUser(){return true;}
+export async function getOneSignalPushDiagnostics(){return {permission:"denied",optedIn:false};}
+export async function getOneSignalSubscriptionId(){return null;}
+export async function prepareOneSignalPushSubscription(){return true;}
+export async function enableOneSignalPush(){return false;}`
+    }));
     await page.route("**/js/pairwise-invitation-flow-v2.mjs*", route =>
       route.fulfill({ status: 200, contentType: "text/javascript; charset=utf-8", body: baselineInvitationFlow }));
     page.on("pageerror", error => record(label, { type: "pageerror", message: error.message }));
