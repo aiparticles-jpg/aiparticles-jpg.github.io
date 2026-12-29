@@ -207,80 +207,74 @@ export async function enableOneSignalPush(){return false;}`
   await Promise.all([creator.goto(baseURL, { waitUntil: "domcontentloaded" }), recipient.goto(baseURL, { waitUntil: "domcontentloaded" })]);
   await Promise.all([ready(creator), ready(recipient)]);
 
-  // Establish a real server-side pair and let both browsers save their local contact.
-  const firstInvite = await createInvitation(creator, "Первый контакт");
-  await acceptInvitation(recipient, firstInvite, "Создатель");
-  await waitForContact(creator, "Первый контакт");
-  await waitForContact(recipient, "Создатель");
+  // Recreate the diagnostic starting state: Chrome keeps two real contacts and
+  // eight issued invitations; Firefox starts with an empty profile and creates the
+  // invitation being investigated.
+  for (let index = 1; index <= 2; index++) {
+    const seedContext = await firefoxBrowser.newContext({
+      ignoreHTTPSErrors: true,
+      userAgent: "Mozilla/5.0 (Android 15; Mobile; rv:162.0) Gecko/162.0 Firefox/162.0",
+      viewport: { width: 396, height: 880 }, deviceScaleFactor: 2.727
+    });
+    contexts.push(seedContext);
+    const seedPage = await seedContext.newPage();
+    await seedPage.route("**/js/onesignal.js*", route => route.fulfill({
+      status: 200, contentType: "text/javascript; charset=utf-8",
+      body: `export async function loginOneSignalUser(){return true;}
+export async function getOneSignalPushDiagnostics(){return {permission:"denied",optedIn:false};}
+export async function getOneSignalSubscriptionId(){return null;}
+export async function prepareOneSignalPushSubscription(){return true;}
+export async function enableOneSignalPush(){return false;}`
+    }));
+    await seedPage.route("**/js/pairwise-invitation-flow-v2.mjs*", route =>
+      route.fulfill({ status: 200, contentType: "text/javascript; charset=utf-8", body: baselineInvitationFlow }));
+    await seedPage.goto(baseURL, { waitUntil: "domcontentloaded" });
+    await ready(seedPage);
+    const seedInvite = await createInvitation(seedPage, "Исходный контакт " + index);
+    await acceptInvitation(recipient, seedInvite, "Старый контакт " + index);
+    await waitForContact(recipient, "Старый контакт " + index);
+    record("chrome-seed", { type: "existing-contact-created", index });
+    await seedContext.close();
+  }
 
-  // Return from the import flow to the visible contact list before deleting through the UI.
-  await returnToMainScreen(creator);
-
-  // Delete the contact in Firefox through the actual VoiceLink UI. Do not wipe IndexedDB.
-  await creator.locator("#contacts-list-items .contact-list-item").filter({ hasText: "Первый контакт" }).click();
-  await creator.locator("#contact-screen").waitFor({ state: "visible", timeout });
-  await creator.locator("#contact-screen-menu summary").click();
-  await creator.locator("#open-contact-delete").click();
-  await creator.locator("#contact-delete-screen").waitFor({ state: "visible", timeout });
-  await creator.locator("#confirm-delete-contact").click();
-  await creator.waitForFunction(() =>
-    document.querySelectorAll("#contacts-list-items .contact-list-item").length === 0 &&
-    document.querySelector("#contact-screen")?.classList.contains("hidden"), null, { timeout });
-  record("firefox-after-delete", { type: "ui-contact-deleted" });
-  await recipient.waitForTimeout(2500);
-
-  // Reproduce an interrupted redemption: let the real Supabase Edge Function
-  // commit the redemption, then drop only its HTTP response before the browser sees it.
-  // This models a mobile connection loss at the exact server/client boundary.
-  const attempts = [];
-  let dropNextRedemptionResponse = true;
-  await recipient.route("**/functions/v1/redeem-pairwise-invitation", async route => {
-    const requestBody = route.request().postDataJSON?.() || {};
-    if (!dropNextRedemptionResponse || requestBody.preview === true || requestBody.revoke === true) return route.continue();
-    dropNextRedemptionResponse = false;
-    const response = await route.fetch();
-    let data = null;
-    try { data = await response.json(); } catch {}
-    record("recipient", { type: "redemption-response-dropped-after-commit",
-      status: response.status(), ok: data?.ok === true,
-      pair_created: typeof data?.pair_created === "boolean" ? data.pair_created : null,
-      has_surrogate: typeof data?.contact_surrogate === "string" });
-    await route.abort("failed");
+  await returnToMainScreen(recipient);
+  for (let index = 1; index <= 8; index++) {
+    await createInvitation(recipient, "Старое приглашение " + index);
+  }
+  await returnToMainScreen(recipient);
+  const startingState = await recipient.evaluate(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("voicelink-local-pairwise-v2");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const counts = await new Promise((resolve, reject) => {
+      const tx = db.transaction(["pairwise_contacts", "invitations"], "readonly");
+      const contacts = tx.objectStore("pairwise_contacts").getAll();
+      const invitations = tx.objectStore("invitations").getAll();
+      tx.oncomplete = () => resolve({
+        contacts: contacts.result.length,
+        issuedPairwiseInvitations: invitations.result.filter(item => item.kind === "pairwise").length
+      });
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+    return counts;
   });
+  record("chrome-starting-state", { type: "local-state-counts", ...startingState });
 
-  const interruptedInvite = await createInvitation(creator, "Прерванное приглашение");
-  const interruptedResult = await acceptInvitation(recipient, interruptedInvite, "После обрыва");
-  const interruptedState = await recipient.evaluate(() => ({
-    addError: document.querySelector("#import-contact-status")?.textContent || "",
-    nameError: document.querySelector("#contact-name-status")?.textContent || "",
-    contactNames: [...document.querySelectorAll("#contacts-list-items .contact-list-name")].map(node => node.textContent),
-    debugTail: (document.querySelector("#debug-log")?.textContent || "").slice(-5000)
-  }));
-  attempts.push({ step: "response_lost_after_server_commit", accept: interruptedResult, state: interruptedState });
-
-  // A fresh invite from the same Firefox identity is then attempted by the same
-  // Chrome identity, retaining all real IndexedDB state from the interrupted try.
-  const retryInvite = await createInvitation(creator, "Повтор после обрыва");
-  const retryResult = await acceptInvitation(recipient, retryInvite, "Повторный контакт");
-  const retryState = await recipient.evaluate(() => ({
+  const targetInvite = await createInvitation(creator, "Новый контакт Firefox");
+  const targetResult = await acceptInvitation(recipient, targetInvite, "Новый контакт Firefox");
+  const targetState = await recipient.evaluate(() => ({
     addScreenVisible: !document.querySelector("#add-contact-screen")?.classList.contains("hidden"),
     nameError: document.querySelector("#contact-name-status")?.textContent || "",
     addError: document.querySelector("#import-contact-status")?.textContent || "",
-    packageError: document.querySelector("#contact-package-status")?.textContent || "",
+    invitationError: document.querySelector("#contact-package-status")?.textContent || "",
     contactNames: [...document.querySelectorAll("#contacts-list-items .contact-list-name")].map(node => node.textContent),
-    debugTail: (document.querySelector("#debug-log")?.textContent || "").slice(-5000)
+    debugTail: (document.querySelector("#debug-log")?.textContent || "").slice(-7000)
   }));
-  attempts.push({ step: "second_invitation_after_interrupted_redemption", accept: retryResult, state: retryState });
-
-  const thirdInvite = await createInvitation(creator, "Третья попытка после обрыва");
-  const thirdResult = await acceptInvitation(recipient, thirdInvite, "Третий контакт");
-  const thirdState = await recipient.evaluate(() => ({
-    nameError: document.querySelector("#contact-name-status")?.textContent || "",
-    addError: document.querySelector("#import-contact-status")?.textContent || "",
-    packageError: document.querySelector("#contact-package-status")?.textContent || "",
-    contactNames: [...document.querySelectorAll("#contacts-list-items .contact-list-name")].map(node => node.textContent)
-  }));
-  attempts.push({ step: "third_invitation_after_interrupted_redemption", accept: thirdResult, state: thirdState });
+  const attempts = [{ step: "firefox-clean_invitation_into_chrome_with_two_contacts_and_eight_issued_invites",
+    accept: targetResult, state: targetState, startingState }];
 
   const finalState = await recipient.evaluate(() => ({
     addScreenVisible: !document.querySelector("#add-contact-screen")?.classList.contains("hidden"),
@@ -295,7 +289,7 @@ export async function enableOneSignalPush(){return false;}`
   const otherFailure = /Не удалось открыть контакт|локальн.*отсутств/i.test(messages);
   const succeeded = finalState.contactNames.includes("Создатель снова");
   console.log(JSON.stringify({
-    result: reproduced ? "ORIGINAL_ERROR_REPRODUCED" : attempts.some(item => /LOCAL_STATE_MISSING/.test(item.accept?.outcome || "")) ? "FOLLOWUP_LOCAL_STATE_MISSING" : succeeded ? "CONTACT_ADDED" : otherFailure ? "DIFFERENT_FAILURE" : "INCOMPLETE",
+    result: reproduced ? "ORIGINAL_ERROR_REPRODUCED" : otherFailure ? "DIFFERENT_FAILURE" : succeeded ? "CONTACT_ADDED" : "INCOMPLETE",
     attempts, finalState, events
   }, null, 2));
   assert.ok(reproduced || succeeded || otherFailure, "the staged scenario did not reach a classified outcome");
