@@ -72,14 +72,16 @@ test("caller-issued permissions remain encrypted payload items while invitation-
   const resolver = functionBlock("resolve_pairwise_push_permission_target_v1");
   const submit = functionBlock("submit_pairwise_message_v1");
   assert.match(resolver, /sender_surrogate_for_recipient/);
-  assert.match(submit, /v_item_types/);\n  assert.match(submit, /invalid_pairwise_payload_item_order/);
+  assert.match(submit, /v_item_types/);
+  assert.match(submit, /invalid_pairwise_payload_item_order/);
   assert.match(submit, /v_existing\.payload is distinct from p_payload/);
   assert.doesNotMatch(submit, /update private\.pairwise_inbox_messages/);
   assert.doesNotMatch(submitEdge, /extractVerifiedEncryptedPushTarget|signPairwisePushPermission/);
   assert.match(permissionEdge, /verifyTarget/);
   assert.match(permissionEdge, /signPairwisePushPermission/);
   assert.match(permissionEdge, /resolve_pairwise_push_permission_target_v1/);
-  assert.match(submitEdge, /payload\\.v!==3/);\n  assert.match(submitEdge, /payload\\.items/);
+  assert.match(submitEdge, /payload\.v!==3/);
+  assert.match(submitEdge, /payload\.items/);
   assert.match(redeemEdge, /signPairwisePushPermission\(encryptedPushTarget,row\.redeemer_surrogate_for_owner,user\.id\)/);
   assert.doesNotMatch(redeemEdge, /functions\/v1\/create-permission|permission_recipient/);
   assert.match(redeemEdge, /creator_public_key:redeemedPayload\.creator_public_key/);
