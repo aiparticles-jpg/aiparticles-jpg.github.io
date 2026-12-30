@@ -38,3 +38,14 @@ test("diagnostic invitation counts ignore hashes not represented by local create
   assert.equal(summary.created, 1);
   assert.equal(summary.redeemed, 1);
 });
+
+test("diagnostics markup orders contacts before microphones and cameras last", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  const contactsIndex = html.indexOf('class="event-log-panel diagnostic-contacts-panel"');
+  const microphonesIndex = html.indexOf('class="event-log-panel microphone-devices-panel"');
+  const camerasIndex = html.indexOf('class="event-log-panel camera-devices-panel"');
+  assert.ok(contactsIndex >= 0 && contactsIndex < microphonesIndex && microphonesIndex < camerasIndex);
+  assert.match(html, /id="diagnostic-contact-search"/);
+  assert.match(html, /id="diagnostic-contact-details"/);
+});
