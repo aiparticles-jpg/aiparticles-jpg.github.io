@@ -2231,6 +2231,7 @@ let diagnosticContactsSnapshot={contacts:[],createdInvitations:[],inboxCursor:"-
 let diagnosticContactRenderRevision=0;
 let diagnosticContactsLoadRevision=0;
 function diagnosticSequenceValue(value){return value===null||value===undefined?"—":String(value)}
+function diagnosticRotationTime(value){if(!Number.isSafeInteger(value)||value<0)return "ещё не выполнялась";return new Date(value).toLocaleString("ru-RU",{dateStyle:"medium",timeStyle:"medium"})}
 function renderDiagnosticContactDetails(){
  const revision=++diagnosticContactRenderRevision;
  const query=String(els.diagnosticContactSearch?.value||"").trim();
@@ -2262,6 +2263,7 @@ function renderDiagnosticContactDetails(){
     ["Получение · транспортный sender_seq",diagnosticSequenceValue(transport.incoming_sender_seq)],
     ["Получение · внутренний sequence",diagnosticSequenceValue(inner.incoming)],
     ["Общий Inbox sequence на устройстве",diagnosticSequenceValue(diagnosticContactsSnapshot.inboxCursor)],
+    ["Последняя исходящая ротация ключа",diagnosticRotationTime(contact.outgoing_key_created_at)],
     ["Погашено созданных здесь приглашений для контакта",String(redeemedHere)],
     ["Всего отпечатков приглашений у контакта",String(linkedHashes.length)]
    ];
