@@ -426,6 +426,106 @@ Do not restore the old UUID-era rotation protocol or its `rotation_request` / re
 
 No database schema, SQL function, RPC, Edge Function, or server protocol change is implied by this architecture section. Any such change requires a separate explicit review and agreement.
 
+## Planned group chats, unified Inbox and future channels (not implemented)
+
+**Status: design proposal only.** Group chats and channels are not implemented. This section records the intended direction; it does not authorize or describe a database change, migration, new RPC, Edge Function, or application behavior that already exists. The current Pairwise v2 implementation remains authoritative until this design is separately reviewed and implementation is explicitly requested.
+
+### Goals
+
+- A group message is submitted by the sender once. The sender must not create one client-side network submission or one independent transport channel per group member.
+- Supabase owns durable fan-out and Realtime notification. The browser sends one encrypted group message to the server; the server makes it available to all current group members.
+- Realtime Broadcast is a low-latency wake-up/delivery signal, not the durable source of truth. A message must be recoverable from the database after disconnect, sleep, missed Broadcast, or worker restart.
+- Pairwise conversations, group conversations, and future channels share one authenticated Inbox recovery request and one globally ordered, cursor-paginated per-user delivery stream. A page of results may contain any mixture of these conversation types.
+- Group members are not automatically added to the local Pairwise address book. Group membership and group-local display names are separate from local contacts and pairwise surrogates.
+- The first group version has an administrator permission. Administrators can invite and remove members and rotate the group encryption key. Message moderation/deletion is out of scope for the first version.
+
+### Message storage and server-side fan-out
+
+The intended model is one logical encrypted group message stored once, plus server-side recipient delivery/index entries for the members entitled to receive it. The sender does not encrypt or submit N separate copies and does not open N pairwise transports. The server resolves the group's current membership, persists the message and its delivery entries atomically, and emits Realtime Broadcast notifications on the existing per-user private Inbox topics.
+
+This gives one client-to-server submission and one encrypted payload stored per logical group message. Server-side recipient indexing and notification work still grows with the number of recipients; that cost is unavoidable if each member needs a durable, independently paginated Inbox entry. It is nevertheless materially different from making the sender perform N client submissions and N encryptions.
+
+Broadcast payloads should be minimal wake-up metadata (for example, that the user's Inbox has advanced, optionally with its new cursor). They must not contain plaintext message content, group keys, or other secret material. Clients use the existing Inbox owner/recovery path to fetch durable rows. A missed Broadcast must never mean a missed message.
+
+### One unified, cursor-paginated Inbox
+
+The target is a single fetch operation for the authenticated user, not a separate pairwise fetch followed by a group fetch and later a channel fetch.
+
+The server maintains one monotonically increasing Inbox cursor per user across all deliverable conversation types. Every durable delivery receives the next cursor for its recipient. The unified fetch operation returns rows after the supplied cursor, ordered by that cursor, with a common outer envelope and a typed conversation/message payload. The result may include:
+- existing direct Pairwise messages;
+- group messages addressed through group membership;
+- future channel messages addressed through channel subscription.
+
+The cursor belongs to the recipient's unified Inbox, not to an individual conversation or sender. A message may therefore have different recipient Inbox cursor values for different recipients, while retaining one stable logical message ID. Pagination advances only through the returned recipient cursor. The client persists the cursor only after the corresponding rows have been durably processed locally, preserving the existing recovery rule that unprocessed rows remain fetchable.
+
+A likely long-term data model is:
+- a logical message record containing the encrypted payload and conversation identity;
+- a recipient delivery/index record containing the recipient, the recipient-wide Inbox cursor, and a reference to the logical message;
+- group/channel membership records used by the server to authorize submission and determine recipients.
+
+For a group message, the encrypted logical message is stored once and the recipient delivery/index contains one entry per entitled member. For a direct message, the same unified delivery model can represent the existing one-recipient Inbox row. This is the conceptual direction, not a final SQL schema: whether the current pairwise Inbox table is generalized in place or replaced by shared message/delivery tables remains an implementation design decision. The external fetch contract should be unified regardless of the physical table layout.
+
+The current `private.pairwise_inbox_messages` table and `fetch_pairwise_inbox_v1` function are pairwise-only. Their `inbox_seq` is already recipient-wide for the current Pairwise Inbox, but it does not yet cover group or channel deliveries. Do not describe the current cursor as already unified.
+
+### Realtime integration
+
+Reuse the existing Realtime private per-user Inbox topic and SharedWorker ownership model. The server persists the durable message/delivery entries first, then emits a Broadcast wake-up to the affected users. The SharedWorker remains the single owner of Inbox recovery and processes the unified page of rows through the existing recovery lifecycle.
+
+Realtime is not the message database and is not the pagination mechanism. On every initial subscription and subsequent `SUBSCRIBED` recovery point, the worker fetches durable Inbox pages from the last committed cursor. Broadcast events can prompt an earlier fetch, but they do not replace cursor-based recovery. Duplicate or repeated wake-ups are harmless; durable message IDs and recipient cursors support deduplication and pagination.
+
+### Group identity and member privacy
+
+A group has an opaque random `group_id`. Each membership has a separate opaque random `group_member_id`, stable within that group. The client must not receive other members' Supabase Auth UUIDs or any identifier that can be joined to their Pairwise contact surrogates. Server-side membership records may bind Auth UUIDs to group member IDs, but that mapping stays server-only.
+
+Group-local display names are stored/managed as group profile data and do not create or rename Pairwise contacts. When joining, a member can use the profile display name as the initial suggested group name, with an opportunity to edit it before acceptance. The chosen group-local name is visible only in the group context.
+
+### Group invitations and permissions
+
+Group invitations are a planned extension of the existing invitation concept, not a reuse of pairwise redemption semantics. The invitation link remains a bearer secret generated in the browser. Its raw secret is used locally as bootstrap key material; Supabase stores only its hash and the server-side invitation binding/metadata. Redemption is atomic and server-authorized.
+
+The invitation model is expected to gain:
+- an expiry timestamp, applying to both pairwise and group invitations;
+- a maximum-use counter and an atomic remaining-use count;
+- an invitation scope/target that distinguishes creating a Pairwise relationship from joining a particular group.
+
+For existing direct-contact invitations, the maximum-use value is initially fixed to 1, preserving current one-time behavior. Group invitations can allow a configured number of successful redemptions. Concurrent redemption must atomically check expiry and remaining uses, bind the new member, and decrement/consume the invitation so the counter cannot be exceeded. A used-up or expired invitation is rejected. The exact counter field names, default lifetime, and whether a group invitation is reusable until exhausted or explicitly revoked remain to be decided.
+
+Group administration is represented by an explicit group permission, initially granted to the creator. Members with that permission can create group invitations, choose their allowed-use count within policy, remove members, and rotate the group key. The first release does not include general moderator permissions or message moderation. Non-admin members cannot issue invitations or change membership.
+
+### Group encryption and key rotation
+
+Group messages use one current symmetric group key per group epoch, rather than one independently encrypted copy per recipient. The sender encrypts the logical group message once; the server stores and fans out that same ciphertext. The server never receives plaintext or group key material.
+
+The initial group key is derived locally from the invitation bootstrap secret. Group key rotation is an administrator action and advances the group to a new key epoch. Messages identify the group and key epoch needed for local decryption; raw keys are never stored by Supabase or sent in Realtime metadata.
+
+**Security requirement for member removal:** a new group key must not simply be encrypted under the previous group key and broadcast to everyone. A removed member may know the old key and could decrypt that rotation. The new key must be delivered only to remaining members using member-specific cryptographic wrapping material that does not depend on creating local Pairwise contacts. Establishing and storing that per-membership wrapping material is a required part of the group join protocol and remains a design detail to specify before implementation. This is a deliberate distinction from Pairwise v2 directional key rotation.
+
+The server authorizes membership and message submission, but it does not need to know the group key. Removing a member prevents future delivery and excludes that member from subsequent key epochs. It cannot revoke plaintext or keys already obtained by that member.
+
+### Ordering, identifiers and idempotency
+
+The intended separation is:
+- a stable client-generated logical `message_id` identifies one message across retries and, for a group message, across all recipients;
+- the server assigns the authoritative recipient Inbox cursor when it accepts and persists each recipient's delivery;
+- the recipient Inbox cursor is used for recovery and pagination, not as a conversation-local sequence;
+- local Outbox ordering continues to determine the order in which a sender submits its queued messages.
+
+The client should not reserve a server sequence for a message that is merely waiting in the local Outbox. The server assigns Inbox cursor values only at acceptance/persistence time. A retry with the same logical message ID must be idempotent and must not create duplicate logical messages or duplicate delivery entries. If the server accepted the message but its acknowledgement was lost, retrying the same ID returns the original acceptance/cursor result rather than inserting it again.
+
+The current Pairwise v2 protocol also has per-direction `sender_seq` and an inner `pairwise_sequence`. The proposed unified model may make some existing sequence state redundant, but removing either is not assumed here. In particular, the current encrypted-item authenticated data binds the transport sender sequence, and the current receive path uses inner sequence state. Before changing Pairwise sequencing, trace every use in encryption, validation, duplicate detection, Outbox retry, Inbox processing, and diagnostics. The final design must preserve the distinction between idempotency identity and recipient-wide pagination cursor. A single global Inbox cursor does not by itself establish a total causal order between concurrent senders; it establishes the server's accepted delivery order for each recipient.
+
+### Planned implementation boundaries
+
+This is a planned architecture, not a current feature. Implementation should be staged and separately reviewed:
+1. Specify the unified Inbox envelope, cursor/acknowledgement contract, idempotency behavior, and Realtime wake-up semantics.
+2. Specify group membership, opaque member identity, invitation expiry/use-count semantics, and administrator permission checks.
+3. Specify member-specific key wrapping and safe group-key rotation/removal before implementing group encryption.
+4. Implement durable server-side group message storage and recipient fan-out, then integrate it with the one SharedWorker Inbox recovery path.
+5. Integrate direct Pairwise deliveries into the unified fetch contract without breaking existing Pairwise v2 Outbox/Inbox retry, key rotation, and local contact behavior.
+6. Add channels later as another conversation/subscription type using the same unified Inbox contract, not as a separate polling or transport subsystem.
+
+No implementation, schema modification, migration, RPC/Edge Function deployment, or IndexedDB change is implied by this planned section. Existing Pairwise v2 behavior remains unchanged until the design is approved and implementation work is requested.
+
 ## Planned follow-ups
 
 - **Firefox video-transceiver investigation:** determine why an incoming-call negotiation in Firefox diagnostics showed two video transceiver entries (`mid=pending` and `mid=1`) while Chrome showed one. Trace transceiver creation, `setRemoteDescription()`, and transceiver binding to establish whether this is an accidental duplicate/extra transceiver or has another legitimate cause. Check the relationship to available camera devices, but do not assume that multiple cameras should create multiple WebRTC transceivers. Confirm the cause before changing call setup or video-stage behavior.
