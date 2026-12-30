@@ -1,6 +1,6 @@
 import { WebRtcAudio } from "./webrtc.js?v=49";
 import { sortContactsByActivity } from "./supabase-contact-activity.mjs?v=1";
-import { initializeLocalStore, saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, getPairwiseCallState, getLocalPairwiseContacts, listIssuedPairwiseInvitations, deleteIssuedPairwiseInvitation, savePairwiseContact, appendPairwiseInvitationHash, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=102";
+import { initializeLocalStore, saveMyInvitation, getMyInvitation, clearMyInvitation, getPairwiseContact, getPairwiseCallState, getLocalPairwiseContacts, getPairwiseSequenceState, getPairwiseTransportSequenceState, getPairwiseInboxCursor, listIssuedPairwiseInvitations, deleteIssuedPairwiseInvitation, savePairwiseContact, appendPairwiseInvitationHash, saveIssuedPairwiseInvitation, touchPairwiseContactActivity, deletePairwiseContact, savePairwisePushPermission, listPairwiseConversationEvents, listPairwiseCallHistory, addPairwiseCallHistoryEntry, setPairwiseCallState } from "./local-store.js?v=103";
 import { createPairwiseInvitation, hashPairwiseInvitationId, inspectPairwiseInvitation, revokePairwiseInvitation } from "./pairwise-identity-client.mjs?v=28";
 import { sendPairwisePushEvent } from "./pairwise-push-client.mjs?v=5";
 import { decodePairwiseInvitationInput, encodePairwiseInvitationUrl, resolveRedeemedPairwiseContact, redeemExistingPairwiseInvitation } from "./pairwise-invitation-flow-v2.mjs?v=32";
@@ -14,6 +14,7 @@ import { acquirePairwiseCallTabLock } from "./pairwise-call-lock-v2.mjs?v=3";
 import { createPairwiseOutgoingCallState, isRestorableIncomingCallState } from "./pairwise-call-domain-v2.mjs?v=4";
 import { createDiagnosticEventQueue, DIAGNOSTIC_EVENT_QUEUE_LIMIT } from "./diagnostic-event-queue.mjs?v=1";
 import { runPairwiseContactImportStep } from "./pairwise-contact-import-diagnostics.mjs?v=2";
+import { findDiagnosticContact, summarizeDiagnosticInvitations, countDiagnosticContactRedemptions } from "./diagnostic-contact-summary.mjs?v=1";
 
 const $=id=>document.getElementById(id);
 const els={
@@ -21,7 +22,7 @@ const els={
  
  transport:$("transport-label"),tcp:$("tcp-fallback"),hangup:$("hangup"),micToggle:$("mic-toggle"),speakerToggle:$("speaker-toggle"),cameraToggle:$("camera-toggle"),cameraSwitch:$("camera-switch"),
  audio:$("remote-audio"),remoteVideo:$("remote-video"),localVideo:$("local-video"),callVideoStage:$("call-video-stage"),remoteVideoPlaceholder:$("remote-video-placeholder"),pilot:$("diagnostic-pilot"),cameraPilot:$("diagnostic-camera-pilot"),error:$("error-message"),debugLog:$("debug-log"),swDebugLog:$("sw-debug-log"),
- copyDebugLog:$("copy-debug-log"),copySwDebugLog:$("copy-sw-debug-log"),debugLogSearch:$("debug-log-search"),debugLogSearchClear:$("debug-log-search-clear"),swDebugLogSearch:$("sw-debug-log-search"),swDebugLogSearchClear:$("sw-debug-log-search-clear"),debugUrl:$("debug-url"),debugState:$("debug-state"),oneSignalStatus:$("onesignal-status"),cameraDevicesStatus:$("camera-devices-status"),cameraDevicesList:$("camera-devices-list"),microphoneDevicesStatus:$("microphone-devices-status"),microphoneDevicesList:$("microphone-devices-list"),refreshCameraDevices:$("refresh-camera-devices"),
+ copyDebugLog:$("copy-debug-log"),copySwDebugLog:$("copy-sw-debug-log"),debugLogSearch:$("debug-log-search"),debugLogSearchClear:$("debug-log-search-clear"),swDebugLogSearch:$("sw-debug-log-search"),swDebugLogSearchClear:$("sw-debug-log-search-clear"),debugUrl:$("debug-url"),debugState:$("debug-state"),oneSignalStatus:$("onesignal-status"),cameraDevicesStatus:$("camera-devices-status"),cameraDevicesList:$("camera-devices-list"),microphoneDevicesStatus:$("microphone-devices-status"),microphoneDevicesList:$("microphone-devices-list"),refreshCameraDevices:$("refresh-camera-devices"),diagnosticContactSearch:$("diagnostic-contact-search"),diagnosticContactSearchClear:$("diagnostic-contact-search-clear"),diagnosticContactsStatus:$("diagnostic-contacts-status"),diagnosticContactDetails:$("diagnostic-contact-details"),
   contactTools:$("contact-tools"),contactInvitationEntry:$("contact-invitation-entry"),contactInvitationDetails:$("contact-invitation-details"),contactPackage:$("contact-package"),contactPackageStatus:$("contact-package-status"),pasteContact:$("paste-contact"),contactName:$("contact-name"),contactNameStatus:$("contact-name-status"),responseDisplayName:$("response-display-name"),saveResponseDisplayName:$("save-response-display-name"),saveResponseDisplayNameLabel:$("save-response-display-name-label"),responseDisplayNameSection:$("response-display-name-section"),importContact:$("import-contact"),importContactStatus:$("import-contact-status"),scanQr:$("scan-qr"),qrVideo:$("qr-video"),qrStatus:$("qr-status"),profileDisplayName:$("profile-display-name"),inviteUrl:$("invite-url"),copyInviteInline:$("copy-invite-inline"),inviteQr:$("invite-qr"),shareInvite:$("share-invite"),chatEvents:$("chat-events"),chatComposer:$("chat-composer"),chatMessage:$("chat-message"),sendChatMessage:$("send-chat-message")
 };
 const contactOverlayScreens=[
@@ -2226,6 +2227,75 @@ async function closeInvitationScreen(){
  } 
 }
 let diagnosticReturnFocus=null;
+let diagnosticContactsSnapshot={contacts:[],createdInvitations:[],inboxCursor:"-1"};
+let diagnosticContactRenderRevision=0;
+let diagnosticContactsLoadRevision=0;
+function diagnosticSequenceValue(value){return value===null||value===undefined?"—":String(value)}
+function renderDiagnosticContactDetails(){
+ const revision=++diagnosticContactRenderRevision;
+ const query=String(els.diagnosticContactSearch?.value||"").trim();
+ const contacts=diagnosticContactsSnapshot.contacts;
+ const contact=findDiagnosticContact(contacts,query);
+ if(els.diagnosticContactSearchClear)els.diagnosticContactSearchClear.classList.toggle("hidden",!els.diagnosticContactSearch?.value);
+ if(!contact){
+  els.diagnosticContactDetails.replaceChildren();
+  els.diagnosticContactsStatus.textContent=query
+   ?"Контактов: "+contacts.length+". По запросу «"+query+"» ничего не найдено."
+   :"Контактов: 0. Пока нет сохранённых контактов.";
+  return;
+ }
+ const contactName=String(contact.display_name||"Без имени"),surrogate=String(contact.contact_surrogate||"");
+ els.diagnosticContactsStatus.textContent="Контактов: "+contacts.length+". Показан контакт «"+contactName+"».";
+ els.diagnosticContactDetails.replaceChildren();
+ const loading=document.createElement("p");loading.className="debug-meta";loading.textContent="Загружаем последовательности…";els.diagnosticContactDetails.append(loading);
+ void (async()=>{
+  try{
+   const [transport,inner]=await Promise.all([getPairwiseTransportSequenceState(surrogate),getPairwiseSequenceState(surrogate)]);
+   if(revision!==diagnosticContactRenderRevision)return;
+   const linkedHashes=Array.isArray(contact.invitation_hashes)?contact.invitation_hashes:[];
+   const redeemedHere=countDiagnosticContactRedemptions(contact,diagnosticContactsSnapshot.createdInvitations);
+   const card=document.createElement("div");card.className="diagnostic-contact-card";
+   const heading=document.createElement("h3");heading.className="diagnostic-contact-name";heading.textContent=contactName;card.append(heading);
+   const rows=[
+    ["Отправка · транспортный sender_seq",diagnosticSequenceValue(transport.outgoing_sender_seq)],
+    ["Отправка · внутренний sequence",diagnosticSequenceValue(inner.outgoing)],
+    ["Получение · транспортный sender_seq",diagnosticSequenceValue(transport.incoming_sender_seq)],
+    ["Получение · внутренний sequence",diagnosticSequenceValue(inner.incoming)],
+    ["Общий Inbox sequence на устройстве",diagnosticSequenceValue(diagnosticContactsSnapshot.inboxCursor)],
+    ["Погашено созданных здесь приглашений для контакта",String(redeemedHere)],
+    ["Всего отпечатков приглашений у контакта",String(linkedHashes.length)]
+   ];
+   for(const [label,value] of rows){
+    const row=document.createElement("div");row.className="diagnostic-contact-stat";
+    const name=document.createElement("span");name.textContent=label;
+    const number=document.createElement("strong");number.textContent=value;row.append(name,number);card.append(row);
+   }
+   els.diagnosticContactDetails.replaceChildren(card);
+  }catch(error){
+   if(revision!==diagnosticContactRenderRevision)return;
+   const failed=document.createElement("p");failed.className="debug-meta";failed.textContent="Не удалось прочитать последовательности контакта: "+String(error?.message||error);els.diagnosticContactDetails.replaceChildren(failed);
+  }
+ })();
+}
+async function refreshDiagnosticContacts(){
+ const revision=++diagnosticContactsLoadRevision;
+ els.diagnosticContactsStatus.textContent="Загружаем контакты и приглашения…";
+ try{
+  const [contacts,allInvitations,inboxCursor]=await Promise.all([getLocalPairwiseContacts(),listIssuedPairwiseInvitations(),getPairwiseInboxCursor()]);
+  const createdInvitations=allInvitations.filter(item=>typeof item?.invitation_id==="string"&&item.creator_private_key&&item.creator_public_key);
+  const hashes=await Promise.all(createdInvitations.map(item=>hashPairwiseInvitationId(item.invitation_id)));
+  if(revision!==diagnosticContactsLoadRevision)return;
+  const normalizedCreated=createdInvitations.map((item,index)=>({invitation_id:item.invitation_id,invitation_hash:hashes[index]}));
+  diagnosticContactsSnapshot={contacts,createdInvitations:normalizedCreated,inboxCursor};
+  const summary=summarizeDiagnosticInvitations(contacts,normalizedCreated);
+  els.diagnosticContactsStatus.textContent="Контактов: "+contacts.length+". Создано на этом устройстве: "+summary.created+"; погашено: "+summary.redeemed+".";
+  renderDiagnosticContactDetails();
+ }catch(error){
+  if(revision!==diagnosticContactsLoadRevision)return;
+  els.diagnosticContactsStatus.textContent="Не удалось загрузить данные контактов: "+String(error?.message||error);
+  els.diagnosticContactDetails.replaceChildren();
+ }
+}
 async function refreshCameraDevices(){
  const button=els.refreshCameraDevices;
  button.disabled=true;
@@ -2356,7 +2426,7 @@ async function recordTypographyDiagnostics(){
   }));
  }catch(error){debug("[typography] measurement failed: "+String(error?.message||error));}
 }
-function openDiagnosticScreen(){diagnosticReturnFocus=document.activeElement;els.diagnosticScreen.classList.remove("hidden");document.body.classList.add("contact-screen-open");resetDiagnosticLogAutoFollow();els.diagnosticScreenBack.focus();refreshCameraDevices();void recordTypographyDiagnostics().finally(()=>uploadAccumulatedDiagnostics());}
+function openDiagnosticScreen(){diagnosticReturnFocus=document.activeElement;els.diagnosticScreen.classList.remove("hidden");document.body.classList.add("contact-screen-open");resetDiagnosticLogAutoFollow();els.diagnosticScreenBack.focus();void refreshDiagnosticContacts();refreshCameraDevices();void recordTypographyDiagnostics().finally(()=>uploadAccumulatedDiagnostics());}
 function closeDiagnosticScreen(){els.diagnosticScreen.classList.add("hidden");syncContactScreenOpenClass();if(diagnosticReturnFocus?.isConnected&&!diagnosticReturnFocus.classList.contains("hidden"))diagnosticReturnFocus.focus();else els.brandAbout.focus();diagnosticReturnFocus=null;}
 els.profileDockButton.addEventListener("click",openProfileScreen);
 els.diagnosticDockButton.addEventListener("click",openDiagnosticScreen);
@@ -2373,6 +2443,8 @@ els.copyDebugLog.addEventListener("click",()=>copyDiagnosticLog(els.debugLog,els
 els.copySwDebugLog.addEventListener("click",()=>copyDiagnosticLog(els.swDebugLog,els.copySwDebugLog));
  els.debugLogSearch.addEventListener("input",()=>renderDiagnosticLog(els.debugLog,els.debugLogSearch,els.debugLogSearchClear));
  els.swDebugLogSearch.addEventListener("input",()=>renderDiagnosticLog(els.swDebugLog,els.swDebugLogSearch,els.swDebugLogSearchClear));
+  els.diagnosticContactSearch.addEventListener("input",renderDiagnosticContactDetails);
+  els.diagnosticContactSearchClear.addEventListener("click",()=>{els.diagnosticContactSearch.value="";renderDiagnosticContactDetails();els.diagnosticContactSearch.focus()});
  els.debugLogSearchClear.addEventListener("click",()=>{els.debugLogSearch.value="";renderDiagnosticLog(els.debugLog,els.debugLogSearch,els.debugLogSearchClear);els.debugLogSearch.focus()});
  els.swDebugLogSearchClear.addEventListener("click",()=>{els.swDebugLogSearch.value="";renderDiagnosticLog(els.swDebugLog,els.swDebugLogSearch,els.swDebugLogSearchClear);els.swDebugLogSearch.focus()});
 

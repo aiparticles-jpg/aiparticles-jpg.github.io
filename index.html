@@ -28,7 +28,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
   <meta name="description" content="Приватный голосовой звонок через WebRTC с TCP-резервом.">
   <title>Voice Link — голосовой звонок</title>
-  <link rel="stylesheet" href="./css/style.css?v=158">
+  <link rel="stylesheet" href="./css/style.css?v=2">
   <style>.more-contacts-option{width:100%;max-width:420px}</style>
   
 <style>
@@ -328,11 +328,6 @@
           <div id="tcp-fallback" class="transport-unavailable-status hidden" role="status" aria-live="polite"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2.8 19h18.4L12 3Z"/><path d="M12 9v4m0 3h.01"/></svg><span>TCP-аудио недоступно</span></div>
         </div>
 
-        <section class="event-log-panel camera-devices-panel" aria-labelledby="camera-devices-title">
-          <div class="panel-heading"><h2 id="camera-devices-title" class="contact-edit-screen-title">Камеры</h2><button id="refresh-camera-devices" class="button button-secondary log-copy-button diagnostic-icon-button" type="button" aria-label="Обновить список устройств" title="Обновить список устройств"><svg class="button-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.6-2L20 12M4 12l2.8 5a7 7 0 0 0 11.6-2"/></svg></button></div>
-          <p id="camera-devices-status" class="debug-meta" aria-live="polite">Список ещё не проверялся.</p>
-          <ul id="camera-devices-list" class="camera-devices-list"><li>Нажмите «Обновить».</li></ul>
-        </section>
         <section class="event-log-panel primary-event-log" aria-labelledby="event-log-title">
           <div class="panel-heading"><h2 id="event-log-title" class="contact-edit-screen-title">Журнал событий</h2><span class="contacts-search diagnostic-log-search"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg><input id="debug-log-search" type="search" placeholder="Поиск" aria-label="Поиск по журналу событий" autocomplete="off"><button id="debug-log-search-clear" class="contacts-search-clear hidden" type="button" aria-label="Очистить поиск" title="Очистить поиск"><svg class="button-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></span><button id="copy-debug-log" class="button button-secondary log-copy-button diagnostic-icon-button" type="button" aria-label="Скопировать журнал событий" title="Скопировать журнал событий"><svg class="button-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h3"/></svg></button></div>
           <div class="debug-meta" hidden>Канал: <code id="debug-url">Supabase</code></div>
@@ -355,11 +350,27 @@
             <div class="debug-meta">Web Push: <strong id="web-push-status">Проверяем…</strong></div>
           </div>
         </section>
+        <section class="event-log-panel diagnostic-contacts-panel" aria-labelledby="diagnostic-contacts-title">
+          <div class="panel-heading"><h2 id="diagnostic-contacts-title" class="contact-edit-screen-title">Контакты</h2>
+            <span class="contacts-search diagnostic-log-search">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg>
+              <input id="diagnostic-contact-search" type="search" placeholder="Поиск" aria-label="Поиск по контактам" autocomplete="off">
+              <button id="diagnostic-contact-search-clear" class="contacts-search-clear hidden" type="button" aria-label="Очистить поиск" title="Очистить поиск"><svg class="button-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+            </span></div>
+          <p id="diagnostic-contacts-status" class="debug-meta" role="status" aria-live="polite">Загружаем контакты…</p>
+          <div id="diagnostic-contact-details" class="diagnostic-contact-details" aria-live="polite"></div>
+        </section>
         <section class="event-log-panel microphone-devices-panel" aria-labelledby="microphone-devices-title">
           <div class="panel-heading"><h2 id="microphone-devices-title" class="contact-edit-screen-title">Микрофоны</h2></div>
           <p id="microphone-devices-status" class="debug-meta" aria-live="polite">Список ещё не проверялся.</p>
           <ul id="microphone-devices-list" class="camera-devices-list"><li>Обновите список устройств в разделе «Камеры».</li></ul>
         </section>
+        <section class="event-log-panel camera-devices-panel" aria-labelledby="camera-devices-title">
+          <div class="panel-heading"><h2 id="camera-devices-title" class="contact-edit-screen-title">Камеры</h2><button id="refresh-camera-devices" class="button button-secondary log-copy-button diagnostic-icon-button" type="button" aria-label="Обновить список устройств" title="Обновить список устройств"><svg class="button-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.6-2L20 12M4 12l2.8 5a7 7 0 0 0 11.6-2"/></svg></button></div>
+          <p id="camera-devices-status" class="debug-meta" aria-live="polite">Список ещё не проверялся.</p>
+          <ul id="camera-devices-list" class="camera-devices-list"><li>Нажмите «Обновить».</li></ul>
+        </section>
+
       </div>
       </div>
     </section>

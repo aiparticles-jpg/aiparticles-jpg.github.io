@@ -30,6 +30,13 @@ This document describes the active Pairwise v2 application. Retired UUID-era con
 - The invitation field accepts copied message text, not only a bare URL. It scans the text from left to right for HTTP(S) URL candidates, removes trailing sentence punctuation, and selects the first candidate that decodes as a valid current Pairwise v2 invitation. Later links are ignored. The original field text may remain visible; preview, existing-contact lookup, and redemption use the extracted invitation.
 - A non-empty value with no extractable valid invitation link shows the single message “Введённый текст не содержит ссылки-приглашения.” below the invitation field. Whitespace, line breaks, surrounding prose, and unrelated links are not separate validation errors. Once a candidate is extracted, normal local/server validation, expiry/used-state handling, and redemption continue unchanged.
 
+## Diagnostic contact information
+
+- The Diagnostics screen shows the local Pairwise v2 address book only. There is no server contact-list API; do not enumerate contacts through Supabase or expose peer UUIDs.
+- Contact search matches the local display name. With an empty search, show the first contact in the existing local address-book order; with a query, show the first matching contact.
+- Per-contact sequence diagnostics read the existing IndexedDB state: outgoing/incoming transport `sender_seq` values from `pairwise_transport_sequence`, outgoing/incoming inner message sequences from `pairwise_sequence`, and the device-wide Inbox cursor from `pairwise_meta`. Label the Inbox cursor as device-wide, not per-contact.
+- Invitation counts are limited to invitation records and fingerprints available locally on this device. Count locally created invitations by the presence of their locally retained creator key pair; count them as redeemed only when their invitation hash is present in a saved contact's `invitation_hashes`. These are local visibility counts, not a server-wide invitation inventory.
+
 ## iOS Home Screen Web App and Push
 
 - The app serves `/manifest.webmanifest` with `id` and `start_url` set to the site root, `scope: /`, and `display: standalone`. The manifest provides the 512px app icon; the HTML head provides the 180px Apple touch icon and iOS web-app metadata.
