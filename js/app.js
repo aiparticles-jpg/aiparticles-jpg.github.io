@@ -2253,6 +2253,12 @@ function renderDiagnosticContactDetails(){
   try{
    const [transport,inner]=await Promise.all([getPairwiseTransportSequenceState(surrogate),getPairwiseSequenceState(surrogate)]);
    if(revision!==diagnosticContactRenderRevision)return;
+   const outgoingFingerprint=await fingerprintKeyMaterial(contact.current_outgoing_secret,"pairwise-outgoing-symmetric");
+   const incomingSecrets=Array.isArray(contact.peer_proposed_keys)?contact.peer_proposed_keys:[];
+   const incomingFingerprints=(await Promise.all(incomingSecrets.map(secret=>
+    fingerprintKeyMaterial(secret,"pairwise-incoming-symmetric")
+   ))).join(", ")||"—";
+   if(revision!==diagnosticContactRenderRevision)return;
    const linkedHashes=Array.isArray(contact.invitation_hashes)?contact.invitation_hashes:[];
    const redeemedHere=countDiagnosticContactRedemptions(contact,diagnosticContactsSnapshot.createdInvitations);
    const card=document.createElement("div");card.className="diagnostic-contact-card";
@@ -2264,6 +2270,8 @@ function renderDiagnosticContactDetails(){
     ["Получение · внутренний sequence",diagnosticSequenceValue(inner.incoming)],
     ["Общий Inbox sequence на устройстве",diagnosticSequenceValue(diagnosticContactsSnapshot.inboxCursor)],
     ["Последняя исходящая ротация ключа",diagnosticRotationTime(contact.outgoing_key_created_at)],
+    ["Отпечаток исходящего симметричного ключа",outgoingFingerprint],
+    ["Отпечатки входящих симметричных ключей",incomingFingerprints],
     ["Погашено созданных здесь приглашений для контакта",String(redeemedHere)],
     ["Всего отпечатков приглашений у контакта",String(linkedHashes.length)]
    ];
