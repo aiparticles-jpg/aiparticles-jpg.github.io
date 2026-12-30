@@ -2237,15 +2237,15 @@ function renderDiagnosticContactDetails(){
  const contacts=diagnosticContactsSnapshot.contacts;
  const contact=findDiagnosticContact(contacts,query);
  if(els.diagnosticContactSearchClear)els.diagnosticContactSearchClear.classList.toggle("hidden",!els.diagnosticContactSearch?.value);
+ const invitationSummary=summarizeDiagnosticInvitations(contacts,diagnosticContactsSnapshot.createdInvitations);
+ const invitationStatus="Создано на этом устройстве: "+invitationSummary.created+"; погашено: "+invitationSummary.redeemed+"."; 
  if(!contact){
   els.diagnosticContactDetails.replaceChildren();
-  els.diagnosticContactsStatus.textContent=query
-   ?"Контактов: "+contacts.length+". По запросу «"+query+"» ничего не найдено."
-   :"Контактов: 0. Пока нет сохранённых контактов.";
+  els.diagnosticContactsStatus.textContent="Контактов: "+contacts.length+". "+invitationStatus+(query?" По запросу «"+query+"» ничего не найдено.":" Пока нет сохранённых контактов.");
   return;
  }
  const contactName=String(contact.display_name||"Без имени"),surrogate=String(contact.contact_surrogate||"");
- els.diagnosticContactsStatus.textContent="Контактов: "+contacts.length+". Показан контакт «"+contactName+"».";
+ els.diagnosticContactsStatus.textContent="Контактов: "+contacts.length+". "+invitationStatus+" Показан контакт «"+contactName+"».";
  els.diagnosticContactDetails.replaceChildren();
  const loading=document.createElement("p");loading.className="debug-meta";loading.textContent="Загружаем последовательности…";els.diagnosticContactDetails.append(loading);
  void (async()=>{
