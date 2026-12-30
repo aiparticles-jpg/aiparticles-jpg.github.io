@@ -49,3 +49,15 @@ test("diagnostics markup orders contacts before microphones and cameras last", a
   assert.match(html, /id="diagnostic-contact-search"/);
   assert.match(html, /id="diagnostic-contact-details"/);
 });
+
+test("diagnostics show fingerprints for the current outgoing key and every retained incoming key", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+  assert.match(app, /fingerprintKeyMaterial\(contact\.current_outgoing_secret,"pairwise-outgoing-symmetric"\)/);
+  assert.match(app, /Array\.isArray\(contact\.peer_proposed_keys\)\?contact\.peer_proposed_keys:\[\]/);
+  assert.match(app, /incomingSecrets\.map\(secret=>/);
+  assert.match(app, /fingerprintKeyMaterial\(secret,"pairwise-incoming-symmetric"\)/);
+  assert.match(app, /Отпечаток исходящего симметричного ключа/);
+  assert.match(app, /Отпечатки входящих симметричных ключей/);
+  assert.match(app, /\)\.join\(", "\)\|\|"—"/);
+});
