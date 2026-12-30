@@ -2238,7 +2238,7 @@ function renderDiagnosticContactDetails(){
  const contact=findDiagnosticContact(contacts,query);
  if(els.diagnosticContactSearchClear)els.diagnosticContactSearchClear.classList.toggle("hidden",!els.diagnosticContactSearch?.value);
  const invitationSummary=summarizeDiagnosticInvitations(contacts,diagnosticContactsSnapshot.createdInvitations);
- const invitationStatus="Создано на этом устройстве: "+invitationSummary.created+"; погашено: "+invitationSummary.redeemed+"."; 
+ const invitationStatus="Создано приглашений на этом устройстве: "+invitationSummary.created+"; из них погашено: "+invitationSummary.redeemed+".";
  if(!contact){
   els.diagnosticContactDetails.replaceChildren();
   els.diagnosticContactsStatus.textContent="Контактов: "+contacts.length+". "+invitationStatus+(query?" По запросу «"+query+"» ничего не найдено.":" Пока нет сохранённых контактов.");
