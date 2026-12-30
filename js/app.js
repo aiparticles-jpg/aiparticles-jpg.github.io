@@ -2272,6 +2272,9 @@ function renderDiagnosticContactDetails(){
     ["Последняя исходящая ротация ключа",diagnosticRotationTime(contact.outgoing_key_created_at)],
     ["Отпечаток исходящего симметричного ключа",outgoingFingerprint],
     ["Отпечатки входящих симметричных ключей",incomingFingerprints],
+    ["Разрешение браузера на push",!("Notification" in window)?"не поддерживается":Notification.permission==="granted"?"разрешено":Notification.permission==="denied"?"запрещено":"не запрошено"],
+    ["Push-разрешение для собеседника отправлено",diagnosticRotationTime(contact.push_bootstrap_sent_at?Date.parse(contact.push_bootstrap_sent_at):null)],
+    ["Push-разрешение от собеседника получено",typeof contact.permission_ciphertext==="string"&&contact.permission_ciphertext?"да":"нет"],
     ["Погашено созданных здесь приглашений для контакта",String(redeemedHere)],
     ["Всего отпечатков приглашений у контакта",String(linkedHashes.length)]
    ];
