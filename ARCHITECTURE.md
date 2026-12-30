@@ -438,6 +438,7 @@ No database schema, SQL function, RPC, Edge Function, or server protocol change 
 - Pairwise conversations, group conversations, and future channels share one authenticated Inbox recovery request and one globally ordered, cursor-paginated per-user delivery stream. A page of results may contain any mixture of these conversation types.
 - Group members are not automatically added to the local Pairwise address book. Group membership and group-local display names are separate from local contacts and pairwise surrogates.
 - The first group version has an administrator permission. Administrators can invite and remove members and rotate the group encryption key. Message moderation/deletion is out of scope for the first version.
+- Each user is also planned to have a permanent system conversation/contact. It cannot be deleted through the UI and can deliver system notices such as service information and changes. Its creation and appearance in the user's address book are intentionally unspecified at this stage.
 
 ### Message storage and server-side fan-out
 
@@ -498,9 +499,11 @@ Group messages use one current symmetric group key per group epoch, rather than 
 
 The initial group key is derived locally from the invitation bootstrap secret. Group key rotation is an administrator action and advances the group to a new key epoch. Messages identify the group and key epoch needed for local decryption; raw keys are never stored by Supabase or sent in Realtime metadata.
 
-**Security requirement for member removal:** a new group key must not simply be encrypted under the previous group key and broadcast to everyone. A removed member may know the old key and could decrypt that rotation. The new key must be delivered only to remaining members using member-specific cryptographic wrapping material that does not depend on creating local Pairwise contacts. Establishing and storing that per-membership wrapping material is a required part of the group join protocol and remains a design detail to specify before implementation. This is a deliberate distinction from Pairwise v2 directional key rotation.
+**Security model for member removal:** when an administrator removes a member, that member is immediately excluded from future group-message fan-out. At the next group-key rotation, the new key is distributed only to the members who remain in the group; the removed member is not a recipient and therefore does not receive the new key. No local Pairwise contact is created for any group member, and the group protocol must not depend on exposing or resolving Pairwise identities.
 
-The server authorizes membership and message submission, but it does not need to know the group key. Removing a member prevents future delivery and excludes that member from subsequent key epochs. It cannot revoke plaintext or keys already obtained by that member.
+A new key must not be encrypted only under the previous shared group key and broadcast to all former and current members: anyone who retained the old key could decrypt it. The new key therefore needs a group-scoped way to reach only the remaining memberships. This may use cryptographic material belonging to each group membership, but it is not a Pairwise contact or a disclosure of a member's identity. The concrete key-delivery mechanism remains to be specified before implementation; avoid adding identity mapping or a separate Pairwise relationship solely for group key rotation.
+
+The intended security boundary is membership-based exclusion from future delivery and future key epochs, not retroactive erasure. A removed member may retain old keys, messages, screenshots, or any information already received; VoiceLink cannot revoke those. The initial design does not attempt to defend against a removed member sharing previously received information or against a hypothetical compromise of the database.
 
 ### Ordering, identifiers and idempotency
 
@@ -513,6 +516,17 @@ The intended separation is:
 The client should not reserve a server sequence for a message that is merely waiting in the local Outbox. The server assigns Inbox cursor values only at acceptance/persistence time. A retry with the same logical message ID must be idempotent and must not create duplicate logical messages or duplicate delivery entries. If the server accepted the message but its acknowledgement was lost, retrying the same ID returns the original acceptance/cursor result rather than inserting it again.
 
 The current Pairwise v2 protocol also has per-direction `sender_seq` and an inner `pairwise_sequence`. The proposed unified model may make some existing sequence state redundant, but removing either is not assumed here. In particular, the current encrypted-item authenticated data binds the transport sender sequence, and the current receive path uses inner sequence state. Before changing Pairwise sequencing, trace every use in encryption, validation, duplicate detection, Outbox retry, Inbox processing, and diagnostics. The final design must preserve the distinction between idempotency identity and recipient-wide pagination cursor. A single global Inbox cursor does not by itself establish a total causal order between concurrent senders; it establishes the server's accepted delivery order for each recipient.
+
+### Permanent system conversation (planned; details open)
+
+A permanent system conversation/contact is planned for every user. It is a reserved system-provided entry and cannot be deleted through the VoiceLink UI. The system may use it to deliver notices about the service, system changes, and other operational information.
+
+The following are deliberately open and must be described in a later design pass before implementation:
+- **Creation and appearance:** how the system conversation is provisioned, when it is created in a user's lifecycle, and when/how it first becomes visible in the UI.
+- **Directionality:** whether it is strictly one-way (system-to-user, like a traditional announcement channel) or supports two-way communication.
+- **Interaction model:** if two-way, whether replies are handled as a normal conversation or by a system bot/assistant.
+
+Do not assume that it is already a Pairwise contact, that it is created through the ordinary invitation flow, or that its protocol and storage are settled. Its identity, delivery, and UI behavior remain planned design topics. The only current product-level decisions are that it is system-provided, persistent/non-deletable through the UI, and intended for system information.
 
 ### Planned implementation boundaries
 
