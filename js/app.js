@@ -2245,7 +2245,7 @@ function renderDiagnosticContactDetails(){
   return;
  }
  const contactName=String(contact.display_name||"Без имени"),surrogate=String(contact.contact_surrogate||"");
- els.diagnosticContactsStatus.textContent="Контактов: "+contacts.length+". "+invitationStatus+" Показан контакт «"+contactName+"».";
+ els.diagnosticContactsStatus.textContent="Контактов: "+contacts.length+". "+invitationStatus;
  els.diagnosticContactDetails.replaceChildren();
  const loading=document.createElement("p");loading.className="debug-meta";loading.textContent="Загружаем последовательности…";els.diagnosticContactDetails.append(loading);
  void (async()=>{
