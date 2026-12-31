@@ -66,7 +66,7 @@ test("canonical A keeps its outgoing call during crossed offers; canonical B yie
     callId: id, description: { type: "offer", sdp: "v=0\r\n" }, video: false, now
   });
   const keep = reducePairwiseCallSignal({ state: outgoing, type: "call_offer", body: offer(other), localIsCanonicalA: true, now });
-  assert.equal(keep.action, "ignore");
+  assert.equal(keep.action, "busy");
   assert.equal(keep.reason, "canonical_a_keeps_outgoing");
   const yieldResult = reducePairwiseCallSignal({ state: outgoing, type: "call_offer", body: offer(other), localIsCanonicalA: false, now });
   assert.equal(yieldResult.action, "ring");

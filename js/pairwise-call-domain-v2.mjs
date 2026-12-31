@@ -101,7 +101,7 @@ export function reducePairwiseCallSignal({ state = null, type, body, direction =
       if (current.status === "outgoing_ringing" && localIsCanonicalA) {
         return { action: "busy", state: current, reason: "canonical_a_keeps_outgoing" };
       }
-      if (current.status !== "outgoing_ringing") return { action: "busy", state: current };
+      if (current.status !== "outgoing_ringing") return { action: "busy", state: current, reason: "busy" };
     }
     return {
       action: "ring",
