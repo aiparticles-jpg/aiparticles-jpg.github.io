@@ -118,3 +118,14 @@ test("restores only a current unexpired incoming ringing state", () => {
   assert.equal(isRestorableIncomingCallState({ ...incoming, direction: "outgoing" }, now), false);
   assert.equal(isRestorableIncomingCallState({ ...incoming, call_id: "invalid" }, now), false);
 });
+
+
+test("expired incoming call offers are ignored as normal Inbox messages", () => {
+  const expired = { ...offer(), expires_at: now - 1 };
+  const result = reducePairwiseCallSignal({
+    type: "call_offer", body: expired, localIsCanonicalA: false, now
+  });
+  assert.equal(result.action, "ignore");
+  assert.equal(result.reason, "offer_expired");
+  assert.equal(result.state, null);
+});
