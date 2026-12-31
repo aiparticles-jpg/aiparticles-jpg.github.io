@@ -67,3 +67,49 @@ test("browser capability report executes an ML-DSA-87 sign/verify round trip", a
     ["generateKey", "ML-DSA-87"], ["sign", "ML-DSA-87"], ["verify", "ML-DSA-87"]
   ]);
 });
+
+
+test("PQ Crypta TLS probe reports the external browser connection and PQ group", async () => {
+  const { inspectPqCryptaTls, PQ_CRYPTA_HANDSHAKE_TIMEOUT_MS } = await import("../js/post-quantum-diagnostics.mjs");
+  let request;
+  const result = await inspectPqCryptaTls({
+    timeoutMs: 25000,
+    fetchImpl: async (url, options) => {
+      request = { url, options };
+      return { ok: true, json: async () => ({ facts: { key_exchange: { group: "X25519MLKEM768", post_quantum: true } } }) };
+    }
+  });
+  assert.equal(PQ_CRYPTA_HANDSHAKE_TIMEOUT_MS, 10000);
+  assert.equal(request.url, "https://pqcrypta.com/handshake/api.php");
+  assert.equal(request.options.credentials, "omit");
+  assert.equal(request.options.cache, "no-store");
+  assert.equal(result.status, "supported");
+  assert.match(result.detail, /X25519MLKEM768/);
+  assert.match(result.detail, /не проверка TLS-соединения с VoiceLink/);
+});
+
+test("PQ Crypta TLS probe distinguishes classical TLS and service failures", async () => {
+  const { inspectPqCryptaTls } = await import("../js/post-quantum-diagnostics.mjs");
+  const classical = await inspectPqCryptaTls({
+    fetchImpl: async () => ({ ok: true, json: async () => ({ facts: { key_exchange: { group: "x25519", post_quantum: false } } }) })
+  });
+  assert.equal(classical.status, "unsupported");
+  const failed = await inspectPqCryptaTls({ fetchImpl: async () => { throw new Error("offline"); } });
+  assert.equal(failed.status, "error");
+  assert.match(failed.detail, /offline/);
+});
+
+test("PQ Crypta TLS probe aborts on its bounded timeout", async () => {
+  const { inspectPqCryptaTls } = await import("../js/post-quantum-diagnostics.mjs");
+  let observedSignal;
+  const result = await inspectPqCryptaTls({
+    timeoutMs: 5,
+    fetchImpl: async (_url, options) => {
+      observedSignal = options.signal;
+      return new Promise((_resolve, reject) => options.signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true }));
+    }
+  });
+  assert.equal(observedSignal.aborted, true);
+  assert.equal(result.status, "error");
+  assert.match(result.detail, /ожидание прекращено/);
+});
