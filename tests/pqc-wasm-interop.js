@@ -59,10 +59,10 @@ async function testMlKem() {
 
   const subtle = requireNative(["generateKey", "encapsulateKey", "decapsulateKey", "exportKey", "importKey"]);
   const nativePair = await subtle.generateKey("ML-KEM-768", true, ["encapsulateKey", "decapsulateKey"]);
-  const nativePublicRaw = await subtle.exportKey("raw", nativePair.publicKey);
-  const nativePrivatePkcs8 = await subtle.exportKey("pkcs8", nativePair.privateKey);
+  const nativePublicRaw = await subtle.exportKey("raw-public", nativePair.publicKey);
+  const nativePrivatePkcs8 = await subtle.exportKey("raw-seed", nativePair.privateKey);
   const wasmNativePublic = await mlkem.importKey("raw-public", nativePublicRaw, alg, true, ["encapsulateBits"]);
-  const wasmNativePrivate = await mlkem.importKey("pkcs8", nativePrivatePkcs8, alg, true, ["decapsulateBits"]);
+  const wasmNativePrivate = await mlkem.importKey("raw-seed", nativePrivatePkcs8, alg, true, ["decapsulateBits"]);
 
   const nativeToWasm = await mlkem.encapsulateBits(alg, wasmNativePublic);
   const nativeToWasmRecoveredKey = await subtle.decapsulateKey("ML-KEM-768", nativePair.privateKey, nativeToWasm.ciphertext, "HKDF", true, ["deriveKey"]);
@@ -70,9 +70,9 @@ async function testMlKem() {
   assert(equalBytes(nativeToWasm.sharedKey, nativeToWasmRecovered), "Native-generated key + WASM encapsulation did not interoperate with native decapsulation.");
 
   const wasmPublicRaw = await mlkem.exportKey("raw-public", wasmPair.publicKey);
-  const wasmPrivatePkcs8 = await mlkem.exportKey("pkcs8", wasmPair.privateKey);
-  const nativeWasmPublic = await subtle.importKey("raw", wasmPublicRaw, "ML-KEM-768", true, ["encapsulateKey"]);
-  const nativeWasmPrivate = await subtle.importKey("pkcs8", wasmPrivatePkcs8, "ML-KEM-768", true, ["decapsulateKey"]);
+  const wasmPrivatePkcs8 = await mlkem.exportKey("raw-seed", wasmPair.privateKey);
+  const nativeWasmPublic = await subtle.importKey("raw-public", wasmPublicRaw, "ML-KEM-768", true, ["encapsulateKey"]);
+  const nativeWasmPrivate = await subtle.importKey("raw-seed", wasmPrivatePkcs8, "ML-KEM-768", true, ["decapsulateKey"]);
   const wasmToNative = await subtle.encapsulateKey("ML-KEM-768", nativeWasmPublic, "HKDF", true, ["deriveKey"]);
   const wasmToNativeShared = await subtle.exportKey("raw", wasmToNative.sharedKey);
   const wasmToNativeRecovered = await mlkem.decapsulateBits(alg, wasmPair.privateKey, wasmToNative.ciphertext);
@@ -93,19 +93,19 @@ async function testMlDsa() {
 
   const subtle = requireNative(["generateKey", "sign", "verify", "exportKey", "importKey"]);
   const nativePair = await subtle.generateKey("ML-DSA-87", true, ["sign", "verify"]);
-  const nativePublicRaw = await subtle.exportKey("raw", nativePair.publicKey);
-  const nativePrivatePkcs8 = await subtle.exportKey("pkcs8", nativePair.privateKey);
+  const nativePublicRaw = await subtle.exportKey("raw-public", nativePair.publicKey);
+  const nativePrivatePkcs8 = await subtle.exportKey("raw-seed", nativePair.privateKey);
   const wasmNativePublic = await mldsa.importKey("raw-public", nativePublicRaw, alg, true, ["verify"]);
-  const wasmNativePrivate = await mldsa.importKey("pkcs8", nativePrivatePkcs8, alg, true, ["sign"]);
+  const wasmNativePrivate = await mldsa.importKey("raw-seed", nativePrivatePkcs8, alg, true, ["sign"]);
 
   const wasmSignedNativeKey = await mldsa.sign(alg, wasmNativePrivate, message);
   assert(await subtle.verify("ML-DSA-87", nativePair.publicKey, wasmSignedNativeKey, message),
     "Native-generated key + WASM signature failed native verification.");
 
   const wasmPublicRaw = await mldsa.exportKey("raw-public", wasmPair.publicKey);
-  const wasmPrivatePkcs8 = await mldsa.exportKey("pkcs8", wasmPair.privateKey);
-  const nativeWasmPublic = await subtle.importKey("raw", wasmPublicRaw, "ML-DSA-87", true, ["verify"]);
-  const nativeWasmPrivate = await subtle.importKey("pkcs8", wasmPrivatePkcs8, "ML-DSA-87", true, ["sign"]);
+  const wasmPrivatePkcs8 = await mldsa.exportKey("raw-seed", wasmPair.privateKey);
+  const nativeWasmPublic = await subtle.importKey("raw-public", wasmPublicRaw, "ML-DSA-87", true, ["verify"]);
+  const nativeWasmPrivate = await subtle.importKey("raw-seed", wasmPrivatePkcs8, "ML-DSA-87", true, ["sign"]);
   const nativeSignedWasmKey = await subtle.sign("ML-DSA-87", nativeWasmPrivate, message);
   assert(await mldsa.verify(alg, wasmPair.publicKey, nativeSignedWasmKey, message),
     "WASM-generated key + native signature failed WASM verification.");
