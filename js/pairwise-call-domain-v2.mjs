@@ -75,6 +75,15 @@ export function reducePairwiseCallSignal({ state = null, type, body, direction =
   if (typeof localIsCanonicalA !== "boolean" || !["incoming", "outgoing"].includes(direction)) {
     throw new TypeError("Pairwise call role and direction are required.");
   }
+  // Expiry is a normal lifecycle outcome for a delayed incoming offer, not a
+  // malformed message. Validate its identity and SDP shape before ignoring it.
+  if (type === "call_offer" && direction === "incoming" &&
+      body && typeof body === "object" && !Array.isArray(body) &&
+      typeof body.call_id === "string" && CALL_ID_RE.test(body.call_id) &&
+      Number.isSafeInteger(Number(body.expires_at)) && Number(body.expires_at) <= now &&
+      validDescription(body.description, "offer") && typeof body.video === "boolean") {
+    return { action: "ignore", state: expirePairwiseCallState(state, now), reason: "offer_expired" };
+  }
   const valid = validatePairwiseCallMessage(type, body, now);
   const stored = state && typeof state === "object" ? state : null;
   const current = expirePairwiseCallState(stored, now);

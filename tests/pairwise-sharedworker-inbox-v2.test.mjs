@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createPairwiseSharedWorkerInboxProcessor } from "../js/pairwise-sharedworker-inbox-v2.mjs";
+import { reducePairwiseCallSignal } from "../js/pairwise-call-domain-v2.mjs";
 
 const a = "a".repeat(16), b = "b".repeat(16);
 const contacts = [{ contact_surrogate: a }, { contact_surrogate: b }];
@@ -12,7 +13,7 @@ function fixture(rows, options = {}) {
   const transport = new Map();
   const inner = new Map();
   const pending = new Map();
-  const events = [], deliveries = [], receipts = [], pushPermissions = [];
+  const events = [], deliveries = [], receipts = [], pushPermissions = [], diagnostics = [];
   let fetchCount = 0;
   let failOnce = options.failOnce || false;
   const processor = createPairwiseSharedWorkerInboxProcessor({
@@ -68,13 +69,15 @@ function fixture(rows, options = {}) {
       if (failOnce) { failOnce = false; throw new Error("permission store unavailable"); }
     },
     handleCallMessage: async () => {},
+    onDiagnostic: event => diagnostics.push(event),
+    ...(options.handleCallMessage ? { handleCallMessage: options.handleCallMessage } : {}),
     ...(options.decryptMessage ? { decryptMessage: options.decryptMessage } : {}),
     ...(options.resolveUnknownContact ? { resolveUnknownContact: options.resolveUnknownContact } : {}),
     ...(options.handleContactLinked ? { handleContactLinked: options.handleContactLinked } : {}),
     ...(options.onContactLinked ? { onContactLinked: options.onContactLinked } : {})
   });
   return {
-    processor, events, deliveries, receipts, pushPermissions, pending, transport, inner,
+    processor, events, deliveries, receipts, pushPermissions, diagnostics, pending, transport, inner,
     get cursor(){return inboxCursor;},
     get fetchCount(){return fetchCount;}
   };
@@ -600,4 +603,32 @@ test("receipt submission failure retains the incoming row and retries receipt pr
   assert.equal(second.processed, 1);
   assert.equal(pending, false);
   assert.equal(receiptAttempts, 2);
+});
+
+
+test("expired incoming call offer is consumed and does not block the next message", async () => {
+  const expiredOffer = {
+    message_id: "expired-offer", inbox_seq: "0", sender_surrogate: a, sender_seq: "0",
+    message: { type: "call_offer", seq: "1", body: {
+      call_id: "123e4567-e89b-42d3-a456-426614174000",
+      expires_at: 1_799_999_999_999,
+      description: { type: "offer", sdp: "v=0\\r\\n" }, video: false
+    } }, created_at: stamp
+  };
+  const following = row(1, a, 1, 2);
+  const f = fixture([expiredOffer, following], {
+    handleCallMessage: async ({ contact, message }) => reducePairwiseCallSignal({
+      state: null, type: message.type, body: message.body, direction: "incoming",
+      localIsCanonicalA: false, now: 1_800_000_000_000
+    })
+  });
+  const result = await f.processor.drain();
+  assert.equal(result.status, "ok");
+  assert.equal(result.processed, 2);
+  assert.equal(f.pending.size, 0);
+  assert.equal(f.inner.get(a), "2");
+  assert.equal(f.events.length, 1);
+  assert.ok(f.diagnostics.some(event => event.event === "call_handler_completed" &&
+    event.message_type === "call_offer" && event.action === "ignore" &&
+    event.reason === "offer_expired"));
 });

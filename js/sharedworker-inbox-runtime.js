@@ -176,6 +176,7 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
         state: transition.state
       });
     }
+    return { action: transition.action, reason: transition.reason || null };
   },
   onCallUpdated: (contactSurrogate, kind) => broadcast("PAIRWISE_CONVERSATION_UPDATED", { contactSurrogate, kind }),
   onConversationUpdated: (contactSurrogate, kind) => broadcast("PAIRWISE_CONVERSATION_UPDATED", { contactSurrogate, kind }),

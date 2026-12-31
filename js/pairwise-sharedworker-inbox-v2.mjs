@@ -135,8 +135,10 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
     } else if (PAIRWISE_CALL_TYPES.has(message.type) && typeof deps.handleCallMessage === "function") {
       if (deps.isContactBlocked?.(contact.contact_surrogate)) return false;
       diagnostic("call_handler_started", { inbox_seq: inboxSeq, sender_seq: senderSeq, message_type: message.type });
-      await deps.handleCallMessage({ contact, row, message, senderSeq, inboxSeq });
-      diagnostic("call_handler_completed", { inbox_seq: inboxSeq, sender_seq: senderSeq, message_type: message.type });
+      const callResult = await deps.handleCallMessage({ contact, row, message, senderSeq, inboxSeq });
+      diagnostic("call_handler_completed", { inbox_seq: inboxSeq, sender_seq: senderSeq,
+        message_type: message.type, action: callResult?.action || "handled",
+        reason: callResult?.reason || null });
       deps.onCallUpdated?.(contact.contact_surrogate, message.type, message.body.call_id);
     } else {
       return false;
