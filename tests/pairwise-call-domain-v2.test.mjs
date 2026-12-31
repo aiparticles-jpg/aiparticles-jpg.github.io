@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   validatePairwiseCallMessage, createPairwiseOutgoingCallState,
   reducePairwiseCallSignal, expirePairwiseCallState, isRestorableIncomingCallState,
-  createPairwiseBusyRejectBody
+  createPairwiseBusyRejectBody, reducePairwiseCallSignalAcrossContacts
 } from "../js/pairwise-call-domain-v2.mjs";
 
 const now = 1_800_000_000_000;
@@ -184,6 +184,30 @@ test("crossed offers reject only the losing offer while canonical B accepts cano
   });
   assert.equal(staleLosingOfferReject.action, "ignore");
   assert.equal(staleLosingOfferReject.state.call_id, id);
+});
+
+test("a different contact is rejected busy when any other local contact already has an active call", () => {
+  const activeCall = Object.freeze({
+    call_id: id, status: "incoming_ringing", direction: "incoming",
+    expires_at: now + 60_000, ice_candidates: [], updated_at: now
+  });
+  const contactStates = [
+    { contactSurrogate: "aaaaaaaaaaaaaaaa", state: activeCall },
+    { contactSurrogate: "bbbbbbbbbbbbbbbb", state: null }
+  ];
+  const result = reducePairwiseCallSignalAcrossContacts({
+    contactStates,
+    contactSurrogate: "bbbbbbbbbbbbbbbb",
+    type: "call_offer",
+    body: offer(other),
+    localIsCanonicalA: false,
+    now
+  });
+  assert.equal(result.action, "busy");
+  assert.equal(result.reason, "another_contact_active");
+  assert.equal(result.state, null);
+  assert.equal(contactStates[0].state, activeCall);
+  assert.equal(contactStates[0].state.status, "incoming_ringing");
 });
 
 test("a matching busy rejection ends only the outgoing call with a busy reason", () => {
