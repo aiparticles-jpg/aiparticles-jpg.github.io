@@ -220,10 +220,11 @@ try {
     return status && !status.includes("Проверяем возможности");
   }, { timeout: 15000 });
   const pqcDiagnostics = await page.locator("#diagnostic-pqc-details .diagnostic-contact-stat").count();
-  assert.equal(pqcDiagnostics, 7, "PQC diagnostics did not render all seven capability rows");
+  assert.equal(pqcDiagnostics, 8, "PQC diagnostics did not render all eight capability rows");
   const pqcRows = await page.locator("#diagnostic-pqc-details").innerText();
   assert.match(pqcRows, /ML-KEM-768/);
   assert.match(pqcRows, /FN-DSA-1024/);
+  assert.match(pqcRows, /ML-DSA-87/);
   assert.match(pqcRows, /AES-256-GCM/);
   assert.match(pqcRows, /HKDF-SHA-256/);
   assert.match(pqcRows, /SHA-256/);
