@@ -35,6 +35,7 @@ test("Pages deployment rewrites local JS and MJS URLs throughout the module grap
   assert.match(workflow, /source_path\.suffix not in \{"\.js", "\.mjs"\}/);
   assert.match(workflow, /local_js_url = re\.compile/);
   assert.match(workflow, /local_js_url\.subn/);
+  assert.match(workflow, /\?v=\{cache_version\}/);
   assert.match(workflow, /rewritten_urls == 0/);
 
   const localJsUrl = /(["'])((?:\.\/|\/)[^"']*?\.(?:js|mjs))\?v=[^"']+\1/g;
