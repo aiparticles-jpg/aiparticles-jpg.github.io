@@ -588,9 +588,9 @@ These are explicit open review items, not claims that the listed provider or bro
 
 ### Scope and implementation status
 
-This is an approved direction for design and documentation only. No cryptographic implementation, key conversion, compatibility fallback, protocol version bump, database change, IndexedDB change, migration, SQL/RPC/Edge Function change, or deployment is authorized by this section alone.
+The application-level PQC protocol transition remains design-only and is not implemented. The separately approved browser WASM fallback experiment is implemented only as vendored static assets and an isolated test page under `tests/pqc-wasm-interop.html`; it is not imported by the active VoiceLink runtime and does not alter Pairwise v2 cryptography, key storage, or wire formats. The experiment demonstrates browser implementation interoperability only; it is not production approval for either upstream beta library.
 
-Before implementation, inspect the current browser, Supabase Edge Function, and Render signing/verification code and specify the complete key lifecycle, authenticated data/context, key storage and distribution, parameter sets, maximum payload sizes, and rollback/recovery behavior. Add cross-runtime test vectors and two-party integration tests before replacing the active algorithms. Do not silently mix old and new key types or assume that renaming fields makes the transition safe.
+No protocol version bump, database change, IndexedDB change, migration, SQL/RPC/Edge Function change, or production deployment is authorized by the experiment. Before using these modules in active message or signature operations, inspect the browser, Supabase Edge Function, and Render signing/verification code and specify the complete key lifecycle, authenticated data/context, key storage and distribution, parameter sets, maximum payload sizes, and rollback/recovery behavior. Add cross-runtime test vectors and two-party integration tests before replacing the active algorithms. Do not silently mix old and new key types or assume that renaming fields makes the transition safe.
 
 ## Planned group chats, unified Inbox and future channels (not implemented)
 
