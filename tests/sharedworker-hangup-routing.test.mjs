@@ -20,7 +20,7 @@ test("pairwise call domain accepts the complete v2 call control vocabulary", () 
 test("pairwise Inbox processor routes call controls to the authenticated call reducer", () => {
   assert.match(processor, /const PAIRWISE_CALL_TYPES = new Set\(\["call_offer", "call_answer", "call_reject", "call_cancel", "call_ice", "call_hangup"\]\)/);
   assert.match(processor, /PAIRWISE_CALL_TYPES\.has\(message\.type\)[\s\S]*?deps\.handleCallMessage/);
-  assert.match(runtime, /handleCallMessage: async \(\{ contact, row, message \}\)[\s\S]*?reducePairwiseCallSignal/);
+  assert.match(runtime, /handleCallMessage: \(\{ contact, row, message \}\) => serializePairwiseCallSignal\([\s\S]*?reducePairwiseCallSignalAcrossContacts/);
   assert.match(runtime, /broadcast\("PAIRWISE_CALL_EVENT"/);
 });
 
