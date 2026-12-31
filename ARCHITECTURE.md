@@ -333,6 +333,14 @@ The recipient Inbox counter is global across a user's contacts and is retained; 
 - Preserve or clear application data only according to the explicit rebuild decision. In particular, diagnostic snapshots are not silently discarded as a side effect of rebuilding the schema.
 - **Rebuild completed (2026-12-25):** the live schema was compared with the canonical SQL and deployed Edge Function sources before deletion. All 10 SQL function bodies and all 3 deployed Edge Function entrypoints plus their shared helper matched their recreation sources; textual differences in three SQL function renderings were PostgreSQL formatting/type-alias normalization only. The six VoiceLink tables, ten SQL functions, two RLS policies, and Inbox Broadcast trigger were recreated from `supabase/schema.sql`. The 38 diagnostic snapshots and all 21 Auth users were preserved; pairwise contacts, Inbox rows/counters, and pending invitations were cleared. `supabase/verify-schema.sql`, `pairwise_invitation_v2.sql`, and `pairwise_contact_deletion_v2.sql` passed after rebuild.
 
+## Application versioning and browser cache
+
+- Every GitHub Pages deployment from `main` generates an application version and a release cache key from the application commit. The deploy workflow rewrites the cache key on the HTML bootstrap URL and on every local JavaScript module URL (`.js`/`.mjs`) under `js/`, including static/dynamic imports and SharedWorker/DedicatedWorker entrypoints. All local modules in one published release therefore use the same new key; external CDN URLs are not rewritten.
+- `version.json` is published with the application version and commit key. On **every page load/reload**, the app fetches it immediately with cache bypass, regardless of when the previous check occurred. This ensures that actively reloading the page always checks for the currently published release.
+- While a page remains open, returning to it (visibility change or focus) checks `version.json` at most once per 24 hours. There is no periodic five-minute timer. The last check time is shared through localStorage between tabs.
+- If a newer release is found, the page reloads automatically when no call is active. During an active call, reload is deferred; the pending update is applied when the call has ended and the page is activated again.
+- This release/version mechanism does not clear or migrate IndexedDB, localStorage, contacts, messages, or other application data. Cache-busting changes only the URLs used to fetch published application code.
+
 ## Deployment
 
 - GitHub Pages publishes the static frontend from `main`.
