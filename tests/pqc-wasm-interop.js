@@ -52,38 +52,74 @@ function concatBuffer(value) {
 
 async function testMlKem() {
   const alg = { name: "ML-KEM-768" };
-  const wasmPair = await mlkem.generateKey(alg, true, ["encapsulateBits", "decapsulateBits"]);
-  const wasmEnc = await mlkem.encapsulateBits(alg, wasmPair.publicKey);
-  const wasmDec = await mlkem.decapsulateBits(alg, wasmPair.privateKey, wasmEnc.ciphertext);
-  assert(equalBytes(wasmEnc.sharedKey, wasmDec), "WASM self round-trip shared secrets differ.");
+  const subtle = requireNative(["generateKey", "encapsulateKey", "decapsulateKey", "exportKey", "importKey", "deriveKey", "encrypt", "decrypt"]);
+  const salt = new Uint8Array(32).fill(0x31);
+  const info = encoder.encode("VoiceLink ML-KEM-768 WASM interop test v1");
+  const iv = new Uint8Array(12).fill(0x52);
+  const message = encoder.encode("native and WASM derive the same wrapping key");
+  async function aesKeyFromBits(bits, usages) {
+    const material = await subtle.importKey("raw", bits, "HKDF", false, ["deriveKey"]);
+    return subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt, info },
+      material, { name: "AES-GCM", length: 256 }, false, usages);
+  }
+  async function aesKeyFromNative(nativeHkdfKey, usages) {
+    return subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt, info },
+      nativeHkdfKey, { name: "AES-GCM", length: 256 }, false, usages);
+  }
+  async function proveSameSecret(senderKey, receiverKey, label) {
+    const ciphertext = await subtle.encrypt({ name: "AES-GCM", iv }, senderKey, message);
+    const plaintext = await subtle.decrypt({ name: "AES-GCM", iv }, receiverKey, ciphertext);
+    assert(equalBytes(message, plaintext), label + ": derived AES-GCM keys do not match.");
+  }
 
-  const subtle = requireNative(["generateKey", "encapsulateKey", "decapsulateKey", "exportKey", "importKey"]);
+  // Native-generated key material imported into WASM: native encapsulation -> WASM decapsulation.
   const nativePair = await subtle.generateKey("ML-KEM-768", true, ["encapsulateKey", "decapsulateKey"]);
   const nativePublicRaw = await subtle.exportKey("raw-public", nativePair.publicKey);
-  const nativePrivatePkcs8 = await subtle.exportKey("raw-seed", nativePair.privateKey);
+  const nativePrivateSeed = await subtle.exportKey("raw-seed", nativePair.privateKey);
   const wasmNativePublic = await mlkem.importKey("raw-public", nativePublicRaw, alg, true, ["encapsulateBits"]);
-  const wasmNativePrivate = await mlkem.importKey("raw-seed", nativePrivatePkcs8, alg, true, ["decapsulateBits"]);
+  const wasmNativePrivate = await mlkem.importKey("raw-seed", nativePrivateSeed, alg, true, ["decapsulateBits"]);
+  const nativeEncap = await subtle.encapsulateKey("ML-KEM-768", nativePair.publicKey, "HKDF", false, ["deriveKey"]);
+  const wasmDecapBits = await mlkem.decapsulateBits(alg, wasmNativePrivate, nativeEncap.ciphertext);
+  await proveSameSecret(
+    await aesKeyFromNative(nativeEncap.sharedKey, ["encrypt"]),
+    await aesKeyFromBits(wasmDecapBits, ["decrypt"]),
+    "Native encapsulation → WASM decapsulation"
+  );
 
-  const nativeToWasm = await mlkem.encapsulateBits(alg, wasmNativePublic);
-  const nativeToWasmRecoveredKey = await subtle.decapsulateKey("ML-KEM-768", nativePair.privateKey, nativeToWasm.ciphertext, "HKDF", true, ["deriveKey"]);
-  const nativeToWasmRecovered = await subtle.exportKey("raw", nativeToWasmRecoveredKey);
-  assert(equalBytes(nativeToWasm.sharedKey, nativeToWasmRecovered), "Native-generated key + WASM encapsulation did not interoperate with native decapsulation.");
+  // Same native-generated key material, reverse operation: WASM encapsulation -> native decapsulation.
+  const wasmEncapNative = await mlkem.encapsulateBits(alg, wasmNativePublic);
+  const nativeDecap = await subtle.decapsulateKey("ML-KEM-768", nativePair.privateKey, wasmEncapNative.ciphertext, "HKDF", false, ["deriveKey"]);
+  await proveSameSecret(
+    await aesKeyFromBits(wasmEncapNative.sharedKey, ["encrypt"]),
+    await aesKeyFromNative(nativeDecap, ["decrypt"]),
+    "WASM encapsulation → native decapsulation"
+  );
 
+  // WASM-generated key material imported into native WebCrypto: native encapsulation -> WASM decapsulation.
+  const wasmPair = await mlkem.generateKey(alg, true, ["encapsulateBits", "decapsulateBits"]);
   const wasmPublicRaw = await mlkem.exportKey("raw-public", wasmPair.publicKey);
-  const wasmPrivatePkcs8 = await mlkem.exportKey("raw-seed", wasmPair.privateKey);
+  const wasmPrivateSeed = await mlkem.exportKey("raw-seed", wasmPair.privateKey);
   const nativeWasmPublic = await subtle.importKey("raw-public", wasmPublicRaw, "ML-KEM-768", true, ["encapsulateKey"]);
-  const nativeWasmPrivate = await subtle.importKey("raw-seed", wasmPrivatePkcs8, "ML-KEM-768", true, ["decapsulateKey"]);
-  const wasmToNative = await subtle.encapsulateKey("ML-KEM-768", nativeWasmPublic, "HKDF", true, ["deriveKey"]);
-  const wasmToNativeShared = await subtle.exportKey("raw", wasmToNative.sharedKey);
-  const wasmToNativeRecovered = await mlkem.decapsulateBits(alg, wasmPair.privateKey, wasmToNative.ciphertext);
-  assert(equalBytes(wasmToNativeShared, wasmToNativeRecovered), "WASM-generated key + native encapsulation did not interoperate with WASM decapsulation.");
+  const nativeWasmPrivate = await subtle.importKey("raw-seed", wasmPrivateSeed, "ML-KEM-768", true, ["decapsulateKey"]);
+  const nativeEncapWasm = await subtle.encapsulateKey("ML-KEM-768", nativeWasmPublic, "HKDF", false, ["deriveKey"]);
+  const wasmDecapWasm = await mlkem.decapsulateBits(alg, wasmPair.privateKey, nativeEncapWasm.ciphertext);
+  await proveSameSecret(
+    await aesKeyFromNative(nativeEncapWasm.sharedKey, ["encrypt"]),
+    await aesKeyFromBits(wasmDecapWasm, ["decrypt"]),
+    "Native encapsulation to WASM key → WASM decapsulation"
+  );
 
-  const secret = wasmToNativeRecovered;
-  const digest = await crypto.subtle.digest("SHA-256", secret);
-  assert(digest.byteLength === 32, "Recovered shared secret could not be processed by native WebCrypto.");
-  return "WASM self-test and both interoperability directions passed; native private/public key encodings imported into WASM and vice versa. Secret fingerprint: " + hex(digest).slice(0, 16);
+  // Same WASM-generated key material, reverse operation: WASM encapsulation -> native decapsulation.
+  const wasmEncap = await mlkem.encapsulateBits(alg, wasmPair.publicKey);
+  const nativeDecapWasm = await subtle.decapsulateKey("ML-KEM-768", nativeWasmPrivate, wasmEncap.ciphertext, "HKDF", false, ["deriveKey"]);
+  await proveSameSecret(
+    await aesKeyFromBits(wasmEncap.sharedKey, ["encrypt"]),
+    await aesKeyFromNative(nativeDecapWasm, ["decrypt"]),
+    "WASM encapsulation → native decapsulation"
+  );
+
+  return "Both native-generated and WASM-generated key pairs passed native→WASM and WASM→native encapsulation/decapsulation. Shared secrets were confirmed by cross-decrypting AES-256-GCM ciphertext derived with the same HKDF parameters; no secret key export was required.";
 }
-
 async function testMlDsa() {
   const alg = { name: "ML-DSA-87" };
   const message = encoder.encode("VoiceLink ML-DSA-87 cross-implementation test v1");
@@ -116,7 +152,7 @@ async function testMlDsa() {
     "Native verifier accepted a signature for modified message.");
   assert(!(await mldsa.verify(alg, wasmPair.publicKey, nativeSignedWasmKey, altered)),
     "WASM verifier accepted a signature for modified message.");
-  return "WASM self-test, native↔WASM signing/verification, standardized raw-public/PKCS8 key import/export, and modified-message rejection passed.";
+  return "WASM self-test, native↔WASM signing/verification, standardized raw-public/raw-seed key import/export, and modified-message rejection passed.";
 }
 
 $("run").addEventListener("click", async () => {
