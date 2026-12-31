@@ -34,7 +34,7 @@ jobs:
       - name: Install Playwright and Chromium
         run: |
           npm install --no-save playwright
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium firefox
       - name: Serve static experiment assets
         run: |
           python3 -m http.server 4173 --bind 127.0.0.1 > /tmp/pqc-http.log 2>&1 &
@@ -47,5 +47,9 @@ jobs:
           done
           cat /tmp/pqc-http.log
           exit 1
-      - name: Run native ↔ WASM interoperability tests
+      - name: Run native ↔ WASM interoperability tests in Chromium
+        run: node tests/pqc-wasm-interop.browser.mjs
+      - name: Run WASM fallback self-tests in Firefox without native PQC APIs
+        env:
+          PQC_BROWSER: firefox
         run: node tests/pqc-wasm-interop.browser.mjs
