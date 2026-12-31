@@ -568,12 +568,13 @@ These are explicit open review items, not claims that the listed provider or bro
 
 ### Diagnostic capability reporting
 
-- The VoiceLink **«Диагностика»** screen contains a **«Постквантовая криптография»** section. It probes the current browser's actual WebCrypto operations for ML-KEM-768 (key generation, encapsulation and decapsulation), FN-DSA-1024, AES-256-GCM, HKDF-SHA-256, SHA-256, and the browser CSPRNG.
+- The VoiceLink **«Диагностика»** screen contains a **«Постквантовая криптография»** section. It probes the current browser's actual WebCrypto operations for ML-KEM-768 (key generation, encapsulation and decapsulation), FN-DSA-1024, ML-DSA-87 (key generation, signing and verification), AES-256-GCM, HKDF-SHA-256, SHA-256, and the browser CSPRNG.
 - The section reports each capability separately as supported, unsupported, error, or not determinable, and includes a short explanation. It must not infer support merely from the browser name or user-agent string.
 - The diagnostic probes use temporary in-memory test material only. They do not create, store, rotate, or replace VoiceLink identity/message keys and do not modify IndexedDB.
 - The PQ capability snapshot is included in the diagnostic metadata uploaded to Supabase, so the result can be compared across browsers and audit dates.
-- JavaScript running inside a page cannot inspect the negotiated TLS key-exchange group for its own HTTPS connection. Therefore the diagnostic explicitly reports TLS PQ status as **not determinable from page JavaScript**; it must not claim PQ-TLS is active based solely on the browser or provider name.
+- JavaScript running inside a page cannot inspect the negotiated TLS key-exchange group for its own HTTPS connection. Therefore the diagnostic explicitly reports TLS PQ status as **not determinable from page JavaScript**; it must not claim PQ-TLS is active based solely on the browser or provider name. The diagnostics screen links to [Cloudflare Radar's browser check](https://radar.cloudflare.com/post-quantum), which tests the key-agreement group negotiated by the current browser connection to Radar. Its separate hostname scanner checks a new connection from Cloudflare infrastructure to the target server; that result does not establish what the user's browser negotiated with the target.
 - FN-DSA-1024 is reported as supported only if the browser exposes the required native algorithm operations; even then, the report must explain that final FIPS 206 conformance requires a separate standard/implementation check. No fallback is used.
+- ML-DSA-87 is checked independently by generating a temporary key pair and performing a real sign/verify round trip. It is not a fallback for FN-DSA-1024: the two rows remain separate, and support for ML-DSA-87 does not imply support for FN-DSA-1024 or authorize changing VoiceLink's selected signature algorithm.
 
 ### Scope and implementation status
 
