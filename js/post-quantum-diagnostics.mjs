@@ -1,5 +1,44 @@
 const encoder = new TextEncoder();
 
+export const PQ_CRYPTA_HANDSHAKE_URL = "https://pqcrypta.com/handshake/api.php";
+export const PQ_CRYPTA_HANDSHAKE_TIMEOUT_MS = 10_000;
+
+export async function inspectPqCryptaTls({
+  fetchImpl = globalThis.fetch,
+  timeoutMs = PQ_CRYPTA_HANDSHAKE_TIMEOUT_MS
+} = {}) {
+  if (typeof fetchImpl !== "function" || typeof AbortController !== "function") {
+    return { status: "unknown", detail: "Проверка внешнего TLS-сервиса недоступна в этом браузере." };
+  }
+  const boundedTimeout = Math.min(PQ_CRYPTA_HANDSHAKE_TIMEOUT_MS,
+    Math.max(1, Number.isFinite(timeoutMs) ? timeoutMs : PQ_CRYPTA_HANDSHAKE_TIMEOUT_MS));
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), boundedTimeout);
+  try {
+    const response = await fetchImpl(PQ_CRYPTA_HANDSHAKE_URL, {
+      method: "GET", mode: "cors", credentials: "omit", cache: "no-store",
+      signal: controller.signal
+    });
+    if (!response?.ok) throw new Error("PQ Crypta ответил HTTP " + String(response?.status ?? "unknown"));
+    const payload = await response.json();
+    const keyExchange = payload?.facts?.key_exchange;
+    if (typeof keyExchange?.post_quantum !== "boolean") {
+      return { status: "unknown", detail: "PQ Crypta вернул ответ без распознаваемого признака post_quantum." };
+    }
+    const group = typeof keyExchange.group === "string" ? keyExchange.group : "группа не указана";
+    return keyExchange.post_quantum
+      ? { status: "supported", detail: "Соединение браузера с PQ Crypta использует постквантовый обмен ключами (" + group + "). Это не проверка TLS-соединения с VoiceLink." }
+      : { status: "unsupported", detail: "Соединение браузера с PQ Crypta использует классический обмен ключами (" + group + "). Это не проверка TLS-соединения с VoiceLink." };
+  } catch (error) {
+    const timedOut = controller.signal.aborted || error?.name === "AbortError";
+    return { status: "error", detail: timedOut
+      ? "PQ Crypta не ответил за " + (boundedTimeout / 1000) + " с; ожидание прекращено."
+      : "Не удалось получить результат от PQ Crypta: " + String(error?.message || error) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function probe(run) {
   try {
     await run();
@@ -147,10 +186,10 @@ export async function inspectPostQuantumCapabilities({
       if (bytes.byteLength !== 32) throw new Error("Unexpected CSPRNG output length");
     }));
 
-  add("tls-pq", "TLS · постквантовый обмен ключами соединения",
+  add("tls-pq", "TLS · соединение браузера с PQ Crypta",
     {
-      status: "unknown",
-      detail: "JavaScript страницы не раскрывает согласованный TLS key-exchange. Проверка не может подтвердить PQ-TLS для этого соединения."
+      status: "checking",
+      detail: "Идёт асинхронная проверка соединения браузера с PQ Crypta (не с VoiceLink). Максимальное ожидание — 10 секунд."
     });
 
   return Object.freeze(rows.map(row => Object.freeze(row)));
