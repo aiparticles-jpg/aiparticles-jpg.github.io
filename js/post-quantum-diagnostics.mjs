@@ -13,9 +13,9 @@ async function probe(run) {
   }
 }
 
-async function probeAesGcm(subtle, randomBytes) {
+async function probeAesGcm(subtle) {
   const key = await subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
-  const iv = randomBytes(12);
+  const iv = new Uint8Array(12);
   const plaintext = encoder.encode("VoiceLink PQC capability check");
   const ciphertext = await subtle.encrypt({ name: "AES-GCM", iv }, key, plaintext);
   const decrypted = await subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
@@ -24,12 +24,12 @@ async function probeAesGcm(subtle, randomBytes) {
   }
 }
 
-async function probeHkdfSha256(subtle, randomBytes) {
-  const material = await subtle.importKey("raw", randomBytes(32), "HKDF", false, ["deriveKey"]);
+async function probeHkdfSha256(subtle) {
+  const material = await subtle.importKey("raw", new Uint8Array(32), "HKDF", false, ["deriveKey"]);
   const key = await subtle.deriveKey({
     name: "HKDF",
     hash: "SHA-256",
-    salt: randomBytes(32),
+    salt: new Uint8Array(32),
     info: encoder.encode("voicelink-pqc-diagnostic-v1")
   }, material, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
   if (key.algorithm.name !== "AES-GCM" || key.algorithm.length !== 256) {
@@ -37,7 +37,7 @@ async function probeHkdfSha256(subtle, randomBytes) {
   }
 }
 
-async function probeMlKem768(subtle, randomBytes) {
+async function probeMlKem768(subtle) {
   if (typeof subtle.generateKey !== "function" ||
       typeof subtle.encapsulateKey !== "function" ||
       typeof subtle.decapsulateKey !== "function") {
@@ -51,12 +51,9 @@ async function probeMlKem768(subtle, randomBytes) {
   const params = {
     name: "HKDF",
     hash: "SHA-256",
-    salt: randomBytes(32),
+    salt: new Uint8Array(32),
     info: encoder.encode("voicelink-ml-kem-768-diagnostic-v1")
   };
-  // The same derivation context must be used on both sides. Use a fresh local salt
-  // for this in-memory probe only; no key material or diagnostic secret is persisted.
-  params.salt = new Uint8Array(32);
   const algorithm = { name: "AES-GCM", length: 256 };
   const senderAead = await subtle.deriveKey(params, encapsulated.sharedKey, algorithm, false, ["encrypt"]);
   const recipientAead = await subtle.deriveKey(params, recovered, algorithm, false, ["decrypt"]);
@@ -112,18 +109,18 @@ export async function inspectPostQuantumCapabilities({
   const add = (id, label, result) => rows.push({ id, label, ...result });
 
   add("ml-kem-768", "ML-KEM-768 · создание ключей, encapsulate и decapsulate",
-    subtle ? await probe(() => probeMlKem768(subtle, randomBytes)) :
+    subtle ? await probe(() => probeMlKem768(subtle)) :
       { status: "unsupported", detail: "WebCrypto SubtleCrypto недоступен." });
 
   add("fn-dsa-1024", "FN-DSA-1024 · создание ключей, подпись и проверка",
     probeFnDsa1024(subtleConstructor));
 
   add("aes-256-gcm", "AES-256-GCM · шифрование и расшифрование",
-    subtle ? await probe(() => probeAesGcm(subtle, randomBytes)) :
+    subtle ? await probe(() => probeAesGcm(subtle)) :
       { status: "unsupported", detail: "WebCrypto SubtleCrypto недоступен." });
 
   add("hkdf-sha-256", "HKDF-SHA-256 · вывод 256-битного ключа",
-    subtle ? await probe(() => probeHkdfSha256(subtle, randomBytes)) :
+    subtle ? await probe(() => probeHkdfSha256(subtle)) :
       { status: "unsupported", detail: "WebCrypto SubtleCrypto недоступен." });
 
   add("sha-256", "SHA-256 · вычисление хеша",
