@@ -42,11 +42,17 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
           key_slot: message?.__pairwise_key_diagnostic?.slot || null,
           rotation: message?.__pairwise_key_transition?.rotation === true
         });
-      } catch {
+      } catch (error) {
+        diagnostic("decrypt_failed", { inbox_seq: inboxSeq, sender_seq: senderSeq,
+          error_name: String(error?.name || "Error"), error_message: String(error?.message || error).slice(0, 300),
+          error_code: error?.code == null ? null : String(error.code).slice(0, 100) });
         return false;
       }
     }
-    if (deps.isContactBlocked?.(contact.contact_surrogate)) return false;
+    if (deps.isContactBlocked?.(contact.contact_surrogate)) {
+      diagnostic("message_processing_stopped", { inbox_seq: inboxSeq, reason: "contact_blocked_after_decrypt" });
+      return false;
+    }
     if (!message || typeof message !== "object" || Array.isArray(message) ||
         typeof message.type !== "string" || !message.body || typeof message.body !== "object" ||
         Array.isArray(message.body)) {
@@ -54,8 +60,14 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
     }
     let innerSeq;
     try { innerSeq = sequence(message.seq, false); }
-    catch { return false; }
-    if (deps.isContactBlocked?.(contact.contact_surrogate)) return false;
+    catch (error) {
+      diagnostic("message_rejected", { inbox_seq: inboxSeq, reason: "invalid_inner_sequence", error_message: String(error?.message || error).slice(0, 200) });
+      return false;
+    }
+    if (deps.isContactBlocked?.(contact.contact_surrogate)) {
+      diagnostic("message_processing_stopped", { inbox_seq: inboxSeq, reason: "contact_blocked_before_dispatch" });
+      return false;
+    }
     const permissions = Array.isArray(message.__pairwise_permissions) ? message.__pairwise_permissions : [];
     if (permissions.length && typeof deps.handlePushPermission === "function") {
       for (const permission of permissions) {
@@ -122,7 +134,9 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
       diagnostic("contact_linked_validated", { inbox_seq: inboxSeq, contact_surrogate: contact.contact_surrogate });
     } else if (PAIRWISE_CALL_TYPES.has(message.type) && typeof deps.handleCallMessage === "function") {
       if (deps.isContactBlocked?.(contact.contact_surrogate)) return false;
+      diagnostic("call_handler_started", { inbox_seq: inboxSeq, sender_seq: senderSeq, message_type: message.type });
       await deps.handleCallMessage({ contact, row, message, senderSeq, inboxSeq });
+      diagnostic("call_handler_completed", { inbox_seq: inboxSeq, sender_seq: senderSeq, message_type: message.type });
       deps.onCallUpdated?.(contact.contact_surrogate, message.type, message.body.call_id);
     } else {
       return false;
@@ -144,6 +158,7 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
       await deps.advanceIncomingSequence(contact.contact_surrogate, innerSeq);
       await deps.deletePending(inboxSeq);
     }
+    diagnostic("message_commit_completed", { inbox_seq: inboxSeq, sender_seq: senderSeq, inner_seq: innerSeq });
     if (linkedInvitationId && typeof deps.onContactLinked === "function") {
       try { await deps.onContactLinked({ contact, row, message, invitationId: linkedInvitationId }); } catch {}
     }
@@ -156,10 +171,13 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
       return { pendingGap: false, processed: 0 };
     }
     const pending = await deps.listPending(contactSurrogate);
+    diagnostic("pending_batch_loaded", { contact_surrogate: contactSurrogate, count: pending.length,
+      rows: pending.slice(0, 50).map(row => ({ inbox_seq: String(row.inbox_seq), sender_seq: String(row.sender_seq), transport_accepted: row.transport_accepted === true })) });
     pending.sort((a, b) => BigInt(a.sender_seq) < BigInt(b.sender_seq) ? -1 : BigInt(a.sender_seq) > BigInt(b.sender_seq) ? 1 : 0);
     for (const row of pending) {
       if (row.transport_accepted === true) continue;
       const status = await deps.acceptTransportRow(contactSurrogate, row.inbox_seq, row.sender_seq);
+      diagnostic("transport_acceptance_result", { inbox_seq: String(row.inbox_seq), sender_seq: String(row.sender_seq), status });
       if (status === "duplicate") continue;
       if (status === "invalid_initial") break;
     }
@@ -174,9 +192,13 @@ export function createPairwiseSharedWorkerInboxProcessor(deps) {
           processed++;
           diagnostic("message_processed", { inbox_seq: row.inbox_seq, sender_seq: row.sender_seq });
         } else {
+          diagnostic("message_processing_stopped", { inbox_seq: String(row.inbox_seq), sender_seq: String(row.sender_seq), reason: "processAccepted_returned_false" });
           break;
         }
-      } catch {
+      } catch (error) {
+        diagnostic("message_processing_failed", { inbox_seq: String(row.inbox_seq), sender_seq: String(row.sender_seq),
+          error_name: String(error?.name || "Error"), error_message: String(error?.message || error).slice(0, 300),
+          error_code: error?.code == null ? null : String(error.code).slice(0, 100) });
         break;
       }
     }
