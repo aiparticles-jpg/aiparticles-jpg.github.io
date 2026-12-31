@@ -17,7 +17,7 @@ test("browser capability report names each VoiceLink cryptographic requirement",
   assert.equal(rows.find(row => row.id === "ml-kem-768").status, "unsupported");
   assert.equal(rows.find(row => row.id === "fn-dsa-1024").status, "unsupported");
   assert.equal(rows.find(row => row.id === "ml-dsa-87").status, "unsupported");
-  assert.equal(rows.find(row => row.id === "tls-pq").status, "unknown");
+  assert.equal(rows.find(row => row.id === "tls-pq").status, "checking");
 });
 
 test("browser capability report detects missing CSPRNG without throwing", async () => {
