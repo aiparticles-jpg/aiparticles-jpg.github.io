@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
+import { chromium, firefox } from "playwright";
 
 const baseURL = process.env.VOICELINK_BASE_URL || "http://127.0.0.1:4173/";
-const browser = await chromium.launch({ headless: true });
+const browserType = process.env.PQC_BROWSER === "firefox" ? firefox : chromium;
+const browser = await browserType.launch({ headless: true });
 try {
   const page = await browser.newPage();
   const errors = [];
