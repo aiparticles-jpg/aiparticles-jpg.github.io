@@ -23,6 +23,7 @@ test("busy rejection reuses the call-screen status and exits after the busy cade
  const handler=app.slice(app.indexOf('const busy=message.action==="reject"'),app.indexOf('let incomingCallReconciliation'));
  assert.match(handler,/if\(busy\)\{[\s\S]*?els\.callScreenStatus\.textContent="Занято"/);
  assert.match(handler,/startRinging\("busy"\)/);
+ assert.match(handler,/state\.outgoingCallExpiresAt=null/);
  assert.doesNotMatch(handler,/showAppNotice|appNotice/);
  const busyTone=app.slice(app.indexOf('if(kind==="busy")'),app.indexOf('try{\n  const AudioContextClass',app.indexOf('if(kind==="busy")')));
  assert.match(busyTone,/scheduleRingTone\(425,now,0\.48/);
