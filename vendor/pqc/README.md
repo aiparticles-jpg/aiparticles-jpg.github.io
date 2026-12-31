@@ -13,7 +13,7 @@ Both upstream projects declare the MIT license. Their license texts are preserve
 
 Both upstream READMEs label the packages as beta and explicitly warn that they contain cryptography. They are therefore experiment candidates, not approved production cryptographic dependencies. The ML-KEM package wraps mlkem-native; the ML-DSA package wraps mldsa-native. The browser modules are self-contained JavaScript ES modules with the WebAssembly module inlined; they do not require a separate runtime WASM fetch.
 
-The libraries use internal CryptoKey-like objects that are not structured-clone compatible with native WebCrypto keys. The experiment therefore exercises documented raw-public and PKCS8 import/export paths and never stores these objects in IndexedDB or transfers them to workers.
+The libraries use internal CryptoKey-like objects that are not structured-clone compatible with native WebCrypto keys. The experiment therefore exercises documented raw-public and raw-seed import/export paths and never stores these objects in IndexedDB or transfers them to workers.
 
 ## Experiment
 
