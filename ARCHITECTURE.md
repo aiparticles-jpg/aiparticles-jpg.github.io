@@ -698,6 +698,99 @@ This is a planned architecture, not a current feature. Implementation should be 
 
 No implementation, schema modification, migration, RPC/Edge Function deployment, or IndexedDB change is implied by this planned section. Existing Pairwise v2 behavior remains unchanged until the design is approved and implementation work is requested.
 
+## Planned transfer of a user's identity between devices (not implemented)
+
+**Status: design proposal only.** VoiceLink does not currently support exporting, transferring, or restoring a user's identity on another device. This section records a proposed mechanism for future design and implementation. It does not authorize changes to the active Pairwise v2 protocol, database, IndexedDB schema, RPCs, Edge Functions, Render service, or application behavior.
+
+### Goal and security boundary
+
+The goal is to let a user move their existing VoiceLink identity and active Pairwise relationships to a replacement device without asking every contact to create a new invitation. The transfer should preserve the same Supabase Auth account and the cryptographic state needed to continue existing conversations, then rotate the pairwise keys so the new device becomes the active endpoint.
+
+The primary threat addressed by the proposed single-use activation is accidental duplication: a user should not be able to restore the same transfer file repeatedly on multiple devices, or leave the old browser installation usable after completing a normal transfer. This is an operational safeguard, not proof that only one physical copy of the identity can exist. A technically capable attacker who copies browser storage, extracts the transfer file, modifies the client, or bypasses the application can attempt to run cloned identities. The design must not claim to prevent that class of deliberate attack.
+
+### Data that must be transferred
+
+The export must be a complete, versioned, integrity-protected package containing the state required to resume the identity. The exact serialization format and encryption scheme remain to be specified. At minimum, assess and include:
+
+- The current Pairwise symmetric secrets and key-state fields for every contact, including any pending/proposed rotation state that is needed to finish an operation already in progress.
+- The locally retained own RSA private-key history required by the current protocol, plus the corresponding public-key/state metadata. Although old private keys should cease to be needed after peers have accepted a new rotation, an export must not discard keys that may still be required by an unfinished rotation or queued operation.
+- Each contact's local surrogate/address, peer RSA public key, canonical Pairwise role/direction (A/B), invitation fingerprints, display name, and other contact metadata needed to reconstruct the local address book.
+- The transport and processing state needed to continue safely: relevant sender and inner sequence values, Inbox cursor, and any pending Inbox/Outbox records and their retry/preparation state. The exact required fields must be established by tracing the current IndexedDB schema and all recovery paths before implementation; do not copy arbitrary database records without defining their semantics.
+- Any other identity-bound local state found during that audit. Conversation history, attachments, profile preferences, and other user data should be explicitly classified as included or excluded; identity transfer must not silently imply that all local history is transferred.
+
+Supabase Auth recovery is a separate part of the package/flow. A short-lived access token must not be treated as the permanent identity credential. The target device must authenticate or recover the same Supabase Auth account through a separately designed secure process, preserving the same Auth UUID. The package must not expose peer UUIDs or introduce a client-facing contact-list API.
+
+The package contains highly sensitive cryptographic material. Its encryption, passphrase/key derivation, integrity/authenticity checks, format versioning, safe file handling, and protection against accidental disclosure must be designed before implementation. Do not assume that placing secrets in a file or encoding them is encryption.
+
+### Export flow: make the old installation unusable
+
+The intended user-facing operation is a move, not a copy:
+
+1. The source browser prepares and validates a complete export package.
+2. The package is encrypted and offered as a file for the user to save.
+3. The user confirms that the file has actually been saved to a location they control. Browser download APIs do not necessarily provide reliable proof that the user retained the file, so the exact confirmation/recovery UX must be designed.
+4. Only after the export file is safely handed off should the source installation invalidate its local identity-bearing state and enter a locked/transferred state. It must no longer start normal VoiceLink operation using that identity.
+5. The export operation must coordinate all open tabs and the active SharedWorker/DedicatedWorker so another tab or worker cannot continue using the identity while the transfer is being finalized.
+
+Do not erase the source identity before the export file is safely available: doing so could destroy the only usable copy if the download fails. Conversely, do not report a successful move while the old installation remains usable. The exact ordering, failure recovery, and treatment of pending Outbox/Inbox work must be specified and tested. Clearing unrelated browser data is not a goal; invalidate the identity-bearing VoiceLink state deliberately and completely.
+
+### Restore flow: one-time server activation
+
+A transfer package must carry a cryptographically random, single-use transfer identifier or activation secret. The server stores only the verifier/hash needed to validate it, bound to the authenticated owner and the transfer record; it must not store the exported Pairwise secrets or private keys.
+
+On the target device, the proposed flow is:
+
+1. The user selects the export file and completes the package integrity/decryption checks.
+2. The target device authenticates as the same Supabase Auth account.
+3. Before activating the imported identity, the client submits the transfer activation proof to a dedicated server-side operation.
+4. The server atomically checks that the transfer is valid, belongs to the authenticated owner, has not expired or already been consumed, and has not already been activated. It consumes the activation exactly once; concurrent restore attempts must not both succeed.
+5. Only after successful activation does the target install the imported state into its fresh current IndexedDB and continue with the post-restore procedure.
+
+This should follow the same core property as invitation redemption: a single-use server-side record is consumed atomically, so a second ordinary redemption is rejected. The exact table/function/API and transaction design are open; no database object or migration is specified here.
+
+A critical failure case remains to be designed: if the server consumes the activation but the target crashes or loses power before the imported state is durably installed, a naïve one-step consume can strand the user with neither a usable source identity nor an activated target. Before implementation, define a recoverable activation state machine (for example, a narrowly scoped reservation/claim followed by finalization, with explicit expiry and retry rules) that still guarantees that two targets cannot both finalize the same transfer. Do not implement a simplistic one-time delete without resolving this recovery case.
+
+### Post-restore: establish the new device as the active endpoint
+
+After the imported state is durably installed and the transfer is finalized:
+
+- Generate a fresh local RSA key pair for the new device. The precise point at which this key is generated and committed must be coordinated with the activation state machine.
+- For each contact, use the existing Pairwise rotation mechanism: encrypt the rotation item with the currently shared symmetric secret, publish the new sender public key in the rotation header, and wrap a fresh symmetric secret for that contact using the contact's existing RSA public key. Preserve the existing message envelope, ordering, authentication, Outbox/Inbox, and atomic state-commit rules.
+- The receiving contact uses its existing private key to unwrap the new symmetric secret, authenticates/decrypts the rotation under the old shared secret, and adopts the new public key and symmetric state through the existing rotation transition.
+- Do not assume the old source device's private RSA key is required by the peer to accept the new rotation. However, retain and transfer any old local private keys still needed for unfinished operations until those operations are safely resolved.
+- Obtain a new OneSignal subscription/target on the target device. Register it through the existing Render path, then issue and deliver the appropriate fresh push permissions to each contact using the existing typed `permissions` item and current signing/verification boundaries. Distinguish permissions we store to push a peer from permissions a peer stores to push this device.
+- Re-establish or refresh the Supabase Auth session for the same account. Do not copy a stale access token as a substitute for authentication.
+
+The existing protocol's per-contact roles, sequence state, and Outbox/Inbox ordering must remain consistent throughout. If any contact has an unresolved rotation or pending message, the transfer procedure must explicitly preserve or safely finish that state rather than silently resetting it.
+
+### Security properties and limitations
+
+The intended guarantees are:
+
+- A normal completed export disables the source installation's local identity state.
+- A transfer activation can be finalized only once by the server, including under concurrent restore attempts.
+- A second ordinary attempt to restore the same transfer file is rejected after successful activation.
+- The server stores activation metadata/verifiers only, not the user's exported cryptographic identity package.
+- The normal restore process rotates pairwise keys and refreshes device-specific push registration.
+
+These guarantees do **not** prove that only one copy of an identity exists in the world. A user or attacker who deliberately duplicates the original browser profile or export file before invalidation, extracts secrets, patches the client, or bypasses server activation may create a clone or continue operating a copied installation. Server-side single-use activation raises the bar against accidental reuse; it is not remote attestation and cannot make a maliciously copied client state cryptographically impossible.
+
+The design must also decide what happens if the old device comes back online after transfer, if the transfer file is copied before activation, if activation expires, if the target is lost mid-restore, and if a contact is offline during post-restore rotation. Do not claim that deleting local browser records can erase copies, backups, or data already extracted elsewhere.
+
+### Open design work before implementation
+
+Before implementation, inspect the current IndexedDB schema and trace every read/write path for Pairwise keys, contact metadata, Inbox cursor, sender/inner sequences, Outbox retries, pending rotations, Auth session recovery, and push permissions. Then specify:
+
+- The exact export manifest and the minimal complete set of records/fields.
+- Package encryption, integrity, versioning, and user recovery requirements.
+- The source-side all-tabs/worker shutdown and invalidation sequence, including download failure behavior.
+- The server-side transfer record and atomic reserve/finalize/consume state machine, including expiry, retries, concurrent claims, and crash recovery.
+- The exact same-account Supabase Auth recovery procedure.
+- The per-contact rotation and push-permission refresh ordering, including offline contacts and partially completed restores.
+- Regression and integration tests for duplicate restore, concurrent restore, source-device reuse, interrupted export/download, interrupted activation, pending Outbox/rotation, and successful multi-contact restore.
+
+No implementation, protocol change, database/IndexedDB change, migration, SQL/RPC/Edge Function change, Render change, or deployment is authorized by this proposal alone. The current Pairwise v2 behavior remains authoritative until the design is reviewed and implementation is explicitly requested.
+
 ## Planned follow-ups
 
 - **Firefox video-transceiver investigation:** determine why an incoming-call negotiation in Firefox diagnostics showed two video transceiver entries (`mid=pending` and `mid=1`) while Chrome showed one. Trace transceiver creation, `setRemoteDescription()`, and transceiver binding to establish whether this is an accidental duplicate/extra transceiver or has another legitimate cause. Check the relationship to available camera devices, but do not assume that multiple cameras should create multiple WebRTC transceivers. Confirm the cause before changing call setup or video-stage behavior.
