@@ -17,7 +17,7 @@ The libraries use internal CryptoKey-like objects that are not structured-clone 
 
 ## Experiment
 
-Open `/tests/pqc-wasm-interop.html` from a served VoiceLink origin and run the checks in a browser that supports native ML-KEM-768 and ML-DSA-87. The page checks same-implementation WASM round trips, native↔WASM interoperability in both directions, and rejection of a modified ML-DSA message. It uses temporary in-memory keys only.
+Open `/tests/pqc-wasm-interop.html` from a served VoiceLink origin and run the checks in a browser that supports native ML-KEM-768 and ML-DSA-87. The page checks same-implementation WASM round trips, native↔WASM interoperability in both directions, and rejection of a modified ML-DSA message. CI runs the cross-implementation matrix in Chromium and the WASM-only fallback self-tests in Firefox, where native ML-KEM/ML-DSA WebCrypto APIs are unavailable. It uses temporary in-memory keys only.
 
 A browser without native post-quantum WebCrypto support can still execute the WASM self-tests, but cross-implementation checks are not applicable there. A passing experiment is not a production security approval and does not authorize ML-DSA-87 as a replacement for FN-DSA-1024.
 
