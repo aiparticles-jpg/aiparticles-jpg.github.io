@@ -1,0 +1,51 @@
+name: PQC WASM interoperability experiment
+
+on:
+  pull_request:
+    paths:
+      - "vendor/pqc/**"
+      - "tests/pqc-wasm-interop.*"
+      - "tests/pqc-wasm-interop.browser.mjs"
+      - ".github/workflows/pqc-wasm-interop.yml"
+  push:
+    branches: [main]
+    paths:
+      - "vendor/pqc/**"
+      - "tests/pqc-wasm-interop.*"
+      - "tests/pqc-wasm-interop.browser.mjs"
+      - ".github/workflows/pqc-wasm-interop.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pqc-wasm-interop-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  chromium-interop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Serve static experiment assets
+        run: |
+          python3 -m http.server 4173 --bind 127.0.0.1 > /tmp/pqc-http.log 2>&1 &
+          echo $! > /tmp/pqc-http.pid
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4173/tests/pqc-wasm-interop.html > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/pqc-http.log
+          exit 1
+      - name: Run native ↔ WASM interoperability tests
+        run: node tests/pqc-wasm-interop.browser.mjs
