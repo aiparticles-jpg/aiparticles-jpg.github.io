@@ -1071,7 +1071,7 @@ async function connect(){
   setBusy(false);els.pilot.disabled=!!state.webrtc;
  }
 }
-async function hangup({notifyPeer=true,remote=false,failure=false,reason="unknown",keepRingContext=false}={}){
+async function hangup({notifyPeer=true,remote=false,failure=false,reason="unknown"}={}){
  const pairwiseCall=state.pairwiseCall;
  const pairwiseHadPeer=state.peerPresent,pairwiseWasOutgoing=state.outgoingCall,pairwiseWasIncoming=state.incomingCall;
  if(pairwiseCall&&(notifyPeer||failure)&&!remote){
@@ -1095,7 +1095,7 @@ async function hangup({notifyPeer=true,remote=false,failure=false,reason="unknow
    debug(acknowledged?"P2P HANGUP подтверждён собеседником.":"P2P HANGUP не подтверждён; call_hangup уже отправлен через pairwise Inbox.");
   }else debug("P2P DataChannel не открыт; call_hangup уже отправлен через pairwise Inbox.");
  }
- stopOutgoingCall({suspend:!keepRingContext});stopRemoteAudioDiagnostics();clearIncomingUi();stopRinging({suspend:!keepRingContext});
+ stopOutgoingCall();stopRemoteAudioDiagnostics();clearIncomingUi();stopRinging();
  if(state.disconnectTimer){clearTimeout(state.disconnectTimer);state.disconnectTimer=null}
  if(state.webrtc){await state.webrtc.close({stopTracks:true});state.webrtc=null}
  els.audio.srcObject=null;els.remoteVideo.srcObject=null;if(remoteVideoFrameWatchTimer!==null)clearTimeout(remoteVideoFrameWatchTimer);remoteVideoFrameWatchTimer=null;remoteVideoFrameWatchStream=null;remoteVideoFrameLastSize=null;remoteVideoFrameWatchStartedAt=0;remoteVideoFramePresented=false;els.localVideo.srcObject=null;updateCallVideoStage();try{if(typeof els.audio.setSinkId==="function")await els.audio.setSinkId("");}catch(error){debug("Не удалось вернуть аудиовыход по умолчанию: "+error.message)}state.speakerOutputId=null;els.pilot.disabled=false;if(els.transport)els.transport.textContent="Не выбран";
