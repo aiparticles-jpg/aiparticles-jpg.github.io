@@ -67,6 +67,10 @@ function concatBuffer(value) {
 
 async function testMlKem() {
   const alg = { name: "ML-KEM-768" };
+  const wasmSelfPair = await mlkem.generateKey(alg, true, ["encapsulateBits", "decapsulateBits"]);
+  const wasmSelfEncap = await mlkem.encapsulateBits(alg, wasmSelfPair.publicKey);
+  const wasmSelfDecap = await mlkem.decapsulateBits(alg, wasmSelfPair.privateKey, wasmSelfEncap.ciphertext);
+  assert(equalBytes(wasmSelfEncap.sharedKey, wasmSelfDecap), "WASM ML-KEM self round-trip shared secrets differ.");
   if (!(await nativeAlgorithmAvailable("ML-KEM-768", ["generateKey", "encapsulateKey", "decapsulateKey", "exportKey", "importKey", "deriveKey", "encrypt", "decrypt"], ["encapsulateKey", "decapsulateKey"]))) {
     return "WASM-only fallback check passed: native ML-KEM-768 WebCrypto is unavailable; cross-implementation tests are not applicable in this browser.";
   }
