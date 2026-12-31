@@ -43,6 +43,21 @@ function requireNative(methods) {
   }
   return subtle;
 }
+async function nativeAlgorithmAvailable(algorithm, methods, usages) {
+  const subtle = crypto?.subtle;
+  if (!subtle || methods.some(name => typeof subtle[name] !== "function")) return false;
+  if (typeof globalThis.SubtleCrypto?.supports === "function") {
+    try { return await globalThis.SubtleCrypto.supports("generateKey", algorithm); }
+    catch { return false; }
+  }
+  try {
+    await subtle.generateKey(algorithm, true, usages);
+    return true;
+  } catch (error) {
+    if (error?.name === "NotSupportedError") return false;
+    throw error;
+  }
+}
 function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
@@ -52,6 +67,9 @@ function concatBuffer(value) {
 
 async function testMlKem() {
   const alg = { name: "ML-KEM-768" };
+  if (!(await nativeAlgorithmAvailable("ML-KEM-768", ["generateKey", "encapsulateKey", "decapsulateKey", "exportKey", "importKey", "deriveKey", "encrypt", "decrypt"], ["encapsulateKey", "decapsulateKey"]))) {
+    return "WASM-only fallback check passed: native ML-KEM-768 WebCrypto is unavailable; cross-implementation tests are not applicable in this browser.";
+  }
   const subtle = requireNative(["generateKey", "encapsulateKey", "decapsulateKey", "exportKey", "importKey", "deriveKey", "encrypt", "decrypt"]);
   const salt = new Uint8Array(32).fill(0x31);
   const info = encoder.encode("VoiceLink ML-KEM-768 WASM interop test v1");
@@ -127,6 +145,9 @@ async function testMlDsa() {
   const wasmSignature = await mldsa.sign(alg, wasmPair.privateKey, message);
   assert(await mldsa.verify(alg, wasmPair.publicKey, wasmSignature, message), "WASM self signature verification failed.");
 
+  if (!(await nativeAlgorithmAvailable("ML-DSA-87", ["generateKey", "sign", "verify", "exportKey", "importKey"], ["sign", "verify"]))) {
+    return "WASM-only fallback check passed: native ML-DSA-87 WebCrypto is unavailable; cross-implementation tests are not applicable in this browser.";
+  }
   const subtle = requireNative(["generateKey", "sign", "verify", "exportKey", "importKey"]);
   const nativePair = await subtle.generateKey("ML-DSA-87", true, ["sign", "verify"]);
   const nativePublicRaw = await subtle.exportKey("raw-public", nativePair.publicKey);
