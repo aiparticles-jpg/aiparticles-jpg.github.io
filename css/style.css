@@ -1547,6 +1547,8 @@ button.button-danger:not(.call-round-action):not(.invite-copy-inline):disabled,
 .diagnostic-contact-details{min-width:0;margin-top:8px}
 .diagnostic-contact-card{display:grid;gap:7px;padding:11px;border:1px solid var(--line);border-radius:10px;background:rgba(5,13,24,.24)}
 .diagnostic-contact-name{margin:0 0 2px;color:var(--text);font:700 14px/1.35 Manrope,sans-serif;overflow-wrap:anywhere}
+.post-quantum-panel .diagnostic-contact-details{display:flex;flex-direction:column;gap:7px;margin-top:12px}
+.post-quantum-panel .debug-meta{margin-top:7px}
 .diagnostic-contact-stat{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-top:6px;border-top:1px solid rgba(145,162,187,.13);font-size:11px;line-height:1.4}
 .diagnostic-contact-stat span{min-width:0;color:var(--muted)}
 .diagnostic-contact-stat strong{flex:0 0 auto;max-width:48%;color:var(--text);font-variant-numeric:tabular-nums;text-align:right;overflow-wrap:anywhere}
