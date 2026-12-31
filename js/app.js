@@ -15,6 +15,7 @@ import { createPairwiseOutgoingCallState, isRestorableIncomingCallState } from "
 import { createDiagnosticEventQueue, DIAGNOSTIC_EVENT_QUEUE_LIMIT } from "./diagnostic-event-queue.mjs?v=1";
 import { runPairwiseContactImportStep } from "./pairwise-contact-import-diagnostics.mjs?v=2";
 import { findDiagnosticContact, summarizeDiagnosticInvitations, countDiagnosticContactRedemptions } from "./diagnostic-contact-summary.mjs?v=1";
+import { inspectPostQuantumCapabilities } from "./post-quantum-diagnostics.mjs?v=1";
 
 const $=id=>document.getElementById(id);
 const els={
@@ -22,7 +23,7 @@ const els={
  
  transport:$("transport-label"),tcp:$("tcp-fallback"),hangup:$("hangup"),micToggle:$("mic-toggle"),speakerToggle:$("speaker-toggle"),cameraToggle:$("camera-toggle"),cameraSwitch:$("camera-switch"),
  audio:$("remote-audio"),remoteVideo:$("remote-video"),localVideo:$("local-video"),callVideoStage:$("call-video-stage"),remoteVideoPlaceholder:$("remote-video-placeholder"),pilot:$("diagnostic-pilot"),cameraPilot:$("diagnostic-camera-pilot"),error:$("error-message"),debugLog:$("debug-log"),swDebugLog:$("sw-debug-log"),
- copyDebugLog:$("copy-debug-log"),copySwDebugLog:$("copy-sw-debug-log"),debugLogSearch:$("debug-log-search"),debugLogSearchClear:$("debug-log-search-clear"),swDebugLogSearch:$("sw-debug-log-search"),swDebugLogSearchClear:$("sw-debug-log-search-clear"),debugUrl:$("debug-url"),debugState:$("debug-state"),oneSignalStatus:$("onesignal-status"),cameraDevicesStatus:$("camera-devices-status"),cameraDevicesList:$("camera-devices-list"),microphoneDevicesStatus:$("microphone-devices-status"),microphoneDevicesList:$("microphone-devices-list"),refreshCameraDevices:$("refresh-camera-devices"),diagnosticContactSearch:$("diagnostic-contact-search"),diagnosticContactSearchClear:$("diagnostic-contact-search-clear"),diagnosticContactsStatus:$("diagnostic-contacts-status"),diagnosticContactDetails:$("diagnostic-contact-details"),
+ copyDebugLog:$("copy-debug-log"),copySwDebugLog:$("copy-sw-debug-log"),debugLogSearch:$("debug-log-search"),debugLogSearchClear:$("debug-log-search-clear"),swDebugLogSearch:$("sw-debug-log-search"),swDebugLogSearchClear:$("sw-debug-log-search-clear"),debugUrl:$("debug-url"),debugState:$("debug-state"),oneSignalStatus:$("onesignal-status"),cameraDevicesStatus:$("camera-devices-status"),cameraDevicesList:$("camera-devices-list"),microphoneDevicesStatus:$("microphone-devices-status"),microphoneDevicesList:$("microphone-devices-list"),refreshCameraDevices:$("refresh-camera-devices"),diagnosticContactSearch:$("diagnostic-contact-search"),diagnosticContactSearchClear:$("diagnostic-contact-search-clear"),diagnosticContactsStatus:$("diagnostic-contacts-status"),diagnosticContactDetails:$("diagnostic-contact-details"),diagnosticPqcStatus:$("diagnostic-pqc-status"),diagnosticPqcDetails:$("diagnostic-pqc-details"),
   contactTools:$("contact-tools"),contactInvitationEntry:$("contact-invitation-entry"),contactInvitationDetails:$("contact-invitation-details"),contactPackage:$("contact-package"),contactPackageStatus:$("contact-package-status"),pasteContact:$("paste-contact"),contactName:$("contact-name"),contactNameStatus:$("contact-name-status"),responseDisplayName:$("response-display-name"),saveResponseDisplayName:$("save-response-display-name"),saveResponseDisplayNameLabel:$("save-response-display-name-label"),responseDisplayNameSection:$("response-display-name-section"),importContact:$("import-contact"),importContactStatus:$("import-contact-status"),scanQr:$("scan-qr"),qrVideo:$("qr-video"),qrStatus:$("qr-status"),profileDisplayName:$("profile-display-name"),inviteUrl:$("invite-url"),copyInviteInline:$("copy-invite-inline"),inviteQr:$("invite-qr"),shareInvite:$("share-invite"),chatEvents:$("chat-events"),chatComposer:$("chat-composer"),chatMessage:$("chat-message"),sendChatMessage:$("send-chat-message")
 };
 const contactOverlayScreens=[
@@ -2262,6 +2263,40 @@ async function closeInvitationScreen(){
  } 
 }
 let diagnosticReturnFocus=null;
+let diagnosticPostQuantumSnapshot=[];
+let diagnosticPostQuantumCheckPromise=null;
+async function refreshPostQuantumDiagnostics(){
+ const status=els.diagnosticPqcStatus,details=els.diagnosticPqcDetails;
+ if(status)status.textContent="Проверяем возможности WebCrypto этого браузера…";
+ if(details)details.replaceChildren();
+ try{
+  if(!diagnosticPostQuantumCheckPromise)diagnosticPostQuantumCheckPromise=inspectPostQuantumCapabilities();
+  const rows=await diagnosticPostQuantumCheckPromise;
+  diagnosticPostQuantumSnapshot=rows;
+  if(details){
+   const fragment=document.createDocumentFragment();
+   for(const item of rows){
+    const row=document.createElement("div");row.className="diagnostic-contact-stat";
+    const label=document.createElement("span");label.textContent=item.label;
+    const value=document.createElement("strong");
+    value.textContent=item.status==="supported"?"Поддерживается":item.status==="unsupported"?"Не поддерживается":item.status==="error"?"Ошибка проверки":"Не определяется";
+    value.title=item.detail;
+    row.append(label,value);fragment.append(row);
+    const note=document.createElement("p");note.className="debug-meta";note.textContent=item.detail;fragment.append(note);
+   }
+   details.replaceChildren(fragment);
+  }
+  if(status){
+   const supported=rows.filter(item=>item.status==="supported").length;
+   status.textContent="Проверено пунктов: "+rows.length+"; поддерживается браузером: "+supported+". TLS оценивается отдельно и из JavaScript не определяется.";
+  }
+  return rows;
+ }catch(error){
+  diagnosticPostQuantumCheckPromise=null;
+  if(status)status.textContent="Не удалось проверить возможности браузера: "+String(error?.message||error);
+  return [];
+ }
+}
 let diagnosticContactsSnapshot={contacts:[],createdInvitations:[],inboxCursor:"-1"};
 let diagnosticContactRenderRevision=0;
 let diagnosticContactsLoadRevision=0;
@@ -2389,6 +2424,7 @@ async function uploadAccumulatedDiagnostics(){
  const serviceWorkerLog=serviceWorkerLogEntries.join("\n");
  const appVersion=document.getElementById("app-version")?.textContent?.trim()||null;
  const metadata={
+  post_quantum_capabilities:diagnosticPostQuantumSnapshot,
   browser:getBrowserDiagnosticName(),
   user_agent:String(navigator.userAgent||"").slice(0,500),
   platform:String(navigator.platform||"").slice(0,100),
@@ -2474,7 +2510,7 @@ async function recordTypographyDiagnostics(){
   }));
  }catch(error){debug("[typography] measurement failed: "+String(error?.message||error));}
 }
-function openDiagnosticScreen(){diagnosticReturnFocus=document.activeElement;els.diagnosticScreen.classList.remove("hidden");document.body.classList.add("contact-screen-open");resetDiagnosticLogAutoFollow();els.diagnosticScreenBack.focus();void refreshDiagnosticContacts();refreshCameraDevices();void recordTypographyDiagnostics().finally(()=>uploadAccumulatedDiagnostics());}
+function openDiagnosticScreen(){diagnosticReturnFocus=document.activeElement;els.diagnosticScreen.classList.remove("hidden");document.body.classList.add("contact-screen-open");resetDiagnosticLogAutoFollow();els.diagnosticScreenBack.focus();void refreshDiagnosticContacts();refreshCameraDevices();void Promise.all([recordTypographyDiagnostics(),refreshPostQuantumDiagnostics()]).finally(()=>uploadAccumulatedDiagnostics());}
 function closeDiagnosticScreen(){els.diagnosticScreen.classList.add("hidden");syncContactScreenOpenClass();if(diagnosticReturnFocus?.isConnected&&!diagnosticReturnFocus.classList.contains("hidden"))diagnosticReturnFocus.focus();else els.brandAbout.focus();diagnosticReturnFocus=null;}
 els.profileDockButton.addEventListener("click",openProfileScreen);
 els.diagnosticDockButton.addEventListener("click",openDiagnosticScreen);
