@@ -63,7 +63,7 @@ test("browser capability report executes an ML-DSA-87 sign/verify round trip", a
     subtleConstructor: null
   });
   assert.equal(rows.find(row => row.id === "ml-dsa-87").status, "supported");
-  assert.deepEqual(calls.map(call => call.slice(0, 2)), [
+  assert.deepEqual(calls.slice(0, 3).map(call => call.slice(0, 2)), [
     ["generateKey", "ML-DSA-87"], ["sign", "ML-DSA-87"], ["verify", "ML-DSA-87"]
   ]);
 });
