@@ -488,6 +488,17 @@ The intended compatibility target is to preserve the existing signing and verifi
 - Keep the same token structure and fields at the protocol level: payload plus signature. Replace the signature algorithm and key material, not the permission's meaning, issuance direction, validation order, or number of requests/messages.
 - Keep signing in the same existing operations (permission issuance/registration) and verification in the same existing operations (Edge Function/Render validation). Do not add a signature-negotiation round trip or a separate key-discovery message.
 - Expect the signature and public-key byte lengths to increase substantially. The signature field may contain a larger encoded value; any existing size limits and validators must be reviewed and adjusted as necessary without adding protocol messages.
+- **Concrete size comparison (raw FIPS 204 encodings):** Ed25519 currently uses a 64-byte signature and 32-byte public key. ML-DSA sizes are:
+
+  | Algorithm | Signature (bytes) | Public key (bytes) | Signature as unpadded Base64URL | Public key as unpadded Base64URL |
+  | --- | ---: | ---: | ---: | ---: |
+  | Ed25519 (current) | 64 | 32 | 86 characters | 43 characters |
+  | ML-DSA-44 | 2,420 | 1,312 | 3,227 characters | 1,750 characters |
+  | ML-DSA-65 | 3,309 | 1,952 | 4,412 characters | 2,603 characters |
+  | ML-DSA-87 | 4,627 | 2,592 | 6,170 characters | 3,456 characters |
+
+  Thus even the smallest ML-DSA-44 signature is about 37.8 times the raw Ed25519 signature size (and its Base64URL field is about 37.5 times as long). For example, the current 86-character Ed25519 signature component in a signed token becomes about 3,227 Base64URL characters with ML-DSA-44. These are signature-field lengths only; the existing JSON payload and token framing are additional bytes and remain logically unchanged. Base64URL lengths above are calculated from the fixed raw byte lengths with padding omitted.
+- These larger fields require an explicit audit of the existing maximum token sizes, invitation payload limits, Supabase function/request limits, Render request-body limits, database column constraints, and any validation/serialization assumptions. The logical token fields and signing/verification call order can stay the same, but storage and transport capacity must be proven before selecting a parameter set. FIPS 204 defines the standardized sizes; see [NIST FIPS 204, Table 2](https://nvlpubs.nist.gov/nistpubs/fips/NIST.FIPS.204.pdf).
 - Use a standardized post-quantum signature scheme from the NIST ML-DSA family (formerly Dilithium) as the leading candidate. The exact parameter set and deployment/key-distribution details remain to be selected after checking browser and Deno/Render runtime support, signature sizes, storage/configuration constraints, and end-to-end interoperability.
 
 Thus, **the message/request sequence and logical signing algorithm can remain the same**, but the cryptographic signature bytes and key formats cannot remain the same. This is not a literal byte-for-byte substitution: ML-DSA signatures are much larger than Ed25519 signatures, and public/private key formats, configuration secrets, validators, and any token-size limits must be updated consistently.
