@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const workflow = await readFile(new URL("../.github/workflows/deploy-voicelink-pages.yml", import.meta.url), "utf8");
 const index = await readFile(new URL("../index.html", import.meta.url), "utf8");
+const app = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
 
 async function listModuleFiles(directory) {
   const entries = await readdir(directory, { withFileTypes: true });
@@ -24,6 +25,12 @@ const moduleSources = await Promise.all(moduleFiles.map(async path => ({
   path,
   source: await readFile(path, "utf8")
 })));
+
+test("an open app checks for releases every five minutes without reloading during a call", () => {
+  assert.match(app, /APP_VERSION_CHECK_INTERVAL_MS=5\*60\*1000/);
+  assert.match(app, /window\.setInterval\(handleAppVersionTabActivation,APP_VERSION_CHECK_INTERVAL_MS\)/);
+  assert.match(app, /if\(!isVoiceLinkCallActive\(\)\)window\.location\.reload\(\)/);
+});
 
 test("Pages deployment cache-busts the HTML bootstrap entrypoint", () => {
   assert.match(index, /src="\.\/js\/bootstrap\.js\?v=/);

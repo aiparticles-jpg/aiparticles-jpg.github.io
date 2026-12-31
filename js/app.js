@@ -73,7 +73,7 @@ let originalEditContactName="";
 let editContactNameConflict=false,editContactNameCheckPending=false,editContactNameCheckRevision=0;
 const state={secure:null,webrtc:null,supabaseUserId:null,role:null,peerPresent:false,connecting:false,hangingUp:false,disconnectTimer:null,callStarted:false,answeringCall:false,editingName:false,incomingCall:false,incomingTimer:null,callAttemptTimer:null,callAttemptSid:null,callTimer:null,outgoingCall:false,outgoingCallExpiresAt:null,ringingKind:null,ringContext:null,ringPulseTimer:null,ringOscillators:[],ringMasterGain:null,ringAnalyser:null,ringDiagnosticTimers:[],ringDiagnosticDone:false,ringResumePromise:null,callPeer:"",callPeerLabel:"",callReturnFocus:null,pairwiseCall:null,micMuted:false,speakerOutputId:null,audioOutputCount:null,audioOutputCheckPending:false};
 
-const APP_VERSION_CHECK_INTERVAL_MS=24*60*60*1000;
+const APP_VERSION_CHECK_INTERVAL_MS=5*60*1000;
 const APP_VERSION_LAST_CHECK_KEY="vl.appVersionLastCheck.v1";
 let appVersionCheckRunning=false;
 let appVersionReloadPending=false;
@@ -123,6 +123,8 @@ function handleAppVersionTabActivation(){
 function startAppVersionWatcher(){
  document.addEventListener("visibilitychange",handleAppVersionTabActivation);
  window.addEventListener("focus",handleAppVersionTabActivation);
+ // Also check while the app remains open and visible; background tabs are skipped.
+ window.setInterval(handleAppVersionTabActivation,APP_VERSION_CHECK_INTERVAL_MS);
  // Opening the page in an already-visible tab is its first activation.
  if(document.visibilityState==="visible")handleAppVersionTabActivation();
 }
