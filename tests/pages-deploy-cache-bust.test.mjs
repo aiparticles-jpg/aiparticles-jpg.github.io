@@ -27,13 +27,14 @@ const moduleSources = await Promise.all(moduleFiles.map(async path => ({
 })));
 
 test("page reload checks immediately; tab activation checks at most once per 24 hours", () => {
-  assert.match(app, /APP_VERSION_CHECK_INTERVAL_MS=24\\*60\\*60\\*1000/);
-  assert.match(app, /async function checkPublishedAppVersion\\(force=false\\)/);
-  assert.match(app, /void checkPublishedAppVersion\\(true\\)/);
-  assert.match(app, /if\\(!force&&!shouldCheckPublishedAppVersion\\(\\)\\)return/);
-  assert.match(app, /document\\.addEventListener\\("visibilitychange",handleAppVersionTabActivation\\)/);
-  assert.match(app, /window\\.addEventListener\\("focus",handleAppVersionTabActivation\\)/);
-  assert.doesNotMatch(app, /setInterval\\(handleAppVersionTabActivation/);
+  assert.ok(app.includes("APP_VERSION_CHECK_INTERVAL_MS=24*60*60*1000"));
+  assert.ok(app.includes("async function checkPublishedAppVersion(force=false)"));
+  assert.ok(app.includes("void checkPublishedAppVersion(true)"));
+  assert.ok(app.includes("if(appVersionCheckRunning||(!force&&!shouldCheckPublishedAppVersion()))return;"));
+  assert.ok(app.includes('document.addEventListener("visibilitychange",handleAppVersionTabActivation)'));
+  assert.ok(app.includes('window.addEventListener("focus",handleAppVersionTabActivation)'));
+  assert.ok(!app.includes("setInterval(handleAppVersionTabActivation"));
+  assert.match(app, /if\\(!isVoiceLinkCallActive\\(\\)\\)window\\.location\\.reload\\(\\)/);
 });
 
 test("Pages deployment cache-busts the HTML bootstrap entrypoint", () => {

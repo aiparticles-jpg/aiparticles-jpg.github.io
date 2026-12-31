@@ -75,12 +75,12 @@ test("pairwise activity and version checks are updated on tab activation", async
   const store = await readFile(new URL("../js/local-store.js", import.meta.url), "utf8");
 
   assert.match(store, /export async function touchPairwiseContactActivity/);
-  assert.match(app, /touchPairwiseContactActivity\(message\.contactSurrogate\)/);
-  assert.match(app, /window\.addEventListener\("focus",handleAppVersionTabActivation\)/);
-  assert.match(app, /APP_VERSION_CHECK_INTERVAL_MS=24\\*60\\*60\\*1000/);
-  assert.match(app, /async function checkPublishedAppVersion\\(force=false\\)/);
-  assert.match(app, /void checkPublishedAppVersion\\(true\\)/);
-  assert.doesNotMatch(app, /setInterval\\(handleAppVersionTabActivation/);
+  assert.match(app, /touchPairwiseContactActivity\\(message\\.contactSurrogate\\)/);
+  assert.ok(app.includes("window.addEventListener(\"focus\",handleAppVersionTabActivation)"));
+  assert.ok(app.includes("APP_VERSION_CHECK_INTERVAL_MS=24*60*60*1000"));
+  assert.ok(app.includes("async function checkPublishedAppVersion(force=false)"));
+  assert.ok(app.includes("void checkPublishedAppVersion(true)"));
+  assert.ok(!app.includes("setInterval(handleAppVersionTabActivation"));
 });
 
 test("pairwise calls use the v2 Inbox transport and same-contact tab ownership", async () => {
