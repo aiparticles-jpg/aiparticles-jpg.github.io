@@ -2823,6 +2823,7 @@ async function handlePairwiseCallEvent(message){
   const busy=message.action==="reject"&&message.state?.end_reason==="busy";
   if(busy){
    if(state.callTimer){clearTimeout(state.callTimer);state.callTimer=null}
+   state.outgoingCallExpiresAt=null;
    if(els.callScreenStatus)els.callScreenStatus.textContent="Занято";
    debug("[pairwise call] busy rejection: показываем статус в существующем экране звонка и проигрываем сигнал.");
    startRinging("busy");
