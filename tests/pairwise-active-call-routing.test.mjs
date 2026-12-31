@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const app=await readFile(new URL("../js/app.js",import.meta.url),"utf8");
+const css=await readFile(new URL("../css/style.css",import.meta.url),"utf8");
 
 test("outgoing and incoming call UI routes only through pairwise v2 contacts",()=>{
  assert.match(app,/const selectedPeer=isPairwiseUiPeer\(els\.peer\.value\)/);
@@ -26,4 +27,5 @@ test("a matching busy rejection shows a visible notice and plays a bounded busy 
  assert.match(busyTone,/pulses>=5/);
  assert.match(busyTone,/stopRinging\(\)/);
  assert.match(app,/els\.appNotice\.classList\.remove\("hidden"\)/);
+ assert.match(css,/\.app-notice\{[\s\S]*?position:fixed[\s\S]*?z-index:900/);
 });
