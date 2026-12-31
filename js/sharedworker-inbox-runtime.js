@@ -14,7 +14,7 @@ import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwise
 import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=29";
 import { resolveUnlinkedPairwiseContactV2 } from "./pairwise-unlinked-contact-v2.mjs?v=7";
 import { applyPairwiseIncomingKeyTransition } from "./pairwise-key-state-v2.mjs?v=2";
-import { createPairwiseBusyRejectBody, reducePairwiseCallSignal } from "./pairwise-call-domain-v2.mjs?v=3";
+import { createPairwiseBusyRejectBody, reducePairwiseCallSignalAcrossContacts } from "./pairwise-call-domain-v2.mjs?v=3";
 
 const INSTANCE_ID = crypto.randomUUID();
 const SUPABASE_URL = "https://lcmccpecmtnqknthtijl.supabase.co";
@@ -91,6 +91,12 @@ function enqueue(task) {
   queueTail = result.catch(() => {});
   return result;
 }
+let pairwiseCallSignalTail = Promise.resolve();
+function serializePairwiseCallSignal(task) {
+  const result = pairwiseCallSignalTail.then(task);
+  pairwiseCallSignalTail = result.catch(() => {});
+  return result;
+}
 
 async function resolveUnlinkedPairwiseContact(row) {
   return resolveUnlinkedPairwiseContactV2(row, {
@@ -147,11 +153,21 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
     await savePairwisePushPermission(contact.contact_surrogate, permissionCiphertext);
     broadcast("PAIRWISE_PUSH_PERMISSION_UPDATED", { contactSurrogate: contact.contact_surrogate });
   },
-  handleCallMessage: async ({ contact, row, message }) => {
+  handleCallMessage: ({ contact, row, message }) => serializePairwiseCallSignal(async () => {
     const now = Date.now();
     const storedState = await getPairwiseCallState(contact.contact_surrogate);
-    const transition = reducePairwiseCallSignal({
+    let contactStates = [];
+    if (message.type === "call_offer") {
+      const localContacts = await getLocalPairwiseContacts();
+      contactStates = await Promise.all(localContacts.map(async localContact => ({
+        contactSurrogate: localContact.contact_surrogate,
+        state: await getPairwiseCallState(localContact.contact_surrogate)
+      })));
+    }
+    const transition = reducePairwiseCallSignalAcrossContacts({
       state: storedState,
+      contactSurrogate: contact.contact_surrogate,
+      contactStates,
       type: message.type,
       body: message.body,
       direction: "incoming",
@@ -161,6 +177,7 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
     broadcast("WORKER_DEBUG", { message: "[Pairwise call reducer] type=" + message.type +
       "; call_id=" + String(message.body.call_id) +
       "; current_call_id=" + String(storedState?.call_id || "none") +
+      "; active_other_contact=" + String(transition.reason === "another_contact_active") +
       "; action=" + transition.action +
       "; reason=" + String(transition.reason || "none") +
       "; current_status=" + String(storedState?.status || "none") + "." });
@@ -190,7 +207,7 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
       });
     }
     return { action: transition.action, reason: transition.reason || null };
-  },
+  }),
   onCallUpdated: (contactSurrogate, kind) => broadcast("PAIRWISE_CONVERSATION_UPDATED", { contactSurrogate, kind }),
   onConversationUpdated: (contactSurrogate, kind) => broadcast("PAIRWISE_CONVERSATION_UPDATED", { contactSurrogate, kind }),
   onDiagnostic: event => broadcast("WORKER_DEBUG", { message: "[Pairwise trace] " + event.event + " " + JSON.stringify(Object.fromEntries(Object.entries(event).filter(([key]) => key !== "event"))) }),

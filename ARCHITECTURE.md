@@ -367,6 +367,9 @@ The recipient Inbox counter is global across a user's contacts and is retained; 
 - The caller accepts `call_reject` only when its `call_id` matches its current outgoing-ringing call. A matching rejection with reason `busy` ends only that outgoing attempt and displays **Занято**. A stale, duplicate, or mismatched rejection is ignored and cannot affect another call.
 - The busy rejection is an ordinary encrypted Inbox message and uses the existing Outbox/Inbox sequencing and retry rules. No separate transport, push type, database object, schema change, or migration is introduced.
 
+
+- Before accepting an incoming `call_offer`, the SharedWorker checks the persisted call state for every local contact, including the sender. If a different contact already has a non-expired active call, the new offer is rejected with the existing encrypted `call_reject(busy)` message addressed to that sender. The active call state is left unchanged. The check and offer handling are serialized in the SharedWorker so two incoming offers cannot both pass a concurrent per-contact check. If the active state belongs to the same sender, the existing per-contact reducer handles it (including duplicate and crossed-offer arbitration).
+
 ### SharedWorker call-state response contract
 
 - GET_PAIRWISE_CALL_STATE replies with a result envelope containing both contactSurrogate and state. The page must validate and restore result.state, not the envelope itself. The app's activation reconciliation explicitly unwraps this field before checking direction, status, call_id, and expires_at.

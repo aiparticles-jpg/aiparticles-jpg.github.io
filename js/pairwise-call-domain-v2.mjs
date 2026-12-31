@@ -75,6 +75,33 @@ export function createPairwiseOutgoingCallState({ callId, description, video, no
 }
 
 /**
+ * Apply incoming call signaling against the device-wide set of persisted call
+ * states. A call active for another contact makes this offer busy; the state
+ * for the sender itself remains governed by the normal per-contact reducer.
+ */
+export function reducePairwiseCallSignalAcrossContacts({
+  state = null, contactSurrogate, contactStates = [], type, body,
+  direction = "incoming", localIsCanonicalA, now = Date.now()
+}) {
+  if (typeof contactSurrogate !== "string" || !Array.isArray(contactStates)) {
+    throw new TypeError("Pairwise contact call states are required.");
+  }
+  if (type === "call_offer" && direction === "incoming") {
+    const blocking = contactStates.find(entry => {
+      if (!entry || entry.contactSurrogate === contactSurrogate) return false;
+      const active = expirePairwiseCallState(entry.state, now);
+      return !!active && !["ended", "expired"].includes(active.status);
+    });
+    if (blocking) {
+      return { action: "busy", state, reason: "another_contact_active" };
+    }
+  }
+  return reducePairwiseCallSignal({
+    state, type, body, direction, localIsCanonicalA, now
+  });
+}
+
+/**
  * Deterministic call reducer. canonical side A wins crossed outgoing/incoming
  * attempts; no raw account UUID or peer identifier enters this state machine.
  */
