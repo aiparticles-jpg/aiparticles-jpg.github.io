@@ -57,7 +57,7 @@ async function probeMlKem768(subtle) {
   const algorithm = { name: "AES-GCM", length: 256 };
   const senderAead = await subtle.deriveKey(params, encapsulated.sharedKey, algorithm, false, ["encrypt"]);
   const recipientAead = await subtle.deriveKey(params, recovered, algorithm, false, ["decrypt"]);
-  const iv = randomBytes(12);
+  const iv = new Uint8Array(12);
   const ciphertext = await subtle.encrypt({ name: "AES-GCM", iv }, senderAead, encoder.encode("pqc-probe"));
   const plaintext = await subtle.decrypt({ name: "AES-GCM", iv }, recipientAead, ciphertext);
   if (new TextDecoder().decode(plaintext) !== "pqc-probe") {
