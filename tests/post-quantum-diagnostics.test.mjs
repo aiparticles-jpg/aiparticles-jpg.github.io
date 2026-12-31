@@ -21,7 +21,7 @@ test("browser capability report names each VoiceLink cryptographic requirement",
 
 test("browser capability report detects missing CSPRNG without throwing", async () => {
   const rows = await inspectPostQuantumCapabilities({ cryptoObject: {}, subtleConstructor: null });
-  assert.equal(rows.find(row => row.id === "csprng").status, "error");
+  assert.equal(rows.find(row => row.id === "csprng").status, "unsupported");
   assert.match(rows.find(row => row.id === "csprng").detail, /NotSupportedError/);
 });
 
