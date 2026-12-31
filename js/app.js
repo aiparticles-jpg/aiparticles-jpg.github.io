@@ -671,7 +671,10 @@ async function startRinging(kind){
     if(pulses>=5){
      state.ringPulseTimer=setTimeout(()=>{
       state.ringPulseTimer=null;
-      if(state.ringingKind==="busy")stopRinging();
+      if(state.ringingKind==="busy"){
+       debug("[ring] busy cadence finished; leaving call screen.");
+       void hangup({notifyPeer:false,remote:true,reason:"pairwise-busy-feedback-complete"});
+      }
      },520);
     }else state.ringPulseTimer=setTimeout(pulse,1000);
    };
@@ -679,6 +682,7 @@ async function startRinging(kind){
    pulse();
   }catch(error){
    debug("[ring] не удалось включить сигнал занятости: "+(error.message||String(error))+"; AudioContext="+(state.ringContext?.state||"нет")+".");
+   void hangup({notifyPeer:false,remote:true,reason:"pairwise-busy-audio-unavailable"});
   }
   return;
  }
@@ -2817,10 +2821,13 @@ async function handlePairwiseCallEvent(message){
   await state.webrtc.handleSignal({candidates:fresh});
  }else if(["reject","cancel","hangup"].includes(message.action)){
   const busy=message.action==="reject"&&message.state?.end_reason==="busy";
-  await hangup({notifyPeer:false,remote:true,reason:"pairwise-remote-"+message.action,keepRingContext:busy});
   if(busy){
-   showAppNotice("Занято — собеседник уже разговаривает.",false);
+   if(state.callTimer){clearTimeout(state.callTimer);state.callTimer=null}
+   if(els.callScreenStatus)els.callScreenStatus.textContent="Занято";
+   debug("[pairwise call] busy rejection: показываем статус в существующем экране звонка и проигрываем сигнал.");
    startRinging("busy");
+  }else{
+   await hangup({notifyPeer:false,remote:true,reason:"pairwise-remote-"+message.action});
   }
  }
 }
