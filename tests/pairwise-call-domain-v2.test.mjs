@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   validatePairwiseCallMessage, createPairwiseOutgoingCallState,
-  reducePairwiseCallSignal, expirePairwiseCallState, isRestorableIncomingCallState
+  reducePairwiseCallSignal, expirePairwiseCallState, isRestorableIncomingCallState,
+  createPairwiseBusyRejectBody
 } from "../js/pairwise-call-domain-v2.mjs";
 
 const now = 1_800_000_000_000;
@@ -140,4 +141,60 @@ test("expired incoming call offers are ignored as normal Inbox messages", () => 
   assert.equal(result.action, "ignore");
   assert.equal(result.reason, "offer_expired");
   assert.equal(result.state, null);
+});
+
+test("active calls reject a second incoming offer as busy without changing the active call", () => {
+  const active = Object.freeze({
+    call_id: id, status: "connected", direction: "outgoing",
+    expires_at: now + 60_000, ice_candidates: [], updated_at: now
+  });
+  const result = reducePairwiseCallSignal({
+    state: active, type: "call_offer", body: offer(other),
+    localIsCanonicalA: true, now
+  });
+  assert.equal(result.action, "busy");
+  assert.equal(result.reason, "busy");
+  assert.equal(result.state, active);
+  assert.deepEqual(createPairwiseBusyRejectBody(other, now), {
+    call_id: other, expires_at: now + 24 * 60 * 60 * 1000, reason: "busy"
+  });
+});
+
+test("crossed offers reject only the losing offer while canonical B accepts canonical A", () => {
+  const outgoing = createPairwiseOutgoingCallState({
+    callId: other, description: { type: "offer", sdp: "v=0\\r\\n" }, video: false, now
+  });
+  const canonicalA = reducePairwiseCallSignal({
+    state: createPairwiseOutgoingCallState({
+      callId: id, description: { type: "offer", sdp: "v=0\\r\\n" }, video: false, now
+    }),
+    type: "call_offer", body: offer(other), localIsCanonicalA: true, now
+  });
+  assert.equal(canonicalA.action, "busy");
+  assert.equal(createPairwiseBusyRejectBody(other, now).reason, "busy");
+
+  const canonicalB = reducePairwiseCallSignal({
+    state: outgoing, type: "call_offer", body: offer(id), localIsCanonicalA: false, now
+  });
+  assert.equal(canonicalB.action, "ring");
+  assert.equal(canonicalB.state.call_id, id);
+  const staleLosingOfferReject = reducePairwiseCallSignal({
+    state: canonicalB.state, type: "call_reject",
+    body: { ...control(other), reason: "busy" }, localIsCanonicalA: false, now
+  });
+  assert.equal(staleLosingOfferReject.action, "ignore");
+  assert.equal(staleLosingOfferReject.state.call_id, id);
+});
+
+test("a matching busy rejection ends only the outgoing call with a busy reason", () => {
+  const outgoing = createPairwiseOutgoingCallState({
+    callId: id, description: { type: "offer", sdp: "v=0\\r\\n" }, video: false, now
+  });
+  const result = reducePairwiseCallSignal({
+    state: outgoing, type: "call_reject",
+    body: { ...control(id), reason: "busy" }, localIsCanonicalA: true, now
+  });
+  assert.equal(result.action, "reject");
+  assert.equal(result.state.status, "ended");
+  assert.equal(result.state.end_reason, "busy");
 });
