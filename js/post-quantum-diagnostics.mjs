@@ -65,6 +65,14 @@ async function probeMlKem768(subtle) {
   }
 }
 
+async function probeMlDsa87(subtle) {
+  const pair = await subtle.generateKey("ML-DSA-87", false, ["sign", "verify"]);
+  const message = encoder.encode("VoiceLink ML-DSA-87 capability check");
+  const signature = await subtle.sign("ML-DSA-87", pair.privateKey, message);
+  const valid = await subtle.verify("ML-DSA-87", pair.publicKey, signature, message);
+  if (!valid) throw new Error("ML-DSA-87 signature verification failed");
+}
+
 function probeFnDsa1024(subtleConstructor) {
   if (typeof subtleConstructor?.supports !== "function") {
     return {
@@ -114,6 +122,10 @@ export async function inspectPostQuantumCapabilities({
 
   add("fn-dsa-1024", "FN-DSA-1024 · создание ключей, подпись и проверка",
     probeFnDsa1024(subtleConstructor));
+
+  add("ml-dsa-87", "ML-DSA-87 · создание ключей, подпись и проверка",
+    subtle ? await probe(() => probeMlDsa87(subtle)) :
+      { status: "unsupported", detail: "WebCrypto SubtleCrypto недоступен." });
 
   add("aes-256-gcm", "AES-256-GCM · шифрование и расшифрование",
     subtle ? await probe(() => probeAesGcm(subtle)) :
