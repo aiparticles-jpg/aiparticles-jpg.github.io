@@ -369,6 +369,7 @@ The recipient Inbox counter is global across a user's contacts and is retained; 
 
 
 - Before accepting an incoming `call_offer`, the SharedWorker checks the persisted call state for every local contact, including the sender. If a different contact already has a non-expired active call, the new offer is rejected with the existing encrypted `call_reject(busy)` message addressed to that sender. The active call state is left unchanged. The check and offer handling are serialized in the SharedWorker so two incoming offers cannot both pass a concurrent per-contact check. If the active state belongs to the same sender, the existing per-contact reducer handles it (including duplicate and crossed-offer arbitration).
+- When the matching `call_reject` with reason `busy` reaches the caller, the page must visibly show a persistent-in-the-moment **Занято** notice (not merely call `setStatus`, whose current implementation only updates the generic connection indicator) and play the busy cadence through the existing Web Audio ring context. The busy cadence is a short 425 Hz tone with alternating sound/silence, stops automatically after a bounded interval, and is cancelled by any subsequent call/ringing transition. This feedback is local to the caller and does not add a message type or server behavior.
 
 ### SharedWorker call-state response contract
 
