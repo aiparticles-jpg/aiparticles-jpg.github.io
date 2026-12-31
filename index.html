@@ -364,7 +364,7 @@
           <div class="panel-heading"><h2 id="diagnostic-pqc-title" class="contact-edit-screen-title">Постквантовая криптография</h2></div>
           <p id="diagnostic-pqc-status" class="debug-meta" role="status" aria-live="polite">Проверка ещё не запускалась.</p>
           <div id="diagnostic-pqc-details" class="diagnostic-contact-details" aria-live="polite"></div>
-          <p class="debug-meta">Проверяются реальные операции криптографического API браузера. TLS-обмен ключами не раскрывается JavaScript и здесь не может быть подтверждён. FN-DSA-1024 зависит от публикации окончательного стандарта и реализации.</p>
+          <p class="debug-meta">Проверяются реальные операции криптографического API браузера. FN-DSA-1024 и ML-DSA-87 показываются отдельно: это разные алгоритмы подписи, и поддержка одного не означает поддержку другого. TLS-обмен ключами нельзя прочитать из JavaScript страницы. <a href="https://radar.cloudflare.com/post-quantum" target="_blank" rel="noopener noreferrer">Проверить постквантовый TLS именно этого браузера в Cloudflare Radar</a>.</p>
         </section>
         <section class="event-log-panel microphone-devices-panel" aria-labelledby="microphone-devices-title">
           <div class="panel-heading"><h2 id="microphone-devices-title" class="contact-edit-screen-title">Микрофоны</h2></div>
