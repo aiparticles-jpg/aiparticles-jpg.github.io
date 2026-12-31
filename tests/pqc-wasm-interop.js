@@ -57,7 +57,7 @@ async function testMlKem() {
   const wasmDec = await mlkem.decapsulateBits(alg, wasmPair.privateKey, wasmEnc.ciphertext);
   assert(equalBytes(wasmEnc.sharedKey, wasmDec), "WASM self round-trip shared secrets differ.");
 
-  const subtle = requireNative(["generateKey", "encapsulateBits", "decapsulateBits", "exportKey", "importKey"]);
+  const subtle = requireNative(["generateKey", "encapsulateKey", "decapsulateKey", "exportKey", "importKey"]);
   const nativePair = await subtle.generateKey("ML-KEM-768", true, ["encapsulateKey", "decapsulateKey"]);
   const nativePublicRaw = await subtle.exportKey("raw", nativePair.publicKey);
   const nativePrivatePkcs8 = await subtle.exportKey("pkcs8", nativePair.privateKey);
@@ -65,16 +65,18 @@ async function testMlKem() {
   const wasmNativePrivate = await mlkem.importKey("pkcs8", nativePrivatePkcs8, alg, true, ["decapsulateBits"]);
 
   const nativeToWasm = await mlkem.encapsulateBits(alg, wasmNativePublic);
-  const nativeToWasmRecovered = await subtle.decapsulateBits("ML-KEM-768", nativePair.privateKey, nativeToWasm.ciphertext);
+  const nativeToWasmRecoveredKey = await subtle.decapsulateKey("ML-KEM-768", nativePair.privateKey, nativeToWasm.ciphertext, "HKDF", true, ["deriveKey"]);
+  const nativeToWasmRecovered = await subtle.exportKey("raw", nativeToWasmRecoveredKey);
   assert(equalBytes(nativeToWasm.sharedKey, nativeToWasmRecovered), "Native-generated key + WASM encapsulation did not interoperate with native decapsulation.");
 
   const wasmPublicRaw = await mlkem.exportKey("raw-public", wasmPair.publicKey);
   const wasmPrivatePkcs8 = await mlkem.exportKey("pkcs8", wasmPair.privateKey);
   const nativeWasmPublic = await subtle.importKey("raw", wasmPublicRaw, "ML-KEM-768", true, ["encapsulateKey"]);
   const nativeWasmPrivate = await subtle.importKey("pkcs8", wasmPrivatePkcs8, "ML-KEM-768", true, ["decapsulateKey"]);
-  const wasmToNative = await subtle.encapsulateBits("ML-KEM-768", nativeWasmPublic);
+  const wasmToNative = await subtle.encapsulateKey("ML-KEM-768", nativeWasmPublic, "HKDF", true, ["deriveKey"]);
+  const wasmToNativeShared = await subtle.exportKey("raw", wasmToNative.sharedKey);
   const wasmToNativeRecovered = await mlkem.decapsulateBits(alg, wasmPair.privateKey, wasmToNative.ciphertext);
-  assert(equalBytes(wasmToNative.sharedKey, wasmToNativeRecovered), "WASM-generated key + native encapsulation did not interoperate with WASM decapsulation.");
+  assert(equalBytes(wasmToNativeShared, wasmToNativeRecovered), "WASM-generated key + native encapsulation did not interoperate with WASM decapsulation.");
 
   const secret = wasmToNativeRecovered;
   const digest = await crypto.subtle.digest("SHA-256", secret);
@@ -128,6 +130,6 @@ $("run").addEventListener("click", async () => {
 $("environment").textContent = [
   "User agent: " + navigator.userAgent,
   "WebAssembly: " + (typeof WebAssembly === "object"),
-  "ML-KEM native API: " + (typeof crypto?.subtle?.encapsulateBits === "function" && typeof crypto?.subtle?.decapsulateBits === "function"),
+  "ML-KEM native API: " + (typeof crypto?.subtle?.encapsulateKey === "function" && typeof crypto?.subtle?.decapsulateKey === "function"),
   "ML-DSA native API: " + (typeof crypto?.subtle?.sign === "function" && typeof crypto?.subtle?.verify === "function" && !!globalThis.SubtleCrypto?.supports?.("sign", "ML-DSA-87"))
 ].join("\n");
