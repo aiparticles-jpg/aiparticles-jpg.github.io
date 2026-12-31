@@ -2285,7 +2285,7 @@ async function refreshPostQuantumDiagnostics(){
    details.replaceChildren(fragment);
   }
   if(status){
-   const supported=rows.filter(item=>item.status==="supported").length;
+   const supported=rows.filter(item=>item.status==="supported"&&item.id!=="tls-pq").length;
    status.textContent="Проверено пунктов: "+rows.length+"; поддерживается браузером: "+supported+". Проверка TLS выполняется отдельно и не задерживает остальные пункты.";
   }
  };
