@@ -28,4 +28,7 @@ test("a matching busy rejection shows a visible notice and plays a bounded busy 
  assert.match(busyTone,/stopRinging\(\)/);
  assert.match(app,/els\.appNotice\.classList\.remove\("hidden"\)/);
  assert.match(css,/\.app-notice\{[\s\S]*?position:fixed[\s\S]*?z-index:900/);
+ assert.match(app,/keepRingContext:busy/);
+ assert.match(app,/stopOutgoingCall\(\{suspend:!keepRingContext\}\)/);
+ assert.match(app,/stopRinging\(\{suspend:!keepRingContext\}\)/);
 });
