@@ -213,6 +213,23 @@ try {
   assert.equal(workerStatus.connectedTabs, 1, "Inbox Worker did not register exactly one connected page");
   assert.equal(workerStatus.identityPresent, true, "Inbox Worker did not accept the page-owned Auth identity");
   assert.equal(workerStatus.clientPresent, true, "Inbox Worker did not initialize its Supabase client");
+
+  await page.locator("#diagnostic-dock-button").click();
+  await page.waitForFunction(() => {
+    const status = document.querySelector("#diagnostic-pqc-status")?.textContent || "";
+    return status && !status.includes("Проверяем возможности");
+  }, { timeout: 15000 });
+  const pqcDiagnostics = await page.locator("#diagnostic-pqc-details .diagnostic-contact-stat").count();
+  assert.equal(pqcDiagnostics, 7, "PQC diagnostics did not render all seven capability rows");
+  const pqcRows = await page.locator("#diagnostic-pqc-details").innerText();
+  assert.match(pqcRows, /ML-KEM-768/);
+  assert.match(pqcRows, /FN-DSA-1024/);
+  assert.match(pqcRows, /AES-256-GCM/);
+  assert.match(pqcRows, /HKDF-SHA-256/);
+  assert.match(pqcRows, /SHA-256/);
+  assert.match(pqcRows, /генератор случайных чисел/i);
+  assert.match(pqcRows, /TLS/);
+  console.log("PQC capability report in Chromium:\\n" + pqcRows);
   assert.deepEqual(pageErrors, [], "Browser reported uncaught JavaScript errors");
 
   // Give delayed startup tasks and rejected module promises a chance to surface.
