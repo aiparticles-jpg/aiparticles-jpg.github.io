@@ -34,7 +34,7 @@ test("page reload checks immediately; tab activation checks at most once per 24 
   assert.ok(app.includes('document.addEventListener("visibilitychange",handleAppVersionTabActivation)'));
   assert.ok(app.includes('window.addEventListener("focus",handleAppVersionTabActivation)'));
   assert.ok(!app.includes("setInterval(handleAppVersionTabActivation"));
-  assert.match(app, /if\\(!isVoiceLinkCallActive\\(\\)\\)window\\.location\\.reload\\(\\)/);
+  assert.ok(app.includes("if(!isVoiceLinkCallActive())window.location.reload()"));
 });
 
 test("Pages deployment cache-busts the HTML bootstrap entrypoint", () => {
