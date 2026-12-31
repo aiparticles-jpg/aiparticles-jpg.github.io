@@ -651,6 +651,37 @@ async function startRinging(kind){
   }
   return;
  }
+ if(kind==="busy"){
+  try{
+   const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+   if(!AudioContextClass)throw Error("Web Audio API недоступен");
+   if(!state.ringContext)state.ringContext=new AudioContextClass({latencyHint:"interactive"});
+   const ringContext=state.ringContext;
+   if(ringContext.state==="suspended")await ringContext.resume();
+   if(state.ringingKind!=="busy")return;
+   if(ringContext.state!=="running")throw Error("AudioContext не перешёл в running: "+ringContext.state);
+   prepareRingOutput(ringContext);
+   let pulses=0;
+   const pulse=()=>{
+    if(state.ringingKind!=="busy")return;
+    const now=ringContext.currentTime;
+    // Busy cadence: 425 Hz, 0.48 s tone / 0.52 s silence.
+    scheduleRingTone(425,now,0.48,{type:"sine",volume:0.05,ramp:0.015});
+    pulses++;
+    if(pulses>=5){
+     state.ringPulseTimer=setTimeout(()=>{
+      state.ringPulseTimer=null;
+      if(state.ringingKind==="busy")stopRinging();
+     },520);
+    }else state.ringPulseTimer=setTimeout(pulse,1000);
+   };
+   debug("[ring] busy cadence started: 425 Hz; 0.48s on / 0.52s off; five pulses.");
+   pulse();
+  }catch(error){
+   debug("[ring] не удалось включить сигнал занятости: "+(error.message||String(error))+"; AudioContext="+(state.ringContext?.state||"нет")+".");
+  }
+  return;
+ }
  try{
   const AudioContextClass=window.AudioContext||window.webkitAudioContext;
   if(!AudioContextClass)throw Error("Web Audio API недоступен");
@@ -2787,7 +2818,10 @@ async function handlePairwiseCallEvent(message){
  }else if(["reject","cancel","hangup"].includes(message.action)){
   const busy=message.action==="reject"&&message.state?.end_reason==="busy";
   await hangup({notifyPeer:false,remote:true,reason:"pairwise-remote-"+message.action});
-  if(busy)setStatus("Занято","Собеседник уже разговаривает или отклонил второй вызов.","idle");
+  if(busy){
+   showAppNotice("Занято — собеседник уже разговаривает.",false);
+   startRinging("busy");
+  }
  }
 }
 let incomingCallReconciliation=null;
