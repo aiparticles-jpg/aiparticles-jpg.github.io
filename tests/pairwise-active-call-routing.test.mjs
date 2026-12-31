@@ -17,3 +17,13 @@ test("outgoing and incoming call UI routes only through pairwise v2 contacts",()
 test("microphone recovery supports active pairwise calls without a legacy secure session",()=>{
  assert.match(app,/state\.hangingUp\|\|!state\.peerPresent\|\|!state\.pairwiseCall\|\|!webrtc/);
 });
+
+
+test("a matching busy rejection shows a visible notice and plays a bounded busy cadence",()=>{
+ assert.match(app,/if\(busy\)\{\s*showAppNotice\("Занято — собеседник уже разговаривает\.",false\);\s*startRinging\("busy"\);\s*\}/);
+ const busyTone=app.slice(app.indexOf('if(kind==="busy")'),app.indexOf('try{\n  const AudioContextClass',app.indexOf('if(kind==="busy")')));
+ assert.match(busyTone,/scheduleRingTone\(425,now,0\.48/);
+ assert.match(busyTone,/pulses>=5/);
+ assert.match(busyTone,/stopRinging\(\)/);
+ assert.match(app,/els\.appNotice\.classList\.remove\("hidden"\)/);
+});
