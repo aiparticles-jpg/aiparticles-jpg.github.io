@@ -15,7 +15,7 @@ import { createPairwiseOutgoingCallState, isRestorableIncomingCallState } from "
 import { createDiagnosticEventQueue, DIAGNOSTIC_EVENT_QUEUE_LIMIT } from "./diagnostic-event-queue.mjs?v=1";
 import { runPairwiseContactImportStep } from "./pairwise-contact-import-diagnostics.mjs?v=2";
 import { findDiagnosticContact, summarizeDiagnosticInvitations, countDiagnosticContactRedemptions } from "./diagnostic-contact-summary.mjs?v=1";
-import { inspectPostQuantumCapabilities } from "./post-quantum-diagnostics.mjs?v=1";
+import { inspectPostQuantumCapabilities, inspectPqCryptaTls } from "./post-quantum-diagnostics.mjs?v=2";
 
 const $=id=>document.getElementById(id);
 const els={
@@ -2265,21 +2265,19 @@ async function closeInvitationScreen(){
 let diagnosticReturnFocus=null;
 let diagnosticPostQuantumSnapshot=[];
 let diagnosticPostQuantumCheckPromise=null;
+let diagnosticPqCryptaTlsPromise=null;
 async function refreshPostQuantumDiagnostics(){
  const status=els.diagnosticPqcStatus,details=els.diagnosticPqcDetails;
  if(status)status.textContent="Проверяем возможности WebCrypto этого браузера…";
  if(details)details.replaceChildren();
- try{
-  if(!diagnosticPostQuantumCheckPromise)diagnosticPostQuantumCheckPromise=inspectPostQuantumCapabilities();
-  const rows=await diagnosticPostQuantumCheckPromise;
-  diagnosticPostQuantumSnapshot=rows;
+ const renderRows=rows=>{
   if(details){
    const fragment=document.createDocumentFragment();
    for(const item of rows){
     const row=document.createElement("div");row.className="diagnostic-contact-stat";
     const label=document.createElement("span");label.textContent=item.label;
     const value=document.createElement("strong");
-    value.textContent=item.status==="supported"?"Поддерживается":item.status==="unsupported"?"Не поддерживается":item.status==="error"?"Ошибка проверки":"Не определяется";
+    value.textContent=item.status==="supported"?"Поддерживается":item.status==="unsupported"?"Не поддерживается":item.status==="error"?"Ошибка проверки":item.status==="checking"?"Идёт проверка…":"Не определяется";
     value.title=item.detail;
     row.append(label,value);fragment.append(row);
     const note=document.createElement("p");note.className="debug-meta";note.textContent=item.detail;fragment.append(note);
@@ -2288,7 +2286,25 @@ async function refreshPostQuantumDiagnostics(){
   }
   if(status){
    const supported=rows.filter(item=>item.status==="supported").length;
-   status.textContent="Проверено пунктов: "+rows.length+"; поддерживается браузером: "+supported+". TLS оценивается отдельно и из JavaScript не определяется.";
+   status.textContent="Проверено пунктов: "+rows.length+"; поддерживается браузером: "+supported+". Проверка TLS выполняется отдельно и не задерживает остальные пункты.";
+  }
+ };
+ try{
+  if(!diagnosticPostQuantumCheckPromise)diagnosticPostQuantumCheckPromise=inspectPostQuantumCapabilities();
+  const rows=await diagnosticPostQuantumCheckPromise;
+  diagnosticPostQuantumSnapshot=rows;
+  renderRows(rows);
+  // Start only after local checks have rendered; never await the network probe here.
+  if(!diagnosticPqCryptaTlsPromise){
+   diagnosticPqCryptaTlsPromise=inspectPqCryptaTls();
+   void diagnosticPqCryptaTlsPromise.then(result=>{
+    diagnosticPostQuantumSnapshot=diagnosticPostQuantumSnapshot.map(item=>
+     item.id==="tls-pq"?{...item,...result}:item
+    );
+    renderRows(diagnosticPostQuantumSnapshot);
+    debug("[PQC TLS] "+result.status+": "+result.detail);
+    if(!els.diagnosticScreen.classList.contains("hidden"))void uploadAccumulatedDiagnostics();
+   }).finally(()=>{diagnosticPqCryptaTlsPromise=null});
   }
   return rows;
  }catch(error){
