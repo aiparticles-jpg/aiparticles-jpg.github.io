@@ -2785,7 +2785,9 @@ async function handlePairwiseCallEvent(message){
   for(const item of fresh)current.appliedIce.add(item.candidate);
   await state.webrtc.handleSignal({candidates:fresh});
  }else if(["reject","cancel","hangup"].includes(message.action)){
+  const busy=message.action==="reject"&&message.state?.end_reason==="busy";
   await hangup({notifyPeer:false,remote:true,reason:"pairwise-remote-"+message.action});
+  if(busy)setStatus("Занято","Собеседник уже разговаривает или отклонил второй вызов.","idle");
  }
 }
 let incomingCallReconciliation=null;

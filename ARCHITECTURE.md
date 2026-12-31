@@ -359,6 +359,14 @@ The recipient Inbox counter is global across a user's contacts and is retained; 
 - These changes use the existing IndexedDB state, SharedWorker, Inbox, and Push path. They add no Supabase tables, migrations, RPCs, or Edge Functions.
 
 
+### Pairwise call busy rejection
+
+- A valid incoming `call_offer` that cannot be accepted because another call is active is rejected with an encrypted Pairwise v2 `call_reject` control message. The rejection uses the incoming offer's exact `call_id`, a fresh control-message expiry, and the reason `busy`. It is durably queued through the existing per-contact Outbox; it does not alter or terminate the active call state.
+- This applies when the local side is already ringing for another incoming call, is connecting, or is in an established call. It also applies to crossed outgoing offers when canonical side A keeps its own outgoing call: A explicitly rejects the competing incoming offer as busy.
+- In the crossed-offer case, canonical side B yields to A's offer and rings it. The deterministic canonical-side arbitration remains unchanged; the busy rejection is for the competing offer's own call ID and must never reject or end the winning call.
+- The caller accepts `call_reject` only when its `call_id` matches its current outgoing-ringing call. A matching rejection with reason `busy` ends only that outgoing attempt and displays **Занято**. A stale, duplicate, or mismatched rejection is ignored and cannot affect another call.
+- The busy rejection is an ordinary encrypted Inbox message and uses the existing Outbox/Inbox sequencing and retry rules. No separate transport, push type, database object, schema change, or migration is introduced.
+
 ### SharedWorker call-state response contract
 
 - GET_PAIRWISE_CALL_STATE replies with a result envelope containing both contactSurrogate and state. The page must validate and restore result.state, not the envelope itself. The app's activation reconciliation explicitly unwraps this field before checking direction, status, call_id, and expires_at.

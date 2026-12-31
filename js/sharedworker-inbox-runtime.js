@@ -14,7 +14,7 @@ import { decryptPairwiseInboxRowV2, fetchPairwiseInboxV2, queueAndSubmitPairwise
 import { createPairwiseSharedWorkerInboxProcessor } from "./pairwise-sharedworker-inbox-v2.mjs?v=29";
 import { resolveUnlinkedPairwiseContactV2 } from "./pairwise-unlinked-contact-v2.mjs?v=7";
 import { applyPairwiseIncomingKeyTransition } from "./pairwise-key-state-v2.mjs?v=2";
-import { reducePairwiseCallSignal } from "./pairwise-call-domain-v2.mjs?v=3";
+import { createPairwiseBusyRejectBody, reducePairwiseCallSignal } from "./pairwise-call-domain-v2.mjs?v=3";
 
 const INSTANCE_ID = crypto.randomUUID();
 const SUPABASE_URL = "https://lcmccpecmtnqknthtijl.supabase.co";
@@ -166,6 +166,19 @@ const pairwiseInboxProcessor = createPairwiseSharedWorkerInboxProcessor({
       "; current_status=" + String(storedState?.status || "none") + "." });
     if (transition.state && transition.state !== storedState) {
       await setPairwiseCallState(contact.contact_surrogate, transition.state);
+    }
+    if (transition.action === "busy") {
+      const rejection = createPairwiseBusyRejectBody(message.body.call_id, now);
+      const queued = await queueAndSubmitPairwiseMessageV2(
+        client, contact, "call_reject", rejection, "call-reject-busy:" + message.body.call_id
+      );
+      broadcast("WORKER_DEBUG", { message: "[Pairwise call] busy rejection durably queued; call_id=" +
+        message.body.call_id + "; outbox_id=" + String(queued?.outbox_id || "unknown") + "." });
+      if (realtimeStatus === "SUBSCRIBED") {
+        void drainPairwiseOutboxForContact(contact).catch(error => broadcast("WORKER_ERROR", {
+          message: "Pairwise busy rejection Outbox drain: " + String(error?.message || error).slice(0, 300)
+        }));
+      }
     }
     if (!["ignore", "duplicate", "duplicate_ice", "busy"].includes(transition.action)) {
       broadcast("PAIRWISE_CALL_EVENT", {

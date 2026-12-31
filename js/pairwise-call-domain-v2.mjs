@@ -56,6 +56,13 @@ export function validatePairwiseCallMessage(type, body, now = Date.now()) {
   return Object.freeze({ ...body });
 }
 
+export function createPairwiseBusyRejectBody(callId, now = Date.now()) {
+  if (typeof callId !== "string" || !CALL_ID_RE.test(callId) || !Number.isSafeInteger(now)) {
+    throw new TypeError("Invalid pairwise busy rejection identity or time.");
+  }
+  return Object.freeze({ call_id: callId, expires_at: now + SESSION_TTL_MS, reason: "busy" });
+}
+
 export function createPairwiseOutgoingCallState({ callId, description, video, now = Date.now() }) {
   const body = validatePairwiseCallMessage("call_offer", {
     call_id: callId, description, video: !!video, expires_at: now + OFFER_TTL_MS
@@ -92,9 +99,9 @@ export function reducePairwiseCallSignal({ state = null, type, body, direction =
     if (current?.call_id === valid.call_id) return { action: "duplicate", state: current };
     if (current && !["ended", "expired"].includes(current.status)) {
       if (current.status === "outgoing_ringing" && localIsCanonicalA) {
-        return { action: "ignore", state: current, reason: "canonical_a_keeps_outgoing" };
+        return { action: "busy", state: current, reason: "canonical_a_keeps_outgoing" };
       }
-      if (current.status !== "outgoing_ringing") return { action: "busy", state: current };
+      if (current.status !== "outgoing_ringing") return { action: "busy", state: current, reason: "busy" };
     }
     return {
       action: "ring",
