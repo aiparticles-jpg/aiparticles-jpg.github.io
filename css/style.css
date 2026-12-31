@@ -844,6 +844,17 @@ details > summary::-webkit-details-marker {
 
 
 
+/* Short, unmistakable feedback after a call attempt (including busy rejection). */
+.app-notice{
+ position:fixed;top:calc(var(--vl-topbar-height,64px) + 10px);left:50%;z-index:900;
+ width:max-content;max-width:calc(100vw - 28px);margin:0;padding:11px 16px;
+ transform:translateX(-50%);border:1px solid rgba(112,180,255,.38);
+ border-radius:12px;background:rgba(24,43,67,.98);color:var(--text);
+ box-shadow:0 8px 28px rgba(0,0,0,.32);font-size:14px;font-weight:700;
+ line-height:1.4;text-align:center;pointer-events:none;
+}
+.app-notice.hint-error{border-color:rgba(255,120,130,.55);color:#ffabb0}
+
 /* Three independent contact layers: fixed app header, revealable search strip, scrollable contacts. */
 :root{--vl-topbar-height:64px;--vl-search-height:54px;--vl-search-reveal:0px;--vl-dock-height:104px}
 .contacts-list-panel{
