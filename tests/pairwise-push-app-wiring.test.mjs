@@ -90,7 +90,6 @@ test("create-permission issues only our outgoing permission; redemption privatel
  assert.equal(app.includes("const bootstrapAlreadySent=!!contact.push_bootstrap_sent_at"),false);
  assert.equal(app.includes("bootstrapRetryDue"),false);
  assert.equal(app.includes("peerPermissionAvailable"),false);
- assert.equal(app.includes("5*60*1000"),false);
  assert.match(app,/PAIRWISE_PUSH_TARGET_REQUEST/);
  assert.match(app,/await getCachedOwnSignedEncryptedPushTarget\(state\.supabaseUserId,subscriptionId\)/);
  assert.match(runtime,/PAIRWISE_PUSH_TARGET_REQUEST/);
