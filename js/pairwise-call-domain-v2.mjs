@@ -81,7 +81,7 @@ export function reducePairwiseCallSignal({ state = null, type, body, direction =
       body && typeof body === "object" && !Array.isArray(body) &&
       typeof body.call_id === "string" && CALL_ID_RE.test(body.call_id) &&
       Number.isSafeInteger(Number(body.expires_at)) && Number(body.expires_at) <= now &&
-      validDescription(body.description, "offer") && typeof body.video === "boolean" {
+      validDescription(body.description, "offer") && typeof body.video === "boolean") {
     return { action: "ignore", state: expirePairwiseCallState(state, now), reason: "offer_expired" };
   }
   const valid = validatePairwiseCallMessage(type, body, now);
