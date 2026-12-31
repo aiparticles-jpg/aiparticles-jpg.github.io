@@ -364,7 +364,7 @@
           <div class="panel-heading"><h2 id="diagnostic-pqc-title" class="contact-edit-screen-title">Постквантовая криптография</h2></div>
           <p id="diagnostic-pqc-status" class="debug-meta" role="status" aria-live="polite">Проверка ещё не запускалась.</p>
           <div id="diagnostic-pqc-details" class="diagnostic-contact-details" aria-live="polite"></div>
-          <p class="debug-meta">Проверяются реальные операции криптографического API браузера. FN-DSA-1024 и ML-DSA-87 показываются отдельно: это разные алгоритмы подписи, и поддержка одного не означает поддержку другого. TLS-обмен ключами нельзя прочитать из JavaScript страницы. <a href="https://radar.cloudflare.com/post-quantum" target="_blank" rel="noopener noreferrer">Проверить постквантовый TLS именно этого браузера в Cloudflare Radar</a>.</p>
+          <p class="debug-meta">Проверяются реальные операции криптографического API браузера. FN-DSA-1024 и ML-DSA-87 показываются отдельно: это разные алгоритмы подписи, и поддержка одного не означает поддержку другого. Проверка TLS выполняется последним пунктом асинхронно через внешний сервис PQ Crypta; она ограничена 10 секундами и не задерживает остальные проверки. Она измеряет соединение браузера с PQ Crypta, а не с сервером VoiceLink. <a href="https://pqcrypta.com/handshake/" target="_blank" rel="noopener noreferrer">Открыть PQ Crypta Handshake Mirror</a>.</p>
         </section>
         <section class="event-log-panel microphone-devices-panel" aria-labelledby="microphone-devices-title">
           <div class="panel-heading"><h2 id="microphone-devices-title" class="contact-edit-screen-title">Микрофоны</h2></div>
