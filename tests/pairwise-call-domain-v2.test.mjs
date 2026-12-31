@@ -103,9 +103,21 @@ test("reject and cancel only apply to the matching phase and call id", () => {
   assert.equal(reducePairwiseCallSignal({ state: outgoing, type: "call_reject", body: control(other), localIsCanonicalA: true, now }).action, "ignore");
 });
 
-test("does not accept an expired or non-incoming offer", () => {
-  assert.throws(() => reducePairwiseCallSignal({ type: "call_offer", body: { ...offer(), expires_at: now }, localIsCanonicalA: false, now }));
-  assert.equal(reducePairwiseCallSignal({ type: "call_offer", body: offer(), direction: "outgoing", localIsCanonicalA: false, now }).action, "ignore");
+test("ignores expired and non-incoming offers without treating expiry as malformed input", () => {
+  const expired = reducePairwiseCallSignal({
+    type: "call_offer", body: { ...offer(), expires_at: now },
+    localIsCanonicalA: false, now
+  });
+  assert.equal(expired.action, "ignore");
+  assert.equal(expired.reason, "offer_expired");
+  assert.equal(reducePairwiseCallSignal({
+    type: "call_offer", body: offer(), direction: "outgoing",
+    localIsCanonicalA: false, now
+  }).action, "ignore");
+  assert.throws(() => reducePairwiseCallSignal({
+    type: "call_offer", body: { ...offer(), description: { type: "answer", sdp: "v=0" }, expires_at: now },
+    localIsCanonicalA: false, now
+  }), /Invalid or expired pairwise call offer/);
 });
 
 test("restores only a current unexpired incoming ringing state", () => {
